@@ -60,7 +60,9 @@ impl AlpacaClient {
             ("limit", query.limit.to_string()),
             ("feed", query.feed.as_api().to_string()),
             ("adjustment", query.adjustment.as_api().to_string()),
-            ("sort", "asc".to_string()),
+            // Ask for the newest bars first; with sort=asc and a limit, Alpaca
+            // returns the oldest bars in the requested range.
+            ("sort", "desc".to_string()),
         ];
         if let Some(start) = query.start {
             params.push(("start", start.to_rfc3339()));
@@ -71,7 +73,9 @@ impl AlpacaClient {
 
         let path = format!("/v2/stocks/{}/bars", symbol.as_str());
         let response: BarsResponse = self.get(&self.auth.data_url, &path, &params).await?;
-        Ok(response.bars)
+        let mut bars = response.bars;
+        bars.reverse();
+        Ok(bars)
     }
 
     async fn get<T>(&self, base: &Url, path: &str, query: &[(&str, String)]) -> Result<T>
@@ -302,6 +306,58 @@ mod tests {
         let client = AlpacaClient::new(auth).unwrap();
         client.account().await.unwrap();
         server.await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn bars_request_newest_first_and_return_chronologically() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut buffer = vec![0u8; 8192];
+            let read = socket.read(&mut buffer).await.unwrap();
+            let request = String::from_utf8_lossy(&buffer[..read]).to_string();
+            let body = r#"{"bars":[{"t":"2026-11-27T04:00:00Z","o":100,"h":101,"l":99,"c":100.5,"v":1},{"t":"2026-11-26T04:00:00Z","o":99,"h":100,"l":98,"c":99.5,"v":1}],"symbol":"SPY","next_page_token":null}"#;
+            let response = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            socket.write_all(response.as_bytes()).await.unwrap();
+            request
+        });
+
+        let auth = Auth::from_credentials(
+            "test",
+            false,
+            Credentials::ApiKey {
+                key: SecretString::new("PK"),
+                secret: SecretString::new("SECRET"),
+            },
+            AuthSource::ProfileApiKey,
+            &EnvSnapshot {
+                data_url: Some(format!("http://{address}")),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let client = AlpacaClient::new(auth).unwrap();
+        let bars = client
+            .bars(
+                &Symbol::new("SPY"),
+                &BarsQuery::recent(Timeframe::Day1, 2, Feed::Iex),
+            )
+            .await
+            .unwrap();
+        let request = server.await.unwrap();
+
+        assert!(request.contains("sort=desc"));
+        assert_eq!(bars.len(), 2);
+        assert!(bars[0].time < bars[1].time);
+        assert_eq!(bars[1].time.format("%Y-%m-%d").to_string(), "2026-11-27");
     }
 
     #[tokio::test]

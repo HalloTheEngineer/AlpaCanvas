@@ -142,13 +142,17 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 start_dt = _parse_time(start_raw) if start_raw else None
                 end_dt = _parse_time(end_raw) if end_raw else None
-                selected = [
+                filtered = [
                     bar for bar in bars
                     if (start_dt is None or _parse_time(bar["t"]) >= start_dt)
                     and (end_dt is None or _parse_time(bar["t"]) <= end_dt)
-                ][-limit:]
-            if qs.get("sort", ["asc"])[0] == "desc":
-                selected = list(reversed(selected))
+                ]
+                if qs.get("sort", ["asc"])[0] == "desc":
+                    # Newest first, matching Alpaca's descending order.
+                    selected = list(reversed(filtered[-limit:]))
+                else:
+                    # Earliest first, matching Alpaca's ascending order.
+                    selected = filtered[:limit]
             body = {"bars": selected, "symbol": symbol, "next_page_token": None}
         else:
             body = {}

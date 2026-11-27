@@ -701,16 +701,29 @@ pub async fn verify(
     match client.bars(&Symbol::new(&symbol), &query).await {
         Ok(bars) if bars.len() >= 2 => {
             let last = bars.last().expect("checked non-empty");
-            checks.push(VerifyCheck {
-                name: "bars",
-                status: CheckStatus::Pass,
-                detail: format!(
-                    "{symbol} 1Day · {} bars · last {} close {}",
-                    bars.len(),
-                    last.time.format("%Y-%m-%d"),
-                    render::money(Some(last.close))
-                ),
-            });
+            let age_days = (Utc::now() - last.time).num_days();
+            if age_days > 7 {
+                let error = Error::Config(format!(
+                    "latest bar for {symbol} is {age_days} days old; check the bars window and sort order"
+                ));
+                checks.push(VerifyCheck {
+                    name: "bars",
+                    status: CheckStatus::Fail,
+                    detail: error.to_string(),
+                });
+                first_error.get_or_insert(error);
+            } else {
+                checks.push(VerifyCheck {
+                    name: "bars",
+                    status: CheckStatus::Pass,
+                    detail: format!(
+                        "{symbol} 1Day · {} bars · last {} close {}",
+                        bars.len(),
+                        last.time.format("%Y-%m-%d"),
+                        render::money(Some(last.close))
+                    ),
+                });
+            }
         }
         Ok(bars) => {
             let count = bars.len();

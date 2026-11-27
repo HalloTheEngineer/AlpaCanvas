@@ -7,8 +7,11 @@
 - Historical bar requests now include an explicit recent `start`/`end` window.
   Alpaca defaults `start` to the beginning of the current day, which made daily
   charts, `alpa bars`, and `alpa verify` return only one bar.
-- `alpa verify` now requires more than one daily bar and reports the count
-  correctly.
+- Bars are now fetched newest-first with `sort=desc` and reversed into
+  chronological order. With `sort=asc` and a limit, Alpaca returned the oldest
+  bars in the lookback window, leaving the chart months behind.
+- `alpa verify` now requires more than one daily bar, reports the count
+  correctly, and fails if the newest daily bar is more than a week old.
 - `alpa bars` accepts `--start` and `--end` (RFC3339 or YYYY-MM-DD).
 - The mock server now honors `start`, `end`, `limit`, and `sort`, and returns a
   single bar when no range is supplied, matching Alpaca's default.
