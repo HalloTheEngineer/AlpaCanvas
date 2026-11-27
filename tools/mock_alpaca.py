@@ -11,6 +11,7 @@ from urllib.parse import urlparse, parse_qs
 
 EXPECTED_KEY = os.environ.get("MOCK_KEY", "PKMOCK")
 EXPECTED_SECRET = os.environ.get("MOCK_SECRET", "SKMOCK")
+MOCK_OAUTH_TOKEN = os.environ.get("MOCK_OAUTH_TOKEN", "MOCKOAUTH")
 
 random.seed(7)
 price = 420.0
@@ -66,15 +67,48 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def send_html(self, status, body):
+        data = body.encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
     def authorized(self):
-        return (self.headers.get("APCA-API-KEY-ID") == EXPECTED_KEY
-                and self.headers.get("APCA-API-SECRET-KEY") == EXPECTED_SECRET)
+        key_ok = (self.headers.get("APCA-API-KEY-ID") == EXPECTED_KEY
+                  and self.headers.get("APCA-API-SECRET-KEY") == EXPECTED_SECRET)
+        bearer_ok = self.headers.get("Authorization") == f"Bearer {MOCK_OAUTH_TOKEN}"
+        return key_ok or bearer_ok
+
+    def do_POST(self):
+        parsed = urlparse(self.path)
+        if parsed.path != "/oauth/token":
+            self.send_json(404, {"message": "not found"})
+            return
+        length = int(self.headers.get("Content-Length", "0"))
+        params = parse_qs(self.rfile.read(length).decode())
+        if params.get("grant_type", [""])[0] != "authorization_code" or not params.get("code"):
+            self.send_json(400, {"error": "invalid_request"})
+            return
+        self.send_json(200, {
+            "access_token": MOCK_OAUTH_TOKEN,
+            "token_type": "bearer",
+            "scope": "data",
+        })
 
     def do_GET(self):
+        parsed = urlparse(self.path)
+        if parsed.path == "/oauth/authorize":
+            qs = parse_qs(parsed.query)
+            redirect = qs.get("redirect_uri", [""])[0]
+            state = qs.get("state", [""])[0]
+            link = f"{redirect}?code=mock-code&state={state}"
+            self.send_html(200, f'<p><a href="{link}">Authorize AlpaCanvas</a></p>')
+            return
         if not self.authorized():
             self.send_json(401, {"message": "unauthorized"})
             return
-        parsed = urlparse(self.path)
         if parsed.path == "/v2/account":
             body = ACCOUNT
         elif parsed.path == "/v2/positions":

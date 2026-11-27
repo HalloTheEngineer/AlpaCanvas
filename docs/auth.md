@@ -37,6 +37,12 @@ The desktop dialog always validates before writing anything, and
 `alpa verify` additionally checks the clock, positions, orders, bars, and the
 market-data WebSocket.
 
+**OAuth flow:** loopback authorization code on `127.0.0.1:41920-41924`, random
+`state`, two-minute timeout, `env=paper`, scope `data`, token exchange at
+`https://api.alpaca.markets/oauth/token`. There is no PKCE or refresh token in
+Alpaca's code-flow response, so an expired token means re-running login. The
+desktop dialog and CLI share the same flow and profile writer.
+
 **Transport hardening:** 3 attempts on `429/5xx` with exponential backoff plus
 jitter, honoring `Retry-After`; secrets scrubbed from URLs, headers, bodies, and
 error strings; `401` maps to exit code 2.
@@ -47,8 +53,9 @@ error strings; `401` maps to exit code 2.
 |---|---|---|
 | Secret storage | Plaintext YAML | OS keyring, with a 0600 file fallback |
 | Backend selection | n/a | Recorded per profile so `auto` reopens the same store |
-| OAuth | Supported for paper REST | Not implemented; API keys are the primary path |
+| OAuth | Paper REST, default login | Paper REST, opt-in `--oauth`, same profiles |
 | Sign-in UX | Interactive CLI | GTK dialog or CLI, same profiles |
+| OAuth scopes | `account:write trading data` | `data` only; read-only is implicit |
 | Streaming | Not implemented | Market-data WS with auth, resubscribe, backoff |
 | Token refresh | None | None yet (API keys avoid the problem) |
 | Errors | Exit code 2 on 401 | Typed errors with hints; exit code 2 on auth |
@@ -56,8 +63,12 @@ error strings; `401` maps to exit code 2.
 ## Consequences for the product
 
 - **API keys are required for live data.** Alpaca does not accept OAuth tokens
-  on market-data websockets, so a "Sign in with Alpaca" button would produce a
-  dashboard that can only poll REST.
+  on market-data websockets, so an OAuth profile polls REST every 20 seconds
+  and shows `REST 20s` instead of `live`. The GUI explains this before login.
+- **OAuth is paper-only.** Live OAuth is rejected; live trading uses API keys.
+  This matches Alpaca's official CLI.
+- **One writer per profile.** Adding API keys replaces an OAuth token and vice
+  versa, so credentials cannot silently mix.
 - **Keyring first, file second.** Headless machines without a Secret Service
   get a warning and a 0600 file rather than a hard failure.
 - **Paper is the default in three places:** missing profile flag, missing
@@ -78,3 +89,8 @@ error strings; `401` maps to exit code 2.
 | `ALPACA_STREAM_URL` / `ALPA_STREAM_URL` | Override the market-data WebSocket base |
 | `ALPA_CONFIG_DIR` / `ALPACA_CONFIG_DIR` | Config root |
 | `ALPA_SECRET_BACKEND` | `auto`, `keyring`, or `file` |
+| `ALPA_OAUTH_CLIENT_ID` / `ALPA_OAUTH_CLIENT_SECRET` | OAuth app credentials |
+| `ALPA_OAUTH_AUTHORIZE_URL` / `ALPA_OAUTH_TOKEN_URL` | OAuth endpoints (staging/mock) |
+| `ALPA_OAUTH_SCOPE` | OAuth scopes (default `data`) |
+| `ALPA_OAUTH_PORT` | Callback port; `0` for ephemeral |
+| `BROWSER` | Browser command for OAuth; falls back to `xdg-open`, `gio open` |

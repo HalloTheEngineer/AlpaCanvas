@@ -333,7 +333,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     let error_title = Label::new(None);
     error_title.set_markup("<span size=\"x-large\" weight=\"bold\">Authentication required</span>");
     let error_body = Label::new(Some(
-        "Sign in with your Alpaca API keys to load your account. You can also run `alpa login` from a terminal.",
+        "Sign in with Alpaca API keys or browser OAuth to load your account. You can also run `alpa login` from a terminal.",
     ));
     error_body.set_wrap(true);
     error_body.set_max_width_chars(72);
@@ -993,6 +993,11 @@ fn set_connection(label: &Label, status: &StreamState) {
             "● live",
             "#26a69a",
             "Streaming live trades and 1-minute bars".to_string(),
+        ),
+        StreamState::RestOnly => (
+            "● REST 20s",
+            "#e0a030",
+            "OAuth profiles poll REST every 20 seconds; add API keys for live trades".to_string(),
         ),
         StreamState::Reconnecting { attempt, delay_ms } => (
             "● reconnecting",

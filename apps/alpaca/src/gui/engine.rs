@@ -79,6 +79,7 @@ pub enum Command {
 pub enum StreamState {
     Connecting,
     Live,
+    RestOnly,
     Reconnecting { attempt: u32, delay_ms: u64 },
     Offline(String),
 }
@@ -135,12 +136,19 @@ async fn run(options: ResolveOptions, updates: Sender<Update>, commands: Receive
             }
         };
 
+        let mut warnings = auth.warnings.clone();
+        if !auth.can_stream() {
+            warnings.push(
+                "OAuth profiles refresh via REST every 20 seconds; add API keys for live trades."
+                    .to_string(),
+            );
+        }
         let _ = updates
             .send(Update::Session {
                 mode: auth.mode_label().to_string(),
                 source: auth.describe_source(),
                 live: auth.live,
-                warnings: auth.warnings.clone(),
+                warnings,
             })
             .await;
 
@@ -184,7 +192,14 @@ async fn session(
         return Outcome::Retry;
     }
 
-    let mut stream = start_stream(client.auth().clone(), &symbol, updates);
+    let mut stream = if client.auth().can_stream() {
+        Some(start_stream(client.auth().clone(), &symbol, updates))
+    } else {
+        let _ = updates
+            .send(Update::StreamStatus(StreamState::RestOnly))
+            .await;
+        None
+    };
 
     let mut ticker = tokio::time::interval(Duration::from_secs(REFRESH_SECS));
     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -193,8 +208,11 @@ async fn session(
     loop {
         tokio::select! {
             _ = ticker.tick() => {
-                if stream.is_finished() {
-                    stream = start_stream(client.auth().clone(), &symbol, updates);
+                if stream
+                    .as_ref()
+                    .is_some_and(|handle| handle.is_finished())
+                {
+                    stream = Some(start_stream(client.auth().clone(), &symbol, updates));
                 }
                 if refresh(client, updates, &symbol, timeframe).await == Step::Retry {
                     return Outcome::Retry;
@@ -204,8 +222,14 @@ async fn session(
                 match command {
                     Ok(Command::Select { symbol: next_symbol, timeframe: next_timeframe }) => {
                         if next_symbol != symbol {
-                            stream.abort();
-                            stream = start_stream(client.auth().clone(), &next_symbol, updates);
+                            if let Some(handle) = stream.as_ref() {
+                                handle.abort();
+                            }
+                            stream = if client.auth().can_stream() {
+                                Some(start_stream(client.auth().clone(), &next_symbol, updates))
+                            } else {
+                                None
+                            };
                         }
                         symbol = next_symbol;
                         timeframe = next_timeframe;

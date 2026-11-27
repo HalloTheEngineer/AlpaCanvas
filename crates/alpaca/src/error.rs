@@ -92,7 +92,7 @@ pub(crate) fn api_error(status: u16, body: &[u8], retry_after: Option<Duration>)
 fn hint_for(status: u16) -> Option<&'static str> {
     match status {
         401 => Some(
-            "Check the API key and secret, and make sure the paper/live mode matches the account.",
+            "Check the API key and secret (or sign in again with OAuth), and make sure the paper/live mode matches the account.",
         ),
         403 => Some(
             "Forbidden: check account permissions, market-data subscription, or paper/live mode.",

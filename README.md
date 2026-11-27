@@ -3,10 +3,10 @@
 A native Alpaca trading dashboard built as a headless core plus thin shells.
 Linux-first, Rust, GTK4, no webview.
 
-**Status: M5.** Read-only by construction — there is no order-submission code
-in this workspace. Authentication, REST reads, websocket smoke tests, a native
-candlestick chart, desktop sign-in, and an end-to-end access check are
-implemented.
+**Status: M6.** Read-only by construction — there is no order-submission code
+in this workspace. Authentication (API keys or paper OAuth), REST reads,
+websocket smoke tests, a native candlestick chart, desktop sign-in, and an
+end-to-end access check are implemented.
 
 ![AlpaCanvas with synthetic fixture data](docs/screenshot.png)
 
@@ -47,18 +47,30 @@ x86-64 ELF built with thin LTO.
 ## Authenticate
 
 From the desktop app, click the key icon in the header (or run
-`alpa gui --sign-in`). The dialog validates the keys against Alpaca, saves the
-profile, and reconnects without restarting. Paper is preselected; the live
-checkbox is opt-in and shows a warning.
+`alpa gui --sign-in`). The dialog offers two modes:
+
+- **API keys** (recommended): full features, including the live WebSocket.
+- **Browser OAuth**: paper only, REST only. The chart refreshes every 20
+  seconds but does not receive live trades, because Alpaca does not accept
+  OAuth on market-data WebSockets.
+
+Both modes validate before writing anything, save the profile, and reconnect
+without restarting. See [`docs/oauth.md`](docs/oauth.md) to register an OAuth
+app and configure the client credentials.
 
 From a terminal:
 
 ```bash
 alpa login                 # prompts for API key + secret, paper account
-alpa login --live          # same, live account
+alpa login --oauth         # browser OAuth, paper + REST only
+alpa login --live          # API keys for the live account
 alpa doctor                # config, credential source, connectivity
 alpa verify                # account, clock, positions, orders, bars, websocket
 ```
+
+`--oauth` requires a registered OAuth app; see
+[`docs/oauth.md`](docs/oauth.md). Without credentials configured, the CLI
+explains what to set and the GUI disables the browser tab.
 
 `alpa verify` is the fastest way to prove that real credentials work
 end to end. See [`docs/paper-run.md`](docs/paper-run.md) for a step-by-step
@@ -83,7 +95,8 @@ alpa gui
 alpa gui --sign-in         # open the sign-in dialog at startup
 ```
 
-- Sign in from the header key icon; no terminal setup required
+- Sign in from the header key icon with API keys or browser OAuth
+- OAuth profiles show `● REST 20s` and refresh every 20 seconds
 - Watchlist with symbol search (press Enter to add)
 - Candlesticks and volume for 1Min / 5Min / 15Min / 1Hour / 1Day
 - Crosshair with OHLCV readout and price/time tags
@@ -107,7 +120,8 @@ alpa positions
 alpa orders --status open
 alpa bars AAPL --timeframe 1Day --limit 30
 alpa clock
-alpa verify
+alpa verify               # 6 checks; OAuth profiles skip the stream
+alpa verify --require-stream
 alpa watch AAPL MSFT --trades --count 5
 ```
 
@@ -135,20 +149,21 @@ exercises authentication failures.
 
 - `~/.config/alpa/config.toml` (overridable with `ALPA_CONFIG_DIR`)
 - `~/.config/alpa/profiles/<name>.toml`
-- Secrets go to the OS keyring (Secret Service on Linux). When no keyring is
-  reachable, the client falls back to a `0600` file and shows a warning in the
-  header (the CLI prints it).
+- Secrets, including OAuth access tokens, go to the OS keyring (Secret
+  Service on Linux). When no keyring is reachable, the client falls back to a
+  `0600` file and shows a warning in the header (the CLI prints it).
   Force either backend with `--secrets keyring|file` or `ALPA_SECRET_BACKEND`.
   The chosen backend is recorded in the profile so later `auto` runs read the
   same store.
 
-See [`docs/auth.md`](docs/auth.md) for the auth design and how it compares to
-Alpaca's official CLI.
+See [`docs/auth.md`](docs/auth.md) for the auth design and
+[`docs/oauth.md`](docs/oauth.md) for OAuth setup, limits, and troubleshooting.
 
 ## Notes
 
 - OAuth tokens work for REST but **cannot** authenticate market-data
-  websockets; streaming requires API keys.
+  websockets; streaming requires API keys. OAuth is also paper-only, matching
+  Alpaca's official CLI.
 - Historical charts should use `feed=iex` on the free plan.
 - `unrealized_plpc` from Alpaca is a fraction; renderers multiply by 100.
 - The screenshot uses a local mock server with synthetic bars; it is not

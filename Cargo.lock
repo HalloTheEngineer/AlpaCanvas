@@ -67,6 +67,7 @@ dependencies = [
  "chrono",
  "dirs",
  "futures-util",
+ "getrandom 0.3.4",
  "keyring",
  "reqwest",
  "rust_decimal",
@@ -78,6 +79,7 @@ dependencies = [
  "tokio-tungstenite",
  "toml",
  "tracing",
+ "url",
  "zeroize",
 ]
 

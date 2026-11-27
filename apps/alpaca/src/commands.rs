@@ -49,6 +49,7 @@ pub async fn doctor(options: &ResolveOptions, as_json: bool) -> Result<(), Error
     for warning in &auth.warnings {
         eprintln!("warning: {warning}");
     }
+    let streaming = auth.can_stream();
     let client = AlpacaClient::new(auth)?;
     let account = client.account().await;
 
@@ -76,6 +77,7 @@ pub async fn doctor(options: &ResolveOptions, as_json: bool) -> Result<(), Error
             "credentials": client.auth().describe_source(),
             "secret_store": client.auth().secret_backend,
             "mode": client.auth().mode_label(),
+            "streaming": streaming,
             "base_url": client.auth().base_url.as_str(),
             "data_url": client.auth().data_url.as_str(),
             "account": account_json,
@@ -110,6 +112,14 @@ pub async fn doctor(options: &ResolveOptions, as_json: bool) -> Result<(), Error
             client.auth().data_url.as_str().trim_end_matches('/'),
         );
         render::kv("mode", client.auth().mode_label());
+        render::kv(
+            "streaming",
+            if streaming {
+                "API keys"
+            } else {
+                "unavailable (OAuth)"
+            },
+        );
 
         match &account {
             Ok(account) => {
@@ -539,9 +549,26 @@ async fn client(options: &ResolveOptions) -> Result<AlpacaClient, Error> {
     AlpacaClient::new(auth)
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CheckStatus {
+    Pass,
+    Fail,
+    Skip,
+}
+
+impl CheckStatus {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Pass => "pass",
+            Self::Fail => "fail",
+            Self::Skip => "skip",
+        }
+    }
+}
+
 struct VerifyCheck {
     name: &'static str,
-    ok: bool,
+    status: CheckStatus,
     detail: String,
 }
 
@@ -552,6 +579,7 @@ pub async fn verify(
     symbol: &str,
     feed: &str,
     timeout_secs: u64,
+    require_stream: bool,
     as_json: bool,
 ) -> Result<(), Error> {
     let started = Instant::now();
@@ -576,7 +604,7 @@ pub async fn verify(
         Err(error) => {
             checks.push(VerifyCheck {
                 name: "account",
-                ok: false,
+                status: CheckStatus::Fail,
                 detail: error.to_string(),
             });
             return finish_verify(&auth, &checks, started.elapsed(), as_json, Some(error));
@@ -584,7 +612,7 @@ pub async fn verify(
     };
     checks.push(VerifyCheck {
         name: "account",
-        ok: true,
+        status: CheckStatus::Pass,
         detail: format!(
             "{}  {}  {}",
             account
@@ -602,7 +630,7 @@ pub async fn verify(
             let (label, at) = clock.next_event();
             checks.push(VerifyCheck {
                 name: "clock",
-                ok: true,
+                status: CheckStatus::Pass,
                 detail: format!(
                     "{} · next {} {}",
                     if clock.is_open { "open" } else { "closed" },
@@ -614,7 +642,7 @@ pub async fn verify(
         Err(error) => {
             checks.push(VerifyCheck {
                 name: "clock",
-                ok: false,
+                status: CheckStatus::Fail,
                 detail: error.to_string(),
             });
             first_error.get_or_insert(error);
@@ -624,13 +652,13 @@ pub async fn verify(
     match client.positions().await {
         Ok(positions) => checks.push(VerifyCheck {
             name: "positions",
-            ok: true,
+            status: CheckStatus::Pass,
             detail: format!("{} open", positions.len()),
         }),
         Err(error) => {
             checks.push(VerifyCheck {
                 name: "positions",
-                ok: false,
+                status: CheckStatus::Fail,
                 detail: error.to_string(),
             });
             first_error.get_or_insert(error);
@@ -640,13 +668,13 @@ pub async fn verify(
     match client.orders(OrderStatusFilter::Open).await {
         Ok(orders) => checks.push(VerifyCheck {
             name: "orders",
-            ok: true,
+            status: CheckStatus::Pass,
             detail: format!("{} open", orders.len()),
         }),
         Err(error) => {
             checks.push(VerifyCheck {
                 name: "orders",
-                ok: false,
+                status: CheckStatus::Fail,
                 detail: error.to_string(),
             });
             first_error.get_or_insert(error);
@@ -664,7 +692,7 @@ pub async fn verify(
         Ok(bars) => match bars.last() {
             Some(last) => checks.push(VerifyCheck {
                 name: "bars",
-                ok: true,
+                status: CheckStatus::Pass,
                 detail: format!(
                     "{symbol} 1Day · {} bars · last {} close {}",
                     bars.len(),
@@ -678,7 +706,7 @@ pub async fn verify(
                 ));
                 checks.push(VerifyCheck {
                     name: "bars",
-                    ok: false,
+                    status: CheckStatus::Fail,
                     detail: error.to_string(),
                 });
                 first_error.get_or_insert(error);
@@ -687,26 +715,44 @@ pub async fn verify(
         Err(error) => {
             checks.push(VerifyCheck {
                 name: "bars",
-                ok: false,
+                status: CheckStatus::Fail,
                 detail: error.to_string(),
             });
             first_error.get_or_insert(error);
         }
     }
 
-    match verify_stream(&auth, &symbol, feed, timeout_secs).await {
-        Ok(detail) => checks.push(VerifyCheck {
-            name: "stream",
-            ok: true,
-            detail,
-        }),
-        Err(error) => {
+    if !auth.can_stream() {
+        if require_stream {
+            let error = Error::OAuthStream;
             checks.push(VerifyCheck {
                 name: "stream",
-                ok: false,
-                detail: error.to_string(),
+                status: CheckStatus::Fail,
+                detail: "OAuth profiles cannot authenticate market-data websockets".into(),
             });
             first_error.get_or_insert(error);
+        } else {
+            checks.push(VerifyCheck {
+                name: "stream",
+                status: CheckStatus::Skip,
+                detail: "OAuth profile: add API keys for live trades".into(),
+            });
+        }
+    } else {
+        match verify_stream(&auth, &symbol, feed, timeout_secs).await {
+            Ok(detail) => checks.push(VerifyCheck {
+                name: "stream",
+                status: CheckStatus::Pass,
+                detail,
+            }),
+            Err(error) => {
+                checks.push(VerifyCheck {
+                    name: "stream",
+                    status: CheckStatus::Fail,
+                    detail: error.to_string(),
+                });
+                first_error.get_or_insert(error);
+            }
         }
     }
 
@@ -720,14 +766,28 @@ fn finish_verify(
     as_json: bool,
     error: Option<Error>,
 ) -> Result<(), Error> {
-    let ok = checks.iter().all(|check| check.ok);
+    let passed = checks
+        .iter()
+        .filter(|check| check.status == CheckStatus::Pass)
+        .count();
+    let failed = checks
+        .iter()
+        .filter(|check| check.status == CheckStatus::Fail)
+        .count();
+    let skipped = checks
+        .iter()
+        .filter(|check| check.status == CheckStatus::Skip)
+        .count();
+    let ok = failed == 0;
+
     if as_json {
         let checks = checks
             .iter()
             .map(|check| {
                 json!({
                     "name": check.name,
-                    "ok": check.ok,
+                    "status": check.status.label(),
+                    "ok": check.status == CheckStatus::Pass,
                     "detail": check.detail,
                 })
             })
@@ -743,6 +803,9 @@ fn finish_verify(
                 "base_url": auth.base_url.as_str(),
                 "data_url": auth.data_url.as_str(),
                 "checks": checks,
+                "passed": passed,
+                "failed": failed,
+                "skipped": skipped,
                 "warnings": auth.warnings,
                 "elapsed_ms": elapsed.as_millis() as u64,
                 "error": error.as_ref().map(ToString::to_string),
@@ -758,20 +821,22 @@ fn finish_verify(
         println!("  {}", auth.describe_source());
         println!();
         for check in checks {
-            println!(
-                "  {} {:<10} {}",
-                if check.ok { "[ok]  " } else { "[fail]" },
-                check.name,
-                check.detail
-            );
+            let marker = match check.status {
+                CheckStatus::Pass => "[ok]  ",
+                CheckStatus::Fail => "[fail]",
+                CheckStatus::Skip => "[skip]",
+            };
+            println!("  {marker} {:<10} {}", check.name, check.detail);
         }
-        let passed = checks.iter().filter(|check| check.ok).count();
+        let mut summary = format!("{passed} passed");
+        if failed > 0 {
+            summary.push_str(&format!(", {failed} failed"));
+        }
+        if skipped > 0 {
+            summary.push_str(&format!(", {skipped} skipped"));
+        }
         println!();
-        println!(
-            "{passed}/{} checks passed in {:.1}s",
-            checks.len(),
-            elapsed.as_secs_f64()
-        );
+        println!("{summary} in {:.1}s", elapsed.as_secs_f64());
     }
 
     match (ok, error) {

@@ -1,6 +1,7 @@
 #[cfg(feature = "gui")]
 mod gui;
 
+mod browser;
 mod commands;
 mod login;
 mod render;
@@ -103,6 +104,9 @@ enum Command {
         /// Seconds to wait for websocket authentication and subscription
         #[arg(long, default_value_t = 15)]
         timeout: u64,
+        /// Treat a skipped stream check as a failure (OAuth profiles)
+        #[arg(long)]
+        require_stream: bool,
     },
 
     /// Stream market data over websocket
@@ -122,15 +126,21 @@ enum Command {
         feed: String,
     },
 
-    /// Store API keys in a profile
+    /// Store credentials in a profile
     Login {
+        /// Use browser OAuth instead of API keys (paper accounts only)
+        #[arg(long)]
+        oauth: bool,
+        /// Print the OAuth URL instead of opening a browser
+        #[arg(long, requires = "oauth")]
+        no_browser: bool,
         #[arg(long)]
         live: bool,
         #[arg(long)]
         name: Option<String>,
-        #[arg(long)]
+        #[arg(long, conflicts_with = "oauth")]
         key: Option<String>,
-        #[arg(long)]
+        #[arg(long, conflicts_with = "oauth")]
         secret: Option<String>,
         #[arg(long)]
         no_validate: bool,
@@ -251,7 +261,8 @@ async fn run(cli: Cli) -> Result<(), Error> {
             symbol,
             feed,
             timeout,
-        } => commands::verify(&options, &symbol, &feed, timeout, json).await,
+            require_stream,
+        } => commands::verify(&options, &symbol, &feed, timeout, require_stream, json).await,
         Command::Watch {
             symbols,
             count,
@@ -261,12 +272,28 @@ async fn run(cli: Cli) -> Result<(), Error> {
             feed,
         } => commands::watch(&options, &symbols, count, trades, bars, quotes, &feed).await,
         Command::Login {
+            oauth,
+            no_browser,
             live,
             name,
             key,
             secret,
             no_validate,
-        } => login::login(&options, live, name, key, secret, no_validate).await,
+        } => {
+            login::login(
+                &options,
+                login::LoginRequest {
+                    live,
+                    name,
+                    key,
+                    secret,
+                    no_validate,
+                    oauth,
+                    no_browser,
+                },
+            )
+            .await
+        }
         Command::Logout { name } => login::logout(&options, name),
         Command::Profiles => login::profiles(&options, json),
         Command::Switch { name } => login::switch(&options, &name),

@@ -32,7 +32,9 @@ Then add `packaging/cargo-sources.json` to the module's `sources` and remove
 the `build-args: [--share=network]` block.
 
 The `alpa-canvas` launcher sets `ALPA_CONFIG_DIR` inside Flatpak so the
-sandboxed app reads the host `~/.config/alpa`. Together with
+sandboxed app reads the host `~/.config/alpa`. OAuth client credentials are not
+inherited from the host shell; set them at build time or with
+`flatpak override --env=...` (see `docs/oauth.md`). Together with
 `--talk-name=org.freedesktop.secrets`, profiles created with `alpa login` are
 visible to the Flatpak.
 

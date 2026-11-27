@@ -19,8 +19,9 @@ alpa-chart = { path = "crates/chart" }
 clap = { version = "4", features = ["derive", "env"] }
 dirs = "6"
 futures-util = "0.3"
+getrandom = "0.3"
 keyring = "4.2"
-reqwest = { version = "0.13", features = ["json", "gzip", "query"] }
+reqwest = { version = "0.13", features = ["json", "gzip", "query", "form"] }
 rpassword = "7"
 rust_decimal = { version = "1.43", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
@@ -32,6 +33,7 @@ tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
 toml = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+url = "2"
 zeroize = "1"
 
 [profile.release]

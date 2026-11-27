@@ -21,10 +21,15 @@ Desktop (recommended, no terminal needed):
 alpa-canvas gui --sign-in
 ```
 
+Choose **API keys** for full live streaming, or **Browser OAuth** for a
+paper-only REST profile. OAuth does not tick: Alpaca does not accept OAuth on
+market-data WebSockets. See [`oauth.md`](oauth.md).
+
 Or CLI:
 
 ```bash
-alpa login --name paper
+alpa login --name paper          # API keys, full features
+alpa login --oauth --name paper  # browser OAuth, paper REST only
 ```
 
 The dialog and the CLI both validate with `GET /v2/account` before saving. If
@@ -50,12 +55,14 @@ Alpaca read-only verification · paper · profile "paper"
   [ok]   bars       SPY 1Day · 5 bars · last 2026-11-26 close 601.23
   [ok]   stream     authenticated · subscribed trades+bars (iex)
 
-6/6 checks passed in 0.8s
+6 passed in 0.8s
 ```
 
 Empty positions or orders still count as success. The stream check only needs
 authentication and a subscription confirmation; it does **not** need trades, so
-it works while the market is closed.
+it works while the market is closed. For an OAuth profile the stream check is
+reported as `[skip]` and the summary is `5 passed, 1 skipped`; add
+`--require-stream` if live capability must be guaranteed.
 
 Use `--json` for machine-readable output and `--symbol` / `--feed` to probe
 another symbol or feed:

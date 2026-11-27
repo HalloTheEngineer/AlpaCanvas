@@ -276,6 +276,12 @@ impl Auth {
         matches!(self.credentials, Credentials::OAuth { .. })
     }
 
+    /// Market-data WebSockets accept API keys only. OAuth profiles can still
+    /// read REST and historical bars.
+    pub fn can_stream(&self) -> bool {
+        matches!(self.credentials, Credentials::ApiKey { .. })
+    }
+
     pub fn mode_label(&self) -> &'static str {
         if self.live {
             "LIVE"
@@ -361,6 +367,7 @@ mod tests {
         let auth = Auth::resolve(&options(dir.path(), EnvSnapshot::default())).unwrap();
         assert_eq!(auth.source, AuthSource::ProfileApiKey);
         assert!(!auth.live);
+        assert!(auth.can_stream());
         assert_eq!(auth.base_url.host_str(), Some("paper-api.alpaca.markets"));
     }
 
@@ -477,6 +484,7 @@ mod tests {
         );
         let auth = Auth::resolve(&options(dir.path(), EnvSnapshot::default())).unwrap();
         assert!(auth.is_oauth());
+        assert!(!auth.can_stream());
         assert!(matches!(
             auth.market_auth_message(),
             Err(Error::OAuthStream)
