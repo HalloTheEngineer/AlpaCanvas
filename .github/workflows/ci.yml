@@ -45,9 +45,80 @@ jobs:
           desktop-file-validate packaging/markets.alphacanvas.AlpaCanvas.desktop
           appstreamcli validate --no-net packaging/markets.alphacanvas.AlpaCanvas.metainfo.xml
 
-  package:
+  msrv:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: System dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgtk-4-dev cmake ninja-build
+      - name: Rust
+        uses: dtolnay/rust-toolchain@1.89.0
+      - uses: Swatinem/rust-cache@v2
+      - name: Check declared MSRV
+        run: cargo check --workspace --all-targets --locked
+
+  integration:
     runs-on: ubuntu-24.04
     needs: check
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: System dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            python3-websockets pkg-config libssl-dev
+      - name: Rust
+        uses: dtolnay/rust-toolchain@1.95.0
+      - uses: Swatinem/rust-cache@v2
+      - name: Build headless CLI
+        run: cargo build --no-default-features --locked
+      - name: Mock end-to-end
+        run: |
+          python3 tools/mock_alpaca.py > /tmp/mock-alpaca.log 2>&1 &
+          MOCK=$!
+          trap 'kill $MOCK' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS "http://127.0.0.1:8765/oauth/authorize?redirect_uri=http://localhost:1/callback&state=x" >/dev/null 2>&1; then
+              break
+            fi
+            sleep 0.2
+          done
+
+          export ALPA_CONFIG_DIR="$RUNNER_TEMP/alpa-integration"
+          export ALPACA_BASE_URL=http://127.0.0.1:8765
+          export ALPACA_DATA_URL=http://127.0.0.1:8765
+          export ALPACA_STREAM_URL=ws://127.0.0.1:8766
+
+          echo "== API keys =="
+          export ALPACA_API_KEY=PKMOCK
+          export ALPACA_SECRET_KEY=SKMOCK
+          target/debug/alpa verify --timeout 5
+          target/debug/alpa --secrets file login --name keys --key PKMOCK --secret SKMOCK
+          unset ALPACA_API_KEY ALPACA_SECRET_KEY
+          target/debug/alpa --profile keys verify --timeout 5
+
+          echo "== OAuth =="
+          export ALPA_OAUTH_CLIENT_ID=test-client
+          export ALPA_OAUTH_CLIENT_SECRET=test-secret
+          export ALPA_OAUTH_AUTHORIZE_URL=http://127.0.0.1:8765/oauth/authorize
+          export ALPA_OAUTH_TOKEN_URL=http://127.0.0.1:8765/oauth/token
+          export ALPA_OAUTH_PORT=0
+          export BROWSER="$PWD/tools/fake_oauth_browser.py"
+          target/debug/alpa --secrets file login --oauth --name oauth
+          target/debug/alpa --profile oauth verify --timeout 5
+          if target/debug/alpa --profile oauth verify --timeout 5 --require-stream; then
+            echo "expected --require-stream to fail for OAuth" >&2
+            exit 1
+          fi
+
+  package:
+    runs-on: ubuntu-24.04
+    needs: [check, integration]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -63,15 +134,20 @@ jobs:
         run: cargo build --release --locked
       - name: Package
         run: |
-          mkdir -p dist/alpacanvas
+          mkdir -p dist/alpacanvas/docs
           install -Dm755 target/release/alpa dist/alpacanvas/alpa
+          install -Dm755 packaging/install-tarball.sh dist/alpacanvas/install.sh
           install -Dm644 packaging/markets.alphacanvas.AlpaCanvas.desktop dist/alpacanvas/
           install -Dm644 packaging/markets.alphacanvas.AlpaCanvas.metainfo.xml dist/alpacanvas/
           install -Dm644 packaging/markets.alphacanvas.AlpaCanvas.svg dist/alpacanvas/
-          install -Dm644 README.md LICENSE dist/alpacanvas/
+          install -Dm644 README.md LICENSE CHANGELOG.md dist/alpacanvas/
+          cp -a docs/. dist/alpacanvas/docs/
           tar -C dist -czf alpacanvas-x86_64-linux.tar.gz alpacanvas
+          sha256sum alpacanvas-x86_64-linux.tar.gz > alpacanvas-x86_64-linux.tar.gz.sha256
       - uses: actions/upload-artifact@v6
         with:
           name: alpacanvas-x86_64-linux
-          path: alpacanvas-x86_64-linux.tar.gz
+          path: |
+            alpacanvas-x86_64-linux.tar.gz
+            alpacanvas-x86_64-linux.tar.gz.sha256
           if-no-files-found: error

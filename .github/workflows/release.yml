@@ -30,16 +30,21 @@ jobs:
       - name: Package
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          mkdir -p dist/alpacanvas
+          mkdir -p dist/alpacanvas/docs
           install -Dm755 target/release/alpa dist/alpacanvas/alpa
+          install -Dm755 packaging/install-tarball.sh dist/alpacanvas/install.sh
           install -Dm644 packaging/markets.alphacanvas.AlpaCanvas.desktop dist/alpacanvas/
           install -Dm644 packaging/markets.alphacanvas.AlpaCanvas.metainfo.xml dist/alpacanvas/
           install -Dm644 packaging/markets.alphacanvas.AlpaCanvas.svg dist/alpacanvas/
-          install -Dm644 README.md LICENSE dist/alpacanvas/
+          install -Dm644 README.md LICENSE CHANGELOG.md dist/alpacanvas/
+          cp -a docs/. dist/alpacanvas/docs/
           tar -C dist -czf "alpacanvas-${VERSION}-x86_64-linux.tar.gz" alpacanvas
+          sha256sum "alpacanvas-${VERSION}-x86_64-linux.tar.gz" > "alpacanvas-${VERSION}-x86_64-linux.tar.gz.sha256"
       - name: Publish
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v3
         with:
-          files: alpacanvas-*-x86_64-linux.tar.gz
+          files: |
+            alpacanvas-*-x86_64-linux.tar.gz
+            alpacanvas-*-x86_64-linux.tar.gz.sha256
           generate_release_notes: true

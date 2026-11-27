@@ -3,7 +3,7 @@
 A native Alpaca trading dashboard built as a headless core plus thin shells.
 Linux-first, Rust, GTK4, no webview.
 
-**Status: M6.** Read-only by construction — there is no order-submission code
+**Status: v0.1.0.** Read-only by construction — there is no order-submission code
 in this workspace. Authentication (API keys or paper OAuth), REST reads,
 websocket smoke tests, a native candlestick chart, desktop sign-in, and an
 end-to-end access check are implemented.
@@ -27,9 +27,25 @@ cargo build --no-default-features   # headless CLI only, no GTK
 cargo test
 ```
 
-## Install
+## Download
 
-Local (installs the binary, desktop entry, metadata, and icon):
+Prebuilt Linux tarballs are published on
+[GitHub Releases](https://github.com/HalloTheEngineer/AlpaCanvas/releases).
+
+```bash
+# download both files from the release first
+sha256sum -c alpacanvas-0.1.0-x86_64-linux.tar.gz.sha256
+tar -xzf alpacanvas-0.1.0-x86_64-linux.tar.gz
+cd alpacanvas
+./install.sh
+alpa
+```
+
+`install.sh` installs the binary, desktop entry, AppStream metadata, and icon
+under `~/.local` by default. Override with `PREFIX=/usr/local` and make sure
+`~/.local/bin` is on `PATH`.
+
+## Install from source
 
 ```bash
 cargo build --release
@@ -38,11 +54,10 @@ alpa gui
 ```
 
 This installs under `~/.local` by default; override with `PREFIX=/usr/local`.
-Make sure `~/.local/bin` is on `PATH`.
+The release binary is a stripped 14 MB x86-64 ELF built with thin LTO.
 
-Flatpak instructions and the manifest live in
-[`packaging/`](packaging/README.md). The release binary is a stripped 14 MB
-x86-64 ELF built with thin LTO.
+GitHub Releases are the supported distribution. The optional Flatpak manifest
+lives in [the packaging directory](https://github.com/HalloTheEngineer/AlpaCanvas/tree/main/packaging); Flathub publishing is not planned.
 
 ## Authenticate
 
@@ -161,6 +176,8 @@ exercises authentication failures.
 
 See [`docs/auth.md`](docs/auth.md) for the auth design and
 [`docs/oauth.md`](docs/oauth.md) for OAuth setup, limits, and troubleshooting.
+
+See [`CHANGELOG.md`](CHANGELOG.md) for release notes.
 
 ## Notes
 

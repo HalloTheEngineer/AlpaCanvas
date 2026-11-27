@@ -20,8 +20,8 @@ build-options:
   append-path: /usr/lib/sdk/rust-stable/bin
   env:
     CARGO_HOME: /run/build/alpacanvas/cargo
-  # Flathub requires vendored crates instead. For local builds this lets Cargo
-  # fetch dependencies; see packaging/README.md.
+  # Optional local Flatpak builds only; Flathub publishing is not planned.
+  # Network access lets Cargo fetch dependencies; see packaging/README.md.
   build-args:
     - --share=network
 

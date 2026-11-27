@@ -14,11 +14,14 @@
       <li>Crosshair with OHLCV readout</li>
       <li>Live trades and one-minute bars over WebSocket</li>
       <li>Account equity, day P&amp;L, buying power, and market clock</li>
+      <li>API-key or paper OAuth sign-in</li>
+      <li>End-to-end access verification with <code>alpa verify</code></li>
     </ul>
   </description>
   <launchable type="desktop-id">markets.alphacanvas.AlpaCanvas.desktop</launchable>
-  <!-- Replace with the published project URL before submitting to Flathub. -->
-  <url type="homepage">https://github.com/henry/AlpaCanvas</url>
+  <url type="homepage">https://github.com/HalloTheEngineer/AlpaCanvas</url>
+  <url type="bugtracker">https://github.com/HalloTheEngineer/AlpaCanvas/issues</url>
+  <url type="vcs-browser">https://github.com/HalloTheEngineer/AlpaCanvas</url>
   <developer id="markets.alphacanvas">
     <name>AlpaCanvas contributors</name>
   </developer>
@@ -26,7 +29,7 @@
   <releases>
     <release version="0.1.0" date="2026-11-27">
       <description>
-        <p>Initial milestone: native chart, positions, open orders, and live market data.</p>
+        <p>First public release: native chart, positions, open orders, live market data, API-key and paper OAuth sign-in, and end-to-end verification.</p>
       </description>
     </release>
   </releases>

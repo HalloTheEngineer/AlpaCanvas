@@ -182,7 +182,7 @@ export ALPA_OAUTH_CLIENT_SECRET=test-secret
 export ALPA_OAUTH_AUTHORIZE_URL=http://127.0.0.1:8765/oauth/authorize
 export ALPA_OAUTH_TOKEN_URL=http://127.0.0.1:8765/oauth/token
 export ALPA_OAUTH_PORT=0
-export BROWSER=/path/to/a/script/that/hits/the/callback
+export BROWSER="$PWD/tools/fake_oauth_browser.py"
 alpa login --oauth --name paper
 ```
 
