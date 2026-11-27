@@ -4,7 +4,7 @@ use alpa_client::{
     StreamEvent,
 };
 use alpa_domain::{Adjustment, Feed, OrderStatusFilter, Symbol, Timeframe};
-use chrono::Utc;
+use chrono::{DateTime, NaiveDate, Utc};
 use serde_json::json;
 use std::time::{Duration, Instant};
 
@@ -310,22 +310,38 @@ pub async fn orders(options: &ResolveOptions, status: &str, as_json: bool) -> Re
     Ok(())
 }
 
-pub async fn bars(
-    options: &ResolveOptions,
-    symbol: &str,
-    timeframe: &str,
-    limit: u32,
-    feed: &str,
-    adjustment: &str,
-    as_json: bool,
-) -> Result<(), Error> {
-    let query = BarsQuery {
-        timeframe: timeframe.parse::<Timeframe>().map_err(Error::Config)?,
+pub struct BarsRequest<'a> {
+    pub symbol: &'a str,
+    pub timeframe: &'a str,
+    pub limit: u32,
+    pub feed: &'a str,
+    pub adjustment: &'a str,
+    pub start: Option<&'a str>,
+    pub end: Option<&'a str>,
+    pub as_json: bool,
+}
+
+pub async fn bars(options: &ResolveOptions, request: BarsRequest<'_>) -> Result<(), Error> {
+    let BarsRequest {
+        symbol,
+        timeframe,
         limit,
-        feed: feed.parse::<Feed>().map_err(Error::Config)?,
-        adjustment: adjustment.parse::<Adjustment>().map_err(Error::Config)?,
-        ..Default::default()
-    };
+        feed,
+        adjustment,
+        start,
+        end,
+        as_json,
+    } = request;
+    let timeframe = timeframe.parse::<Timeframe>().map_err(Error::Config)?;
+    let feed = feed.parse::<Feed>().map_err(Error::Config)?;
+    let mut query = BarsQuery::recent(timeframe, limit, feed);
+    query.adjustment = adjustment.parse::<Adjustment>().map_err(Error::Config)?;
+    if let Some(start) = start {
+        query.start = Some(parse_timestamp(start, "start")?);
+    }
+    if let Some(end) = end {
+        query.end = Some(parse_timestamp(end, "end")?);
+    }
     let symbol = Symbol::new(symbol);
     let client = client(options).await?;
     let bars = client.bars(&symbol, &query).await?;
@@ -681,16 +697,11 @@ pub async fn verify(
         }
     }
 
-    let query = BarsQuery {
-        timeframe: Timeframe::Day1,
-        limit: 5,
-        feed,
-        adjustment: Adjustment::All,
-        ..Default::default()
-    };
+    let query = BarsQuery::recent(Timeframe::Day1, 5, feed);
     match client.bars(&Symbol::new(&symbol), &query).await {
-        Ok(bars) => match bars.last() {
-            Some(last) => checks.push(VerifyCheck {
+        Ok(bars) if bars.len() >= 2 => {
+            let last = bars.last().expect("checked non-empty");
+            checks.push(VerifyCheck {
                 name: "bars",
                 status: CheckStatus::Pass,
                 detail: format!(
@@ -699,19 +710,22 @@ pub async fn verify(
                     last.time.format("%Y-%m-%d"),
                     render::money(Some(last.close))
                 ),
-            }),
-            None => {
-                let error = Error::Config(format!(
-                    "no bars returned for {symbol}; check the symbol and market-data access"
-                ));
-                checks.push(VerifyCheck {
-                    name: "bars",
-                    status: CheckStatus::Fail,
-                    detail: error.to_string(),
-                });
-                first_error.get_or_insert(error);
-            }
-        },
+            });
+        }
+        Ok(bars) => {
+            let count = bars.len();
+            let noun = if count == 1 { "bar" } else { "bars" };
+            let error = Error::Config(format!(
+                "only {count} {noun} returned for {symbol}; expected a multi-day window \
+                 (Alpaca defaults start to today when no range is supplied)"
+            ));
+            checks.push(VerifyCheck {
+                name: "bars",
+                status: CheckStatus::Fail,
+                detail: error.to_string(),
+            });
+            first_error.get_or_insert(error);
+        }
         Err(error) => {
             checks.push(VerifyCheck {
                 name: "bars",
@@ -844,6 +858,23 @@ fn finish_verify(
         (false, Some(error)) => Err(error),
         (false, None) => Err(Error::Config("verification failed".into())),
     }
+}
+
+fn parse_timestamp(value: &str, name: &str) -> Result<DateTime<Utc>, Error> {
+    if let Ok(timestamp) = DateTime::parse_from_rfc3339(value) {
+        return Ok(timestamp.with_timezone(&Utc));
+    }
+    if let Ok(date) = NaiveDate::parse_from_str(value, "%Y-%m-%d") {
+        let time = if name == "end" {
+            date.and_hms_opt(23, 59, 59)
+        } else {
+            date.and_hms_opt(0, 0, 0)
+        };
+        return Ok(time.expect("valid time of day").and_utc());
+    }
+    Err(Error::Config(format!(
+        "invalid {name} {value:?}; use RFC3339 or YYYY-MM-DD"
+    )))
 }
 
 async fn verify_stream(

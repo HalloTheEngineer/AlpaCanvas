@@ -16,19 +16,20 @@ MOCK_OAUTH_TOKEN = os.environ.get("MOCK_OAUTH_TOKEN", "MOCKOAUTH")
 random.seed(7)
 price = 420.0
 bars = []
-start = datetime.datetime(2024, 1, 2, 4, 0, tzinfo=datetime.timezone.utc)
-for i in range(420):
-    d = start + datetime.timedelta(days=i)
-    if d.weekday() >= 5:
-        continue
-    o = price
-    c = max(1.0, o * (1 + random.gauss(0.0007, 0.011)))
-    h = max(o, c) * (1 + abs(random.gauss(0, 0.004)))
-    l = min(o, c) * (1 - abs(random.gauss(0, 0.004)))
-    v = int(abs(random.gauss(48_000_000, 14_000_000)))
-    bars.append({"t": d.strftime("%Y-%m-%dT%H:%M:%SZ"), "o": round(o, 2), "h": round(h, 2),
-                 "l": round(l, 2), "c": round(c, 2), "v": v, "n": v // 500, "vw": round((o + c) / 2, 2)})
-    price = c
+end = datetime.datetime.now(datetime.timezone.utc).replace(hour=4, minute=0, second=0, microsecond=0)
+start = end - datetime.timedelta(days=420)
+d = start
+while d <= end:
+    if d.weekday() < 5:
+        o = price
+        c = max(1.0, o * (1 + random.gauss(0.0007, 0.011)))
+        h = max(o, c) * (1 + abs(random.gauss(0, 0.004)))
+        l = min(o, c) * (1 - abs(random.gauss(0, 0.004)))
+        v = int(abs(random.gauss(48_000_000, 14_000_000)))
+        bars.append({"t": d.strftime("%Y-%m-%dT%H:%M:%SZ"), "o": round(o, 2), "h": round(h, 2),
+                     "l": round(l, 2), "c": round(c, 2), "v": v, "n": v // 500, "vw": round((o + c) / 2, 2)})
+        price = c
+    d += datetime.timedelta(days=1)
 
 ACCOUNT = {
     "id": "mock-account", "account_number": "PA3MOCK1234", "status": "ACTIVE", "currency": "USD",
@@ -54,6 +55,13 @@ POSITIONS = [{
     "unrealized_plpc": "0.0610", "current_price": "191.25", "lastday_price": "189.00",
     "change_today": "0.0119",
 }]
+
+def _parse_time(value):
+    try:
+        return datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
@@ -122,7 +130,26 @@ class Handler(BaseHTTPRequestHandler):
                     "next_close": (now + datetime.timedelta(hours=6)).isoformat().replace("+00:00", "Z")}
         elif "/bars" in parsed.path:
             symbol = parsed.path.split("/")[3]
-            body = {"bars": bars, "symbol": symbol, "next_page_token": None}
+            qs = parse_qs(parsed.query)
+            limit = int(qs.get("limit", ["100"])[0])
+            start_raw = qs.get("start", [None])[0]
+            end_raw = qs.get("end", [None])[0]
+            selected = bars
+            if start_raw is None and end_raw is None:
+                # Alpaca defaults start to the beginning of the current day, so
+                # a range-less request returns only the latest bar.
+                selected = bars[-1:]
+            else:
+                start_dt = _parse_time(start_raw) if start_raw else None
+                end_dt = _parse_time(end_raw) if end_raw else None
+                selected = [
+                    bar for bar in bars
+                    if (start_dt is None or _parse_time(bar["t"]) >= start_dt)
+                    and (end_dt is None or _parse_time(bar["t"]) <= end_dt)
+                ][-limit:]
+            if qs.get("sort", ["asc"])[0] == "desc":
+                selected = list(reversed(selected))
+            body = {"bars": selected, "symbol": symbol, "next_page_token": None}
         else:
             body = {}
         self.send_json(200, body)

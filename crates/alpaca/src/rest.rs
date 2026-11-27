@@ -156,6 +156,39 @@ impl Default for BarsQuery {
     }
 }
 
+impl BarsQuery {
+    /// Build a query with an explicit recent window.
+    ///
+    /// Alpaca defaults `start` to the beginning of the current day when it is
+    /// omitted, which makes a daily request return just one bar regardless of
+    /// `limit`. The lookback is deliberately generous to cover weekends and
+    /// market holidays.
+    pub fn recent(timeframe: Timeframe, limit: u32, feed: Feed) -> Self {
+        let limit_i64 = i64::from(limit);
+        let lookback_days = match timeframe {
+            Timeframe::Min1 => 7,
+            Timeframe::Min5 => 14,
+            Timeframe::Min15 => 30,
+            Timeframe::Min30 => 45,
+            Timeframe::Hour1 => 120,
+            Timeframe::Hour4 => 400,
+            Timeframe::Day1 => (limit_i64 * 2 + 10).max(30),
+            Timeframe::Week1 => (limit_i64 * 14 + 30).max(120),
+            Timeframe::Month1 => (limit_i64 * 62 + 30).max(400),
+        };
+        let end = chrono::Utc::now();
+        let start = end - chrono::TimeDelta::days(lookback_days);
+        Self {
+            timeframe,
+            limit,
+            feed,
+            adjustment: Adjustment::All,
+            start: Some(start),
+            end: Some(end),
+        }
+    }
+}
+
 fn is_transient(status: StatusCode) -> bool {
     status == StatusCode::TOO_MANY_REQUESTS || status.is_server_error()
 }
@@ -197,6 +230,25 @@ mod tests {
             &EnvSnapshot::default(),
         )
         .unwrap()
+    }
+
+    #[test]
+    fn recent_bars_query_has_a_padded_window() {
+        let query = BarsQuery::recent(Timeframe::Day1, 260, Feed::Iex);
+        let start = query.start.expect("start");
+        let end = query.end.expect("end");
+        assert!(start < end);
+        assert!((end - start).num_days() >= 400);
+        assert_eq!(query.limit, 260);
+        assert_eq!(query.adjustment, Adjustment::All);
+    }
+
+    #[test]
+    fn short_timeframes_still_get_a_multi_day_window() {
+        let query = BarsQuery::recent(Timeframe::Min1, 300, Feed::Iex);
+        let start = query.start.expect("start");
+        let end = query.end.expect("end");
+        assert!((end - start).num_days() >= 7);
     }
 
     #[test]

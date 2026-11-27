@@ -90,6 +90,12 @@ enum Command {
         feed: String,
         #[arg(long, default_value = "all")]
         adjustment: String,
+        /// Start of the range (RFC3339 or YYYY-MM-DD); defaults to a recent window
+        #[arg(long)]
+        start: Option<String>,
+        /// End of the range (RFC3339 or YYYY-MM-DD); defaults to now
+        #[arg(long)]
+        end: Option<String>,
     },
 
     /// Show the market clock
@@ -266,15 +272,21 @@ async fn run(cli: Cli) -> Result<(), Error> {
             limit,
             feed,
             adjustment,
+            start,
+            end,
         } => {
             commands::bars(
                 &options,
-                &symbol,
-                &timeframe,
-                limit,
-                &feed,
-                &adjustment,
-                json,
+                commands::BarsRequest {
+                    symbol: &symbol,
+                    timeframe: &timeframe,
+                    limit,
+                    feed: &feed,
+                    adjustment: &adjustment,
+                    start: start.as_deref(),
+                    end: end.as_deref(),
+                    as_json: json,
+                },
             )
             .await
         }

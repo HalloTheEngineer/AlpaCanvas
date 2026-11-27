@@ -27,6 +27,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.1.1" date="2026-11-27">
+      <description>
+        <p>Fix historical bar requests: daily charts, <code>alpa bars</code>, and <code>alpa verify</code> now request an explicit recent window instead of only the current day.</p>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-11-27">
       <description>
         <p>First public release: native chart, positions, open orders, live market data, API-key and paper OAuth sign-in, and end-to-end verification.</p>

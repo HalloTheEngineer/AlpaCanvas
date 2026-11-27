@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.1 — 2026-11-27
+
+### Fixed
+
+- Historical bar requests now include an explicit recent `start`/`end` window.
+  Alpaca defaults `start` to the beginning of the current day, which made daily
+  charts, `alpa bars`, and `alpa verify` return only one bar.
+- `alpa verify` now requires more than one daily bar and reports the count
+  correctly.
+- `alpa bars` accepts `--start` and `--end` (RFC3339 or YYYY-MM-DD).
+- The mock server now honors `start`, `end`, `limit`, and `sort`, and returns a
+  single bar when no range is supplied, matching Alpaca's default.
+
 ## 0.1.0 — 2026-11-27
 
 First public release. AlpaCanvas is a native, read-only Alpaca dashboard for

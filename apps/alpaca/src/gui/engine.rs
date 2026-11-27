@@ -8,7 +8,7 @@ use alpa_client::{
     StreamEvent,
 };
 use alpa_domain::{
-    Account, Adjustment, Bar, Clock, Feed, Order, OrderStatusFilter, Position, Symbol, Timeframe,
+    Account, Bar, Clock, Feed, Order, OrderStatusFilter, Position, Symbol, Timeframe,
 };
 use async_channel::{Receiver, Sender};
 use chrono::{DateTime, Utc};
@@ -323,13 +323,7 @@ async fn load_bars(
         Timeframe::Day1 | Timeframe::Week1 | Timeframe::Month1 => 260,
         _ => 300,
     };
-    let query = BarsQuery {
-        timeframe,
-        limit,
-        feed: Feed::Iex,
-        adjustment: Adjustment::All,
-        ..Default::default()
-    };
+    let query = BarsQuery::recent(timeframe, limit, Feed::Iex);
     client.bars(&Symbol::new(symbol), &query).await
 }
 
