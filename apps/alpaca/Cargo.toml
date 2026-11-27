@@ -1,0 +1,30 @@
+[package]
+name = "alpa"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "alpa"
+path = "src/main.rs"
+
+[features]
+default = ["gui"]
+gui = ["dep:gtk4", "dep:pangocairo", "dep:alpa-chart", "dep:async-channel"]
+
+[dependencies]
+alpa-client = { path = "../../crates/alpaca" }
+alpa-domain = { path = "../../crates/domain" }
+alpa-chart = { workspace = true, optional = true }
+async-channel = { workspace = true, optional = true }
+chrono.workspace = true
+clap.workspace = true
+gtk4 = { workspace = true, optional = true }
+pangocairo = { workspace = true, optional = true }
+rust_decimal.workspace = true
+rpassword.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

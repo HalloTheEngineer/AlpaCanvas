@@ -1,0 +1,145 @@
+import asyncio
+import datetime
+import json
+import random
+import threading
+
+import websockets
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.parse import urlparse, parse_qs
+
+random.seed(7)
+price = 420.0
+bars = []
+start = datetime.datetime(2024, 1, 2, 4, 0, tzinfo=datetime.timezone.utc)
+for i in range(420):
+    d = start + datetime.timedelta(days=i)
+    if d.weekday() >= 5:
+        continue
+    o = price
+    c = max(1.0, o * (1 + random.gauss(0.0007, 0.011)))
+    h = max(o, c) * (1 + abs(random.gauss(0, 0.004)))
+    l = min(o, c) * (1 - abs(random.gauss(0, 0.004)))
+    v = int(abs(random.gauss(48_000_000, 14_000_000)))
+    bars.append({"t": d.strftime("%Y-%m-%dT%H:%M:%SZ"), "o": round(o, 2), "h": round(h, 2),
+                 "l": round(l, 2), "c": round(c, 2), "v": v, "n": v // 500, "vw": round((o + c) / 2, 2)})
+    price = c
+
+ACCOUNT = {
+    "id": "mock-account", "account_number": "PA3MOCK1234", "status": "ACTIVE", "currency": "USD",
+    "cash": "25000.50", "buying_power": "50001.00", "equity": "102345.67", "last_equity": "101900.00",
+    "long_market_value": "77345.17", "short_market_value": "0", "daytrade_count": 1,
+    "pattern_day_trader": False, "trading_blocked": False, "account_blocked": False,
+}
+ORDERS = [
+    {"id": "mock-order-1", "client_order_id": "alpa-1", "symbol": "AAPL", "side": "sell",
+     "type": "limit", "qty": "10", "filled_qty": "0", "limit_price": "195.00",
+     "status": "new", "time_in_force": "day",
+     "submitted_at": "2026-11-27T14:02:11Z"},
+    {"id": "mock-order-2", "client_order_id": "alpa-2", "symbol": "MSFT", "side": "buy",
+     "type": "limit", "qty": "5", "filled_qty": "2", "limit_price": "410.50",
+     "status": "partially_filled", "time_in_force": "day",
+     "submitted_at": "2026-11-27T13:31:02Z"},
+]
+
+POSITIONS = [{
+    "asset_id": "mock", "symbol": "AAPL", "exchange": "NASDAQ", "asset_class": "us_equity",
+    "qty": "10", "qty_available": "10", "avg_entry_price": "180.25", "side": "long",
+    "market_value": "1912.50", "cost_basis": "1802.50", "unrealized_pl": "110.00",
+    "unrealized_plpc": "0.0610", "current_price": "191.25", "lastday_price": "189.00",
+    "change_today": "0.0119",
+}]
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        print("REQ", self.path, flush=True)
+
+    def do_GET(self):
+        parsed = urlparse(self.path)
+        if parsed.path == "/v2/account":
+            body = ACCOUNT
+        elif parsed.path == "/v2/positions":
+            body = POSITIONS
+        elif parsed.path == "/v2/orders":
+            body = ORDERS
+        elif parsed.path == "/v2/clock":
+            now = datetime.datetime.now(datetime.timezone.utc)
+            body = {"timestamp": now.isoformat().replace("+00:00", "Z"), "is_open": True,
+                    "next_open": now.isoformat().replace("+00:00", "Z"),
+                    "next_close": (now + datetime.timedelta(hours=6)).isoformat().replace("+00:00", "Z")}
+        elif "/bars" in parsed.path:
+            symbol = parsed.path.split("/")[3]
+            body = {"bars": bars, "symbol": symbol, "next_page_token": None}
+        else:
+            body = {}
+        data = json.dumps(body).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+async def stream_trades(ws, symbol):
+    price = 600.0
+    while True:
+        price = max(1.0, price + random.uniform(-0.35, 0.35))
+        now = datetime.datetime.now(datetime.timezone.utc)
+        await ws.send(json.dumps([{
+            "T": "t", "S": symbol, "p": round(price, 2), "s": 10,
+            "t": now.isoformat().replace("+00:00", "Z"),
+        }]))
+        await asyncio.sleep(0.12)
+
+
+async def stream_bars(ws, symbol):
+    while True:
+        await asyncio.sleep(2.0)
+        now = datetime.datetime.now(datetime.timezone.utc).replace(second=0, microsecond=0)
+        base = 600.0
+        await ws.send(json.dumps([{
+            "T": "b", "S": symbol, "o": base, "h": base + 2.0,
+            "l": base - 2.0, "c": base + 1.0, "v": 1500,
+            "t": now.isoformat().replace("+00:00", "Z"),
+        }]))
+
+
+async def ws_handler(ws):
+    await ws.send(json.dumps([{"T": "success", "msg": "connected"}]))
+    tasks = []
+    try:
+        async for raw in ws:
+            message = json.loads(raw)
+            action = message.get("action")
+            if action == "auth":
+                await ws.send(json.dumps([{"T": "success", "msg": "authenticated"}]))
+            elif action == "subscribe":
+                symbol = (message.get("trades") or message.get("bars") or ["SPY"])[0]
+                await ws.send(json.dumps([{
+                    "T": "subscription",
+                    "trades": message.get("trades", []),
+                    "quotes": message.get("quotes", []),
+                    "bars": message.get("bars", []),
+                }]))
+                if not tasks:
+                    tasks.append(asyncio.create_task(stream_trades(ws, symbol)))
+                    tasks.append(asyncio.create_task(stream_bars(ws, symbol)))
+    except websockets.ConnectionClosed:
+        pass
+    finally:
+        for task in tasks:
+            task.cancel()
+
+
+async def ws_main():
+    async with websockets.serve(ws_handler, "127.0.0.1", 8766):
+        await asyncio.Future()
+
+
+def http_main():
+    HTTPServer(("127.0.0.1", 8765), Handler).serve_forever()
+
+
+if __name__ == "__main__":
+    thread = threading.Thread(target=http_main, daemon=True)
+    thread.start()
+    asyncio.run(ws_main())

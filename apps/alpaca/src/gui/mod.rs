@@ -1,0 +1,953 @@
+//! GTK4 desktop shell: watchlist, account strip, and candlestick chart.
+
+mod chart_widget;
+pub mod engine;
+
+use self::engine::{Command, Snapshot, StreamState, Update, DEFAULT_SYMBOL, DEFAULT_TIMEFRAME};
+use alpa_client::{Backend, EnvSnapshot, Error, ResolveOptions};
+use alpa_domain::{Bar, Order, OrderStatus, Position, Timeframe};
+use gtk4::prelude::*;
+use gtk4::{
+    glib, pango, Application, ApplicationWindow, Button, DrawingArea, HeaderBar, Label, ListBox,
+    ListBoxRow, Orientation, Paned, SearchEntry, Stack, ToggleButton,
+};
+use rust_decimal::Decimal;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::rc::Rc;
+
+pub struct GuiOptions {
+    pub profile: Option<String>,
+    pub config_dir: Option<PathBuf>,
+    pub backend: Backend,
+}
+
+pub struct AppState {
+    pub selected: String,
+    pub timeframe: Timeframe,
+    pub bars: HashMap<(String, Timeframe), Vec<Bar>>,
+    pub visible: usize,
+    pub offset: usize,
+    pub hover: Option<(f64, f64)>,
+    pub commands: async_channel::Sender<Command>,
+    pub status: String,
+    pub loading: bool,
+}
+
+struct Ui {
+    chart: DrawingArea,
+    subtitle: Label,
+    symbol_label: Label,
+    badge: Label,
+    equity: Label,
+    day_pl: Label,
+    buying_power: Label,
+    positions: Label,
+    market: Label,
+    status: Label,
+    stack: Stack,
+    error_body: Label,
+    positions_list: ListBox,
+    orders_list: ListBox,
+    positions_tab: Label,
+    orders_tab: Label,
+    connection: Label,
+}
+
+pub fn run(options: GuiOptions) -> Result<(), Error> {
+    glib::set_prgname(Some("AlpaCanvas"));
+    glib::set_application_name("AlpaCanvas");
+
+    let resolve = ResolveOptions {
+        profile: options.profile,
+        config_dir: options.config_dir,
+        backend: options.backend,
+        env: EnvSnapshot::from_process(),
+    };
+
+    let app = Application::builder()
+        .application_id("markets.alphacanvas.AlpaCanvas")
+        .build();
+    app.connect_activate(move |app| build(app, resolve.clone()));
+    let _ = app.run_with_args(&["alpacanvas"]);
+    Ok(())
+}
+
+fn build(app: &Application, resolve: ResolveOptions) {
+    if let Some(settings) = gtk4::Settings::default() {
+        settings.set_gtk_application_prefer_dark_theme(true);
+    }
+    gtk4::Window::set_default_icon_name("markets.alphacanvas.AlpaCanvas");
+    install_css();
+
+    let (updates, commands) = engine::spawn(resolve);
+    let state = Rc::new(RefCell::new(AppState {
+        selected: DEFAULT_SYMBOL.to_string(),
+        timeframe: DEFAULT_TIMEFRAME,
+        bars: HashMap::new(),
+        visible: 140,
+        offset: 0,
+        hover: None,
+        commands,
+        status: "starting…".to_string(),
+        loading: true,
+    }));
+
+    let chart = chart_widget::build(state.clone());
+
+    let title = Label::new(Some("AlpaCanvas"));
+    title.add_css_class("title-4");
+    title.set_xalign(0.0);
+    let subtitle = Label::new(Some("starting…"));
+    subtitle.add_css_class("caption");
+    subtitle.add_css_class("dim-label");
+    subtitle.set_xalign(0.0);
+    subtitle.set_ellipsize(pango::EllipsizeMode::End);
+    subtitle.set_width_chars(48);
+    let title_box = gtk4::Box::new(Orientation::Vertical, 0);
+    title_box.append(&title);
+    title_box.append(&subtitle);
+
+    let badge = Label::new(None);
+    badge.set_markup("<span foreground=\"#26a69a\" weight=\"bold\">PAPER</span>");
+
+    let connection = Label::new(None);
+    connection.add_css_class("caption");
+    connection.set_margin_end(10);
+    set_connection(&connection, &StreamState::Connecting);
+
+    let search = SearchEntry::new();
+    search.set_placeholder_text(Some("Add symbol"));
+    search.set_width_chars(11);
+    search.set_max_width_chars(16);
+
+    let refresh = Button::from_icon_name("view-refresh-symbolic");
+    refresh.set_tooltip_text(Some("Refresh now"));
+
+    let header = HeaderBar::new();
+    header.set_title_widget(Some(&title_box));
+    header.pack_end(&refresh);
+    header.pack_end(&search);
+    header.pack_end(&connection);
+    header.pack_end(&badge);
+
+    let (equity_box, equity) = stat("EQUITY");
+    let (pl_box, day_pl) = stat("DAY P&L");
+    let (bp_box, buying_power) = stat("BUYING POWER");
+    let (positions_box, positions) = stat("POSITIONS");
+    let (market_box, market) = stat("MARKET");
+
+    let strip = gtk4::Box::new(Orientation::Horizontal, 32);
+    strip.set_margin_top(10);
+    strip.set_margin_bottom(10);
+    strip.set_margin_start(18);
+    strip.set_margin_end(18);
+    strip.append(&equity_box);
+    strip.append(&pl_box);
+    strip.append(&bp_box);
+    strip.append(&positions_box);
+    strip.append(&market_box);
+
+    let watch = ListBox::new();
+    watch.set_selection_mode(gtk4::SelectionMode::Single);
+    watch.add_css_class("navigation-sidebar");
+    let rows: Rc<RefCell<HashMap<String, ListBoxRow>>> = Rc::new(RefCell::new(HashMap::new()));
+    for symbol in ["SPY", "QQQ", "AAPL", "MSFT", "NVDA", "TSLA", "AMD", "META"] {
+        add_watch_row(&watch, symbol, &rows);
+    }
+
+    let sidebar_title = Label::new(Some("WATCHLIST"));
+    sidebar_title.add_css_class("caption-heading");
+    sidebar_title.add_css_class("dim-label");
+    sidebar_title.set_xalign(0.0);
+    sidebar_title.set_margin_top(10);
+    sidebar_title.set_margin_bottom(6);
+    sidebar_title.set_margin_start(12);
+
+    let watch_scroll = gtk4::ScrolledWindow::new();
+    watch_scroll.set_child(Some(&watch));
+    watch_scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
+    watch_scroll.set_vexpand(true);
+
+    let sidebar = gtk4::Box::new(Orientation::Vertical, 0);
+    sidebar.set_width_request(178);
+    sidebar.append(&sidebar_title);
+    sidebar.append(&watch_scroll);
+
+    let symbol_label = Label::new(Some(DEFAULT_SYMBOL));
+    symbol_label.add_css_class("title-3");
+    symbol_label.set_xalign(0.0);
+
+    let tf_box = gtk4::Box::new(Orientation::Horizontal, 0);
+    tf_box.add_css_class("linked");
+    let mut group: Option<ToggleButton> = None;
+    let mut tf_buttons: Vec<(Timeframe, ToggleButton)> = Vec::new();
+    for timeframe in [
+        Timeframe::Min1,
+        Timeframe::Min5,
+        Timeframe::Min15,
+        Timeframe::Hour1,
+        Timeframe::Day1,
+    ] {
+        let button = ToggleButton::with_label(timeframe.as_api());
+        button.add_css_class("flat");
+        button.add_css_class("tf");
+        if let Some(first) = &group {
+            button.set_group(Some(first));
+        } else {
+            group = Some(button.clone());
+            button.set_active(true);
+        }
+
+        let st = state.clone();
+        let chart_for_tf = chart.clone();
+        button.connect_toggled(move |button| {
+            if !button.is_active() {
+                return;
+            }
+            let mut state = st.borrow_mut();
+            if state.timeframe == timeframe {
+                return;
+            }
+            state.timeframe = timeframe;
+            state.offset = 0;
+            state.loading = true;
+            let symbol = state.selected.clone();
+            let _ = state.commands.try_send(Command::Select {
+                symbol: symbol.clone(),
+                timeframe,
+            });
+            drop(state);
+            chart_for_tf.queue_draw();
+        });
+        tf_buttons.push((timeframe, button.clone()));
+        tf_box.append(&button);
+    }
+
+    if let Some((_, button)) = tf_buttons
+        .iter()
+        .find(|(timeframe, _)| *timeframe == DEFAULT_TIMEFRAME)
+    {
+        button.set_active(true);
+    }
+
+    let hint = Label::new(Some("scroll: zoom   drag: pan"));
+    hint.add_css_class("caption");
+    hint.add_css_class("dim-label");
+
+    let spacer = gtk4::Box::new(Orientation::Horizontal, 0);
+    spacer.set_hexpand(true);
+
+    let toolbar = gtk4::Box::new(Orientation::Horizontal, 10);
+    toolbar.set_margin_top(8);
+    toolbar.set_margin_bottom(4);
+    toolbar.set_margin_start(12);
+    toolbar.set_margin_end(12);
+    toolbar.append(&symbol_label);
+    toolbar.append(&tf_box);
+    toolbar.append(&spacer);
+    toolbar.append(&hint);
+
+    let chart_panel = gtk4::Box::new(Orientation::Vertical, 0);
+    chart_panel.append(&toolbar);
+    chart_panel.append(&chart);
+
+    let paned = Paned::new(Orientation::Horizontal);
+    paned.set_start_child(Some(&sidebar));
+    paned.set_end_child(Some(&chart_panel));
+    paned.set_position(178);
+    paned.set_resize_start_child(false);
+    paned.set_shrink_start_child(false);
+    paned.set_vexpand(true);
+
+    let (positions_page, positions_list) = table_page(&position_columns());
+    let (orders_page, orders_list) = table_page(&order_columns());
+
+    let positions_tab = Label::new(Some("Positions"));
+    positions_tab.set_margin_start(8);
+    positions_tab.set_margin_end(8);
+    let orders_tab = Label::new(Some("Orders"));
+    orders_tab.set_margin_start(8);
+    orders_tab.set_margin_end(8);
+
+    let notebook = gtk4::Notebook::new();
+    notebook.append_page(&positions_page, Some(&positions_tab));
+    notebook.append_page(&orders_page, Some(&orders_tab));
+
+    let vertical = Paned::new(Orientation::Vertical);
+    vertical.set_start_child(Some(&paned));
+    vertical.set_end_child(Some(&notebook));
+    vertical.set_position(410);
+    vertical.set_wide_handle(true);
+    vertical.set_resize_start_child(true);
+    vertical.set_resize_end_child(false);
+    vertical.set_shrink_start_child(false);
+    vertical.set_shrink_end_child(false);
+    vertical.set_vexpand(true);
+
+    let status = Label::new(Some("starting…"));
+    status.set_xalign(0.0);
+    status.set_hexpand(true);
+    status.set_ellipsize(pango::EllipsizeMode::End);
+    status.set_margin_start(14);
+    status.set_margin_end(8);
+    status.set_margin_top(6);
+    status.set_margin_bottom(6);
+
+    let clock = Label::new(Some(""));
+    clock.add_css_class("dim-label");
+    clock.set_margin_end(14);
+
+    let status_bar = gtk4::Box::new(Orientation::Horizontal, 8);
+    status_bar.append(&status);
+    status_bar.append(&clock);
+    glib::timeout_add_seconds_local(1, move || {
+        clock.set_text(&format!("{} ET · IEX", alpa_chart::et_now_hms()));
+        glib::ControlFlow::Continue
+    });
+
+    let separator = gtk4::Separator::new(Orientation::Horizontal);
+
+    let content = gtk4::Box::new(Orientation::Vertical, 0);
+    content.append(&strip);
+    content.append(&separator);
+    content.append(&vertical);
+    content.append(&status_bar);
+
+    let error_title = Label::new(None);
+    error_title.set_markup("<span size=\"x-large\" weight=\"bold\">Authentication required</span>");
+    let error_body = Label::new(Some("Add API keys with `alpa login`, then press Retry."));
+    error_body.set_wrap(true);
+    error_body.set_max_width_chars(72);
+    error_body.set_justify(gtk4::Justification::Center);
+
+    let retry = Button::with_label("Retry");
+    retry.add_css_class("suggested-action");
+
+    let error_inner = gtk4::Box::new(Orientation::Vertical, 12);
+    error_inner.set_halign(gtk4::Align::Center);
+    error_inner.set_valign(gtk4::Align::Center);
+    error_inner.set_vexpand(true);
+    error_inner.append(&error_title);
+    error_inner.append(&error_body);
+    error_inner.append(&retry);
+
+    let stack = Stack::new();
+    stack.add_named(&content, Some("main"));
+    stack.add_named(&error_inner, Some("error"));
+    stack.set_visible_child_name("main");
+
+    {
+        let st = state.clone();
+        let chart_for_select = chart.clone();
+        let symbol_for_select = symbol_label.clone();
+        watch.connect_row_selected(move |_, row| {
+            let Some(row) = row else {
+                return;
+            };
+            let symbol = row.widget_name().to_string();
+            if symbol.is_empty() {
+                return;
+            }
+            let mut state = st.borrow_mut();
+            state.selected = symbol.clone();
+            state.offset = 0;
+            state.loading = true;
+            let timeframe = state.timeframe;
+            let _ = state.commands.try_send(Command::Select {
+                symbol: symbol.clone(),
+                timeframe,
+            });
+            drop(state);
+            symbol_for_select.set_text(&symbol);
+            chart_for_select.queue_draw();
+        });
+    }
+
+    {
+        let watch_for_positions = watch.clone();
+        let rows_for_positions = rows.clone();
+        positions_list.connect_row_selected(move |_, row| {
+            let Some(row) = row else {
+                return;
+            };
+            let symbol = row.widget_name().to_string();
+            if symbol.is_empty() {
+                return;
+            }
+            let existing = rows_for_positions.borrow().get(&symbol).cloned();
+            let watch_row = match existing {
+                Some(row) => row,
+                None => add_watch_row(&watch_for_positions, &symbol, &rows_for_positions),
+            };
+            watch_for_positions.select_row(Some(&watch_row));
+        });
+    }
+
+    {
+        let watch_for_orders = watch.clone();
+        let rows_for_orders = rows.clone();
+        orders_list.connect_row_activated(move |_, row| {
+            let symbol = row.widget_name().to_string();
+            if symbol.is_empty() {
+                return;
+            }
+            let existing = rows_for_orders.borrow().get(&symbol).cloned();
+            let watch_row = match existing {
+                Some(row) => row,
+                None => add_watch_row(&watch_for_orders, &symbol, &rows_for_orders),
+            };
+            watch_for_orders.select_row(Some(&watch_row));
+        });
+    }
+
+    {
+        let watch_for_search = watch.clone();
+        let rows_for_search = rows.clone();
+        search.connect_activate(move |entry| {
+            let symbol = entry.text().trim().to_ascii_uppercase();
+            if symbol.is_empty() {
+                return;
+            }
+            entry.set_text("");
+            let existing = rows_for_search.borrow().get(&symbol).cloned();
+            let row = match existing {
+                Some(row) => row,
+                None => add_watch_row(&watch_for_search, &symbol, &rows_for_search),
+            };
+            watch_for_search.select_row(Some(&row));
+        });
+    }
+
+    {
+        let st = state.clone();
+        refresh.connect_clicked(move |_| {
+            let mut state = st.borrow_mut();
+            state.loading = true;
+            let _ = state.commands.try_send(Command::Refresh);
+        });
+    }
+
+    {
+        let st = state.clone();
+        let stack_for_retry = stack.clone();
+        let status_for_retry = status.clone();
+        retry.connect_clicked(move |_| {
+            let _ = st.borrow().commands.try_send(Command::Retry);
+            stack_for_retry.set_visible_child_name("main");
+            status_for_retry.set_text("Retrying…");
+        });
+    }
+
+    let window = ApplicationWindow::builder()
+        .application(app)
+        .title("AlpaCanvas")
+        .default_width(1200)
+        .default_height(760)
+        .build();
+    window.set_titlebar(Some(&header));
+    window.set_child(Some(&stack));
+    window.set_size_request(880, 560);
+
+    {
+        let commands = state.borrow().commands.clone();
+        window.connect_close_request(move |_| {
+            let _ = commands.try_send(Command::Stop);
+            glib::Propagation::Proceed
+        });
+    }
+
+    if let Some(row) = rows.borrow().get(DEFAULT_SYMBOL).cloned() {
+        watch.select_row(Some(&row));
+    }
+
+    let ui = Ui {
+        chart,
+        subtitle,
+        symbol_label,
+        badge,
+        equity,
+        day_pl,
+        buying_power,
+        positions,
+        market,
+        status,
+        stack,
+        error_body,
+        positions_list,
+        orders_list,
+        positions_tab,
+        orders_tab,
+        connection,
+    };
+
+    let state_for_updates = state.clone();
+    glib::spawn_future_local(async move {
+        while let Ok(update) = updates.recv().await {
+            handle_update(&ui, &state_for_updates, update);
+        }
+    });
+
+    window.present();
+}
+
+fn install_css() {
+    let provider = gtk4::CssProvider::new();
+    provider.load_from_data(
+        "button.tf:checked { background-color: #26a69a; background-image: none; color: #06110f; font-weight: 700; }",
+    );
+    if let Some(display) = gtk4::gdk::Display::default() {
+        gtk4::style_context_add_provider_for_display(
+            &display,
+            &provider,
+            gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+    }
+}
+
+fn stat(label: &str) -> (gtk4::Box, Label) {
+    let container = gtk4::Box::new(Orientation::Vertical, 1);
+    let name = Label::new(Some(label));
+    name.add_css_class("caption");
+    name.add_css_class("dim-label");
+    name.set_xalign(0.0);
+    let value = Label::new(Some("—"));
+    value.add_css_class("title-4");
+    value.set_xalign(0.0);
+    value.set_ellipsize(pango::EllipsizeMode::End);
+    container.append(&name);
+    container.append(&value);
+    (container, value)
+}
+
+fn add_watch_row(
+    list: &ListBox,
+    symbol: &str,
+    rows: &Rc<RefCell<HashMap<String, ListBoxRow>>>,
+) -> ListBoxRow {
+    let row = ListBoxRow::new();
+    row.set_widget_name(symbol);
+    let label = Label::new(Some(symbol));
+    label.set_xalign(0.0);
+    label.add_css_class("monospace");
+    label.set_margin_top(7);
+    label.set_margin_bottom(7);
+    label.set_margin_start(12);
+    label.set_margin_end(12);
+    row.set_child(Some(&label));
+    list.append(&row);
+    rows.borrow_mut().insert(symbol.to_string(), row.clone());
+    row
+}
+
+fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
+    match update {
+        Update::Session { mode, source, live } => {
+            if live {
+                ui.badge
+                    .set_markup("<span foreground=\"#ef5350\" weight=\"bold\">LIVE</span>");
+            } else {
+                ui.badge
+                    .set_markup("<span foreground=\"#26a69a\" weight=\"bold\">PAPER</span>");
+            }
+            ui.subtitle.set_text(&format!("{mode} · {source}"));
+        }
+        Update::Loading { symbol, timeframe } => {
+            state.borrow_mut().loading = true;
+            ui.symbol_label.set_text(&symbol);
+            ui.status
+                .set_text(&format!("Loading {symbol} {}…", timeframe.as_api()));
+            ui.chart.queue_draw();
+        }
+        Update::Bars {
+            symbol,
+            timeframe,
+            bars,
+            at,
+        } => {
+            let count = bars.len();
+            let (current, status_text) = {
+                let mut state = state.borrow_mut();
+                let current = state.selected == symbol && state.timeframe == timeframe;
+                let key = (symbol, timeframe);
+                // Keep a live tail that is newer than the REST snapshot; otherwise
+                // the 20s reconciliation would erase the forming candle.
+                let live_tail = state
+                    .bars
+                    .get(&key)
+                    .and_then(|series| series.last().cloned());
+                state.bars.insert(key.clone(), bars);
+                if let Some(tail) = live_tail {
+                    if let Some(series) = state.bars.get_mut(&key) {
+                        if series.last().map(|bar| bar.time) < Some(tail.time) {
+                            series.push(tail);
+                        }
+                    }
+                }
+                if current {
+                    state.loading = false;
+                    state.status = format!("{count} bars · updated {} ET", alpa_chart::et_hms(at));
+                }
+                (current, state.status.clone())
+            };
+            if current {
+                ui.status.set_text(&status_text);
+                ui.chart.queue_draw();
+            }
+        }
+        Update::Snapshot(snapshot) => {
+            update_snapshot(ui, &snapshot);
+        }
+        Update::Trade {
+            symbol,
+            price,
+            time,
+        } => {
+            let mut state = state.borrow_mut();
+            if state.selected != symbol {
+                return;
+            }
+            let timeframe = state.timeframe;
+            tracing::trace!(%symbol, %price, ?time, ?timeframe, "live trade");
+            if let Some(bars) = state.bars.get_mut(&(symbol.clone(), timeframe)) {
+                alpa_chart::merge_trade(bars, time, price, timeframe);
+                tracing::trace!(len = bars.len(), last = ?bars.last().map(|bar| (bar.time, bar.open, bar.close)), "after trade merge");
+            }
+            if timeframe != Timeframe::Min1 {
+                if let Some(bars) = state.bars.get_mut(&(symbol.clone(), Timeframe::Min1)) {
+                    alpa_chart::merge_trade(bars, time, price, Timeframe::Min1);
+                }
+            }
+            drop(state);
+            ui.chart.queue_draw();
+        }
+        Update::LiveBar { symbol, bar } => {
+            let mut state = state.borrow_mut();
+            if state.selected != symbol {
+                return;
+            }
+            let timeframe = state.timeframe;
+            tracing::trace!(%symbol, bar_time = ?bar.time, close = %bar.close, ?timeframe, "live bar");
+            if let Some(bars) = state.bars.get_mut(&(symbol.clone(), timeframe)) {
+                alpa_chart::merge_live_bar(bars, bar.clone(), timeframe);
+                tracing::trace!(len = bars.len(), last = ?bars.last().map(|bar| (bar.time, bar.open, bar.close)), "after bar merge");
+            }
+            if timeframe != Timeframe::Min1 {
+                if let Some(bars) = state.bars.get_mut(&(symbol.clone(), Timeframe::Min1)) {
+                    alpa_chart::merge_live_bar(bars, bar.clone(), Timeframe::Min1);
+                }
+            }
+            drop(state);
+            ui.chart.queue_draw();
+        }
+        Update::StreamStatus(status) => {
+            tracing::debug!(?status, "stream status");
+            set_connection(&ui.connection, &status);
+        }
+        Update::Error(message) => {
+            ui.status.set_markup(&format!(
+                "<span foreground=\"#ef5350\">{}</span>",
+                glib::markup_escape_text(&message)
+            ));
+        }
+        Update::AuthError { message, hint } => {
+            state.borrow_mut().loading = false;
+            ui.error_body
+                .set_text(&format!("{message}\n\n{}", hint.unwrap_or_default()));
+            ui.stack.set_visible_child_name("error");
+        }
+    }
+}
+
+fn update_snapshot(ui: &Ui, snapshot: &Snapshot) {
+    ui.positions.set_text(&snapshot.positions.len().to_string());
+    if let Some(account) = &snapshot.account {
+        ui.equity.set_text(&money(account.equity));
+        ui.buying_power.set_text(&money(account.buying_power));
+        let pl = account.day_pl();
+        let color = if pl.unwrap_or_default() >= Decimal::ZERO {
+            "#26a69a"
+        } else {
+            "#ef5350"
+        };
+        ui.day_pl.set_markup(&format!(
+            "<span foreground=\"{color}\">{}</span>",
+            signed(pl)
+        ));
+    }
+    if let Some(clock) = snapshot.clock {
+        ui.market
+            .set_text(if clock.is_open { "Open" } else { "Closed" });
+    }
+
+    fill_positions(&ui.positions_list, &snapshot.positions);
+    ui.positions_tab
+        .set_text(&format!("Positions ({})", snapshot.positions.len()));
+    fill_orders(&ui.orders_list, &snapshot.orders);
+    ui.orders_tab
+        .set_text(&format!("Orders ({})", snapshot.orders.len()));
+}
+
+fn money(value: Option<Decimal>) -> String {
+    value
+        .map(|value| format!("{value:.2}"))
+        .unwrap_or_else(|| "—".to_string())
+}
+
+fn signed(value: Option<Decimal>) -> String {
+    value
+        .map(|value| format!("{value:+.2}"))
+        .unwrap_or_else(|| "—".to_string())
+}
+
+#[derive(Clone)]
+struct Cell {
+    text: String,
+    width: i32,
+    right: bool,
+    color: Option<&'static str>,
+}
+
+impl Cell {
+    fn new(text: impl Into<String>, width: i32, right: bool) -> Self {
+        Self {
+            text: text.into(),
+            width,
+            right,
+            color: None,
+        }
+    }
+
+    fn colored(text: impl Into<String>, width: i32, right: bool, color: &'static str) -> Self {
+        Self {
+            text: text.into(),
+            width,
+            right,
+            color: Some(color),
+        }
+    }
+}
+
+fn position_columns() -> Vec<Cell> {
+    vec![
+        Cell::new("SYMBOL", 64, false),
+        Cell::new("SIDE", 44, false),
+        Cell::new("QTY", 56, true),
+        Cell::new("AVG", 70, true),
+        Cell::new("LAST", 70, true),
+        Cell::new("MKT VAL", 90, true),
+        Cell::new("UNREAL", 84, true),
+        Cell::new("P&L%", 64, true),
+    ]
+}
+
+fn order_columns() -> Vec<Cell> {
+    vec![
+        Cell::new("SYMBOL", 64, false),
+        Cell::new("SIDE", 44, false),
+        Cell::new("TYPE", 64, false),
+        Cell::new("QTY", 56, true),
+        Cell::new("FILLED", 56, true),
+        Cell::new("LIMIT", 70, true),
+        Cell::new("STATUS", 96, false),
+        Cell::new("SUBMITTED", 120, false),
+    ]
+}
+
+fn table_page(columns: &[Cell]) -> (gtk4::Box, ListBox) {
+    let header = table_grid(columns, true);
+    let separator = gtk4::Separator::new(Orientation::Horizontal);
+    let list = ListBox::new();
+    list.set_selection_mode(gtk4::SelectionMode::Single);
+
+    let scroll = gtk4::ScrolledWindow::new();
+    scroll.set_child(Some(&list));
+    scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
+    scroll.set_vexpand(true);
+
+    let container = gtk4::Box::new(Orientation::Vertical, 0);
+    container.append(&header);
+    container.append(&separator);
+    container.append(&scroll);
+    (container, list)
+}
+
+fn table_grid(cells: &[Cell], header: bool) -> gtk4::Grid {
+    let grid = gtk4::Grid::new();
+    grid.set_column_spacing(10);
+    grid.set_hexpand(true);
+    grid.set_margin_start(12);
+    grid.set_margin_end(12);
+    grid.set_margin_top(if header { 6 } else { 2 });
+    grid.set_margin_bottom(if header { 4 } else { 2 });
+
+    let last = cells.len().saturating_sub(1);
+    for (index, cell) in cells.iter().enumerate() {
+        let label = Label::new(None);
+        if header {
+            label.set_text(&cell.text);
+            label.add_css_class("caption-heading");
+            label.add_css_class("dim-label");
+        } else if let Some(color) = cell.color {
+            label.set_markup(&format!(
+                "<span foreground=\"{color}\">{}</span>",
+                glib::markup_escape_text(&cell.text)
+            ));
+        } else {
+            label.set_text(&cell.text);
+        }
+        label.set_xalign(if cell.right { 1.0 } else { 0.0 });
+        label.set_size_request(cell.width, -1);
+        label.set_ellipsize(pango::EllipsizeMode::End);
+        if !header {
+            label.add_css_class("monospace");
+        }
+        if index == last {
+            label.set_hexpand(true);
+        }
+        grid.attach(&label, index as i32, 0, 1, 1);
+    }
+    grid
+}
+
+fn clear_list(list: &ListBox) {
+    while let Some(child) = list.first_child() {
+        list.remove(&child);
+    }
+}
+
+fn add_empty_row(list: &ListBox, text: &str) {
+    let row = ListBoxRow::new();
+    row.set_selectable(false);
+    row.set_activatable(false);
+    let label = Label::new(Some(text));
+    label.add_css_class("dim-label");
+    label.set_xalign(0.0);
+    label.set_margin_top(12);
+    label.set_margin_bottom(12);
+    label.set_margin_start(12);
+    row.set_child(Some(&label));
+    list.append(&row);
+}
+
+fn fill_positions(list: &ListBox, positions: &[Position]) {
+    clear_list(list);
+    if positions.is_empty() {
+        add_empty_row(list, "No open positions");
+        return;
+    }
+
+    let mut sorted: Vec<&Position> = positions.iter().collect();
+    sorted.sort_by(|a, b| {
+        b.market_value
+            .unwrap_or_default()
+            .abs()
+            .cmp(&a.market_value.unwrap_or_default().abs())
+    });
+
+    for position in sorted {
+        let pl = position.unrealized_pl.unwrap_or_default();
+        let color = if pl >= Decimal::ZERO {
+            "#26a69a"
+        } else {
+            "#ef5350"
+        };
+        let plpc = position.unrealized_plpc.unwrap_or_default() * Decimal::from(100);
+
+        let cells = vec![
+            Cell::new(position.symbol.to_string(), 64, false),
+            Cell::new(
+                position.side.clone().unwrap_or_else(|| "long".to_string()),
+                44,
+                false,
+            ),
+            Cell::new(format_qty(position.qty), 56, true),
+            Cell::new(money(position.avg_entry_price), 70, true),
+            Cell::new(money(position.current_price), 70, true),
+            Cell::new(money(position.market_value), 90, true),
+            Cell::colored(signed(Some(pl)), 84, true, color),
+            Cell::colored(format!("{plpc:+.2}%"), 64, true, color),
+        ];
+
+        let row = ListBoxRow::new();
+        row.set_widget_name(position.symbol.as_str());
+        row.set_child(Some(&table_grid(&cells, false)));
+        list.append(&row);
+    }
+    list.unselect_all();
+}
+
+fn fill_orders(list: &ListBox, orders: &[Order]) {
+    clear_list(list);
+    if orders.is_empty() {
+        add_empty_row(list, "No open orders");
+        return;
+    }
+
+    let mut sorted: Vec<&Order> = orders.iter().collect();
+    sorted.sort_by_key(|order| std::cmp::Reverse(order.submitted_at));
+
+    for order in sorted {
+        let status = order.status.clone().unwrap_or(OrderStatus::Unknown);
+        let status_text = status.to_string();
+        let status_cell = match status {
+            OrderStatus::Filled => Cell::colored(status_text, 96, false, "#26a69a"),
+            OrderStatus::Rejected | OrderStatus::Canceled | OrderStatus::Expired => {
+                Cell::colored(status_text, 96, false, "#ef5350")
+            }
+            _ => Cell::new(status_text, 96, false),
+        };
+
+        let cells = vec![
+            Cell::new(order.symbol.to_string(), 64, false),
+            Cell::new(order.side.to_string(), 44, false),
+            Cell::new(order.order_type.to_string(), 64, false),
+            Cell::new(format_qty(order.qty.unwrap_or_default()), 56, true),
+            Cell::new(format_qty(order.filled_qty.unwrap_or_default()), 56, true),
+            Cell::new(money(order.limit_price), 70, true),
+            status_cell,
+            Cell::new(
+                order
+                    .submitted_at
+                    .map(alpa_chart::et_datetime)
+                    .unwrap_or_else(|| "—".to_string()),
+                120,
+                false,
+            ),
+        ];
+
+        let row = ListBoxRow::new();
+        row.set_widget_name(order.symbol.as_str());
+        row.set_child(Some(&table_grid(&cells, false)));
+        list.append(&row);
+    }
+    list.unselect_all();
+}
+
+fn format_qty(value: Decimal) -> String {
+    value.normalize().to_string()
+}
+
+fn set_connection(label: &Label, status: &StreamState) {
+    let (text, color, tooltip) = match status {
+        StreamState::Connecting => (
+            "● connecting",
+            "#e0a030",
+            "Connecting to the market-data stream".to_string(),
+        ),
+        StreamState::Live => (
+            "● live",
+            "#26a69a",
+            "Streaming live trades and 1-minute bars".to_string(),
+        ),
+        StreamState::Reconnecting { attempt, delay_ms } => (
+            "● reconnecting",
+            "#e0a030",
+            format!("Reconnect attempt {attempt} in {delay_ms}ms"),
+        ),
+        StreamState::Offline(message) => ("● offline", "#ef5350", message.clone()),
+    };
+    label.set_markup(&format!("<span foreground=\"{color}\">{text}</span>"));
+    label.set_tooltip_text(Some(&tooltip));
+}

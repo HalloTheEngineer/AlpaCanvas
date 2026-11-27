@@ -1,0 +1,274 @@
+#[cfg(feature = "gui")]
+mod gui;
+
+mod commands;
+mod login;
+mod render;
+
+use alpa_client::{Backend, EnvSnapshot, Error, Paths, ResolveOptions};
+use clap::{Parser, Subcommand, ValueEnum};
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum BackendArg {
+    Auto,
+    Keyring,
+    File,
+}
+
+impl From<BackendArg> for Backend {
+    fn from(value: BackendArg) -> Self {
+        match value {
+            BackendArg::Auto => Self::Auto,
+            BackendArg::Keyring => Self::Keyring,
+            BackendArg::File => Self::File,
+        }
+    }
+}
+
+#[derive(Parser)]
+#[command(
+    name = "alpa",
+    version,
+    about = "Read-only Alpaca desktop and CLI dashboard",
+    long_about = "Read-only Alpaca dashboard with a native GTK4 chart, positions, open \
+                  orders, and live market data. Order entry is deliberately absent."
+)]
+struct Cli {
+    /// Config directory (default: ~/.config/alpa)
+    #[arg(long, global = true)]
+    config_dir: Option<PathBuf>,
+
+    /// Profile to use
+    #[arg(long, short, global = true)]
+    profile: Option<String>,
+
+    /// Secret storage backend
+    #[arg(long, global = true, value_enum, default_value_t = BackendArg::Auto)]
+    secrets: BackendArg,
+
+    /// Machine-readable JSON output
+    #[arg(long, global = true)]
+    json: bool,
+
+    /// Verbose logs on stderr
+    #[arg(long, short, global = true)]
+    verbose: bool,
+
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Diagnose config, credentials, and connectivity
+    Doctor,
+
+    /// Show the account summary
+    Account,
+
+    /// List open positions
+    Positions,
+
+    /// List orders
+    Orders {
+        /// open, closed, or all
+        #[arg(long, default_value = "open")]
+        status: String,
+    },
+
+    /// Fetch historical bars
+    Bars {
+        symbol: String,
+        #[arg(long, default_value = "1Day")]
+        timeframe: String,
+        #[arg(long, default_value_t = 30)]
+        limit: u32,
+        #[arg(long, default_value = "iex")]
+        feed: String,
+        #[arg(long, default_value = "all")]
+        adjustment: String,
+    },
+
+    /// Show the market clock
+    Clock,
+
+    /// Stream market data over websocket
+    Watch {
+        #[arg(required = true)]
+        symbols: Vec<String>,
+        /// Stop after this many data events
+        #[arg(long, default_value_t = 10)]
+        count: usize,
+        #[arg(long)]
+        trades: bool,
+        #[arg(long)]
+        bars: bool,
+        #[arg(long)]
+        quotes: bool,
+        #[arg(long, default_value = "iex")]
+        feed: String,
+    },
+
+    /// Store API keys in a profile
+    Login {
+        #[arg(long)]
+        live: bool,
+        #[arg(long)]
+        name: Option<String>,
+        #[arg(long)]
+        key: Option<String>,
+        #[arg(long)]
+        secret: Option<String>,
+        #[arg(long)]
+        no_validate: bool,
+    },
+
+    /// Remove a profile
+    Logout { name: Option<String> },
+
+    /// List profiles
+    Profiles,
+
+    /// Set the default profile
+    Switch { name: String },
+
+    /// Print the config directory
+    ConfigPath,
+
+    /// Open the native chart window
+    Gui,
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    init_tracing(cli.verbose);
+
+    #[cfg(feature = "gui")]
+    if matches!(&cli.command, Command::Gui) {
+        let options = gui::GuiOptions {
+            profile: cli.profile.clone(),
+            config_dir: cli.config_dir.clone(),
+            backend: cli.secrets.into(),
+        };
+        return finish(gui::run(options));
+    }
+
+    let runtime = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            eprintln!("error: could not start async runtime: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    finish(runtime.block_on(run(cli)))
+}
+
+fn finish(result: Result<(), Error>) -> ExitCode {
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("error: {error}");
+            if let Some(hint) = error.hint() {
+                eprintln!("hint: {hint}");
+            }
+            if error.is_auth() {
+                ExitCode::from(2)
+            } else {
+                ExitCode::from(1)
+            }
+        }
+    }
+}
+
+#[cfg(feature = "gui")]
+fn gui_unavailable() -> Result<(), Error> {
+    unreachable!("the GUI is handled before the async runtime starts")
+}
+
+#[cfg(not(feature = "gui"))]
+fn gui_unavailable() -> Result<(), Error> {
+    Err(Error::Config(
+        "this build has no GUI support; rebuild with --features gui".to_string(),
+    ))
+}
+
+async fn run(cli: Cli) -> Result<(), Error> {
+    let options = ResolveOptions {
+        profile: cli.profile,
+        config_dir: cli.config_dir,
+        backend: cli.secrets.into(),
+        env: EnvSnapshot::from_process(),
+    };
+    let json = cli.json;
+
+    match cli.command {
+        Command::Doctor => commands::doctor(&options, json).await,
+        Command::Account => commands::account(&options, json).await,
+        Command::Positions => commands::positions(&options, json).await,
+        Command::Orders { status } => commands::orders(&options, &status, json).await,
+        Command::Bars {
+            symbol,
+            timeframe,
+            limit,
+            feed,
+            adjustment,
+        } => {
+            commands::bars(
+                &options,
+                &symbol,
+                &timeframe,
+                limit,
+                &feed,
+                &adjustment,
+                json,
+            )
+            .await
+        }
+        Command::Clock => commands::clock(&options, json).await,
+        Command::Watch {
+            symbols,
+            count,
+            trades,
+            bars,
+            quotes,
+            feed,
+        } => commands::watch(&options, &symbols, count, trades, bars, quotes, &feed).await,
+        Command::Login {
+            live,
+            name,
+            key,
+            secret,
+            no_validate,
+        } => login::login(&options, live, name, key, secret, no_validate).await,
+        Command::Logout { name } => login::logout(&options, name),
+        Command::Profiles => login::profiles(&options, json),
+        Command::Switch { name } => login::switch(&options, &name),
+        Command::ConfigPath => {
+            let paths = Paths::discover(options.config_dir.clone(), options.env.config_dir.clone());
+            println!("{}", paths.root().display());
+            Ok(())
+        }
+        Command::Gui => gui_unavailable(),
+    }
+}
+
+fn init_tracing(verbose: bool) {
+    let default = if verbose {
+        "alpa=debug,alpa_client=debug"
+    } else {
+        "alpa=warn,alpa_client=warn"
+    };
+    let filter =
+        tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| default.into());
+    tracing_subscriber::fmt()
+        .with_env_filter(filter)
+        .with_writer(std::io::stderr)
+        .without_time()
+        .init();
+}

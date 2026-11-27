@@ -1,0 +1,12 @@
+[package]
+name = "alpa-chart"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+alpa-domain = { path = "../domain" }
+chrono.workspace = true
+chrono-tz.workspace = true
+rust_decimal.workspace = true

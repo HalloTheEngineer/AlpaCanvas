@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=AlpaCanvas
+GenericName=Trading Dashboard
+Comment=Read-only Alpaca trading dashboard
+Exec=alpa-canvas gui
+Icon=markets.alphacanvas.AlpaCanvas
+Terminal=false
+Categories=Finance;Office;
+Keywords=stocks;trading;alpaca;market;finance;
+StartupNotify=true
+StartupWMClass=AlpaCanvas

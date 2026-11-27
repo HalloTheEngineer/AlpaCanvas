@@ -1,0 +1,134 @@
+# AlpaCanvas
+
+A native Alpaca trading dashboard built as a headless core plus thin shells.
+Linux-first, Rust, GTK4, no webview.
+
+**Status: M4.** Read-only by construction — there is no order-submission code
+in this workspace. Authentication, REST reads, websocket smoke tests, and a
+native candlestick chart are implemented.
+
+![AlpaCanvas with synthetic fixture data](docs/screenshot.png)
+
+## Layout
+
+| Path | Purpose |
+|---|---|
+| `crates/domain` | Market/account types. Decimal money, no I/O. |
+| `crates/alpaca` | Auth resolution, secret storage, REST + websocket clients. |
+| `crates/chart` | Pure chart geometry: scales, candles, ticks, hit-testing. |
+| `apps/alpaca` | `alpa` binary: CLI commands and the GTK4 desktop shell. |
+
+## Build
+
+```bash
+cargo build                 # includes the GUI
+cargo build --no-default-features   # headless CLI only, no GTK
+cargo test
+```
+
+## Install
+
+Local (installs the binary, launcher, desktop entry, metadata, and icon):
+
+```bash
+cargo build --release
+packaging/install-local.sh
+alpa-canvas gui
+```
+
+This installs under `~/.local` by default; override with `PREFIX=/usr/local`.
+Make sure `~/.local/bin` is on `PATH`.
+
+Flatpak instructions and the manifest live in
+[`packaging/`](packaging/README.md). The release binary is a stripped 13 MB
+x86-64 ELF built with thin LTO.
+
+## Authenticate
+
+```bash
+alpa login                 # prompts for API key + secret, paper account
+alpa login --live          # same, live account
+alpa doctor                # config, credential source, connectivity
+```
+
+Environment keys override profiles:
+
+```bash
+export ALPACA_API_KEY=PK...
+export ALPACA_SECRET_KEY=...
+alpa account
+```
+
+Precedence is atomic: env key pair → profile OAuth token → profile key pair.
+Paper is the default; only `ALPACA_LIVE_TRADE=true` (exact value) or
+`live = true` in a profile selects the live API.
+
+## Native window
+
+```bash
+alpa gui
+```
+
+- Watchlist with symbol search (press Enter to add)
+- Candlesticks and volume for 1Min / 5Min / 15Min / 1Hour / 1Day
+- Crosshair with OHLCV readout and price/time tags
+- Scroll to zoom, drag to pan
+- Account strip: equity, day P&L, buying power, positions, market clock
+- Positions and open-orders tables with live P&L; click a position (or
+  double-click an order) to load its chart
+- Live trades and 1-minute bars over WebSocket, aggregated client-side into
+  5m / 15m / 1h / 1D candles, with a connection indicator
+- REST reconciliation every 20 seconds (the chart keeps working if the stream
+  drops)
+
+The chart uses IEX by default (free plan). SIP requires a market-data
+subscription.
+
+## CLI
+
+```bash
+alpa account
+alpa positions
+alpa orders --status open
+alpa bars AAPL --timeframe 1Day --limit 30
+alpa clock
+alpa watch AAPL MSFT --trades --count 5
+```
+
+Add `--json` to any read command.
+
+## Offline UI development
+
+The screenshot and layout tests can be reproduced without credentials using the
+bundled mock server (synthetic data, fixed seed):
+
+```bash
+python3 tools/mock_alpaca.py &   # requires the Python `websockets` package
+export ALPACA_API_KEY=PKMOCK ALPACA_SECRET_KEY=SKMOCK
+export ALPACA_BASE_URL=http://127.0.0.1:8765
+export ALPACA_DATA_URL=http://127.0.0.1:8765
+export ALPACA_STREAM_URL=ws://127.0.0.1:8766
+alpa gui
+```
+
+## Storage
+
+- `~/.config/alpa/config.toml` (overridable with `ALPA_CONFIG_DIR`)
+- `~/.config/alpa/profiles/<name>.toml`
+- Secrets go to the OS keyring (Secret Service on Linux). When no keyring is
+  reachable, the client falls back to a `0600` file and prints a warning.
+  Force either backend with `--secrets keyring|file` or `ALPA_SECRET_BACKEND`.
+  The chosen backend is recorded in the profile so later `auto` runs read the
+  same store.
+
+See [`docs/auth.md`](docs/auth.md) for the auth design and how it compares to
+Alpaca's official CLI.
+
+## Notes
+
+- OAuth tokens work for REST but **cannot** authenticate market-data
+  websockets; streaming requires API keys.
+- Historical charts should use `feed=iex` on the free plan.
+- `unrealized_plpc` from Alpaca is a fraction; renderers multiply by 100.
+- The screenshot uses a local mock server with synthetic bars; it is not
+  investment data.

@@ -1,0 +1,38 @@
+//! Lenient decimal deserialization.
+//!
+//! Alpaca sends decimal fields as strings (`"123.45"`) but a few endpoints use
+//! JSON numbers. We accept both and reject anything lossy.
+
+use rust_decimal::Decimal;
+use serde::{Deserialize, Deserializer};
+use serde_json::Value;
+use std::str::FromStr;
+
+/// Deserialize an optional decimal from a string, number, or null.
+pub fn opt<'de, D>(deserializer: D) -> Result<Option<Decimal>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = Option::<Value>::deserialize(deserializer)?;
+    match value {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) if s.trim().is_empty() => Ok(None),
+        Some(Value::String(s)) => Decimal::from_str(s.trim())
+            .map(Some)
+            .map_err(serde::de::Error::custom),
+        Some(Value::Number(n)) => Decimal::from_str(&n.to_string())
+            .map(Some)
+            .map_err(serde::de::Error::custom),
+        Some(other) => Err(serde::de::Error::custom(format!(
+            "expected a decimal string or number, got {other}"
+        ))),
+    }
+}
+
+/// Deserialize a required decimal from a string or number.
+pub fn required<'de, D>(deserializer: D) -> Result<Decimal, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    opt(deserializer)?.ok_or_else(|| serde::de::Error::custom("missing decimal value"))
+}

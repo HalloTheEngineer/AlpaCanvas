@@ -1,0 +1,17 @@
+{
+  "asset_id": "b0b6dd9d-8b9b-48a9-ba46-53ee0786d0cf",
+  "symbol": "AAPL",
+  "exchange": "NASDAQ",
+  "asset_class": "us_equity",
+  "qty": "10",
+  "qty_available": "10",
+  "avg_entry_price": "180.25",
+  "side": "long",
+  "market_value": "1912.50",
+  "cost_basis": "1802.50",
+  "unrealized_pl": "110.00",
+  "unrealized_plpc": "0.0610",
+  "current_price": "191.25",
+  "lastday_price": "189.00",
+  "change_today": "0.0119"
+}

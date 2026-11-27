@@ -1,0 +1,6 @@
+/target
+*.swp
+.DS_Store
+/build-dir/
+/.flatpak-builder/
+/dist/

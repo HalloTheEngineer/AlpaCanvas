@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+# Inside Flatpak, XDG_CONFIG_HOME points at the sandbox's private config dir.
+# The manifest grants access to the host ~/.config/alpa, so point the app there
+# to share profiles with the alpa CLI. Outside Flatpak, keep the defaults.
+if [ -n "${FLATPAK_ID:-}" ] && [ -z "${ALPA_CONFIG_DIR:-}" ]; then
+    ALPA_CONFIG_DIR="$HOME/.config/alpa"
+    export ALPA_CONFIG_DIR
+fi
+dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+if [ "$#" -eq 0 ]; then
+    set -- gui
+fi
+exec "$dir/alpa" "$@"

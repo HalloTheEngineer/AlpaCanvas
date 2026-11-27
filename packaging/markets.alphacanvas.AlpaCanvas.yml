@@ -1,0 +1,43 @@
+app-id: markets.alphacanvas.AlpaCanvas
+runtime: org.gnome.Platform
+runtime-version: "49"
+sdk: org.gnome.Sdk
+command: alpa-canvas
+
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+
+finish-args:
+  - --share=network
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  - --talk-name=org.freedesktop.secrets
+  - --filesystem=xdg-config/alpa:create
+
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+  env:
+    CARGO_HOME: /run/build/alpacanvas/cargo
+  # Flathub requires vendored crates instead. For local builds this lets Cargo
+  # fetch dependencies; see packaging/README.md.
+  build-args:
+    - --share=network
+
+modules:
+  - name: alpacanvas
+    buildsystem: simple
+    build-commands:
+      - cargo build --release --locked
+      - install -Dm755 target/release/alpa /app/bin/alpa
+      - install -Dm755 packaging/alpa-canvas /app/bin/alpa-canvas
+      - install -Dm644 packaging/markets.alphacanvas.AlpaCanvas.desktop /app/share/applications/markets.alphacanvas.AlpaCanvas.desktop
+      - install -Dm644 packaging/markets.alphacanvas.AlpaCanvas.metainfo.xml /app/share/metainfo/markets.alphacanvas.AlpaCanvas.metainfo.xml
+      - install -Dm644 packaging/markets.alphacanvas.AlpaCanvas.svg /app/share/icons/hicolor/scalable/apps/markets.alphacanvas.AlpaCanvas.svg
+    sources:
+      - type: dir
+        path: ..
+        skip:
+          - target
+          - .git

@@ -1,0 +1,295 @@
+//! Typed REST client for the Alpaca trading and market-data APIs.
+
+use crate::{
+    auth::Auth,
+    error::{api_error, Error, Result},
+};
+use alpa_domain::{
+    Account, Adjustment, Bar, BarsResponse, Clock, Feed, Order, OrderStatusFilter, Position,
+    Symbol, Timeframe,
+};
+use reqwest::{
+    header::{HeaderMap, RETRY_AFTER},
+    Client, StatusCode, Url,
+};
+use serde::de::DeserializeOwned;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+const TIMEOUT: Duration = Duration::from_secs(30);
+const MAX_ATTEMPTS: u32 = 3;
+
+pub struct AlpacaClient {
+    http: Client,
+    auth: Auth,
+}
+
+impl AlpacaClient {
+    pub fn new(auth: Auth) -> Result<Self> {
+        let user_agent = format!("alpa/{}", env!("CARGO_PKG_VERSION"));
+        let http = Client::builder()
+            .timeout(TIMEOUT)
+            .user_agent(user_agent)
+            .build()?;
+        Ok(Self { http, auth })
+    }
+
+    pub fn auth(&self) -> &Auth {
+        &self.auth
+    }
+
+    pub async fn account(&self) -> Result<Account> {
+        self.get(&self.auth.base_url, "/v2/account", &[]).await
+    }
+
+    pub async fn positions(&self) -> Result<Vec<Position>> {
+        self.get(&self.auth.base_url, "/v2/positions", &[]).await
+    }
+
+    pub async fn orders(&self, filter: OrderStatusFilter) -> Result<Vec<Order>> {
+        let query = [("status", filter.as_api().to_string())];
+        self.get(&self.auth.base_url, "/v2/orders", &query).await
+    }
+
+    pub async fn clock(&self) -> Result<Clock> {
+        self.get(&self.auth.base_url, "/v2/clock", &[]).await
+    }
+
+    pub async fn bars(&self, symbol: &Symbol, query: &BarsQuery) -> Result<Vec<Bar>> {
+        let mut params: Vec<(&str, String)> = vec![
+            ("timeframe", query.timeframe.as_api().to_string()),
+            ("limit", query.limit.to_string()),
+            ("feed", query.feed.as_api().to_string()),
+            ("adjustment", query.adjustment.as_api().to_string()),
+            ("sort", "asc".to_string()),
+        ];
+        if let Some(start) = query.start {
+            params.push(("start", start.to_rfc3339()));
+        }
+        if let Some(end) = query.end {
+            params.push(("end", end.to_rfc3339()));
+        }
+
+        let path = format!("/v2/stocks/{}/bars", symbol.as_str());
+        let response: BarsResponse = self.get(&self.auth.data_url, &path, &params).await?;
+        Ok(response.bars)
+    }
+
+    async fn get<T>(&self, base: &Url, path: &str, query: &[(&str, String)]) -> Result<T>
+    where
+        T: DeserializeOwned,
+    {
+        let url = Url::parse(&format!("{}{}", base.as_str().trim_end_matches('/'), path))
+            .map_err(|e| Error::Config(format!("invalid request URL: {e}")))?;
+
+        let mut attempt = 0;
+        loop {
+            let request = self.auth.apply(self.http.get(url.clone()).query(query));
+
+            match request.send().await {
+                Ok(response) => {
+                    let status = response.status();
+                    let retry_after = retry_after(response.headers());
+                    let body = response.bytes().await.map_err(Error::Network)?;
+
+                    if status.is_success() {
+                        if body.is_empty() {
+                            return serde_json::from_str("null").map_err(Error::Decode);
+                        }
+                        return serde_json::from_slice(&body).map_err(Error::Decode);
+                    }
+
+                    let error = api_error(status.as_u16(), &body, retry_after);
+                    if is_transient(status) && attempt + 1 < MAX_ATTEMPTS {
+                        let delay = backoff(attempt, retry_after);
+                        tracing::warn!(
+                            path,
+                            status = status.as_u16(),
+                            retry_in_ms = delay.as_millis() as u64,
+                            "retrying request"
+                        );
+                        tokio::time::sleep(delay).await;
+                        attempt += 1;
+                        continue;
+                    }
+                    return Err(error);
+                }
+                Err(source)
+                    if (source.is_timeout() || source.is_connect())
+                        && attempt + 1 < MAX_ATTEMPTS =>
+                {
+                    let delay = backoff(attempt, None);
+                    tracing::warn!(
+                        path,
+                        retry_in_ms = delay.as_millis() as u64,
+                        error = %source,
+                        "retrying request"
+                    );
+                    tokio::time::sleep(delay).await;
+                    attempt += 1;
+                }
+                Err(source) => return Err(Error::Network(source)),
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct BarsQuery {
+    pub timeframe: Timeframe,
+    pub limit: u32,
+    pub feed: Feed,
+    pub adjustment: Adjustment,
+    pub start: Option<chrono::DateTime<chrono::Utc>>,
+    pub end: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+impl Default for BarsQuery {
+    fn default() -> Self {
+        Self {
+            timeframe: Timeframe::Day1,
+            limit: 30,
+            feed: Feed::Iex,
+            adjustment: Adjustment::All,
+            start: None,
+            end: None,
+        }
+    }
+}
+
+fn is_transient(status: StatusCode) -> bool {
+    status == StatusCode::TOO_MANY_REQUESTS || status.is_server_error()
+}
+
+fn retry_after(headers: &HeaderMap) -> Option<Duration> {
+    let raw = headers.get(RETRY_AFTER)?.to_str().ok()?;
+    raw.parse::<u64>()
+        .ok()
+        .map(|secs| Duration::from_secs(secs.min(30)))
+}
+
+fn backoff(attempt: u32, retry_after: Option<Duration>) -> Duration {
+    if let Some(delay) = retry_after {
+        return delay;
+    }
+    let base_ms = 500u64.saturating_mul(1u64 << attempt.min(4));
+    let jitter = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| u64::from(d.subsec_nanos()) % 250)
+        .unwrap_or(0);
+    Duration::from_millis(base_ms + jitter)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::auth::{AuthSource, Credentials, EnvSnapshot};
+    use crate::secrets::SecretString;
+
+    fn auth() -> Auth {
+        Auth::from_credentials(
+            "test",
+            false,
+            Credentials::ApiKey {
+                key: SecretString::new("PK"),
+                secret: SecretString::new("SECRET"),
+            },
+            AuthSource::ProfileApiKey,
+            &EnvSnapshot::default(),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn client_uses_configured_base_urls() {
+        let client = AlpacaClient::new(auth()).unwrap();
+        assert_eq!(
+            client.auth().base_url.host_str(),
+            Some("paper-api.alpaca.markets")
+        );
+        assert_eq!(
+            client.auth().data_url.host_str(),
+            Some("data.alpaca.markets")
+        );
+    }
+
+    async fn capture_request(credentials: Credentials) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut buffer = vec![0u8; 8192];
+            let read = socket.read(&mut buffer).await.unwrap();
+            let request = String::from_utf8_lossy(&buffer[..read]).to_string();
+
+            let body = r#"{"id":"test-account"}"#;
+            let response = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            socket.write_all(response.as_bytes()).await.unwrap();
+            socket.flush().await.ok();
+            request
+        });
+
+        let auth = Auth::from_credentials(
+            "test",
+            false,
+            credentials,
+            AuthSource::ProfileApiKey,
+            &EnvSnapshot {
+                base_url: Some(format!("http://{addr}")),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let client = AlpacaClient::new(auth).unwrap();
+        client.account().await.unwrap();
+        server.await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn api_keys_use_apca_headers() {
+        let request = capture_request(Credentials::ApiKey {
+            key: SecretString::new("PK_TEST"),
+            secret: SecretString::new("SECRET_TEST"),
+        })
+        .await;
+        let lower = request.to_ascii_lowercase();
+        assert!(request.starts_with("GET /v2/account "), "{request}");
+        assert!(lower.contains("apca-api-key-id: pk_test"), "{request}");
+        assert!(
+            lower.contains("apca-api-secret-key: secret_test"),
+            "{request}"
+        );
+        assert!(!lower.contains("authorization:"), "{request}");
+    }
+
+    #[tokio::test]
+    async fn oauth_uses_bearer_header() {
+        let request = capture_request(Credentials::OAuth {
+            token: SecretString::new("OAUTH_TOKEN"),
+            scopes: None,
+        })
+        .await;
+        let lower = request.to_ascii_lowercase();
+        assert!(
+            lower.contains("authorization: bearer oauth_token"),
+            "{request}"
+        );
+        assert!(!lower.contains("apca-api-key-id"), "{request}");
+    }
+
+    #[test]
+    fn backoff_honors_retry_after() {
+        assert_eq!(
+            backoff(0, Some(Duration::from_secs(2))),
+            Duration::from_secs(2)
+        );
+        assert!(backoff(0, None) >= Duration::from_millis(500));
+    }
+}

@@ -1,0 +1,497 @@
+//! Pure chart geometry: scales, candle layout, ticks, and hit-testing.
+//!
+//! No GTK, no cairo. The desktop shell turns these shapes into pixels, which
+//! keeps the tricky parts (index-based x axis, price padding, hover mapping)
+//! unit-testable without a display.
+
+pub mod bars;
+
+pub use bars::{bucket_start, merge_live_bar, merge_trade};
+
+use alpa_domain::{Bar, Timeframe};
+use chrono::{DateTime, Utc};
+use chrono_tz::America::New_York;
+
+const LEFT: f64 = 10.0;
+const RIGHT: f64 = 76.0;
+const TOP: f64 = 26.0;
+const BOTTOM: f64 = 26.0;
+const VOLUME_GAP: f64 = 10.0;
+const VOLUME_FRACTION: f64 = 0.18;
+const VOLUME_MIN: f64 = 36.0;
+const VOLUME_MAX: f64 = 110.0;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Rect {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
+impl Rect {
+    pub fn right(&self) -> f64 {
+        self.x + self.w
+    }
+
+    pub fn bottom(&self) -> f64 {
+        self.y + self.h
+    }
+
+    pub fn contains(&self, x: f64, y: f64) -> bool {
+        x >= self.x && x <= self.right() && y >= self.y && y <= self.bottom()
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Candle {
+    pub index: usize,
+    pub center_x: f64,
+    pub body: Rect,
+    pub wick_top: f64,
+    pub wick_bottom: f64,
+    pub up: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct VolumeBar {
+    pub index: usize,
+    pub rect: Rect,
+    pub up: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct PriceTick {
+    pub y: f64,
+    pub price: f64,
+}
+
+#[derive(Debug, Clone)]
+pub struct TimeTick {
+    pub x: f64,
+    pub label: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct ChartLayout {
+    pub plot: Rect,
+    pub volume: Rect,
+    pub candles: Vec<Candle>,
+    pub volume_bars: Vec<VolumeBar>,
+    pub price_ticks: Vec<PriceTick>,
+    pub time_ticks: Vec<TimeTick>,
+    pub lo: f64,
+    pub hi: f64,
+    pub slot: f64,
+    pub candle_width: f64,
+    pub bar_count: usize,
+}
+
+impl ChartLayout {
+    pub fn price_to_y(&self, price: f64) -> f64 {
+        if self.hi <= self.lo {
+            return self.plot.y + self.plot.h / 2.0;
+        }
+        self.plot.y + (self.hi - price) / (self.hi - self.lo) * self.plot.h
+    }
+
+    pub fn y_to_price(&self, y: f64) -> f64 {
+        if self.plot.h <= 0.0 {
+            return self.lo;
+        }
+        let ratio = ((y - self.plot.y) / self.plot.h).clamp(0.0, 1.0);
+        self.hi - ratio * (self.hi - self.lo)
+    }
+
+    /// Index of the candle under the pointer, relative to the rendered slice.
+    pub fn index_at(&self, x: f64, y: f64) -> Option<usize> {
+        if self.bar_count == 0 || self.slot <= 0.0 {
+            return None;
+        }
+        if !self.plot.contains(x, y) && !self.volume.contains(x, y) {
+            return None;
+        }
+        let index = ((x - self.plot.x) / self.slot).floor();
+        if index < 0.0 || index >= self.bar_count as f64 {
+            return None;
+        }
+        Some(index as usize)
+    }
+}
+
+/// Lay out a slice of bars into pixel space. The x axis is bar-index based, so
+/// overnight and weekend gaps do not stretch the chart.
+pub fn layout(bars: &[Bar], width: f64, height: f64, timeframe: Timeframe) -> ChartLayout {
+    let plot_width = (width - LEFT - RIGHT).max(10.0);
+    let plot_height = (height - TOP - BOTTOM).max(10.0);
+    let volume_height = (plot_height * VOLUME_FRACTION).clamp(VOLUME_MIN, VOLUME_MAX);
+    let price_height = (plot_height - volume_height - VOLUME_GAP).max(10.0);
+
+    let plot = Rect {
+        x: LEFT,
+        y: TOP,
+        w: plot_width,
+        h: price_height,
+    };
+    let volume = Rect {
+        x: LEFT,
+        y: plot.y + price_height + VOLUME_GAP,
+        w: plot_width,
+        h: volume_height,
+    };
+
+    if bars.is_empty() || width < 160.0 || height < 140.0 {
+        return ChartLayout {
+            plot,
+            volume,
+            candles: Vec::new(),
+            volume_bars: Vec::new(),
+            price_ticks: Vec::new(),
+            time_ticks: Vec::new(),
+            lo: 0.0,
+            hi: 1.0,
+            slot: 0.0,
+            candle_width: 0.0,
+            bar_count: 0,
+        };
+    }
+
+    let mut lo_raw = f64::INFINITY;
+    let mut hi_raw = f64::NEG_INFINITY;
+    for bar in bars {
+        let low = to_f64(bar.low);
+        let high = to_f64(bar.high);
+        lo_raw = lo_raw.min(low);
+        hi_raw = hi_raw.max(high);
+    }
+    if !lo_raw.is_finite() || !hi_raw.is_finite() {
+        lo_raw = 0.0;
+        hi_raw = 1.0;
+    }
+
+    let span = (hi_raw - lo_raw).abs();
+    let pad = (span * 0.04).max(hi_raw.abs() * 0.002).max(0.01);
+    let lo = lo_raw - pad;
+    let hi = hi_raw + pad;
+    let bar_count = bars.len();
+    let slot = plot_width / bar_count as f64;
+    let candle_width = (slot * 0.62).clamp(1.0, 26.0);
+
+    let mut candles = Vec::with_capacity(bar_count);
+    let mut volume_bars = Vec::with_capacity(bar_count);
+    let max_volume = bars.iter().map(|bar| bar.volume).max().unwrap_or(1).max(1);
+
+    for (index, bar) in bars.iter().enumerate() {
+        let center_x = plot.x + (index as f64 + 0.5) * slot;
+        let open = to_f64(bar.open);
+        let close = to_f64(bar.close);
+        let high = to_f64(bar.high);
+        let low = to_f64(bar.low);
+
+        let open_y = price_to_y(open, lo, hi, &plot);
+        let close_y = price_to_y(close, lo, hi, &plot);
+        let body_top = open_y.min(close_y);
+        let body_height = (open_y - close_y).abs().max(1.0);
+
+        candles.push(Candle {
+            index,
+            center_x,
+            body: Rect {
+                x: center_x - candle_width / 2.0,
+                y: body_top,
+                w: candle_width,
+                h: body_height,
+            },
+            wick_top: price_to_y(high, lo, hi, &plot),
+            wick_bottom: price_to_y(low, lo, hi, &plot),
+            up: close >= open,
+        });
+
+        let volume_height = (bar.volume as f64 / max_volume as f64) * volume.h;
+        volume_bars.push(VolumeBar {
+            index,
+            rect: Rect {
+                x: center_x - candle_width / 2.0,
+                y: volume.y + volume.h - volume_height,
+                w: candle_width,
+                h: volume_height.max(1.0),
+            },
+            up: close >= open,
+        });
+    }
+
+    ChartLayout {
+        plot,
+        volume,
+        candles,
+        volume_bars,
+        price_ticks: price_ticks(lo, hi, &plot),
+        time_ticks: time_ticks(bars, plot_width, slot, &plot, timeframe),
+        lo,
+        hi,
+        slot,
+        candle_width,
+        bar_count,
+    }
+}
+
+fn price_to_y(price: f64, lo: f64, hi: f64, plot: &Rect) -> f64 {
+    if hi <= lo {
+        return plot.y + plot.h / 2.0;
+    }
+    plot.y + (hi - price) / (hi - lo) * plot.h
+}
+
+fn price_ticks(lo: f64, hi: f64, plot: &Rect) -> Vec<PriceTick> {
+    let span = hi - lo;
+    if !span.is_finite() || span <= 0.0 {
+        return Vec::new();
+    }
+    let step = nice_step(span / 5.0);
+    let mut ticks = Vec::new();
+    let mut price = (lo / step).ceil() * step;
+    while price < hi && ticks.len() < 9 {
+        ticks.push(PriceTick {
+            y: price_to_y(price, lo, hi, plot),
+            price,
+        });
+        price += step;
+    }
+    ticks
+}
+
+fn time_ticks(
+    bars: &[Bar],
+    plot_width: f64,
+    slot: f64,
+    plot: &Rect,
+    timeframe: Timeframe,
+) -> Vec<TimeTick> {
+    let target = ((plot_width / 110.0).floor() as usize).clamp(2, 8);
+    let stride = (bars.len() / target).max(1);
+    let mut ticks = Vec::new();
+    for (index, bar) in bars.iter().enumerate() {
+        if index % stride != 0 {
+            continue;
+        }
+        ticks.push(TimeTick {
+            x: plot.x + (index as f64 + 0.5) * slot,
+            label: time_label(bar.time, timeframe),
+        });
+    }
+    ticks
+}
+
+/// Round a raw step up to a human-friendly 1/2/2.5/5 multiple.
+pub fn nice_step(raw: f64) -> f64 {
+    if !raw.is_finite() || raw <= 0.0 {
+        return 1.0;
+    }
+    let exponent = raw.log10().floor();
+    let base = 10f64.powf(exponent);
+    let fraction = raw / base;
+    let nice = if fraction <= 1.0 {
+        1.0
+    } else if fraction <= 2.0 {
+        2.0
+    } else if fraction <= 2.5 {
+        2.5
+    } else if fraction <= 5.0 {
+        5.0
+    } else {
+        10.0
+    };
+    nice * base
+}
+
+pub fn time_label(time: DateTime<Utc>, timeframe: Timeframe) -> String {
+    let et = time.with_timezone(&New_York);
+    match timeframe {
+        Timeframe::Min1
+        | Timeframe::Min5
+        | Timeframe::Min15
+        | Timeframe::Min30
+        | Timeframe::Hour1
+        | Timeframe::Hour4 => et.format("%H:%M").to_string(),
+        Timeframe::Day1 | Timeframe::Week1 => et.format("%b %d").to_string(),
+        Timeframe::Month1 => et.format("%b %y").to_string(),
+    }
+}
+
+pub fn detailed_time_label(time: DateTime<Utc>, timeframe: Timeframe) -> String {
+    let et = time.with_timezone(&New_York);
+    match timeframe {
+        Timeframe::Min1
+        | Timeframe::Min5
+        | Timeframe::Min15
+        | Timeframe::Min30
+        | Timeframe::Hour1
+        | Timeframe::Hour4 => et.format("%b %d %H:%M").to_string(),
+        Timeframe::Day1 | Timeframe::Week1 => et.format("%b %d %Y").to_string(),
+        Timeframe::Month1 => et.format("%b %Y").to_string(),
+    }
+}
+
+pub fn et_datetime(time: DateTime<Utc>) -> String {
+    time.with_timezone(&New_York)
+        .format("%b %d %H:%M")
+        .to_string()
+}
+
+pub fn et_now_hms() -> String {
+    Utc::now()
+        .with_timezone(&New_York)
+        .format("%H:%M:%S")
+        .to_string()
+}
+
+pub fn et_hms(time: DateTime<Utc>) -> String {
+    time.with_timezone(&New_York).format("%H:%M:%S").to_string()
+}
+
+pub fn format_price(price: f64) -> String {
+    if !price.is_finite() {
+        return "-".to_string();
+    }
+    format!("{price:.2}")
+}
+
+pub fn format_volume(volume: u64) -> String {
+    if volume >= 1_000_000_000 {
+        format!("{:.1}B", volume as f64 / 1_000_000_000.0)
+    } else if volume >= 1_000_000 {
+        format!("{:.1}M", volume as f64 / 1_000_000.0)
+    } else if volume >= 1_000 {
+        format!("{:.1}K", volume as f64 / 1_000.0)
+    } else {
+        volume.to_string()
+    }
+}
+
+pub fn to_f64(value: rust_decimal::Decimal) -> f64 {
+    f64::try_from(value).unwrap_or(0.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rust_decimal::Decimal;
+    use std::str::FromStr;
+
+    fn bar(time: &str, open: f64, high: f64, low: f64, close: f64, volume: u64) -> Bar {
+        Bar {
+            time: DateTime::parse_from_rfc3339(time)
+                .unwrap()
+                .with_timezone(&Utc),
+            open: Decimal::from_str(&open.to_string()).unwrap(),
+            high: Decimal::from_str(&high.to_string()).unwrap(),
+            low: Decimal::from_str(&low.to_string()).unwrap(),
+            close: Decimal::from_str(&close.to_string()).unwrap(),
+            volume,
+            trade_count: None,
+            vwap: None,
+        }
+    }
+
+    fn sample() -> Vec<Bar> {
+        vec![
+            bar("2025-05-01T13:30:00Z", 100.0, 102.0, 99.0, 101.0, 1000),
+            bar("2025-05-01T13:31:00Z", 101.0, 103.0, 100.0, 102.5, 2000),
+            bar("2025-05-01T13:32:00Z", 102.5, 104.0, 101.5, 102.0, 1500),
+        ]
+    }
+
+    #[test]
+    fn candle_centres_are_evenly_spaced() {
+        let layout = layout(&sample(), 800.0, 600.0, Timeframe::Min1);
+        let centres: Vec<f64> = layout
+            .candles
+            .iter()
+            .map(|candle| candle.center_x)
+            .collect();
+        assert_eq!(centres.len(), 3);
+        let gap = centres[1] - centres[0];
+        assert!((centres[2] - centres[1] - gap).abs() < 1e-9);
+        assert!(centres[0] > layout.plot.x);
+        assert!(centres[2] < layout.plot.right());
+    }
+
+    #[test]
+    fn price_range_contains_extremes_with_padding() {
+        let layout = layout(&sample(), 800.0, 600.0, Timeframe::Min1);
+        assert!(layout.lo < 99.0);
+        assert!(layout.hi > 104.0);
+        for tick in &layout.price_ticks {
+            assert!(tick.price >= layout.lo && tick.price <= layout.hi);
+            assert!(tick.y >= layout.plot.y - 0.001);
+            assert!(tick.y <= layout.plot.bottom() + 0.001);
+        }
+    }
+
+    #[test]
+    fn volume_bars_fit_inside_the_volume_pane() {
+        let layout = layout(&sample(), 800.0, 600.0, Timeframe::Min1);
+        for volume in &layout.volume_bars {
+            assert!(volume.rect.y >= layout.volume.y - 0.001);
+            assert!(volume.rect.bottom() <= layout.volume.bottom() + 0.001);
+            assert!(volume.rect.h >= 1.0);
+        }
+        assert!(layout.volume_bars[1].rect.h > layout.volume_bars[0].rect.h);
+    }
+
+    #[test]
+    fn hit_test_maps_x_to_index() {
+        let layout = layout(&sample(), 800.0, 600.0, Timeframe::Min1);
+        for candle in &layout.candles {
+            let y = candle.body.y + candle.body.h / 2.0;
+            assert_eq!(layout.index_at(candle.center_x, y), Some(candle.index));
+        }
+        assert_eq!(layout.index_at(0.0, 0.0), None);
+        assert_eq!(layout.index_at(799.0, 10.0), None);
+    }
+
+    #[test]
+    fn empty_bars_are_safe() {
+        let layout = layout(&[], 800.0, 600.0, Timeframe::Day1);
+        assert!(layout.candles.is_empty());
+        assert!(layout.price_ticks.is_empty());
+        assert_eq!(layout.index_at(100.0, 100.0), None);
+    }
+
+    #[test]
+    fn nice_steps_are_round() {
+        assert!((nice_step(0.83) - 1.0).abs() < 1e-9);
+        assert!((nice_step(1.6) - 2.0).abs() < 1e-9);
+        assert!((nice_step(2.3) - 2.5).abs() < 1e-9);
+        assert!((nice_step(4.0) - 5.0).abs() < 1e-9);
+        assert!((nice_step(7.0) - 10.0).abs() < 1e-9);
+        assert!((nice_step(0.031) - 0.05).abs() < 1e-9);
+    }
+
+    #[test]
+    fn y_axis_round_trips() {
+        let layout = layout(&sample(), 800.0, 600.0, Timeframe::Min1);
+        for price in [layout.lo, 100.0, 101.5, layout.hi] {
+            let y = layout.price_to_y(price);
+            let back = layout.y_to_price(y);
+            assert!((back - price).abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn labels_use_new_york_time() {
+        // 13:30 UTC is 09:30 EDT.
+        let time = DateTime::parse_from_rfc3339("2025-05-01T13:30:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+        assert_eq!(time_label(time, Timeframe::Min1), "09:30");
+        assert_eq!(time_label(time, Timeframe::Day1), "May 01");
+    }
+
+    #[test]
+    fn volume_formatting() {
+        assert_eq!(format_volume(999), "999");
+        assert_eq!(format_volume(1500), "1.5K");
+        assert_eq!(format_volume(2_400_000), "2.4M");
+    }
+}
