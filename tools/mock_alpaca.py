@@ -1,12 +1,16 @@
 import asyncio
 import datetime
 import json
+import os
 import random
 import threading
 
 import websockets
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import urlparse, parse_qs
+
+EXPECTED_KEY = os.environ.get("MOCK_KEY", "PKMOCK")
+EXPECTED_SECRET = os.environ.get("MOCK_SECRET", "SKMOCK")
 
 random.seed(7)
 price = 420.0
@@ -54,7 +58,22 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         print("REQ", self.path, flush=True)
 
+    def send_json(self, status, body):
+        data = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def authorized(self):
+        return (self.headers.get("APCA-API-KEY-ID") == EXPECTED_KEY
+                and self.headers.get("APCA-API-SECRET-KEY") == EXPECTED_SECRET)
+
     def do_GET(self):
+        if not self.authorized():
+            self.send_json(401, {"message": "unauthorized"})
+            return
         parsed = urlparse(self.path)
         if parsed.path == "/v2/account":
             body = ACCOUNT
@@ -72,12 +91,7 @@ class Handler(BaseHTTPRequestHandler):
             body = {"bars": bars, "symbol": symbol, "next_page_token": None}
         else:
             body = {}
-        data = json.dumps(body).encode()
-        self.send_response(200)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
+        self.send_json(200, body)
 
 async def stream_trades(ws, symbol):
     price = 600.0
@@ -111,6 +125,11 @@ async def ws_handler(ws):
             message = json.loads(raw)
             action = message.get("action")
             if action == "auth":
+                if (message.get("key") != EXPECTED_KEY
+                        or message.get("secret") != EXPECTED_SECRET):
+                    await ws.send(json.dumps([{"T": "error", "msg": "auth failed"}]))
+                    await ws.close()
+                    return
                 await ws.send(json.dumps([{"T": "success", "msg": "authenticated"}]))
             elif action == "subscribe":
                 symbol = (message.get("trades") or message.get("bars") or ["SPY"])[0]

@@ -143,8 +143,10 @@ impl FileStore {
         Self { profiles_dir }
     }
 
-    fn path(&self, profile: &str) -> PathBuf {
-        self.profiles_dir.join(format!("{profile}.secrets.toml"))
+    fn path(&self, profile: &str) -> Result<PathBuf, SecretError> {
+        Paths::validate_profile_name(profile)
+            .map_err(|error| SecretError::Backend(error.to_string()))?;
+        Ok(self.profiles_dir.join(format!("{profile}.secrets.toml")))
     }
 }
 
@@ -168,7 +170,7 @@ impl SecretStore for FileStore {
     }
 
     fn load(&self, profile: &str) -> Result<SecretBundle, SecretError> {
-        let path = self.path(profile);
+        let path = self.path(profile)?;
         let raw = match fs::read_to_string(&path) {
             Ok(raw) => raw,
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(SecretBundle::default()),
@@ -196,13 +198,13 @@ impl SecretStore for FileStore {
         };
         let body =
             toml::to_string_pretty(&stored).map_err(|e| SecretError::Backend(e.to_string()))?;
-        let path = self.path(profile);
+        let path = self.path(profile)?;
         write_private(&path, body.as_bytes())
             .map_err(|e| SecretError::Backend(format!("writing {}: {e}", path.display())))
     }
 
     fn delete(&self, profile: &str) -> Result<(), SecretError> {
-        let path = self.path(profile);
+        let path = self.path(profile)?;
         match fs::remove_file(&path) {
             Ok(()) => Ok(()),
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),

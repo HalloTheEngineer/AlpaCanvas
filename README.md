@@ -3,9 +3,10 @@
 A native Alpaca trading dashboard built as a headless core plus thin shells.
 Linux-first, Rust, GTK4, no webview.
 
-**Status: M4.** Read-only by construction — there is no order-submission code
-in this workspace. Authentication, REST reads, websocket smoke tests, and a
-native candlestick chart are implemented.
+**Status: M5.** Read-only by construction — there is no order-submission code
+in this workspace. Authentication, REST reads, websocket smoke tests, a native
+candlestick chart, desktop sign-in, and an end-to-end access check are
+implemented.
 
 ![AlpaCanvas with synthetic fixture data](docs/screenshot.png)
 
@@ -45,11 +46,23 @@ x86-64 ELF built with thin LTO.
 
 ## Authenticate
 
+From the desktop app, click the key icon in the header (or run
+`alpa gui --sign-in`). The dialog validates the keys against Alpaca, saves the
+profile, and reconnects without restarting. Paper is preselected; the live
+checkbox is opt-in and shows a warning.
+
+From a terminal:
+
 ```bash
 alpa login                 # prompts for API key + secret, paper account
 alpa login --live          # same, live account
 alpa doctor                # config, credential source, connectivity
+alpa verify                # account, clock, positions, orders, bars, websocket
 ```
+
+`alpa verify` is the fastest way to prove that real credentials work
+end to end. See [`docs/paper-run.md`](docs/paper-run.md) for a step-by-step
+paper-account runbook.
 
 Environment keys override profiles:
 
@@ -67,8 +80,10 @@ Paper is the default; only `ALPACA_LIVE_TRADE=true` (exact value) or
 
 ```bash
 alpa gui
+alpa gui --sign-in         # open the sign-in dialog at startup
 ```
 
+- Sign in from the header key icon; no terminal setup required
 - Watchlist with symbol search (press Enter to add)
 - Candlesticks and volume for 1Min / 5Min / 15Min / 1Hour / 1Day
 - Crosshair with OHLCV readout and price/time tags
@@ -92,6 +107,7 @@ alpa positions
 alpa orders --status open
 alpa bars AAPL --timeframe 1Day --limit 30
 alpa clock
+alpa verify
 alpa watch AAPL MSFT --trades --count 5
 ```
 
@@ -108,15 +124,20 @@ export ALPACA_API_KEY=PKMOCK ALPACA_SECRET_KEY=SKMOCK
 export ALPACA_BASE_URL=http://127.0.0.1:8765
 export ALPACA_DATA_URL=http://127.0.0.1:8765
 export ALPACA_STREAM_URL=ws://127.0.0.1:8766
+export ALPA_SECRET_BACKEND=file   # keep mock credentials out of the real keyring
 alpa gui
 ```
+
+The mock now rejects the wrong key pair on both HTTP and WebSocket, so it also
+exercises authentication failures.
 
 ## Storage
 
 - `~/.config/alpa/config.toml` (overridable with `ALPA_CONFIG_DIR`)
 - `~/.config/alpa/profiles/<name>.toml`
 - Secrets go to the OS keyring (Secret Service on Linux). When no keyring is
-  reachable, the client falls back to a `0600` file and prints a warning.
+  reachable, the client falls back to a `0600` file and shows a warning in the
+  header (the CLI prints it).
   Force either backend with `--secrets keyring|file` or `ALPA_SECRET_BACKEND`.
   The chosen backend is recorded in the profile so later `auto` runs read the
   same store.

@@ -33,6 +33,9 @@ OAuth is paper-only and **cannot open websockets**.
 
 **Validation:** post-login `GET /v2/account`; `401/403` means bad credentials,
 with an explicit hint about paper/live mismatches. `--no-validate` skips it.
+The desktop dialog always validates before writing anything, and
+`alpa verify` additionally checks the clock, positions, orders, bars, and the
+market-data WebSocket.
 
 **Transport hardening:** 3 attempts on `429/5xx` with exponential backoff plus
 jitter, honoring `Retry-After`; secrets scrubbed from URLs, headers, bodies, and
@@ -44,7 +47,8 @@ error strings; `401` maps to exit code 2.
 |---|---|---|
 | Secret storage | Plaintext YAML | OS keyring, with a 0600 file fallback |
 | Backend selection | n/a | Recorded per profile so `auto` reopens the same store |
-| OAuth | Supported for paper REST | Not implemented in M0; API keys are the primary path |
+| OAuth | Supported for paper REST | Not implemented; API keys are the primary path |
+| Sign-in UX | Interactive CLI | GTK dialog or CLI, same profiles |
 | Streaming | Not implemented | Market-data WS with auth, resubscribe, backoff |
 | Token refresh | None | None yet (API keys avoid the problem) |
 | Errors | Exit code 2 on 401 | Typed errors with hints; exit code 2 on auth |
@@ -58,7 +62,10 @@ error strings; `401` maps to exit code 2.
   get a warning and a 0600 file rather than a hard failure.
 - **Paper is the default in three places:** missing profile flag, missing
   `live` field, and any `ALPACA_LIVE_TRADE` value other than `"true"`.
-- **No order code exists in M0.** Read-only is structural, not a runtime flag.
+- **The desktop dialog and `alpa login` share one writer.** Profiles, secret
+  backend selection, and the default-profile pointer cannot drift between the
+  two shells.
+- **No order code exists yet.** Read-only is structural, not a runtime flag.
 
 ## Environment variables
 

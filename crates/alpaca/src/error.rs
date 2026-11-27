@@ -44,7 +44,8 @@ impl Error {
     pub fn hint(&self) -> Option<&str> {
         match self {
             Self::NoCredentials { .. } => Some(
-                "Run `alpa login` to store API keys, or export ALPACA_API_KEY and ALPACA_SECRET_KEY.",
+                "Sign in from the desktop app, run `alpa login`, or export \
+                 ALPACA_API_KEY and ALPACA_SECRET_KEY.",
             ),
             Self::OAuthStream => {
                 Some("Streaming requires API keys. Create them in the Alpaca dashboard.")
@@ -90,7 +91,9 @@ pub(crate) fn api_error(status: u16, body: &[u8], retry_after: Option<Duration>)
 
 fn hint_for(status: u16) -> Option<&'static str> {
     match status {
-        401 => Some("Invalid credentials. Run `alpa login` again or check your profile."),
+        401 => Some(
+            "Check the API key and secret, and make sure the paper/live mode matches the account.",
+        ),
         403 => Some(
             "Forbidden: check account permissions, market-data subscription, or paper/live mode.",
         ),

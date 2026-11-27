@@ -127,8 +127,12 @@ impl MarketStream {
         if subscriptions.is_empty() {
             return Err(Error::Config("no symbols subscribed".into()));
         }
-        // Fail before opening a socket if the credential cannot stream.
-        self.auth.market_auth_message()?;
+        // Fail before opening a socket if the credential cannot stream, but tell
+        // the UI why instead of leaving it stuck on "connecting".
+        if let Err(error) = self.auth.market_auth_message() {
+            let _ = tx.send(StreamEvent::Error(error.to_string())).await;
+            return Err(error);
+        }
 
         let mut attempt = 0;
         loop {

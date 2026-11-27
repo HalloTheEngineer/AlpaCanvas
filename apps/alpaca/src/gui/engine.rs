@@ -33,6 +33,7 @@ pub enum Update {
         mode: String,
         source: String,
         live: bool,
+        warnings: Vec<String>,
     },
     Loading {
         symbol: String,
@@ -70,6 +71,7 @@ pub enum Command {
     },
     Refresh,
     Retry,
+    Reauthenticate,
     Stop,
 }
 
@@ -138,6 +140,7 @@ async fn run(options: ResolveOptions, updates: Sender<Update>, commands: Receive
                 mode: auth.mode_label().to_string(),
                 source: auth.describe_source(),
                 live: auth.live,
+                warnings: auth.warnings.clone(),
             })
             .await;
 
@@ -220,6 +223,7 @@ async fn session(
                         }
                     }
                     Ok(Command::Retry) => {}
+                    Ok(Command::Reauthenticate) => return Outcome::Retry,
                     Ok(Command::Stop) | Err(_) => return Outcome::Stop,
                 }
             }
@@ -317,7 +321,7 @@ async fn send_auth(updates: &Sender<Update>, error: &Error) {
 async fn wait_for_retry(commands: &Receiver<Command>) -> bool {
     loop {
         match commands.recv().await {
-            Ok(Command::Retry) => return true,
+            Ok(Command::Retry) | Ok(Command::Reauthenticate) => return true,
             Ok(Command::Stop) | Err(_) => return false,
             _ => {}
         }

@@ -155,6 +155,7 @@ impl Auth {
             .or_else(|| options.env.profile.clone())
             .or(global.default_profile)
             .unwrap_or_else(|| DEFAULT_PROFILE.to_string());
+        Paths::validate_profile_name(&profile)?;
 
         let meta = paths.load_profile(&profile)?.unwrap_or_default();
         let (store, store_warning) = make_store(&paths, options.backend_for(&meta))

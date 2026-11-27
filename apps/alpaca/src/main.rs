@@ -94,6 +94,17 @@ enum Command {
     /// Show the market clock
     Clock,
 
+    /// Check read-only access end to end
+    Verify {
+        #[arg(long, default_value = "SPY")]
+        symbol: String,
+        #[arg(long, default_value = "iex")]
+        feed: String,
+        /// Seconds to wait for websocket authentication and subscription
+        #[arg(long, default_value_t = 15)]
+        timeout: u64,
+    },
+
     /// Stream market data over websocket
     Watch {
         #[arg(required = true)]
@@ -138,7 +149,11 @@ enum Command {
     ConfigPath,
 
     /// Open the native chart window
-    Gui,
+    Gui {
+        /// Open the sign-in dialog at startup
+        #[arg(long)]
+        sign_in: bool,
+    },
 }
 
 fn main() -> ExitCode {
@@ -146,11 +161,12 @@ fn main() -> ExitCode {
     init_tracing(cli.verbose);
 
     #[cfg(feature = "gui")]
-    if matches!(&cli.command, Command::Gui) {
+    if let Command::Gui { sign_in } = &cli.command {
         let options = gui::GuiOptions {
             profile: cli.profile.clone(),
             config_dir: cli.config_dir.clone(),
             backend: cli.secrets.into(),
+            open_login: *sign_in,
         };
         return finish(gui::run(options));
     }
@@ -231,6 +247,11 @@ async fn run(cli: Cli) -> Result<(), Error> {
             .await
         }
         Command::Clock => commands::clock(&options, json).await,
+        Command::Verify {
+            symbol,
+            feed,
+            timeout,
+        } => commands::verify(&options, &symbol, &feed, timeout, json).await,
         Command::Watch {
             symbols,
             count,
@@ -254,7 +275,7 @@ async fn run(cli: Cli) -> Result<(), Error> {
             println!("{}", paths.root().display());
             Ok(())
         }
-        Command::Gui => gui_unavailable(),
+        Command::Gui { .. } => gui_unavailable(),
     }
 }
 

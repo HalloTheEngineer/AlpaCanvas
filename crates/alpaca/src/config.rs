@@ -38,6 +38,10 @@ pub enum ConfigError {
     },
     #[error("could not serialize configuration: {0}")]
     Serialize(#[from] toml::ser::Error),
+    #[error(
+        "invalid profile name {0:?}: use letters, digits, '.', '-' or '_' (max 64 characters)"
+    )]
+    InvalidProfile(String),
 }
 
 impl ConfigError {
@@ -60,6 +64,7 @@ pub struct GlobalConfig {
 pub enum CredentialKind {
     #[default]
     ApiKey,
+    #[serde(rename = "oauth")]
     OAuth,
 }
 
@@ -105,6 +110,28 @@ pub struct Paths {
 }
 
 impl Paths {
+    /// Profile names become file names and keyring labels, so reject anything
+    /// that could escape the profiles directory or collide with secret files.
+    pub fn validate_profile_name(name: &str) -> Result<(), ConfigError> {
+        let mut chars = name.chars();
+        let starts_ok = chars.next().is_some_and(|c| c.is_ascii_alphanumeric());
+        let body_ok = name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'));
+        let valid = starts_ok
+            && body_ok
+            && name.len() <= 64
+            && !name.contains("..")
+            && !name.ends_with('.')
+            && !name.ends_with(".toml")
+            && !name.ends_with(".secrets");
+        if valid {
+            Ok(())
+        } else {
+            Err(ConfigError::InvalidProfile(name.to_string()))
+        }
+    }
+
     pub fn discover(explicit: Option<PathBuf>, env_dir: Option<String>) -> Self {
         let root = explicit
             .or_else(|| env_dir.map(PathBuf::from))
@@ -165,6 +192,7 @@ impl Paths {
     }
 
     pub fn load_profile(&self, name: &str) -> Result<Option<ProfileMeta>, ConfigError> {
+        Self::validate_profile_name(name)?;
         let path = self.profile_file(name);
         match fs::read_to_string(&path) {
             Ok(raw) => toml::from_str(&raw)
@@ -176,6 +204,7 @@ impl Paths {
     }
 
     pub fn save_profile(&self, name: &str, meta: &ProfileMeta) -> Result<(), ConfigError> {
+        Self::validate_profile_name(name)?;
         self.ensure()?;
         let body = toml::to_string_pretty(meta)?;
         let path = self.profile_file(name);
@@ -183,6 +212,7 @@ impl Paths {
     }
 
     pub fn delete_profile(&self, name: &str) -> Result<(), ConfigError> {
+        Self::validate_profile_name(name)?;
         let path = self.profile_file(name);
         match fs::remove_file(&path) {
             Ok(()) => Ok(()),
@@ -289,6 +319,41 @@ mod tests {
         assert!(loaded.live);
         assert_eq!(loaded.kind, CredentialKind::ApiKey);
         assert_eq!(paths.list_profiles(), vec!["prod".to_string()]);
+    }
+
+    #[test]
+    fn profile_names_reject_path_traversal_and_reserved_suffixes() {
+        for name in ["paper", "my.paper-2", "A_1"] {
+            assert!(Paths::validate_profile_name(name).is_ok(), "{name:?}");
+        }
+        for name in [
+            "",
+            "../escape",
+            "nested/name",
+            "two..dots",
+            ".hidden",
+            "trailing.",
+            "secret.secrets",
+            "profile.toml",
+            "with space",
+        ] {
+            assert!(
+                Paths::validate_profile_name(name).is_err(),
+                "{name:?} should be rejected"
+            );
+        }
+        assert!(Paths::validate_profile_name(&"a".repeat(65)).is_err());
+    }
+
+    #[test]
+    fn saving_an_invalid_profile_fails_before_writing() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::discover(Some(dir.path().to_path_buf()), None);
+        let error = paths
+            .save_profile("../escape", &ProfileMeta::default())
+            .unwrap_err();
+        assert!(matches!(error, ConfigError::InvalidProfile(_)));
+        assert!(!dir.path().join("escape.toml").exists());
     }
 
     #[cfg(unix)]

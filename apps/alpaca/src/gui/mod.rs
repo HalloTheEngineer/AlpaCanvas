@@ -2,6 +2,7 @@
 
 mod chart_widget;
 pub mod engine;
+mod login;
 
 use self::engine::{Command, Snapshot, StreamState, Update, DEFAULT_SYMBOL, DEFAULT_TIMEFRAME};
 use alpa_client::{Backend, EnvSnapshot, Error, ResolveOptions};
@@ -21,6 +22,7 @@ pub struct GuiOptions {
     pub profile: Option<String>,
     pub config_dir: Option<PathBuf>,
     pub backend: Backend,
+    pub open_login: bool,
 }
 
 pub struct AppState {
@@ -53,6 +55,7 @@ struct Ui {
     positions_tab: Label,
     orders_tab: Label,
     connection: Label,
+    warning: Label,
 }
 
 pub fn run(options: GuiOptions) -> Result<(), Error> {
@@ -66,21 +69,23 @@ pub fn run(options: GuiOptions) -> Result<(), Error> {
         env: EnvSnapshot::from_process(),
     };
 
+    let open_login = options.open_login;
     let app = Application::builder()
         .application_id("markets.alphacanvas.AlpaCanvas")
         .build();
-    app.connect_activate(move |app| build(app, resolve.clone()));
+    app.connect_activate(move |app| build(app, resolve.clone(), open_login));
     let _ = app.run_with_args(&["alpacanvas"]);
     Ok(())
 }
 
-fn build(app: &Application, resolve: ResolveOptions) {
+fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     if let Some(settings) = gtk4::Settings::default() {
         settings.set_gtk_application_prefer_dark_theme(true);
     }
     gtk4::Window::set_default_icon_name("markets.alphacanvas.AlpaCanvas");
     install_css();
 
+    let login_options = resolve.clone();
     let (updates, commands) = engine::spawn(resolve);
     let state = Rc::new(RefCell::new(AppState {
         selected: DEFAULT_SYMBOL.to_string(),
@@ -112,6 +117,11 @@ fn build(app: &Application, resolve: ResolveOptions) {
     let badge = Label::new(None);
     badge.set_markup("<span foreground=\"#26a69a\" weight=\"bold\">PAPER</span>");
 
+    let warning = Label::new(None);
+    warning.set_markup("<span foreground=\"#e0a030\" weight=\"bold\">⚠</span>");
+    warning.set_margin_end(6);
+    warning.set_visible(false);
+
     let connection = Label::new(None);
     connection.add_css_class("caption");
     connection.set_margin_end(10);
@@ -125,11 +135,16 @@ fn build(app: &Application, resolve: ResolveOptions) {
     let refresh = Button::from_icon_name("view-refresh-symbolic");
     refresh.set_tooltip_text(Some("Refresh now"));
 
+    let sign_in = Button::from_icon_name("dialog-password-symbolic");
+    sign_in.set_tooltip_text(Some("Sign in or switch account"));
+
     let header = HeaderBar::new();
     header.set_title_widget(Some(&title_box));
     header.pack_end(&refresh);
+    header.pack_end(&sign_in);
     header.pack_end(&search);
     header.pack_end(&connection);
+    header.pack_end(&warning);
     header.pack_end(&badge);
 
     let (equity_box, equity) = stat("EQUITY");
@@ -317,13 +332,21 @@ fn build(app: &Application, resolve: ResolveOptions) {
 
     let error_title = Label::new(None);
     error_title.set_markup("<span size=\"x-large\" weight=\"bold\">Authentication required</span>");
-    let error_body = Label::new(Some("Add API keys with `alpa login`, then press Retry."));
+    let error_body = Label::new(Some(
+        "Sign in with your Alpaca API keys to load your account. You can also run `alpa login` from a terminal.",
+    ));
     error_body.set_wrap(true);
     error_body.set_max_width_chars(72);
     error_body.set_justify(gtk4::Justification::Center);
 
     let retry = Button::with_label("Retry");
-    retry.add_css_class("suggested-action");
+    let error_sign_in = Button::with_label("Sign in…");
+    error_sign_in.add_css_class("suggested-action");
+
+    let error_actions = gtk4::Box::new(Orientation::Horizontal, 8);
+    error_actions.set_halign(gtk4::Align::Center);
+    error_actions.append(&error_sign_in);
+    error_actions.append(&retry);
 
     let error_inner = gtk4::Box::new(Orientation::Vertical, 12);
     error_inner.set_halign(gtk4::Align::Center);
@@ -331,7 +354,7 @@ fn build(app: &Application, resolve: ResolveOptions) {
     error_inner.set_vexpand(true);
     error_inner.append(&error_title);
     error_inner.append(&error_body);
-    error_inner.append(&retry);
+    error_inner.append(&error_actions);
 
     let stack = Stack::new();
     stack.add_named(&content, Some("main"));
@@ -451,6 +474,19 @@ fn build(app: &Application, resolve: ResolveOptions) {
     window.set_size_request(880, 560);
 
     {
+        let open_login: Rc<dyn Fn()> = Rc::new({
+            let window = window.clone();
+            let options = login_options.clone();
+            let commands = state.borrow().commands.clone();
+            move || login::open(&window, options.clone(), commands.clone())
+        });
+        let open_for_header = open_login.clone();
+        sign_in.connect_clicked(move |_| open_for_header());
+        let open_for_error = open_login.clone();
+        error_sign_in.connect_clicked(move |_| open_for_error());
+    }
+
+    {
         let commands = state.borrow().commands.clone();
         window.connect_close_request(move |_| {
             let _ = commands.try_send(Command::Stop);
@@ -480,6 +516,7 @@ fn build(app: &Application, resolve: ResolveOptions) {
         positions_tab,
         orders_tab,
         connection,
+        warning,
     };
 
     let state_for_updates = state.clone();
@@ -490,6 +527,10 @@ fn build(app: &Application, resolve: ResolveOptions) {
     });
 
     window.present();
+    if open_login {
+        let commands = state.borrow().commands.clone();
+        login::open(&window, login_options, commands);
+    }
 }
 
 fn install_css() {
@@ -543,7 +584,19 @@ fn add_watch_row(
 
 fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
     match update {
-        Update::Session { mode, source, live } => {
+        Update::Session {
+            mode,
+            source,
+            live,
+            warnings,
+        } => {
+            ui.stack.set_visible_child_name("main");
+            if warnings.is_empty() {
+                ui.warning.set_visible(false);
+            } else {
+                ui.warning.set_tooltip_text(Some(&warnings.join("\n")));
+                ui.warning.set_visible(true);
+            }
             if live {
                 ui.badge
                     .set_markup("<span foreground=\"#ef5350\" weight=\"bold\">LIVE</span>");

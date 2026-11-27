@@ -43,6 +43,7 @@ dependencies = [
  "rpassword",
  "rust_decimal",
  "serde_json",
+ "tempfile",
  "tokio",
  "tracing",
  "tracing-subscriber",

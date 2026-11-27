@@ -4,3 +4,5 @@
 /build-dir/
 /.flatpak-builder/
 /dist/
+
+__pycache__/

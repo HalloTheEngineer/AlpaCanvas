@@ -16,13 +16,12 @@ pub async fn login(
 ) -> Result<(), Error> {
     let paths = Paths::discover(options.config_dir.clone(), options.env.config_dir.clone());
     let profile = name.unwrap_or_else(|| if live { "live".into() } else { "paper".into() });
+    Paths::validate_profile_name(&profile)?;
 
     let existing = paths.load_profile(&profile)?;
     if existing.is_some() {
         eprintln!("updating existing profile {profile:?}");
     }
-    let backend = options.backend_for(&existing.unwrap_or_default());
-
     let key = match key.or_else(|| options.env.api_key.clone()) {
         Some(key) if !key.trim().is_empty() => key.trim().to_string(),
         _ => prompt_line("API Key: ")?,
@@ -83,21 +82,10 @@ pub async fn login(
         }
     }
 
-    let (store, warning) = make_store(&paths, backend).map_err(|e| Error::Secret(e.to_string()))?;
-    if let Some(warning) = warning {
+    let stored = store_api_key_profile(options, &profile, &key, &secret, live)?;
+    if let Some(warning) = stored.warning {
         eprintln!("warning: {warning}");
     }
-
-    store
-        .save(&profile, &SecretBundle::api_key_pair(key, secret))
-        .map_err(|e| Error::Secret(e.to_string()))?;
-    let mut meta = ProfileMeta::new(live, CredentialKind::ApiKey);
-    meta.secret_backend = Some(store.kind());
-    paths.save_profile(&profile, &meta)?;
-
-    let mut global = paths.load_global()?;
-    global.default_profile = Some(profile.clone());
-    paths.save_global(&global)?;
 
     println!(
         "logged in to profile {profile:?} ({})",
@@ -107,7 +95,7 @@ pub async fn login(
             "paper trading"
         }
     );
-    println!("  secret store: {}", store.backend());
+    println!("  secret store: {}", stored.backend);
     println!("  config dir:   {}", paths.root().display());
 
     if options.env.api_key.is_some() && options.env.api_secret.is_some() {
@@ -118,6 +106,47 @@ pub async fn login(
     }
 
     Ok(())
+}
+
+/// Persist an API-key profile and make it the default. Validation is the
+/// caller's job: the CLI validates before prompting, and the GTK dialog
+/// validates before calling this. Returns the secret-store warning, if any,
+/// so both shells can surface a keyring fallback.
+#[derive(Debug, Clone)]
+pub struct StoredProfile {
+    pub backend: &'static str,
+    pub warning: Option<String>,
+}
+
+pub fn store_api_key_profile(
+    options: &ResolveOptions,
+    profile: &str,
+    key: &str,
+    secret: &str,
+    live: bool,
+) -> Result<StoredProfile, Error> {
+    let paths = Paths::discover(options.config_dir.clone(), options.env.config_dir.clone());
+    Paths::validate_profile_name(profile)?;
+
+    let existing = paths.load_profile(profile)?;
+    let (store, warning) = make_store(&paths, options.backend_for(&existing.unwrap_or_default()))
+        .map_err(|e| Error::Secret(e.to_string()))?;
+    store
+        .save(profile, &SecretBundle::api_key_pair(key, secret))
+        .map_err(|e| Error::Secret(e.to_string()))?;
+
+    let mut meta = ProfileMeta::new(live, CredentialKind::ApiKey);
+    meta.secret_backend = Some(store.kind());
+    paths.save_profile(profile, &meta)?;
+
+    let mut global = paths.load_global()?;
+    global.default_profile = Some(profile.to_string());
+    paths.save_global(&global)?;
+
+    Ok(StoredProfile {
+        backend: store.backend(),
+        warning,
+    })
 }
 
 pub fn logout(options: &ResolveOptions, name: Option<String>) -> Result<(), Error> {
@@ -232,4 +261,64 @@ fn prompt_line(label: &str) -> Result<String, Error> {
         return Err(Error::Config(format!("{label} cannot be empty")));
     }
     Ok(value)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use alpa_client::{Backend, EnvSnapshot, FileStore, SecretStore};
+    use std::path::PathBuf;
+
+    fn options(dir: &std::path::Path) -> ResolveOptions {
+        ResolveOptions {
+            profile: None,
+            config_dir: Some(PathBuf::from(dir)),
+            backend: Backend::File,
+            env: EnvSnapshot::default(),
+        }
+    }
+
+    #[test]
+    fn stores_a_paper_profile_and_makes_it_default() {
+        let dir = tempfile::tempdir().unwrap();
+        let options = options(dir.path());
+
+        let stored = store_api_key_profile(&options, "paper", "PKTEST", "SECRET", false).unwrap();
+        assert_eq!(stored.backend, "file (0600, plaintext)");
+        assert!(stored.warning.is_none());
+
+        let paths = Paths::discover(options.config_dir.clone(), None);
+        assert_eq!(paths.active_profile(), "paper");
+        let meta = paths.load_profile("paper").unwrap().unwrap();
+        assert!(!meta.live);
+        assert_eq!(meta.secret_backend, Some(Backend::File));
+
+        let bundle = FileStore::new(paths.profiles_dir()).load("paper").unwrap();
+        assert_eq!(bundle.api_key.as_deref(), Some("PKTEST"));
+        assert_eq!(bundle.api_secret.as_deref(), Some("SECRET"));
+    }
+
+    #[test]
+    fn updating_a_profile_preserves_its_backend_and_updates_the_mode() {
+        let dir = tempfile::tempdir().unwrap();
+        let options = options(dir.path());
+        store_api_key_profile(&options, "paper", "PK1", "S1", false).unwrap();
+        let stored = store_api_key_profile(&options, "paper", "PK2", "S2", true).unwrap();
+        assert_eq!(stored.backend, "file (0600, plaintext)");
+
+        let paths = Paths::discover(options.config_dir.clone(), None);
+        let meta = paths.load_profile("paper").unwrap().unwrap();
+        assert!(meta.live);
+        let bundle = FileStore::new(paths.profiles_dir()).load("paper").unwrap();
+        assert_eq!(bundle.api_key.as_deref(), Some("PK2"));
+    }
+
+    #[test]
+    fn rejects_profile_names_that_escape_the_config_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        let error =
+            store_api_key_profile(&options(dir.path()), "../escape", "k", "s", false).unwrap_err();
+        assert!(matches!(error, Error::Config(_)));
+        assert!(!dir.path().join("escape.toml").exists());
+    }
 }
