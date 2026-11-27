@@ -71,7 +71,7 @@ jobs:
           install -Dm644 packaging/markets.alphacanvas.AlpaCanvas.svg dist/alpacanvas/
           install -Dm644 README.md LICENSE dist/alpacanvas/
           tar -C dist -czf alpacanvas-x86_64-linux.tar.gz alpacanvas
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: alpacanvas-x86_64-linux
           path: alpacanvas-x86_64-linux.tar.gz
