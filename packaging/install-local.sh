@@ -12,7 +12,6 @@ if [[ ! -x "$BIN" ]]; then
 fi
 
 install -Dm755 "$BIN" "$PREFIX/bin/alpa"
-install -Dm755 "$ROOT/packaging/alpa-canvas" "$PREFIX/bin/alpa-canvas"
 install -Dm644 "$ROOT/packaging/markets.alphacanvas.AlpaCanvas.desktop" \
     "$PREFIX/share/applications/markets.alphacanvas.AlpaCanvas.desktop"
 install -Dm644 "$ROOT/packaging/markets.alphacanvas.AlpaCanvas.metainfo.xml" \
@@ -28,4 +27,4 @@ if command -v gtk-update-icon-cache >/dev/null 2>&1; then
 fi
 
 echo "Installed AlpaCanvas to $PREFIX"
-echo "Launch it with: alpa-canvas gui"
+echo "Launch it with: alpa gui"

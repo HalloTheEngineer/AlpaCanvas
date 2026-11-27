@@ -18,7 +18,7 @@ share only their output.
 Desktop (recommended, no terminal needed):
 
 ```bash
-alpa-canvas gui --sign-in
+alpa gui --sign-in
 ```
 
 Choose **API keys** for full live streaming, or **Browser OAuth** for a
@@ -74,7 +74,7 @@ alpa verify --symbol AAPL --feed iex --json
 ## 4. Open the dashboard
 
 ```bash
-alpa-canvas gui
+alpa gui
 ```
 
 Confirm:

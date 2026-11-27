@@ -29,19 +29,19 @@ cargo test
 
 ## Install
 
-Local (installs the binary, launcher, desktop entry, metadata, and icon):
+Local (installs the binary, desktop entry, metadata, and icon):
 
 ```bash
 cargo build --release
 packaging/install-local.sh
-alpa-canvas gui
+alpa gui
 ```
 
 This installs under `~/.local` by default; override with `PREFIX=/usr/local`.
 Make sure `~/.local/bin` is on `PATH`.
 
 Flatpak instructions and the manifest live in
-[`packaging/`](packaging/README.md). The release binary is a stripped 13 MB
+[`packaging/`](packaging/README.md). The release binary is a stripped 14 MB
 x86-64 ELF built with thin LTO.
 
 ## Authenticate
@@ -91,9 +91,12 @@ Paper is the default; only `ALPACA_LIVE_TRADE=true` (exact value) or
 ## Native window
 
 ```bash
-alpa gui
+alpa                       # opens the dashboard when a display is available
+alpa gui                   # explicit form
 alpa gui --sign-in         # open the sign-in dialog at startup
 ```
+
+On a headless machine, bare `alpa` prints the command list instead.
 
 - Sign in from the header key icon with API keys or browser OAuth
 - OAuth profiles show `● REST 20s` and refresh every 20 seconds

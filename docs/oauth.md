@@ -83,7 +83,7 @@ alpa gui
 GUI:
 
 ```bash
-alpa-canvas gui --sign-in
+alpa gui --sign-in
 ```
 
 Choose **Browser OAuth**, then **Continue in browser**. If no browser opens,

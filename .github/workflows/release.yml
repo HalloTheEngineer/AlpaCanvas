@@ -32,7 +32,6 @@ jobs:
           VERSION="${GITHUB_REF_NAME#v}"
           mkdir -p dist/alpacanvas
           install -Dm755 target/release/alpa dist/alpacanvas/alpa
-          install -Dm755 packaging/alpa-canvas dist/alpacanvas/alpa-canvas
           install -Dm644 packaging/markets.alphacanvas.AlpaCanvas.desktop dist/alpacanvas/
           install -Dm644 packaging/markets.alphacanvas.AlpaCanvas.metainfo.xml dist/alpacanvas/
           install -Dm644 packaging/markets.alphacanvas.AlpaCanvas.svg dist/alpacanvas/

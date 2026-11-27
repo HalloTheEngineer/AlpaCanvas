@@ -7,7 +7,7 @@ mod login;
 mod render;
 
 use alpa_client::{Backend, EnvSnapshot, Error, Paths, ResolveOptions};
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -58,7 +58,7 @@ struct Cli {
     verbose: bool,
 
     #[command(subcommand)]
-    command: Command,
+    command: Option<Command>,
 }
 
 #[derive(Subcommand)]
@@ -171,14 +171,28 @@ fn main() -> ExitCode {
     init_tracing(cli.verbose);
 
     #[cfg(feature = "gui")]
-    if let Command::Gui { sign_in } = &cli.command {
-        let options = gui::GuiOptions {
-            profile: cli.profile.clone(),
-            config_dir: cli.config_dir.clone(),
-            backend: cli.secrets.into(),
-            open_login: *sign_in,
+    {
+        let gui_request = match &cli.command {
+            Some(Command::Gui { sign_in }) => Some(*sign_in),
+            None if display_available() => Some(false),
+            _ => None,
         };
-        return finish(gui::run(options));
+        if let Some(open_login) = gui_request {
+            let options = gui::GuiOptions {
+                profile: cli.profile.clone(),
+                config_dir: cli.config_dir.clone(),
+                backend: cli.secrets.into(),
+                open_login,
+            };
+            return finish(gui::run(options));
+        }
+    }
+
+    if cli.command.is_none() {
+        let mut command = Cli::command();
+        let _ = command.print_help();
+        println!();
+        return ExitCode::SUCCESS;
     }
 
     let runtime = match tokio::runtime::Builder::new_multi_thread()
@@ -213,6 +227,11 @@ fn finish(result: Result<(), Error>) -> ExitCode {
 }
 
 #[cfg(feature = "gui")]
+fn display_available() -> bool {
+    std::env::var_os("DISPLAY").is_some() || std::env::var_os("WAYLAND_DISPLAY").is_some()
+}
+
+#[cfg(feature = "gui")]
 fn gui_unavailable() -> Result<(), Error> {
     unreachable!("the GUI is handled before the async runtime starts")
 }
@@ -225,6 +244,9 @@ fn gui_unavailable() -> Result<(), Error> {
 }
 
 async fn run(cli: Cli) -> Result<(), Error> {
+    let Some(command) = cli.command else {
+        return Ok(());
+    };
     let options = ResolveOptions {
         profile: cli.profile,
         config_dir: cli.config_dir,
@@ -233,7 +255,7 @@ async fn run(cli: Cli) -> Result<(), Error> {
     };
     let json = cli.json;
 
-    match cli.command {
+    match command {
         Command::Doctor => commands::doctor(&options, json).await,
         Command::Account => commands::account(&options, json).await,
         Command::Positions => commands::positions(&options, json).await,

@@ -137,11 +137,7 @@ impl Paths {
             .or_else(|| env_dir.map(PathBuf::from))
             .or_else(|| env_nonempty("ALPA_CONFIG_DIR").map(PathBuf::from))
             .or_else(|| env_nonempty("ALPACA_CONFIG_DIR").map(PathBuf::from))
-            .unwrap_or_else(|| {
-                dirs::config_dir()
-                    .unwrap_or_else(|| PathBuf::from("."))
-                    .join("alpa")
-            });
+            .unwrap_or_else(default_config_root);
         Self { root }
     }
 
@@ -249,6 +245,20 @@ impl Paths {
             .and_then(|cfg| cfg.default_profile)
             .unwrap_or_else(|| DEFAULT_PROFILE.to_string())
     }
+}
+
+/// Inside Flatpak, XDG_CONFIG_HOME is redirected into the sandbox. Use the
+/// host's ~/.config/alpa so profiles are shared with the alpa CLI, matching
+/// the filesystem permission in the manifest.
+fn default_config_root() -> PathBuf {
+    if env_nonempty("FLATPAK_ID").is_some() {
+        if let Some(home) = dirs::home_dir() {
+            return home.join(".config").join("alpa");
+        }
+    }
+    dirs::config_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("alpa")
 }
 
 pub(crate) fn env_nonempty(key: &str) -> Option<String> {
