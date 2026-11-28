@@ -10,8 +10,8 @@ use self::engine::{Command, Snapshot, StreamState, Update};
 use self::state as ui_state;
 use alpa_client::{Backend, EnvSnapshot, Error, ResolveOptions};
 use alpa_domain::{
-    Bar, EquityRange, Feed, IntradayReporting, MonthlyReturn, Order, OrderStatus, PortfolioHistory,
-    PortfolioRange, Position, Timeframe,
+    Bar, BenchmarkSeries, EquityRange, Feed, IntradayReporting, MonthlyReturn, Order, OrderStatus,
+    PortfolioHistory, PortfolioRange, Position, Timeframe,
 };
 use chrono::{Datelike, NaiveDate};
 use gtk4::gdk::prelude::ToplevelExt;
@@ -50,7 +50,12 @@ pub struct AppState {
     pub equity_adjust_cashflows: bool,
     pub equity_extended_hours: bool,
     pub equity_show_stats: bool,
+    pub equity_percent_view: bool,
+    pub equity_benchmark: bool,
     pub equity: Option<PortfolioHistory>,
+    pub benchmark: Option<BenchmarkSeries>,
+    pub benchmark_loading: bool,
+    pub benchmark_error: Option<String>,
     pub equity_loading: bool,
     pub equity_error: Option<String>,
     pub equity_hover: Option<(f64, f64)>,
@@ -100,6 +105,7 @@ struct PerformanceWidgets {
     worst: Label,
     volatility: Label,
     win: Label,
+    benchmark: Label,
     monthly_section: gtk4::Box,
     monthly: gtk4::Box,
 }
@@ -174,8 +180,13 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         equity_range: initial_range,
         equity_adjust_cashflows: ui_state.equity_adjust_cashflows,
         equity_extended_hours: ui_state.equity_extended_hours,
-        equity_show_stats: false,
+        equity_show_stats: ui_state.equity_show_stats,
+        equity_percent_view: ui_state.equity_percent_view,
+        equity_benchmark: ui_state.equity_benchmark,
         equity: None,
+        benchmark: None,
+        benchmark_loading: false,
+        benchmark_error: None,
         equity_loading: false,
         equity_error: None,
         equity_hover: None,
@@ -561,14 +572,19 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
             }
             state.equity_range = next;
             state.equity = None;
+            state.benchmark = None;
+            state.benchmark_loading = false;
+            state.benchmark_error = None;
             state.equity_error = None;
             state.equity_loading = true;
             let visible = state.view == ui_state::ChartView::Equity;
             let reporting = equity_reporting(state.equity_extended_hours);
+            let benchmark = state.equity_benchmark;
             let _ = state.commands.try_send(Command::SetEquityView {
                 visible,
                 range: next,
                 reporting,
+                benchmark,
             });
             drop(state);
             custom_label_for_range.set_visible(false);
@@ -639,19 +655,81 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
             }
             state.equity_extended_hours = check.is_active();
             state.equity = None;
+            state.benchmark = None;
+            state.benchmark_loading = false;
+            state.benchmark_error = None;
             state.equity_error = None;
             let visible = state.view == ui_state::ChartView::Equity;
             state.equity_loading = visible;
             let range = state.equity_range;
             let reporting = equity_reporting(state.equity_extended_hours);
+            let benchmark = state.equity_benchmark;
             let _ = state.commands.try_send(Command::SetEquityView {
                 visible,
                 range,
                 reporting,
+                benchmark,
             });
             drop(state);
             chart.queue_draw();
             widgets.populate(&st.borrow());
+            persist(&options, &order, &st);
+        });
+    }
+
+    let benchmark_check = gtk4::CheckButton::with_label("Compare to SPY");
+    benchmark_check.set_active(state.borrow().equity_benchmark);
+    {
+        let st = state.clone();
+        let options = login_options.clone();
+        let order = order.clone();
+        let chart = equity_chart.clone();
+        let widgets = performance.clone();
+        benchmark_check.connect_toggled(move |check| {
+            let mut state = st.borrow_mut();
+            if state.equity_benchmark == check.is_active() {
+                return;
+            }
+            state.equity_benchmark = check.is_active();
+            if !state.equity_benchmark {
+                state.benchmark = None;
+                state.benchmark_loading = false;
+                state.benchmark_error = None;
+            } else {
+                state.benchmark_loading = state.view == ui_state::ChartView::Equity;
+            }
+            let visible = state.view == ui_state::ChartView::Equity;
+            let range = state.equity_range;
+            let reporting = equity_reporting(state.equity_extended_hours);
+            let benchmark = state.equity_benchmark;
+            let _ = state.commands.try_send(Command::SetEquityView {
+                visible,
+                range,
+                reporting,
+                benchmark,
+            });
+            drop(state);
+            chart.queue_draw();
+            widgets.populate(&st.borrow());
+            persist(&options, &order, &st);
+        });
+    }
+
+    let percent_check = gtk4::CheckButton::with_label("Percent return");
+    percent_check.set_active(state.borrow().equity_percent_view);
+    {
+        let st = state.clone();
+        let options = login_options.clone();
+        let order = order.clone();
+        let chart = equity_chart.clone();
+        percent_check.connect_toggled(move |check| {
+            let mut state = st.borrow_mut();
+            if state.equity_percent_view == check.is_active() {
+                return;
+            }
+            state.equity_percent_view = check.is_active();
+            drop(state);
+            chart.queue_draw();
             persist(&options, &order, &st);
         });
     }
@@ -675,6 +753,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
 
     menu_box.append(&adjust_check);
     menu_box.append(&extended_check);
+    menu_box.append(&benchmark_check);
+    menu_box.append(&percent_check);
     menu_box.append(&gtk4::Separator::new(Orientation::Horizontal));
     menu_box.append(&custom_button);
     menu_popover.set_child(Some(&menu_box));
@@ -687,6 +767,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     stats_button.set_active(state.borrow().equity_show_stats);
     {
         let st = state.clone();
+        let options = login_options.clone();
+        let order = order.clone();
         let widgets = performance.clone();
         stats_button.connect_toggled(move |button| {
             let mut state = st.borrow_mut();
@@ -700,6 +782,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
             if show {
                 widgets.populate(&st.borrow());
             }
+            persist(&options, &order, &st);
         });
     }
 
@@ -765,10 +848,12 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
             state.view = ui_state::ChartView::Chart;
             let range = state.equity_range;
             let reporting = equity_reporting(state.equity_extended_hours);
+            let benchmark = state.equity_benchmark;
             let _ = state.commands.try_send(Command::SetEquityView {
                 visible: false,
                 range,
                 reporting,
+                benchmark,
             });
             drop(state);
             stack.set_visible_child_name("price");
@@ -800,13 +885,16 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
             }
             state.view = ui_state::ChartView::Equity;
             state.equity_loading = state.equity.is_none();
+            state.benchmark_loading = state.equity_benchmark && state.benchmark.is_none();
             let show_stats = state.equity_show_stats;
             let range = state.equity_range;
             let reporting = equity_reporting(state.equity_extended_hours);
+            let benchmark = state.equity_benchmark;
             let _ = state.commands.try_send(Command::SetEquityView {
                 visible: true,
                 range,
                 reporting,
+                benchmark,
             });
             drop(state);
             stack.set_visible_child_name("equity");
@@ -1781,6 +1869,12 @@ fn build_performance_panel() -> PerformanceWidgets {
     stats.append(&win_box);
     panel.append(&stats);
 
+    let benchmark = Label::new(None);
+    benchmark.add_css_class("benchmark-line");
+    benchmark.set_xalign(0.0);
+    benchmark.set_visible(false);
+    panel.append(&benchmark);
+
     let monthly_section = gtk4::Box::new(Orientation::Vertical, 4);
     let title = Label::new(Some("MONTHLY RETURNS"));
     title.add_css_class("stat-label");
@@ -1804,6 +1898,7 @@ fn build_performance_panel() -> PerformanceWidgets {
         worst,
         volatility,
         win,
+        benchmark,
         monthly_section,
         monthly,
     }
@@ -1841,6 +1936,51 @@ impl PerformanceWidgets {
                 "<span foreground=\"{color}\">{rate:.0}%</span> <span foreground=\"#8a94a6\">({}/{})</span>",
                 performance.positive_days, performance.total_days
             ));
+        }
+        let points = history.points_for(state.equity_adjust_cashflows);
+        let daily = history.timeframe == "1D";
+        if let Some(benchmark) = state.benchmark.as_ref() {
+            if let Some(spy) = benchmark.period_return(&points, daily) {
+                let spy_pct = spy * 100.0;
+                let stale = if state.benchmark_error.is_some() {
+                    "  <span foreground=\"#8a94a6\">· stale</span>"
+                } else {
+                    ""
+                };
+                if let Some(relative) = history
+                    .window_return(state.equity_adjust_cashflows)
+                    .map(|equity| equity - spy)
+                {
+                    let relative_pct = relative * 100.0;
+                    let color = if relative >= 0.0 {
+                        "#34d399"
+                    } else {
+                        "#f87171"
+                    };
+                    self.benchmark.set_markup(&format!(
+                        "<span foreground=\"#8a94a6\">SPY {spy_pct:+.2}%</span>  <span foreground=\"#8a94a6\">·</span>  <span foreground=\"{color}\">relative {relative_pct:+.2}%</span>{stale}"
+                    ));
+                } else {
+                    self.benchmark.set_markup(&format!(
+                        "<span foreground=\"#8a94a6\">SPY {spy_pct:+.2}%</span>{stale}"
+                    ));
+                }
+                self.benchmark.set_visible(true);
+            } else {
+                self.benchmark.set_visible(false);
+            }
+        } else if let Some(error) = state.benchmark_error.as_ref() {
+            self.benchmark.set_markup(&format!(
+                "<span foreground=\"#f87171\">SPY unavailable</span>  <span foreground=\"#8a94a6\">· {}</span>",
+                glib::markup_escape_text(error)
+            ));
+            self.benchmark.set_visible(true);
+        } else if state.benchmark_loading {
+            self.benchmark
+                .set_markup("<span foreground=\"#8a94a6\">SPY loading…</span>");
+            self.benchmark.set_visible(true);
+        } else {
+            self.benchmark.set_visible(false);
         }
         self.populate_monthly(&performance.monthly_returns);
         self.panel
@@ -2099,14 +2239,19 @@ fn apply_custom_range(
         let mut state = state.borrow_mut();
         state.equity_range = range;
         state.equity = None;
+        state.benchmark = None;
+        state.benchmark_loading = false;
+        state.benchmark_error = None;
         state.equity_error = None;
         let visible = state.view == ui_state::ChartView::Equity;
         state.equity_loading = visible;
         let reporting = equity_reporting(state.equity_extended_hours);
+        let benchmark = state.equity_benchmark;
         let _ = state.commands.try_send(Command::SetEquityView {
             visible,
             range,
             reporting,
+            benchmark,
         });
     }
     for (_, button) in range_buttons {
@@ -2281,6 +2426,11 @@ fn persist(
         state.equity_range,
         state.equity_adjust_cashflows,
         state.equity_extended_hours,
+        ui_state::EquityViewPrefs {
+            show_stats: state.equity_show_stats,
+            percent: state.equity_percent_view,
+            benchmark: state.equity_benchmark,
+        },
     ) {
         tracing::warn!(%error, "saving desktop state failed");
     }
@@ -2339,15 +2489,19 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
                     .set_markup("<span foreground=\"#34d399\" weight=\"bold\">PAPER</span>");
             }
             ui.subtitle.set_text(&format!("{mode} · {source}"));
-            let (view, range, reporting) = {
+            let (view, range, reporting, benchmark) = {
                 let mut state = state.borrow_mut();
                 state.equity = None;
+                state.benchmark = None;
+                state.benchmark_loading = false;
+                state.benchmark_error = None;
                 state.equity_error = None;
                 state.equity_loading = state.view == ui_state::ChartView::Equity;
                 (
                     state.view,
                     state.equity_range,
                     equity_reporting(state.equity_extended_hours),
+                    state.equity_benchmark,
                 )
             };
             let commands = state.borrow().commands.clone();
@@ -2357,6 +2511,7 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
                     visible: true,
                     range,
                     reporting,
+                    benchmark,
                 });
             }
             ui.equity_chart.queue_draw();
@@ -2446,6 +2601,7 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
                 return;
             }
             state.equity_loading = false;
+            state.benchmark_loading = false;
             state.equity_error = Some(message.clone());
             let equity_view = state.view == ui_state::ChartView::Equity;
             if equity_view {
@@ -2455,6 +2611,40 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
             if equity_view {
                 ui.status.set_text(&message);
             }
+            ui.equity_chart.queue_draw();
+            ui.performance.populate(&state_rc.borrow());
+        }
+        Update::BenchmarkLoading { range } => {
+            let mut state = state.borrow_mut();
+            if state.equity_range != range || !state.equity_benchmark {
+                return;
+            }
+            state.benchmark_loading = true;
+            state.benchmark_error = None;
+            drop(state);
+            ui.equity_chart.queue_draw();
+            ui.performance.populate(&state_rc.borrow());
+        }
+        Update::Benchmark { range, series } => {
+            let mut state = state.borrow_mut();
+            if state.equity_range != range || !state.equity_benchmark {
+                return;
+            }
+            state.benchmark = Some(series);
+            state.benchmark_loading = false;
+            state.benchmark_error = None;
+            drop(state);
+            ui.equity_chart.queue_draw();
+            ui.performance.populate(&state_rc.borrow());
+        }
+        Update::BenchmarkError { range, message } => {
+            let mut state = state.borrow_mut();
+            if state.equity_range != range || !state.equity_benchmark {
+                return;
+            }
+            state.benchmark_loading = false;
+            state.benchmark_error = Some(message);
+            drop(state);
             ui.equity_chart.queue_draw();
             ui.performance.populate(&state_rc.borrow());
         }

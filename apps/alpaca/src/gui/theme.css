@@ -434,6 +434,12 @@ window.settings-window {
     font-size: 15px;
 }
 
+.benchmark-line {
+    font-family: "DejaVu Sans Mono", monospace;
+    font-size: 11px;
+    padding-top: 2px;
+}
+
 .month-card {
     background-color: @panel;
     border: 1px solid @border;

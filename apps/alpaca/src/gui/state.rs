@@ -40,6 +40,13 @@ const SUPPORTED_TIMEFRAMES: [Timeframe; 5] = [
     Timeframe::Day1,
 ];
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct EquityViewPrefs {
+    pub show_stats: bool,
+    pub percent: bool,
+    pub benchmark: bool,
+}
+
 #[derive(Clone, Debug)]
 pub struct UiState {
     pub watchlist: Vec<String>,
@@ -51,6 +58,9 @@ pub struct UiState {
     pub equity_range: EquityRange,
     pub equity_adjust_cashflows: bool,
     pub equity_extended_hours: bool,
+    pub equity_show_stats: bool,
+    pub equity_percent_view: bool,
+    pub equity_benchmark: bool,
 }
 
 impl Default for UiState {
@@ -69,6 +79,9 @@ impl Default for UiState {
             equity_range: EquityRange::default(),
             equity_adjust_cashflows: false,
             equity_extended_hours: false,
+            equity_show_stats: false,
+            equity_percent_view: false,
+            equity_benchmark: false,
         }
     }
 }
@@ -97,6 +110,12 @@ struct UiFile {
     equity_adjust_cashflows: Option<bool>,
     #[serde(default)]
     equity_extended_hours: Option<bool>,
+    #[serde(default)]
+    equity_show_stats: Option<bool>,
+    #[serde(default)]
+    equity_percent_view: Option<bool>,
+    #[serde(default)]
+    equity_benchmark: Option<bool>,
 }
 
 pub fn load(options: &ResolveOptions) -> UiState {
@@ -179,6 +198,15 @@ pub fn load(options: &ResolveOptions) -> UiState {
     if let Some(extended) = file.equity_extended_hours {
         state.equity_extended_hours = extended;
     }
+    if let Some(show_stats) = file.equity_show_stats {
+        state.equity_show_stats = show_stats;
+    }
+    if let Some(percent) = file.equity_percent_view {
+        state.equity_percent_view = percent;
+    }
+    if let Some(benchmark) = file.equity_benchmark {
+        state.equity_benchmark = benchmark;
+    }
     state
 }
 
@@ -194,6 +222,7 @@ pub fn save(
     equity_range: EquityRange,
     equity_adjust_cashflows: bool,
     equity_extended_hours: bool,
+    equity_view: EquityViewPrefs,
 ) -> Result<(), String> {
     let paths = Paths::discover(options.config_dir.clone(), options.env.config_dir.clone());
     paths.ensure().map_err(|error| error.to_string())?;
@@ -245,6 +274,9 @@ pub fn save(
         equity_end,
         equity_adjust_cashflows: Some(equity_adjust_cashflows),
         equity_extended_hours: Some(equity_extended_hours),
+        equity_show_stats: Some(equity_view.show_stats),
+        equity_percent_view: Some(equity_view.percent),
+        equity_benchmark: Some(equity_view.benchmark),
     };
     let body = toml::to_string(&file).map_err(|error| error.to_string())?;
     let path = paths.root().join("ui.toml");
@@ -337,6 +369,11 @@ mod tests {
             },
             true,
             true,
+            EquityViewPrefs {
+                show_stats: true,
+                percent: true,
+                benchmark: true,
+            },
         )
         .unwrap();
 
@@ -356,6 +393,9 @@ mod tests {
         );
         assert!(state.equity_adjust_cashflows);
         assert!(state.equity_extended_hours);
+        assert!(state.equity_show_stats);
+        assert!(state.equity_percent_view);
+        assert!(state.equity_benchmark);
     }
 
     #[test]
@@ -390,6 +430,7 @@ mod tests {
             EquityRange::preset(PortfolioRange::Month),
             false,
             false,
+            EquityViewPrefs::default(),
         )
         .unwrap();
         let state = load(&options);
@@ -411,6 +452,7 @@ mod tests {
             EquityRange::preset(PortfolioRange::Month),
             false,
             false,
+            EquityViewPrefs::default(),
         )
         .unwrap();
         let state = load(&options);
@@ -432,6 +474,7 @@ mod tests {
             EquityRange::preset(PortfolioRange::Month),
             false,
             false,
+            EquityViewPrefs::default(),
         )
         .unwrap();
         let state = load(&options);
@@ -499,6 +542,7 @@ equity_extended_hours = true
             EquityRange::preset(PortfolioRange::Month),
             false,
             false,
+            EquityViewPrefs::default(),
         )
         .unwrap();
         let mode = std::fs::metadata(dir.path().join("ui.toml"))

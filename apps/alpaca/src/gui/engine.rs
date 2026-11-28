@@ -8,11 +8,11 @@ use alpa_client::{
     Error, MarketStream, MarketSubscriptions, ResolveOptions, StreamEvent,
 };
 use alpa_domain::{
-    Account, Adjustment, Bar, Clock, EquityRange, Feed, IntradayReporting, Order,
-    OrderStatusFilter, PortfolioHistory, Position, Symbol, Timeframe,
+    Account, Adjustment, Bar, BenchmarkSeries, Clock, EquityPoint, EquityRange, Feed,
+    IntradayReporting, Order, OrderStatusFilter, PortfolioHistory, Position, Symbol, Timeframe,
 };
 use async_channel::{Receiver, Sender};
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use rust_decimal::Decimal;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -85,6 +85,17 @@ pub enum Update {
         range: EquityRange,
         message: String,
     },
+    BenchmarkLoading {
+        range: EquityRange,
+    },
+    Benchmark {
+        range: EquityRange,
+        series: BenchmarkSeries,
+    },
+    BenchmarkError {
+        range: EquityRange,
+        message: String,
+    },
     StreamStatus(StreamState),
     Error(String),
     AuthError {
@@ -112,6 +123,7 @@ pub enum Command {
         visible: bool,
         range: EquityRange,
         reporting: IntradayReporting,
+        benchmark: bool,
     },
     Retry,
     Reauthenticate,
@@ -150,6 +162,11 @@ struct CachedSeries {
     updated_at: Instant,
     full_at: Instant,
     disk_saved_at: Instant,
+}
+
+struct CachedBenchmark {
+    series: BenchmarkSeries,
+    fetched_at: DateTime<Utc>,
 }
 
 /// Start the engine thread. The returned receiver is consumed on the GTK main
@@ -285,6 +302,9 @@ async fn session(
     let mut account_id: Option<String> = None;
     let equity_cache = EquityCache::discover();
     let mut equity_memory: HashMap<(EquityRange, IntradayReporting), CachedEquity> = HashMap::new();
+    let mut benchmark_visible = false;
+    let mut benchmark_memory: HashMap<(EquityRange, IntradayReporting), CachedBenchmark> =
+        HashMap::new();
 
     let _ = updates
         .send(Update::Loading {
@@ -332,6 +352,7 @@ async fn session(
     let mut last_refresh = Instant::now();
     let mut last_quotes = Instant::now();
     let mut last_equity = Instant::now();
+    let mut last_benchmark = Instant::now();
 
     let mut stream = if client.auth().can_stream() {
         Some(start_stream(client.auth().clone(), &symbol, feed, updates))
@@ -407,6 +428,30 @@ async fn session(
                         return Outcome::Retry;
                     }
                     last_equity = Instant::now();
+                }
+
+                if equity_visible
+                    && benchmark_visible
+                    && last_benchmark.elapsed() >= quote_interval(market_open, refresh_secs)
+                {
+                    if serve_benchmark(
+                        client,
+                        updates,
+                        equity_range,
+                        equity_reporting,
+                        market_open,
+                        refresh_secs,
+                        false,
+                        &equity_memory,
+                        &mut benchmark_memory,
+                        feed,
+                    )
+                    .await
+                        == Step::Retry
+                    {
+                        return Outcome::Retry;
+                    }
+                    last_benchmark = Instant::now();
                 }
             }
             command = commands.recv() => {
@@ -520,9 +565,29 @@ async fn session(
                         {
                             return Outcome::Retry;
                         }
+                        if equity_visible
+                            && benchmark_visible
+                            && serve_benchmark(
+                                client,
+                                updates,
+                                equity_range,
+                                equity_reporting,
+                                market_open,
+                                refresh_secs,
+                                true,
+                                &equity_memory,
+                                &mut benchmark_memory,
+                                feed,
+                            )
+                            .await
+                                == Step::Retry
+                        {
+                            return Outcome::Retry;
+                        }
                         last_refresh = Instant::now();
                         last_quotes = Instant::now();
                         last_equity = Instant::now();
+                        last_benchmark = Instant::now();
                     }
                     Ok(Command::SetWatchlist { symbols }) => {
                         let mut next = symbols
@@ -578,9 +643,29 @@ async fn session(
                             {
                                 return Outcome::Retry;
                             }
+                            if equity_visible
+                                && benchmark_visible
+                                && serve_benchmark(
+                                    client,
+                                    updates,
+                                    equity_range,
+                                    equity_reporting,
+                                    market_open,
+                                    refresh_secs,
+                                    false,
+                                    &equity_memory,
+                                    &mut benchmark_memory,
+                                    feed,
+                                )
+                                .await
+                                    == Step::Retry
+                            {
+                                return Outcome::Retry;
+                            }
                             last_refresh = Instant::now();
                             last_quotes = Instant::now();
                             last_equity = Instant::now();
+                            last_benchmark = Instant::now();
                         }
                         active = next;
                     }
@@ -596,6 +681,7 @@ async fn session(
                         if next_feed != feed {
                             feed = next_feed;
                             cache.clear();
+                            benchmark_memory.clear();
                             if let Some(handle) = stream.as_ref() {
                                 handle.abort();
                             }
@@ -635,8 +721,28 @@ async fn session(
                                 return Outcome::Retry;
                             }
                             refresh_quotes(client, updates, &watchlist, feed).await;
+                            if equity_visible
+                                && benchmark_visible
+                                && serve_benchmark(
+                                    client,
+                                    updates,
+                                    equity_range,
+                                    equity_reporting,
+                                    market_open,
+                                    refresh_secs,
+                                    true,
+                                    &equity_memory,
+                                    &mut benchmark_memory,
+                                    feed,
+                                )
+                                .await
+                                    == Step::Retry
+                            {
+                                return Outcome::Retry;
+                            }
                             last_refresh = Instant::now();
                             last_quotes = Instant::now();
+                            last_benchmark = Instant::now();
                         }
                         if next_refresh_secs != refresh_secs {
                             refresh_secs = next_refresh_secs;
@@ -648,8 +754,10 @@ async fn session(
                         visible,
                         range,
                         reporting,
+                        benchmark,
                     }) => {
                         equity_visible = visible;
+                        benchmark_visible = benchmark && visible;
                         if visible {
                             equity_range = range;
                             equity_reporting = reporting;
@@ -671,6 +779,25 @@ async fn session(
                                 return Outcome::Retry;
                             }
                             last_equity = Instant::now();
+                            if benchmark_visible
+                                && serve_benchmark(
+                                    client,
+                                    updates,
+                                    range,
+                                    reporting,
+                                    market_open,
+                                    refresh_secs,
+                                    false,
+                                    &equity_memory,
+                                    &mut benchmark_memory,
+                                    feed,
+                                )
+                                .await
+                                    == Step::Retry
+                            {
+                                return Outcome::Retry;
+                            }
+                            last_benchmark = Instant::now();
                         }
                     }
                     Ok(Command::Retry) => {}
@@ -798,6 +925,108 @@ async fn fetch_equity(
                 .await;
             Step::Continue
         }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn serve_benchmark(
+    client: &AlpacaClient,
+    updates: &Sender<Update>,
+    range: EquityRange,
+    reporting: IntradayReporting,
+    market_open: bool,
+    refresh_secs: u64,
+    force: bool,
+    equity_memory: &HashMap<(EquityRange, IntradayReporting), CachedEquity>,
+    benchmark_memory: &mut HashMap<(EquityRange, IntradayReporting), CachedBenchmark>,
+    feed: Feed,
+) -> Step {
+    let key = (range, reporting);
+    let interval = quote_interval(market_open, refresh_secs);
+    if !force {
+        if let Some(cached) = benchmark_memory.get(&key) {
+            let fresh = equity_is_fresh(cached.fetched_at, interval);
+            let _ = updates
+                .send(Update::Benchmark {
+                    range,
+                    series: cached.series.clone(),
+                })
+                .await;
+            if fresh {
+                return Step::Continue;
+            }
+        }
+    }
+
+    let Some(cached) = equity_memory.get(&key) else {
+        return Step::Continue;
+    };
+    let (Some(first), Some(last)) = (cached.history.points.first(), cached.history.points.last())
+    else {
+        return Step::Continue;
+    };
+    let timeframe = benchmark_timeframe(range.timeframe());
+    let padding = if timeframe == Timeframe::Day1 {
+        TimeDelta::days(2)
+    } else {
+        TimeDelta::days(1)
+    };
+    let query = BarsQuery {
+        timeframe,
+        limit: 10_000,
+        feed,
+        adjustment: Adjustment::All,
+        start: Some(first.time - padding),
+        end: Some(last.time + padding),
+    };
+
+    let _ = updates.send(Update::BenchmarkLoading { range }).await;
+    match client.bars(&Symbol::new("SPY"), &query).await {
+        Ok(bars) => {
+            let series = BenchmarkSeries {
+                symbol: "SPY".to_string(),
+                points: bars
+                    .into_iter()
+                    .map(|bar| EquityPoint {
+                        time: bar.time,
+                        equity: bar.close,
+                    })
+                    .collect(),
+            };
+            let fetched_at = Utc::now();
+            benchmark_memory.insert(
+                key,
+                CachedBenchmark {
+                    series: series.clone(),
+                    fetched_at,
+                },
+            );
+            let _ = updates.send(Update::Benchmark { range, series }).await;
+            Step::Continue
+        }
+        Err(error) if error.is_auth() => {
+            send_auth(updates, &error).await;
+            Step::Retry
+        }
+        Err(error) => {
+            tracing::warn!(%error, "SPY benchmark fetch failed");
+            let _ = updates
+                .send(Update::BenchmarkError {
+                    range,
+                    message: format!("SPY benchmark: {error}"),
+                })
+                .await;
+            Step::Continue
+        }
+    }
+}
+
+fn benchmark_timeframe(raw: &str) -> Timeframe {
+    match raw {
+        "1Min" => Timeframe::Min1,
+        "5Min" => Timeframe::Min5,
+        "1H" => Timeframe::Hour1,
+        _ => Timeframe::Day1,
     }
 }
 
@@ -1237,6 +1466,15 @@ mod tests {
         assert_eq!(refresh_interval(true, 20), Duration::from_secs(20));
         assert_eq!(refresh_interval(true, 60), Duration::from_secs(60));
         assert!(quote_interval(true, 60) > quote_interval(true, 20));
+    }
+
+    #[test]
+    fn benchmark_timeframes_follow_the_equity_resolution() {
+        assert_eq!(benchmark_timeframe("1Min"), Timeframe::Min1);
+        assert_eq!(benchmark_timeframe("5Min"), Timeframe::Min5);
+        assert_eq!(benchmark_timeframe("1H"), Timeframe::Hour1);
+        assert_eq!(benchmark_timeframe("1D"), Timeframe::Day1);
+        assert_eq!(benchmark_timeframe("unknown"), Timeframe::Day1);
     }
 
     #[test]

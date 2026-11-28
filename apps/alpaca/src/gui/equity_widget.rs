@@ -20,12 +20,43 @@ const UP: (f64, f64, f64) = (0.204, 0.827, 0.600);
 const DOWN: (f64, f64, f64) = (0.973, 0.443, 0.443);
 const ACCENT: (f64, f64, f64) = (0.176, 0.831, 0.749);
 const CROSS: (f64, f64, f64) = (0.780, 0.824, 0.996);
+const BENCHMARK: (f64, f64, f64) = (0.560, 0.650, 0.850);
 
 #[derive(Clone, Copy)]
 enum Align {
     Left,
     Center,
     Right,
+}
+
+#[derive(Clone, Copy)]
+struct ChartMode {
+    percent: bool,
+    base: Option<f64>,
+}
+
+impl ChartMode {
+    fn percent_from_base(self, value: f64) -> Option<f64> {
+        if !self.percent {
+            return None;
+        }
+        let base = self.base.filter(|base| *base != 0.0)?;
+        Some((value / base - 1.0) * 100.0)
+    }
+
+    fn label(self, value: f64) -> String {
+        match self.percent_from_base(value) {
+            Some(pct) => format!("{pct:+.2}%"),
+            None => money(value),
+        }
+    }
+
+    fn axis_label(self, value: f64) -> String {
+        match self.percent_from_base(value) {
+            Some(pct) => format!("{pct:+.1}%"),
+            None => axis_money(value),
+        }
+    }
 }
 
 struct Painter {
@@ -144,8 +175,34 @@ fn draw(area: &DrawingArea, cr: &cairo::Context, width: i32, height: i32, state:
     let points = history.points_for(adjust);
     let summary = history.summary(adjust);
     let base = summary.base.map(alpa_chart::to_f64);
+    let mode = ChartMode {
+        percent: state.equity_percent_view,
+        base,
+    };
     let daily = history.timeframe == "1D";
-    let layout = equity_layout(&points, base, width, height, state.equity_range, daily);
+    let benchmark_values = if state.equity_benchmark {
+        state
+            .benchmark
+            .as_ref()
+            .map(|benchmark| benchmark.normalized_dollars(&points, daily))
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let extra_values = benchmark_values
+        .iter()
+        .flatten()
+        .copied()
+        .collect::<Vec<_>>();
+    let layout = equity_layout(
+        &points,
+        base,
+        &extra_values,
+        width,
+        height,
+        state.equity_range,
+        daily,
+    );
 
     fill(
         cr,
@@ -181,15 +238,17 @@ fn draw(area: &DrawingArea, cr: &cairo::Context, width: i32, height: i32, state:
     draw_summary(
         cr, &painter, &layout, state, &summary, change, change_pct, line_color, base,
     );
-    draw_grid(cr, &painter, &layout);
+    draw_benchmark_status(cr, &painter, &layout, state, &benchmark_values);
+    draw_grid(cr, &painter, &layout, mode);
     draw_area(cr, &layout, line_color);
     draw_line(cr, &layout, line_color);
-    draw_baseline(cr, &painter, &layout, base);
-    draw_last(cr, &painter, &layout, line_color);
+    draw_benchmark(cr, &layout, &benchmark_values);
+    draw_baseline(cr, &painter, &layout, mode);
+    draw_last(cr, &painter, &layout, line_color, mode);
 
     if let Some((mouse_x, mouse_y)) = state.equity_hover {
         if let Some(index) = layout.index_at(mouse_x, mouse_y) {
-            draw_crosshair(cr, &painter, &layout, base, daily, index, line_color);
+            draw_crosshair(cr, &painter, &layout, mode, daily, index, line_color);
         }
     }
 
@@ -292,6 +351,9 @@ fn draw_summary(
     );
 
     let change_text = match (change, change_pct) {
+        (Some(change), Some(pct)) if state.equity_percent_view => {
+            format!("{}  ({})", percent(pct), signed_money(change))
+        }
         (Some(change), Some(pct)) => format!("{}  {}", signed_money(change), percent(pct)),
         (Some(change), None) => signed_money(change),
         _ => "no change".to_string(),
@@ -332,7 +394,42 @@ fn draw_summary(
     );
 }
 
-fn draw_grid(cr: &cairo::Context, painter: &Painter, layout: &EquityLayout) {
+fn draw_benchmark_status(
+    cr: &cairo::Context,
+    painter: &Painter,
+    layout: &EquityLayout,
+    state: &AppState,
+    values: &[Option<f64>],
+) {
+    if !state.equity_benchmark {
+        return;
+    }
+    let has_values = values.iter().any(Option::is_some);
+    let (text, color) = if state.benchmark_error.is_some() {
+        if has_values {
+            ("SPY stale", DOWN)
+        } else {
+            ("SPY unavailable", DOWN)
+        }
+    } else if state.benchmark_loading && !has_values {
+        ("SPY loading…", BENCHMARK)
+    } else if has_values {
+        ("— SPY", BENCHMARK)
+    } else {
+        ("SPY —", BENCHMARK)
+    };
+    painter.text(
+        cr,
+        layout.plot.right() - 4.0,
+        18.0,
+        text,
+        color,
+        10,
+        Align::Right,
+    );
+}
+
+fn draw_grid(cr: &cairo::Context, painter: &Painter, layout: &EquityLayout, mode: ChartMode) {
     for tick in &layout.y_ticks {
         line(
             cr,
@@ -343,11 +440,12 @@ fn draw_grid(cr: &cairo::Context, painter: &Painter, layout: &EquityLayout) {
             GRID,
             1.0,
         );
+        let label = mode.axis_label(tick.value);
         painter.text(
             cr,
             layout.plot.right() + 8.0,
             tick.y,
-            &axis_money(tick.value),
+            &label,
             DIM,
             10,
             Align::Left,
@@ -385,8 +483,39 @@ fn draw_grid(cr: &cairo::Context, painter: &Painter, layout: &EquityLayout) {
     }
 }
 
-fn draw_baseline(cr: &cairo::Context, painter: &Painter, layout: &EquityLayout, base: Option<f64>) {
-    let Some(base) = base else {
+fn draw_benchmark(cr: &cairo::Context, layout: &EquityLayout, values: &[Option<f64>]) {
+    if values.is_empty() {
+        return;
+    }
+    let _ = cr.save();
+    cr.rectangle(layout.plot.x, layout.plot.y, layout.plot.w, layout.plot.h);
+    cr.clip();
+    cr.set_line_width(1.5);
+    cr.set_dash(&[5.0, 4.0], 0.0);
+    set_color(cr, BENCHMARK);
+    let mut previous: Option<(f64, f64)> = None;
+    for (index, value) in values.iter().enumerate() {
+        let Some(value) = value else {
+            previous = None;
+            continue;
+        };
+        let Some(point) = layout.points.get(index) else {
+            continue;
+        };
+        let y = layout.value_to_y(*value);
+        if let Some((previous_x, previous_y)) = previous {
+            cr.move_to(previous_x, previous_y);
+            cr.line_to(point.x, y);
+            let _ = cr.stroke();
+        }
+        previous = Some((point.x, y));
+    }
+    cr.set_dash(&[], 0.0);
+    let _ = cr.restore();
+}
+
+fn draw_baseline(cr: &cairo::Context, painter: &Painter, layout: &EquityLayout, mode: ChartMode) {
+    let Some(base) = mode.base else {
         return;
     };
     let Some(y) = layout.base_y else {
@@ -400,7 +529,11 @@ fn draw_baseline(cr: &cairo::Context, painter: &Painter, layout: &EquityLayout, 
         painter,
         layout.plot.x + 4.0,
         (y - 2.0).max(layout.plot.y + 10.0),
-        &format!("base {}", money(base)),
+        &if mode.percent_from_base(base).is_some() {
+            "0.0%".to_string()
+        } else {
+            format!("base {}", money(base))
+        },
         PANEL,
         DIM,
     );
@@ -454,6 +587,7 @@ fn draw_last(
     painter: &Painter,
     layout: &EquityLayout,
     color: (f64, f64, f64),
+    mode: ChartMode,
 ) {
     let Some(last) = layout.points.last() else {
         return;
@@ -462,12 +596,13 @@ fn draw_last(
     set_color(cr, color);
     let _ = cr.fill();
 
+    let label = mode.label(last.equity);
     tag(
         cr,
         painter,
         layout.plot.right() + 2.0,
         last.y,
-        &money(last.equity),
+        &label,
         color,
         (1.0, 1.0, 1.0),
     );
@@ -477,7 +612,7 @@ fn draw_crosshair(
     cr: &cairo::Context,
     painter: &Painter,
     layout: &EquityLayout,
-    base: Option<f64>,
+    mode: ChartMode,
     daily: bool,
     index: usize,
     color: (f64, f64, f64),
@@ -485,8 +620,8 @@ fn draw_crosshair(
     let Some(point) = layout.points.get(index) else {
         return;
     };
-    let change = base.map(|base| point.equity - base);
-    let change_pct = base.and_then(|base| {
+    let change = mode.base.map(|base| point.equity - base);
+    let change_pct = mode.base.and_then(|base| {
         if base == 0.0 {
             None
         } else {
@@ -515,12 +650,13 @@ fn draw_crosshair(
     );
     cr.set_dash(&[], 0.0);
 
+    let point_label = mode.label(point.equity);
     tag(
         cr,
         painter,
         layout.plot.right() + 2.0,
         point.y,
-        &money(point.equity),
+        &point_label,
         (0.16, 0.18, 0.22),
         TEXT,
     );
@@ -549,7 +685,10 @@ fn draw_crosshair(
         Align::Center,
     );
 
-    let line_one = money(point.equity);
+    let line_one = match mode.percent_from_base(point.equity) {
+        Some(pct) => format!("{pct:+.2}%  {}", money(point.equity)),
+        None => money(point.equity),
+    };
     let line_two = match (change, change_pct) {
         (Some(change), Some(pct)) => {
             format!("{}  {} since base", signed_money(change), percent(pct))
@@ -659,4 +798,32 @@ fn line(
 
 fn set_color(cr: &cairo::Context, color: (f64, f64, f64)) {
     cr.set_source_rgb(color.0, color.1, color.2);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chart_mode_formats_percent_and_dollar_labels() {
+        let mode = ChartMode {
+            percent: true,
+            base: Some(100.0),
+        };
+        assert_eq!(mode.label(110.0), "+10.00%");
+        assert_eq!(mode.axis_label(110.0), "+10.0%");
+
+        let plain = ChartMode {
+            percent: false,
+            base: Some(100.0),
+        };
+        assert_eq!(plain.label(110.0), "$110.00");
+        assert_eq!(plain.axis_label(110.0), "$110");
+
+        let zero = ChartMode {
+            percent: true,
+            base: Some(0.0),
+        };
+        assert_eq!(zero.label(110.0), "$110.00");
+    }
 }

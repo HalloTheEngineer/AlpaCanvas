@@ -27,6 +27,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.6.0" date="2026-11-29">
+      <description>
+        <p>Add an optional SPY benchmark overlay with SPY and relative returns, percent-return chart labels, and persistent display options for the equity view.</p>
+      </description>
+    </release>
     <release version="0.5.0" date="2026-11-28">
       <description>
         <p>Add an equity performance panel with period return, maximum drawdown, best and worst day, daily volatility, win rate, and monthly returns. Metrics follow the selected raw or cashflow-adjusted curve.</p>

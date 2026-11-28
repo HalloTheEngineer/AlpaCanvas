@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.0 — 2026-11-29
+
+### Added
+
+- SPY benchmark overlay for the equity chart, normalized to the first
+  displayed account value with SPY and relative returns in the performance
+  panel.
+- Percent-return labels for the equity axis, baseline, last point, and
+  crosshair.
+- Equity display options for Stats, SPY benchmark, and percent return now
+  persist in `ui.toml`.
+
 ## 0.5.0 — 2026-11-28
 
 ### Added

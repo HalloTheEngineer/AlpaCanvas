@@ -20,7 +20,8 @@ for that symbol.
 | Custom | start/end dates | automatic |
 
 While the Equity view is active, keys `1`–`6` select the preset ranges. The
-selected view and range persist in `~/.config/alpa/ui.toml`.
+selected view, range, and display options persist in
+`~/.config/alpa/ui.toml`.
 
 The range summary shows the latest equity, the change in dollars and percent
 from the period baseline, the baseline, and a dashed baseline on the chart.
@@ -83,11 +84,41 @@ chart:
 The panel follows the selected curve. With **Exclude cashflows** enabled, all
 metrics use the cashflow-adjusted points. Daily metrics group intraday points
 by New York calendar day and daily points by UTC date. Monthly returns compare
-the last point of each month with the prior month close.
+the last point of each month with the prior month close. The Stats toggle
+persists in `ui.toml`.
+
+## SPY benchmark
+
+Enable **Compare to SPY** in the **Equity options** menu to overlay SPY on the
+equity chart. AlpacaCanvas requests SPY bars with the same resolution as the
+equity range, applies split and dividend adjustments, and aligns each bar to
+the displayed equity timestamps.
+
+- The dashed line is normalized to the first displayed account value, so both
+  curves start at the same point.
+- With **Stats** enabled, the panel shows the SPY return and the relative
+  return over the same displayed window.
+- The benchmark follows the selected market-data feed (IEX by default, SIP
+  when configured). IEX bars can be sparse; SIP provides consolidated data.
+- Benchmark bars are kept in memory for the session and are not written to
+  the equity disk cache.
+- If the request fails, the chart shows `SPY unavailable`; the rest of the
+  equity view keeps working.
+
+The choice persists in `ui.toml`.
+
+## Percent return
+
+Enable **Percent return** in the Equity options menu to label the y axis,
+baseline, last point, and crosshair as a percentage of the period baseline.
+The large summary value and dollar change remain dollars so the account value
+stays visible. The choice persists in `ui.toml`.
 
 ## Data and calculation
 
 - Source: `GET /v2/account/portfolio/history` on the paper or live trading API
+- Benchmark source: `GET /v2/stocks/SPY/bars` with `adjustment=all` and the
+  active feed
 - Regular market hours are the default for intraday ranges
 - Cashflow adjustment uses `JNLC,CSD,CSW`; dividends and fees are not removed
 - P&L is calculated as `equity - base_value` and `equity / base_value - 1`
@@ -106,6 +137,7 @@ instant. It is the only account-data cache.
 - Key: range or custom dates, plus the intraday reporting mode
 - Permissions: `0600` files, owner-only directory
 - Contents: timestamps, equity values, base value, cashflows, and fetch time
+- Benchmark bars are memory-only and are not written to disk
 - Never stored: account number, tokens, credentials, positions, or orders
 - Freshness: 60 seconds open / 300 seconds closed, adjusted by cadence
 - Limits: 64 files / 20 MB

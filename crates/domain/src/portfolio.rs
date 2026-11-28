@@ -284,6 +284,111 @@ pub struct PortfolioHistoryResponse {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BenchmarkSeries {
+    pub symbol: String,
+    pub points: Vec<EquityPoint>,
+}
+
+impl BenchmarkSeries {
+    /// Align benchmark closes to the displayed equity window, forward-filling
+    /// gaps. Bars before the first equity point are ignored so the comparison
+    /// starts where the chart starts.
+    pub fn aligned_closes(&self, equity: &[EquityPoint], daily: bool) -> Vec<Option<f64>> {
+        let Some(first_equity) = equity.first() else {
+            return Vec::new();
+        };
+        if self.points.is_empty() {
+            return vec![None; equity.len()];
+        }
+
+        let mut points = self.points.clone();
+        points.sort_by_key(|point| point.time);
+
+        if daily {
+            let start = first_equity.time.date_naive();
+            let mut closes: Vec<(NaiveDate, f64)> = Vec::new();
+            for point in &points {
+                let date = point.time.date_naive();
+                if date < start {
+                    continue;
+                }
+                if let Some((last_date, last_value)) = closes.last_mut() {
+                    if *last_date == date {
+                        *last_value = as_f64(point.equity);
+                        continue;
+                    }
+                }
+                closes.push((date, as_f64(point.equity)));
+            }
+            if closes.is_empty() {
+                return vec![None; equity.len()];
+            }
+
+            let mut result = Vec::with_capacity(equity.len());
+            let mut cursor = 0usize;
+            for point in equity {
+                let date = point.time.date_naive();
+                while cursor + 1 < closes.len() && closes[cursor + 1].0 <= date {
+                    cursor += 1;
+                }
+                result.push((closes[cursor].0 <= date).then_some(closes[cursor].1));
+            }
+            return result;
+        }
+
+        points.retain(|point| point.time >= first_equity.time);
+        if points.is_empty() {
+            return vec![None; equity.len()];
+        }
+
+        let mut result = Vec::with_capacity(equity.len());
+        let mut cursor = 0usize;
+        for point in equity {
+            while cursor + 1 < points.len() && points[cursor + 1].time <= point.time {
+                cursor += 1;
+            }
+            result
+                .push((points[cursor].time <= point.time).then_some(as_f64(points[cursor].equity)));
+        }
+        result
+    }
+
+    /// Normalize the benchmark to the first displayed equity value so both
+    /// curves start from the same point.
+    pub fn normalized_dollars(&self, equity: &[EquityPoint], daily: bool) -> Vec<Option<f64>> {
+        let Some(first_equity) = equity.first() else {
+            return Vec::new();
+        };
+        let anchor = as_f64(first_equity.equity);
+        if anchor == 0.0 {
+            return Vec::new();
+        }
+        let aligned = self.aligned_closes(equity, daily);
+        let Some(first) = aligned.iter().flatten().next().copied() else {
+            return Vec::new();
+        };
+        if first == 0.0 {
+            return Vec::new();
+        }
+        aligned
+            .into_iter()
+            .map(|value| value.map(|value| anchor * value / first))
+            .collect()
+    }
+
+    /// Benchmark return over the displayed equity window.
+    pub fn period_return(&self, equity: &[EquityPoint], daily: bool) -> Option<f64> {
+        let aligned = self.aligned_closes(equity, daily);
+        let first = aligned.iter().flatten().next().copied()?;
+        let last = aligned.iter().flatten().last().copied()?;
+        if first == 0.0 {
+            return None;
+        }
+        Some(last / first - 1.0)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PortfolioHistory {
     pub range: EquityRange,
     pub reporting: IntradayReporting,
@@ -486,6 +591,17 @@ impl PortfolioHistory {
             high: points.iter().map(|point| point.equity).max(),
             low: points.iter().map(|point| point.equity).min(),
         }
+    }
+
+    /// Fractional return from the first to the last displayed point.
+    pub fn window_return(&self, adjust_cashflows: bool) -> Option<f64> {
+        let points = self.points_for(adjust_cashflows);
+        let first = as_f64(points.first()?.equity);
+        let last = as_f64(points.last()?.equity);
+        if first == 0.0 {
+            return None;
+        }
+        Some(last / first - 1.0)
     }
 
     pub fn performance(&self, adjust_cashflows: bool) -> PortfolioPerformance {
@@ -779,6 +895,121 @@ mod tests {
         );
         assert_eq!(history.points.len(), 2);
         assert!(history.cashflows.iter().all(|flow| flow.is_zero()));
+    }
+
+    fn point(timestamp: i64, value: i64) -> EquityPoint {
+        EquityPoint {
+            time: DateTime::from_timestamp(timestamp, 0).unwrap(),
+            equity: Decimal::from(value),
+        }
+    }
+
+    fn date_timestamp(year: i32, month: u32, day: u32) -> i64 {
+        NaiveDate::from_ymd_opt(year, month, day)
+            .unwrap()
+            .and_hms_opt(0, 0, 0)
+            .unwrap()
+            .and_utc()
+            .timestamp()
+    }
+
+    #[test]
+    fn benchmark_ignores_bars_before_the_equity_window() {
+        let equity = vec![
+            point(date_timestamp(2026, 1, 3), 1000),
+            point(date_timestamp(2026, 1, 4), 1100),
+        ];
+        let benchmark = BenchmarkSeries {
+            symbol: "SPY".to_string(),
+            points: vec![
+                point(date_timestamp(2026, 1, 1), 50),
+                point(date_timestamp(2026, 1, 3), 100),
+                point(date_timestamp(2026, 1, 4), 110),
+            ],
+        };
+        assert_eq!(
+            benchmark.aligned_closes(&equity, true),
+            vec![Some(100.0), Some(110.0)]
+        );
+        assert_eq!(
+            benchmark.normalized_dollars(&equity, true),
+            vec![Some(1000.0), Some(1100.0)]
+        );
+        assert!((benchmark.period_return(&equity, true).unwrap() - 0.1).abs() < 1e-9);
+    }
+
+    #[test]
+    fn benchmark_forward_fills_intraday_gaps() {
+        let start = date_timestamp(2026, 1, 2);
+        let equity = vec![
+            point(start + 14 * 3600 + 30 * 60, 1000),
+            point(start + 14 * 3600 + 45 * 60, 1050),
+            point(start + 15 * 3600, 1100),
+        ];
+        let benchmark = BenchmarkSeries {
+            symbol: "SPY".to_string(),
+            points: vec![
+                point(start + 13 * 3600, 90),
+                point(start + 14 * 3600 + 30 * 60, 100),
+                point(start + 15 * 3600, 105),
+            ],
+        };
+        assert_eq!(
+            benchmark.aligned_closes(&equity, false),
+            vec![Some(100.0), Some(100.0), Some(105.0)]
+        );
+        assert_eq!(
+            benchmark.normalized_dollars(&equity, false),
+            vec![Some(1000.0), Some(1000.0), Some(1050.0)]
+        );
+        assert!((benchmark.period_return(&equity, false).unwrap() - 0.05).abs() < 1e-9);
+    }
+
+    #[test]
+    fn benchmark_handles_empty_unsorted_and_out_of_window_bars() {
+        let equity = vec![
+            point(date_timestamp(2026, 1, 3), 1000),
+            point(date_timestamp(2026, 1, 4), 1100),
+        ];
+        let empty = BenchmarkSeries {
+            symbol: "SPY".to_string(),
+            points: Vec::new(),
+        };
+        assert_eq!(empty.aligned_closes(&equity, true), vec![None, None]);
+        assert!(empty.normalized_dollars(&equity, true).is_empty());
+        assert!(empty.period_return(&equity, true).is_none());
+
+        let before = BenchmarkSeries {
+            symbol: "SPY".to_string(),
+            points: vec![point(date_timestamp(2026, 1, 1), 50)],
+        };
+        assert_eq!(before.aligned_closes(&equity, true), vec![None, None]);
+
+        let unsorted = BenchmarkSeries {
+            symbol: "SPY".to_string(),
+            points: vec![
+                point(date_timestamp(2026, 1, 4), 110),
+                point(date_timestamp(2026, 1, 3), 100),
+            ],
+        };
+        assert_eq!(
+            unsorted.aligned_closes(&equity, true),
+            vec![Some(100.0), Some(110.0)]
+        );
+    }
+
+    #[test]
+    fn window_return_uses_the_displayed_points() {
+        let history = history(
+            &[Some(Decimal::from(100)), Some(Decimal::from(120))],
+            &[date_timestamp(2026, 1, 2), date_timestamp(2026, 1, 3)],
+            Some(Decimal::from(90)),
+            HashMap::new(),
+        );
+        assert!((history.window_return(false).unwrap() - 0.2).abs() < 1e-9);
+        assert!(
+            (history.performance(false).period_return.unwrap() - (120.0 / 90.0 - 1.0)).abs() < 1e-9
+        );
     }
 
     #[test]

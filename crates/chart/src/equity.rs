@@ -71,6 +71,7 @@ impl EquityLayout {
 pub fn layout(
     points: &[EquityPoint],
     base_value: Option<f64>,
+    extra_values: &[f64],
     width: f64,
     height: f64,
     range: EquityRange,
@@ -101,10 +102,22 @@ pub fn layout(
     let mut lo = points
         .iter()
         .map(|point| crate::to_f64(point.equity))
+        .chain(
+            extra_values
+                .iter()
+                .copied()
+                .filter(|value| value.is_finite()),
+        )
         .fold(f64::INFINITY, f64::min);
     let mut hi = points
         .iter()
         .map(|point| crate::to_f64(point.equity))
+        .chain(
+            extra_values
+                .iter()
+                .copied()
+                .filter(|value| value.is_finite()),
+        )
         .fold(f64::NEG_INFINITY, f64::max);
     if let Some(base) = base_value.filter(|value| value.is_finite()) {
         let span = (hi - lo).max(1.0);
@@ -304,6 +317,7 @@ mod tests {
         let layout = layout(
             &points,
             Some(100.5),
+            &[],
             800.0,
             400.0,
             EquityRange::preset(PortfolioRange::Month),
@@ -318,11 +332,39 @@ mod tests {
     }
 
     #[test]
+    fn extra_values_expand_the_value_range() {
+        let points = points(&[100, 102, 101, 105, 104]);
+        let plain = layout(
+            &points,
+            None,
+            &[],
+            800.0,
+            400.0,
+            EquityRange::preset(PortfolioRange::Month),
+            false,
+        );
+        let expanded = layout(
+            &points,
+            None,
+            &[200.0],
+            800.0,
+            400.0,
+            EquityRange::preset(PortfolioRange::Month),
+            false,
+        );
+        assert!(plain.hi < 200.0);
+        assert!(expanded.hi > 200.0);
+        assert!(expanded.value_to_y(200.0) > expanded.plot.y);
+        assert!(expanded.value_to_y(200.0) < expanded.plot.y + expanded.plot.h);
+    }
+
+    #[test]
     fn hit_testing_finds_nearest_point() {
         let points = points(&[100, 101, 102]);
         let layout = layout(
             &points,
             None,
+            &[],
             400.0,
             300.0,
             EquityRange::preset(PortfolioRange::Day),
