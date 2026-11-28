@@ -570,6 +570,21 @@ mod tests {
     }
 
     #[test]
+    fn null_cashflow_is_accepted() {
+        let response: PortfolioHistoryResponse = serde_json::from_str(
+            r#"{"base_value":100,"equity":[100,101],"cashflow":null,"timestamp":[1,2],"timeframe":"1D"}"#,
+        )
+        .unwrap();
+        let history = PortfolioHistory::from_response(
+            response,
+            EquityRange::preset(PortfolioRange::Month),
+            IntradayReporting::MarketHours,
+        );
+        assert_eq!(history.points.len(), 2);
+        assert!(history.cashflows.iter().all(|flow| flow.is_zero()));
+    }
+
+    #[test]
     fn cashflows_are_removed_relative_to_the_first_point() {
         let mut cashflow = HashMap::new();
         cashflow.insert(

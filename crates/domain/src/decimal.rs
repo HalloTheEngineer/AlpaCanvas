@@ -45,7 +45,9 @@ pub fn opt_vec_map<'de, D>(
 where
     D: Deserializer<'de>,
 {
-    let values = HashMap::<String, Vec<Value>>::deserialize(deserializer)?;
+    let Some(values) = Option::<HashMap<String, Vec<Value>>>::deserialize(deserializer)? else {
+        return Ok(HashMap::new());
+    };
     values
         .into_iter()
         .map(|(key, values)| {
