@@ -4,11 +4,11 @@
 //! immutable updates to the GTK main thread over an async channel.
 
 use alpa_client::{
-    AlpacaClient, Auth, BarsQuery, Error, MarketStream, MarketSubscriptions, ResolveOptions,
-    StreamEvent,
+    AlpacaClient, Auth, BarKey, BarsCache, BarsQuery, Error, MarketStream, MarketSubscriptions,
+    ResolveOptions, StreamEvent,
 };
 use alpa_domain::{
-    Account, Bar, Clock, Feed, Order, OrderStatusFilter, Position, Symbol, Timeframe,
+    Account, Adjustment, Bar, Clock, Feed, Order, OrderStatusFilter, Position, Symbol, Timeframe,
 };
 use async_channel::{Receiver, Sender};
 use chrono::{DateTime, Utc};
@@ -26,6 +26,7 @@ const QUOTE_OPEN_SECS: u64 = 60;
 const QUOTE_CLOSED_SECS: u64 = 300;
 const FULL_BARS_SECS: u64 = 300;
 const FULL_BARS_CLOSED_SECS: u64 = 900;
+const DISK_SAVE_SECS: u64 = 60;
 
 #[derive(Debug, Clone, Default)]
 pub struct Snapshot {
@@ -52,6 +53,7 @@ pub enum Update {
         timeframe: Timeframe,
         bars: Vec<Bar>,
         at: DateTime<Utc>,
+        cached: bool,
     },
     Snapshot(Box<Snapshot>),
     Trade {
@@ -112,10 +114,17 @@ enum Step {
     Retry,
 }
 
+#[derive(Clone, Copy)]
+struct RefreshTarget<'a> {
+    symbol: &'a str,
+    timeframe: Timeframe,
+}
+
 struct CachedSeries {
     bars: Vec<Bar>,
     updated_at: Instant,
     full_at: Instant,
+    disk_saved_at: Instant,
 }
 
 /// Start the engine thread. The returned receiver is consumed on the GTK main
@@ -204,6 +213,7 @@ async fn session(
     let mut timeframe = DEFAULT_TIMEFRAME;
     let mut watchlist: Vec<String> = Vec::new();
     let mut cache: HashMap<(String, Timeframe), CachedSeries> = HashMap::new();
+    let disk_cache = BarsCache::discover();
     let mut market_open = true;
     let mut active = true;
 
@@ -213,13 +223,34 @@ async fn session(
             timeframe,
         })
         .await;
+
+    let mut initial_full = true;
+    let initial_key = BarKey::new(&symbol, timeframe, Feed::Iex, Adjustment::All);
+    if let Some((series, fetched_at, fresh)) = load_disk_series(&disk_cache, &initial_key, true) {
+        let bars = series.bars.clone();
+        cache.insert((symbol.clone(), timeframe), series);
+        let _ = updates
+            .send(Update::Bars {
+                symbol: symbol.clone(),
+                timeframe,
+                bars,
+                at: fetched_at,
+                cached: true,
+            })
+            .await;
+        initial_full = !fresh;
+    }
+
     if refresh(
         client,
         updates,
-        &symbol,
-        timeframe,
+        RefreshTarget {
+            symbol: &symbol,
+            timeframe,
+        },
         &mut cache,
-        true,
+        initial_full,
+        &disk_cache,
         &mut market_open,
     )
     .await
@@ -266,11 +297,10 @@ async fn session(
                     if refresh(
                         client,
                         updates,
-                        &symbol,
-                        timeframe,
+                        RefreshTarget { symbol: &symbol, timeframe },
                         &mut cache,
                         full,
-                        &mut market_open,
+                        &disk_cache, &mut market_open,
                     )
                     .await
                         == Step::Retry
@@ -308,35 +338,59 @@ async fn session(
                             .await;
 
                         let key = (symbol.clone(), timeframe);
-                        let cached = cache
+                        let mut served = false;
+                        let memory = cache
                             .get(&key)
                             .filter(|series| {
                                 series.updated_at.elapsed() <= cache_ttl(timeframe, market_open)
                             })
                             .map(|series| series.bars.clone());
-                        if let Some(bars) = cached {
+                        if let Some(bars) = memory {
                             let _ = updates
                                 .send(Update::Bars {
                                     symbol: symbol.clone(),
                                     timeframe,
                                     bars,
                                     at: Utc::now(),
+                                    cached: true,
                                 })
                                 .await;
-                        } else if refresh(
-                            client,
-                            updates,
-                            &symbol,
-                            timeframe,
-                            &mut cache,
-                            true,
-                            &mut market_open,
-                        )
-                        .await
-                            == Step::Retry
+                            served = true;
+                        } else {
+                            let bar_key =
+                                BarKey::new(&symbol, timeframe, Feed::Iex, Adjustment::All);
+                            if let Some((series, fetched_at, fresh)) =
+                                load_disk_series(&disk_cache, &bar_key, market_open)
+                            {
+                                let bars = series.bars.clone();
+                                cache.insert(key.clone(), series);
+                                let _ = updates
+                                    .send(Update::Bars {
+                                        symbol: symbol.clone(),
+                                        timeframe,
+                                        bars,
+                                        at: fetched_at,
+                                        cached: true,
+                                    })
+                                    .await;
+                                served = fresh;
+                            }
+                        }
+
+                        if !served
+                            && refresh(
+                                client,
+                                updates,
+                                RefreshTarget { symbol: &symbol, timeframe },
+                                &mut cache,
+                                true,
+                                &disk_cache, &mut market_open,
+                            )
+                            .await
+                                == Step::Retry
                         {
                             return Outcome::Retry;
-                        } else {
+                        } else if !served {
                             last_refresh = Instant::now();
                         }
                     }
@@ -344,11 +398,10 @@ async fn session(
                         if refresh(
                             client,
                             updates,
-                            &symbol,
-                            timeframe,
+                            RefreshTarget { symbol: &symbol, timeframe },
                             &mut cache,
                             true,
-                            &mut market_open,
+                            &disk_cache, &mut market_open,
                         )
                         .await
                             == Step::Retry
@@ -385,11 +438,10 @@ async fn session(
                             if refresh(
                                 client,
                                 updates,
-                                &symbol,
-                                timeframe,
+                                RefreshTarget { symbol: &symbol, timeframe },
                                 &mut cache,
                                 full,
-                                &mut market_open,
+                                &disk_cache, &mut market_open,
                             )
                             .await
                                 == Step::Retry
@@ -464,12 +516,14 @@ async fn send_quote(updates: &Sender<Update>, symbol: &str, bars: &[Bar]) {
 async fn refresh(
     client: &AlpacaClient,
     updates: &Sender<Update>,
-    symbol: &str,
-    timeframe: Timeframe,
+    target: RefreshTarget<'_>,
     cache: &mut HashMap<(String, Timeframe), CachedSeries>,
     full_bars: bool,
+    disk_cache: &BarsCache,
     market_open: &mut bool,
 ) -> Step {
+    let symbol = target.symbol;
+    let timeframe = target.timeframe;
     let key = (symbol.to_string(), timeframe);
     let limit = bar_limit(timeframe);
     let has_cache = cache.contains_key(&key);
@@ -477,6 +531,10 @@ async fn refresh(
     if full_bars || !has_cache {
         match load_bars(client, symbol, timeframe, limit).await {
             Ok(bars) => {
+                let bar_key = BarKey::new(symbol, timeframe, Feed::Iex, Adjustment::All);
+                if let Err(error) = disk_cache.save(&bar_key, &bars, Utc::now()) {
+                    tracing::debug!(%error, "bars cache write failed");
+                }
                 let update = bars.clone();
                 cache.insert(
                     key,
@@ -484,6 +542,7 @@ async fn refresh(
                         bars,
                         updated_at: Instant::now(),
                         full_at: Instant::now(),
+                        disk_saved_at: Instant::now(),
                     },
                 );
                 let _ = updates
@@ -492,6 +551,7 @@ async fn refresh(
                         timeframe,
                         bars: update,
                         at: Utc::now(),
+                        cached: false,
                     })
                     .await;
             }
@@ -511,6 +571,13 @@ async fn refresh(
                 if let Some(series) = cache.get_mut(&key) {
                     merge_rest_bars(&mut series.bars, latest, limit as usize);
                     series.updated_at = Instant::now();
+                    if series.disk_saved_at.elapsed() >= Duration::from_secs(DISK_SAVE_SECS) {
+                        let bar_key = BarKey::new(symbol, timeframe, Feed::Iex, Adjustment::All);
+                        if let Err(error) = disk_cache.save(&bar_key, &series.bars, Utc::now()) {
+                            tracing::debug!(%error, "bars cache write failed");
+                        }
+                        series.disk_saved_at = Instant::now();
+                    }
                     let bars = series.bars.clone();
                     let _ = updates
                         .send(Update::Bars {
@@ -518,6 +585,7 @@ async fn refresh(
                             timeframe,
                             bars,
                             at: Utc::now(),
+                            cached: false,
                         })
                         .await;
                 }
@@ -627,6 +695,29 @@ fn cache_ttl(timeframe: Timeframe, market_open: bool) -> Duration {
         (Timeframe::Day1 | Timeframe::Week1 | Timeframe::Month1, false) => 3600,
     };
     Duration::from_secs(seconds)
+}
+
+fn load_disk_series(
+    disk: &BarsCache,
+    key: &BarKey,
+    market_open: bool,
+) -> Option<(CachedSeries, DateTime<Utc>, bool)> {
+    let cached = disk.load(key)?;
+    let fresh = Utc::now()
+        .signed_duration_since(cached.fetched_at)
+        .to_std()
+        .map(|age| age <= cache_ttl(key.timeframe, market_open))
+        .unwrap_or(false);
+    Some((
+        CachedSeries {
+            bars: cached.bars,
+            updated_at: Instant::now(),
+            full_at: Instant::now(),
+            disk_saved_at: Instant::now(),
+        },
+        cached.fetched_at,
+        fresh,
+    ))
 }
 
 fn merge_rest_bars(series: &mut Vec<Bar>, updates: Vec<Bar>, limit: usize) {

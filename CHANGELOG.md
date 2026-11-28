@@ -8,6 +8,9 @@
 - Reconcile with the latest bars instead of refetching full history every cycle; full history refreshes every five minutes.
 - Slow polling when the market is closed and pause periodic polling while the window is inactive.
 - Batch watchlist quotes into one multi-symbol request instead of one request per symbol.
+- Cache historical bars on disk with atomic writes, TTLs, and a 50 MB / 256-file
+  limit; load cached charts immediately at startup. Add
+  `alpa cache path|stats|clear|prune`.
 
 ## 0.2.0 — 2026-11-28
 

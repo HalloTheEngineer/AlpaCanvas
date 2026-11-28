@@ -176,6 +176,9 @@ exercises authentication failures.
   Force either backend with `--secrets keyring|file` or `ALPA_SECRET_BACKEND`.
   The chosen backend is recorded in the profile so later `auto` runs read the
   same store.
+- Historical bars are cached under `~/.cache/alpacanvas/bars` (respects
+  `XDG_CACHE_HOME`), pruned to 256 files / 50 MB. Manage it with
+  `alpa cache path|stats|clear|prune`. See [`docs/cache.md`](docs/cache.md).
 
 See [`docs/auth.md`](docs/auth.md) for the auth design and
 [`docs/oauth.md`](docs/oauth.md) for OAuth setup, limits, and troubleshooting.

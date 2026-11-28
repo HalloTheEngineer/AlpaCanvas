@@ -933,6 +933,7 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
             timeframe,
             bars,
             at,
+            cached,
         } => {
             let count = bars.len();
             let quote = bars.last().map(|last| {
@@ -968,7 +969,14 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
                 }
                 if current {
                     state.loading = false;
-                    state.status = format!("{count} bars · updated {} ET", alpa_chart::et_hms(at));
+                    state.status = if cached {
+                        format!(
+                            "{count} bars · cached · updated {} ET",
+                            alpa_chart::et_hms(at)
+                        )
+                    } else {
+                        format!("{count} bars · updated {} ET", alpa_chart::et_hms(at))
+                    };
                 }
                 (current, state.status.clone())
             };

@@ -2,6 +2,7 @@
 mod gui;
 
 mod browser;
+mod cache_cli;
 mod commands;
 mod login;
 mod render;
@@ -163,6 +164,12 @@ enum Command {
 
     /// Print the config directory
     ConfigPath,
+
+    /// Inspect or clear the historical bar cache
+    Cache {
+        #[command(subcommand)]
+        action: cache_cli::CacheAction,
+    },
 
     /// Open the native chart window
     Gui {
@@ -336,6 +343,7 @@ async fn run(cli: Cli) -> Result<(), Error> {
             println!("{}", paths.root().display());
             Ok(())
         }
+        Command::Cache { action } => cache_cli::run(action, json),
         Command::Gui { .. } => gui_unavailable(),
     }
 }

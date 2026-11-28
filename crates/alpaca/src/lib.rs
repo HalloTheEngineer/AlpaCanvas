@@ -4,6 +4,7 @@
 //! touch credentials or HTTP directly.
 
 pub mod auth;
+pub mod cache;
 pub mod config;
 pub mod error;
 pub mod oauth;
@@ -12,6 +13,7 @@ pub mod secrets;
 pub mod ws;
 
 pub use auth::{Auth, AuthSource, Credentials, EnvSnapshot, ResolveOptions};
+pub use cache::{BarKey, BarsCache, CachedBars};
 pub use config::{CredentialKind, GlobalConfig, Paths, ProfileMeta};
 pub use error::{Error, Result};
 pub use oauth::{CancelToken, OAuthConfig, OAuthLoginOptions, OAuthToken};
