@@ -2,7 +2,7 @@
 
 use super::engine::{DEFAULT_SYMBOL, DEFAULT_TIMEFRAME};
 use alpa_client::{Paths, ResolveOptions};
-use alpa_domain::Timeframe;
+use alpa_domain::{Feed, Timeframe};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -13,6 +13,8 @@ use tracing::warn;
 
 pub const DEFAULT_SYMBOLS: &[&str] = &["SPY", "QQQ", "AAPL", "MSFT", "NVDA", "TSLA", "AMD", "META"];
 const MAX_SYMBOLS: usize = 64;
+pub const REFRESH_OPTIONS: [u64; 3] = [20, 30, 60];
+
 const SUPPORTED_TIMEFRAMES: [Timeframe; 5] = [
     Timeframe::Min1,
     Timeframe::Min5,
@@ -26,6 +28,8 @@ pub struct UiState {
     pub watchlist: Vec<String>,
     pub selected: String,
     pub timeframe: Timeframe,
+    pub feed: Feed,
+    pub refresh_secs: u64,
 }
 
 impl Default for UiState {
@@ -38,6 +42,8 @@ impl Default for UiState {
             watchlist,
             selected: DEFAULT_SYMBOL.to_string(),
             timeframe: DEFAULT_TIMEFRAME,
+            feed: Feed::Iex,
+            refresh_secs: 30,
         }
     }
 }
@@ -50,6 +56,10 @@ struct UiFile {
     selected: Option<String>,
     #[serde(default)]
     timeframe: Option<String>,
+    #[serde(default)]
+    feed: Option<String>,
+    #[serde(default)]
+    refresh_secs: Option<u64>,
 }
 
 pub fn load(options: &ResolveOptions) -> UiState {
@@ -88,6 +98,18 @@ pub fn load(options: &ResolveOptions) -> UiState {
             }
         }
     }
+    if let Some(feed) = file.feed {
+        if let Ok(feed) = feed.parse::<Feed>() {
+            if matches!(feed, Feed::Iex | Feed::Sip) {
+                state.feed = feed;
+            }
+        }
+    }
+    if let Some(refresh_secs) = file.refresh_secs {
+        if REFRESH_OPTIONS.contains(&refresh_secs) {
+            state.refresh_secs = refresh_secs;
+        }
+    }
     state
 }
 
@@ -96,6 +118,8 @@ pub fn save(
     symbols: &[String],
     selected: &str,
     timeframe: Timeframe,
+    feed: Feed,
+    refresh_secs: u64,
 ) -> Result<(), String> {
     let paths = Paths::discover(options.config_dir.clone(), options.env.config_dir.clone());
     paths.ensure().map_err(|error| error.to_string())?;
@@ -116,10 +140,22 @@ pub fn save(
     } else {
         DEFAULT_TIMEFRAME
     };
+    let feed = if matches!(feed, Feed::Iex | Feed::Sip) {
+        feed
+    } else {
+        Feed::Iex
+    };
+    let refresh_secs = if REFRESH_OPTIONS.contains(&refresh_secs) {
+        refresh_secs
+    } else {
+        30
+    };
     let file = UiFile {
         watchlist,
         selected: Some(selected),
         timeframe: Some(timeframe.as_api().to_string()),
+        feed: Some(feed.as_api().to_string()),
+        refresh_secs: Some(refresh_secs),
     };
     let body = toml::to_string(&file).map_err(|error| error.to_string())?;
     let path = paths.root().join("ui.toml");
@@ -203,6 +239,8 @@ mod tests {
             &["SPY".into(), "QQQ".into(), "AAPL".into()],
             "QQQ",
             Timeframe::Hour1,
+            Feed::Sip,
+            60,
         )
         .unwrap();
 
@@ -210,6 +248,8 @@ mod tests {
         assert_eq!(state.watchlist, vec!["SPY", "QQQ", "AAPL"]);
         assert_eq!(state.selected, "QQQ");
         assert_eq!(state.timeframe, Timeframe::Hour1);
+        assert_eq!(state.feed, Feed::Sip);
+        assert_eq!(state.refresh_secs, 60);
     }
 
     #[test]
@@ -238,6 +278,8 @@ mod tests {
             ],
             "SPY",
             Timeframe::Day1,
+            Feed::Iex,
+            30,
         )
         .unwrap();
         let state = load(&options);
@@ -253,6 +295,8 @@ mod tests {
             &["SPY".into(), "QQQ".into()],
             "AAPL",
             Timeframe::Day1,
+            Feed::Iex,
+            30,
         )
         .unwrap();
         let state = load(&options);
@@ -263,9 +307,35 @@ mod tests {
     fn unsupported_timeframe_falls_back_to_default() {
         let dir = tempfile::tempdir().unwrap();
         let options = options(dir.path());
-        save(&options, &["SPY".into()], "SPY", Timeframe::Week1).unwrap();
+        save(
+            &options,
+            &["SPY".into()],
+            "SPY",
+            Timeframe::Week1,
+            Feed::Iex,
+            30,
+        )
+        .unwrap();
         let state = load(&options);
         assert_eq!(state.timeframe, DEFAULT_TIMEFRAME);
+    }
+
+    #[test]
+    fn unsupported_feed_and_cadence_fall_back_to_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        let options = options(dir.path());
+        std::fs::write(
+            dir.path().join("ui.toml"),
+            r#"watchlist = ["SPY"]
+selected = "SPY"
+feed = "otc"
+refresh_secs = 7
+"#,
+        )
+        .unwrap();
+        let state = load(&options);
+        assert_eq!(state.feed, Feed::Iex);
+        assert_eq!(state.refresh_secs, 30);
     }
 
     #[cfg(unix)]
@@ -274,7 +344,15 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
         let options = options(dir.path());
-        save(&options, &["SPY".into()], "SPY", Timeframe::Day1).unwrap();
+        save(
+            &options,
+            &["SPY".into()],
+            "SPY",
+            Timeframe::Day1,
+            Feed::Iex,
+            30,
+        )
+        .unwrap();
         let mode = std::fs::metadata(dir.path().join("ui.toml"))
             .unwrap()
             .permissions()

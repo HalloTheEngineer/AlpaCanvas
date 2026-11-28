@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Keyboard shortcuts for symbol search, timeframes, refresh, and settings.
+- A settings dialog for the market-data feed, refresh cadence, cache size and
+  clearing, and a shortcut reference. Feed and cadence persist in `ui.toml`.
+
+
 ## 0.2.3 — 2026-11-28
 
 ### Added

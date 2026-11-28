@@ -49,6 +49,9 @@ alpa cache prune    # enforce the size/file limits
 alpa cache clear    # remove all cached bars
 ```
 
+The GUI settings dialog (`Ctrl+,`) shows the cache path and size, and can clear
+the cache without leaving the app.
+
 Add `--json` for machine-readable output.
 
 ## What is not cached

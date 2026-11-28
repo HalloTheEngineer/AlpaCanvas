@@ -20,7 +20,6 @@ pub const DEFAULT_SYMBOL: &str = "SPY";
 pub const DEFAULT_TIMEFRAME: Timeframe = Timeframe::Day1;
 
 const BASE_TICK_SECS: u64 = 10;
-const REFRESH_OPEN_SECS: u64 = 30;
 const REFRESH_CLOSED_SECS: u64 = 120;
 const QUOTE_OPEN_SECS: u64 = 60;
 const QUOTE_CLOSED_SECS: u64 = 300;
@@ -70,6 +69,9 @@ pub enum Update {
         price: Option<Decimal>,
         change_pct: Option<Decimal>,
     },
+    Settings {
+        feed: Feed,
+    },
     StreamStatus(StreamState),
     Error(String),
     AuthError {
@@ -89,6 +91,10 @@ pub enum Command {
         symbols: Vec<String>,
     },
     SetActive(bool),
+    SetSettings {
+        feed: Feed,
+        refresh_secs: u64,
+    },
     Retry,
     Reauthenticate,
     Stop,
@@ -118,6 +124,7 @@ enum Step {
 struct RefreshTarget<'a> {
     symbol: &'a str,
     timeframe: Timeframe,
+    feed: Feed,
 }
 
 struct CachedSeries {
@@ -133,6 +140,8 @@ pub fn spawn(
     options: ResolveOptions,
     initial_symbol: String,
     initial_timeframe: Timeframe,
+    initial_feed: Feed,
+    initial_refresh_secs: u64,
 ) -> (Receiver<Update>, Sender<Command>) {
     let (update_tx, update_rx) = async_channel::unbounded();
     let (command_tx, command_rx) = async_channel::unbounded();
@@ -158,6 +167,8 @@ pub fn spawn(
                 command_rx,
                 initial_symbol,
                 initial_timeframe,
+                initial_feed,
+                initial_refresh_secs,
             ));
         })
         .expect("failed to spawn the engine thread");
@@ -171,6 +182,8 @@ async fn run(
     commands: Receiver<Command>,
     initial_symbol: String,
     initial_timeframe: Timeframe,
+    initial_feed: Feed,
+    initial_refresh_secs: u64,
 ) {
     'session: loop {
         let auth = match Auth::resolve(&options) {
@@ -219,6 +232,8 @@ async fn run(
             &commands,
             initial_symbol.clone(),
             initial_timeframe,
+            initial_feed,
+            initial_refresh_secs,
         )
         .await
         {
@@ -234,11 +249,15 @@ async fn session(
     commands: &Receiver<Command>,
     initial_symbol: String,
     initial_timeframe: Timeframe,
+    initial_feed: Feed,
+    initial_refresh_secs: u64,
 ) -> Outcome {
     let mut symbol = initial_symbol;
     let mut timeframe = initial_timeframe;
+    let mut feed = initial_feed;
+    let mut refresh_secs = initial_refresh_secs;
     let mut watchlist: Vec<String> = Vec::new();
-    let mut cache: HashMap<(String, Timeframe), CachedSeries> = HashMap::new();
+    let mut cache: HashMap<(String, Timeframe, Feed), CachedSeries> = HashMap::new();
     let disk_cache = BarsCache::discover();
     let mut market_open = true;
     let mut active = true;
@@ -251,10 +270,10 @@ async fn session(
         .await;
 
     let mut initial_full = true;
-    let initial_key = BarKey::new(&symbol, timeframe, Feed::Iex, Adjustment::All);
+    let initial_key = BarKey::new(&symbol, timeframe, feed, Adjustment::All);
     if let Some((series, fetched_at, fresh)) = load_disk_series(&disk_cache, &initial_key, true) {
         let bars = series.bars.clone();
-        cache.insert((symbol.clone(), timeframe), series);
+        cache.insert((symbol.clone(), timeframe, feed), series);
         let _ = updates
             .send(Update::Bars {
                 symbol: symbol.clone(),
@@ -273,6 +292,7 @@ async fn session(
         RefreshTarget {
             symbol: &symbol,
             timeframe,
+            feed,
         },
         &mut cache,
         initial_full,
@@ -288,7 +308,7 @@ async fn session(
     let mut last_quotes = Instant::now();
 
     let mut stream = if client.auth().can_stream() {
-        Some(start_stream(client.auth().clone(), &symbol, updates))
+        Some(start_stream(client.auth().clone(), &symbol, feed, updates))
     } else {
         let _ = updates
             .send(Update::StreamStatus(StreamState::RestOnly))
@@ -307,15 +327,15 @@ async fn session(
                     .as_ref()
                     .is_some_and(|handle| handle.is_finished())
                 {
-                    stream = Some(start_stream(client.auth().clone(), &symbol, updates));
+                    stream = Some(start_stream(client.auth().clone(), &symbol, feed, updates));
                 }
 
                 if !active {
                     continue;
                 }
 
-                if last_refresh.elapsed() >= refresh_interval(market_open) {
-                    let key = (symbol.clone(), timeframe);
+                if last_refresh.elapsed() >= refresh_interval(market_open, refresh_secs) {
+                    let key = (symbol.clone(), timeframe, feed);
                     let full = cache
                         .get(&key)
                         .map(|series| series.full_at.elapsed() >= full_bars_interval(market_open))
@@ -323,7 +343,7 @@ async fn session(
                     if refresh(
                         client,
                         updates,
-                        RefreshTarget { symbol: &symbol, timeframe },
+                        RefreshTarget { symbol: &symbol, timeframe, feed },
                         &mut cache,
                         full,
                         &disk_cache, &mut market_open,
@@ -336,8 +356,8 @@ async fn session(
                     last_refresh = Instant::now();
                 }
 
-                if last_quotes.elapsed() >= quote_interval(market_open) {
-                    refresh_quotes(client, updates, &watchlist).await;
+                if last_quotes.elapsed() >= quote_interval(market_open, refresh_secs) {
+                    refresh_quotes(client, updates, &watchlist, feed).await;
                     last_quotes = Instant::now();
                 }
             }
@@ -349,7 +369,7 @@ async fn session(
                                 handle.abort();
                             }
                             stream = if client.auth().can_stream() {
-                                Some(start_stream(client.auth().clone(), &next_symbol, updates))
+                                Some(start_stream(client.auth().clone(), &next_symbol, feed, updates))
                             } else {
                                 None
                             };
@@ -363,7 +383,7 @@ async fn session(
                             })
                             .await;
 
-                        let key = (symbol.clone(), timeframe);
+                        let key = (symbol.clone(), timeframe, feed);
                         let mut served = false;
                         let memory = cache
                             .get(&key)
@@ -384,7 +404,7 @@ async fn session(
                             served = true;
                         } else {
                             let bar_key =
-                                BarKey::new(&symbol, timeframe, Feed::Iex, Adjustment::All);
+                                BarKey::new(&symbol, timeframe, feed, Adjustment::All);
                             if let Some((series, fetched_at, fresh)) =
                                 load_disk_series(&disk_cache, &bar_key, market_open)
                             {
@@ -407,7 +427,7 @@ async fn session(
                             && refresh(
                                 client,
                                 updates,
-                                RefreshTarget { symbol: &symbol, timeframe },
+                                RefreshTarget { symbol: &symbol, timeframe, feed },
                                 &mut cache,
                                 true,
                                 &disk_cache, &mut market_open,
@@ -424,7 +444,7 @@ async fn session(
                         if refresh(
                             client,
                             updates,
-                            RefreshTarget { symbol: &symbol, timeframe },
+                            RefreshTarget { symbol: &symbol, timeframe, feed },
                             &mut cache,
                             true,
                             &disk_cache, &mut market_open,
@@ -434,7 +454,7 @@ async fn session(
                         {
                             return Outcome::Retry;
                         }
-                        refresh_quotes(client, updates, &watchlist).await;
+                        refresh_quotes(client, updates, &watchlist, feed).await;
                         last_refresh = Instant::now();
                         last_quotes = Instant::now();
                     }
@@ -448,13 +468,13 @@ async fn session(
                         next.dedup();
                         if next != watchlist {
                             watchlist = next;
-                            refresh_quotes(client, updates, &watchlist).await;
+                            refresh_quotes(client, updates, &watchlist, feed).await;
                             last_quotes = Instant::now();
                         }
                     }
                     Ok(Command::SetActive(next)) => {
                         if next && !active {
-                            let key = (symbol.clone(), timeframe);
+                            let key = (symbol.clone(), timeframe, feed);
                             let full = cache
                                 .get(&key)
                                 .map(|series| {
@@ -464,7 +484,7 @@ async fn session(
                             if refresh(
                                 client,
                                 updates,
-                                RefreshTarget { symbol: &symbol, timeframe },
+                                RefreshTarget { symbol: &symbol, timeframe, feed },
                                 &mut cache,
                                 full,
                                 &disk_cache, &mut market_open,
@@ -474,11 +494,71 @@ async fn session(
                             {
                                 return Outcome::Retry;
                             }
-                            refresh_quotes(client, updates, &watchlist).await;
+                            refresh_quotes(client, updates, &watchlist, feed).await;
                             last_refresh = Instant::now();
                             last_quotes = Instant::now();
                         }
                         active = next;
+                    }
+                    Ok(Command::SetSettings {
+                        feed: next_feed,
+                        refresh_secs: next_refresh_secs,
+                    }) => {
+                        let next_feed = match next_feed {
+                            Feed::Sip => Feed::Sip,
+                            _ => Feed::Iex,
+                        };
+                        let next_refresh_secs = next_refresh_secs.max(10);
+                        if next_feed != feed {
+                            feed = next_feed;
+                            cache.clear();
+                            if let Some(handle) = stream.as_ref() {
+                                handle.abort();
+                            }
+                            stream = if client.auth().can_stream() {
+                                Some(start_stream(
+                                    client.auth().clone(),
+                                    &symbol,
+                                    feed,
+                                    updates,
+                                ))
+                            } else {
+                                None
+                            };
+                            let _ = updates.send(Update::Settings { feed }).await;
+                            let _ = updates
+                                .send(Update::Loading {
+                                    symbol: symbol.clone(),
+                                    timeframe,
+                                })
+                                .await;
+                            if refresh(
+                                client,
+                                updates,
+                                RefreshTarget {
+                                    symbol: &symbol,
+                                    timeframe,
+                                    feed,
+                                },
+                                &mut cache,
+                                true,
+                                &disk_cache,
+                                &mut market_open,
+                            )
+                            .await
+                                == Step::Retry
+                            {
+                                return Outcome::Retry;
+                            }
+                            refresh_quotes(client, updates, &watchlist, feed).await;
+                            last_refresh = Instant::now();
+                            last_quotes = Instant::now();
+                        }
+                        if next_refresh_secs != refresh_secs {
+                            refresh_secs = next_refresh_secs;
+                            last_refresh = Instant::now();
+                            last_quotes = Instant::now();
+                        }
                     }
                     Ok(Command::Retry) => {}
                     Ok(Command::Reauthenticate) => return Outcome::Retry,
@@ -489,11 +569,16 @@ async fn session(
     }
 }
 
-async fn refresh_quotes(client: &AlpacaClient, updates: &Sender<Update>, symbols: &[String]) {
+async fn refresh_quotes(
+    client: &AlpacaClient,
+    updates: &Sender<Update>,
+    symbols: &[String],
+    feed: Feed,
+) {
     if symbols.is_empty() {
         return;
     }
-    let query = BarsQuery::recent(Timeframe::Day1, 2, Feed::Iex);
+    let query = BarsQuery::recent(Timeframe::Day1, 2, feed);
     let requested = symbols.iter().map(Symbol::new).collect::<Vec<_>>();
 
     match client.bars_multi(&requested, &query).await {
@@ -543,21 +628,21 @@ async fn refresh(
     client: &AlpacaClient,
     updates: &Sender<Update>,
     target: RefreshTarget<'_>,
-    cache: &mut HashMap<(String, Timeframe), CachedSeries>,
+    cache: &mut HashMap<(String, Timeframe, Feed), CachedSeries>,
     full_bars: bool,
     disk_cache: &BarsCache,
     market_open: &mut bool,
 ) -> Step {
     let symbol = target.symbol;
     let timeframe = target.timeframe;
-    let key = (symbol.to_string(), timeframe);
+    let key = (symbol.to_string(), timeframe, target.feed);
     let limit = bar_limit(timeframe);
     let has_cache = cache.contains_key(&key);
 
     if full_bars || !has_cache {
-        match load_bars(client, symbol, timeframe, limit).await {
+        match load_bars(client, symbol, timeframe, target.feed, limit).await {
             Ok(bars) => {
-                let bar_key = BarKey::new(symbol, timeframe, Feed::Iex, Adjustment::All);
+                let bar_key = BarKey::new(symbol, timeframe, target.feed, Adjustment::All);
                 if let Err(error) = disk_cache.save(&bar_key, &bars, Utc::now()) {
                     tracing::debug!(%error, "bars cache write failed");
                 }
@@ -592,13 +677,13 @@ async fn refresh(
             }
         }
     } else {
-        match load_bars(client, symbol, timeframe, 2).await {
+        match load_bars(client, symbol, timeframe, target.feed, 2).await {
             Ok(latest) => {
                 if let Some(series) = cache.get_mut(&key) {
                     merge_rest_bars(&mut series.bars, latest, limit as usize);
                     series.updated_at = Instant::now();
                     if series.disk_saved_at.elapsed() >= Duration::from_secs(DISK_SAVE_SECS) {
-                        let bar_key = BarKey::new(symbol, timeframe, Feed::Iex, Adjustment::All);
+                        let bar_key = BarKey::new(symbol, timeframe, target.feed, Adjustment::All);
                         if let Err(error) = disk_cache.save(&bar_key, &series.bars, Utc::now()) {
                             tracing::debug!(%error, "bars cache write failed");
                         }
@@ -666,9 +751,10 @@ async fn load_bars(
     client: &AlpacaClient,
     symbol: &str,
     timeframe: Timeframe,
+    feed: Feed,
     limit: u32,
 ) -> Result<Vec<Bar>, Error> {
-    let query = BarsQuery::recent(timeframe, limit, Feed::Iex);
+    let query = BarsQuery::recent(timeframe, limit, feed);
     client.bars(&Symbol::new(symbol), &query).await
 }
 
@@ -679,19 +765,21 @@ fn bar_limit(timeframe: Timeframe) -> u32 {
     }
 }
 
-fn refresh_interval(market_open: bool) -> Duration {
+fn refresh_interval(market_open: bool, refresh_secs: u64) -> Duration {
+    let base = refresh_secs.max(10);
     Duration::from_secs(if market_open {
-        REFRESH_OPEN_SECS
+        base
     } else {
-        REFRESH_CLOSED_SECS
+        (base * 4).max(REFRESH_CLOSED_SECS)
     })
 }
 
-fn quote_interval(market_open: bool) -> Duration {
+fn quote_interval(market_open: bool, refresh_secs: u64) -> Duration {
+    let base = refresh_secs.max(10);
     Duration::from_secs(if market_open {
-        QUOTE_OPEN_SECS
+        (base * 2).max(QUOTE_OPEN_SECS)
     } else {
-        QUOTE_CLOSED_SECS
+        (base * 10).max(QUOTE_CLOSED_SECS)
     })
 }
 
@@ -800,7 +888,7 @@ impl Drop for StreamHandle {
     }
 }
 
-fn start_stream(auth: Auth, symbol: &str, updates: &Sender<Update>) -> StreamHandle {
+fn start_stream(auth: Auth, symbol: &str, feed: Feed, updates: &Sender<Update>) -> StreamHandle {
     tracing::debug!(url = %auth.market_data_ws_url(Feed::Iex), %symbol, "starting market stream");
     let (tx, mut rx) = tokio::sync::mpsc::channel(512);
     let subscriptions = MarketSubscriptions {
@@ -808,7 +896,7 @@ fn start_stream(auth: Auth, symbol: &str, updates: &Sender<Update>) -> StreamHan
         bars: vec![symbol.to_string()],
         quotes: Vec::new(),
     };
-    let stream = MarketStream::new(auth).with_feed(Feed::Iex);
+    let stream = MarketStream::new(auth).with_feed(feed);
     let stream_task = tokio::spawn(async move {
         let _ = stream.run(subscriptions, tx).await;
     });
@@ -910,10 +998,17 @@ mod tests {
     }
 
     #[test]
+    fn configured_cadence_drives_open_market_polling() {
+        assert_eq!(refresh_interval(true, 20), Duration::from_secs(20));
+        assert_eq!(refresh_interval(true, 60), Duration::from_secs(60));
+        assert!(quote_interval(true, 60) > quote_interval(true, 20));
+    }
+
+    #[test]
     fn polling_slows_when_the_market_is_closed() {
         assert!(cache_ttl(Timeframe::Day1, true) < cache_ttl(Timeframe::Day1, false));
-        assert!(refresh_interval(false) > refresh_interval(true));
-        assert!(quote_interval(false) > quote_interval(true));
+        assert!(refresh_interval(false, 30) > refresh_interval(true, 30));
+        assert!(quote_interval(false, 30) > quote_interval(true, 30));
         assert!(full_bars_interval(false) > full_bars_interval(true));
     }
 }

@@ -118,6 +118,10 @@ On a headless machine, bare `alpa` prints the command list instead.
 - Sign in from the title bar with API keys or browser OAuth
 - Watchlist rows show last price and daily change
 - Drag watchlist rows to reorder; press Delete or right-click to remove
+- Keyboard shortcuts: `Ctrl+F` or `/` search, `1`–`5` switch timeframe,
+  `Ctrl+R` or `F5` refresh, `Ctrl+,` or `F1` open settings
+- Settings dialog for the market-data feed (IEX/SIP), refresh cadence, and
+  clearing the on-disk bar cache
 - OAuth profiles show `● REST 20s` and refresh every 20 seconds
 - Watchlist with symbol search (press Enter to add)
 - Candlesticks and volume for 1Min / 5Min / 15Min / 1Hour / 1Day
@@ -180,8 +184,8 @@ exercises authentication failures.
 - Historical bars are cached under `~/.cache/alpacanvas/bars` (respects
   `XDG_CACHE_HOME`), pruned to 256 files / 50 MB. Manage it with
   `alpa cache path|stats|clear|prune`. See [`docs/cache.md`](docs/cache.md).
-- The watchlist, selected symbol, and timeframe are stored in
-  `~/.config/alpa/ui.toml` (non-secret, `0600`).
+- The watchlist, selected symbol, timeframe, feed, and refresh cadence are
+  stored in `~/.config/alpa/ui.toml` (non-secret, `0600`).
 
 See [`docs/auth.md`](docs/auth.md) for the auth design and
 [`docs/oauth.md`](docs/oauth.md) for OAuth setup, limits, and troubleshooting.

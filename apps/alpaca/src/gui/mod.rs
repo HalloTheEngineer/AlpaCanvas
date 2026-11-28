@@ -8,12 +8,12 @@ mod state;
 use self::engine::{Command, Snapshot, StreamState, Update};
 use self::state as ui_state;
 use alpa_client::{Backend, EnvSnapshot, Error, ResolveOptions};
-use alpa_domain::{Bar, Order, OrderStatus, Position, Timeframe};
+use alpa_domain::{Bar, Feed, Order, OrderStatus, Position, Timeframe};
 use gtk4::gdk::prelude::ToplevelExt;
 use gtk4::prelude::*;
 use gtk4::{
-    glib, pango, Application, ApplicationWindow, Button, DrawingArea, Image, Label, ListBox,
-    ListBoxRow, Orientation, Paned, SearchEntry, Stack, ToggleButton, WindowHandle,
+    glib, pango, Application, ApplicationWindow, Button, DrawingArea, DropDown, Image, Label,
+    ListBox, ListBoxRow, Orientation, Paned, SearchEntry, Stack, ToggleButton, WindowHandle,
 };
 use rust_decimal::Decimal;
 use std::cell::RefCell;
@@ -38,6 +38,8 @@ pub struct AppState {
     pub commands: async_channel::Sender<Command>,
     pub status: String,
     pub loading: bool,
+    pub feed: Feed,
+    pub refresh_secs: u64,
 }
 
 type RemoveWatch = Rc<dyn Fn(&str)>;
@@ -118,7 +120,13 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     let initial_timeframe = ui_state.timeframe;
 
     let login_options = resolve.clone();
-    let (updates, commands) = engine::spawn(resolve, initial_symbol.clone(), initial_timeframe);
+    let (updates, commands) = engine::spawn(
+        resolve,
+        initial_symbol.clone(),
+        initial_timeframe,
+        ui_state.feed,
+        ui_state.refresh_secs,
+    );
     let state = Rc::new(RefCell::new(AppState {
         selected: initial_symbol.clone(),
         timeframe: initial_timeframe,
@@ -129,6 +137,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         commands,
         status: "starting…".to_string(),
         loading: true,
+        feed: ui_state.feed,
+        refresh_secs: ui_state.refresh_secs,
     }));
 
     {
@@ -168,7 +178,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
 
     let search = SearchEntry::new();
     search.add_css_class("symbol-search");
-    search.set_placeholder_text(Some("Search symbol"));
+    search.set_placeholder_text(Some("Search symbol  ·  /"));
+    search.set_tooltip_text(Some("Focus with / or Ctrl+F"));
     search.set_width_chars(12);
     search.set_max_width_chars(18);
 
@@ -179,6 +190,10 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     let sign_in = Button::from_icon_name("dialog-password-symbolic");
     sign_in.add_css_class("toolbar-button");
     sign_in.set_tooltip_text(Some("Sign in or switch account"));
+
+    let settings_button = Button::from_icon_name("emblem-system-symbolic");
+    settings_button.add_css_class("toolbar-button");
+    settings_button.set_tooltip_text(Some("Settings (Ctrl+,)"));
 
     let app_icon = Image::from_icon_name(app_icon_name());
     app_icon.set_pixel_size(28);
@@ -202,6 +217,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     topbar.append(&badge);
     topbar.append(&search);
     topbar.append(&refresh);
+    topbar.append(&settings_button);
     topbar.append(&sign_in);
 
     if borderless {
@@ -549,10 +565,18 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     status_bar.add_css_class("statusbar");
     status_bar.append(&status);
     status_bar.append(&clock);
-    glib::timeout_add_seconds_local(1, move || {
-        clock.set_text(&format!("{} ET · IEX", alpa_chart::et_now_hms()));
-        glib::ControlFlow::Continue
-    });
+    {
+        let clock_state = state.clone();
+        glib::timeout_add_seconds_local(1, move || {
+            let feed = clock_state.borrow().feed;
+            clock.set_text(&format!(
+                "{} ET · {}",
+                alpa_chart::et_now_hms(),
+                feed.as_api().to_uppercase()
+            ));
+            glib::ControlFlow::Continue
+        });
+    }
 
     let separator = gtk4::Separator::new(Orientation::Horizontal);
 
@@ -784,6 +808,16 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     }
 
     {
+        let st = state.clone();
+        let options = login_options.clone();
+        let order = order.clone();
+        let parent = window.clone();
+        settings_button.connect_clicked(move |_| {
+            open_settings(&parent, &st, &options, &order);
+        });
+    }
+
+    {
         let commands = state.borrow().commands.clone();
         let options = login_options.clone();
         let order = order.clone();
@@ -825,10 +859,357 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         }
     });
 
+    {
+        let window_for_keys = window.clone();
+        let search_for_keys = search.clone();
+        let state_for_keys = state.clone();
+        let options_for_keys = login_options.clone();
+        let order_for_keys = order.clone();
+        let buttons_for_keys = tf_buttons.clone();
+        let keys = gtk4::EventControllerKey::new();
+        keys.connect_key_pressed(move |_, key, _, modifiers| {
+            let ctrl = modifiers.contains(gtk4::gdk::ModifierType::CONTROL_MASK);
+            let text_focus = gtk4::prelude::GtkWindowExt::focus(&window_for_keys)
+                .is_some_and(|widget| widget.is::<gtk4::Editable>());
+
+            if ctrl && (key == gtk4::gdk::Key::f || key == gtk4::gdk::Key::F) {
+                search_for_keys.grab_focus();
+                return glib::Propagation::Stop;
+            }
+            if ctrl && key == gtk4::gdk::Key::comma {
+                open_settings(
+                    &window_for_keys,
+                    &state_for_keys,
+                    &options_for_keys,
+                    &order_for_keys,
+                );
+                return glib::Propagation::Stop;
+            }
+            if (ctrl && key == gtk4::gdk::Key::r) || key == gtk4::gdk::Key::F5 {
+                let mut state = state_for_keys.borrow_mut();
+                state.loading = true;
+                let _ = state.commands.try_send(Command::Refresh);
+                return glib::Propagation::Stop;
+            }
+            if key == gtk4::gdk::Key::F1 {
+                open_settings(
+                    &window_for_keys,
+                    &state_for_keys,
+                    &options_for_keys,
+                    &order_for_keys,
+                );
+                return glib::Propagation::Stop;
+            }
+            if text_focus {
+                return glib::Propagation::Proceed;
+            }
+
+            let timeframe = match key {
+                gtk4::gdk::Key::_1 => Some(Timeframe::Min1),
+                gtk4::gdk::Key::_2 => Some(Timeframe::Min5),
+                gtk4::gdk::Key::_3 => Some(Timeframe::Min15),
+                gtk4::gdk::Key::_4 => Some(Timeframe::Hour1),
+                gtk4::gdk::Key::_5 => Some(Timeframe::Day1),
+                _ => None,
+            };
+            if let Some(timeframe) = timeframe {
+                if let Some((_, button)) = buttons_for_keys
+                    .iter()
+                    .find(|(value, _)| *value == timeframe)
+                {
+                    button.set_active(true);
+                }
+                return glib::Propagation::Stop;
+            }
+            if key == gtk4::gdk::Key::slash {
+                search_for_keys.grab_focus();
+                return glib::Propagation::Stop;
+            }
+            glib::Propagation::Proceed
+        });
+        window.add_controller(keys);
+    }
+
     window.present();
+    {
+        let watch_for_focus = watch.clone();
+        glib::idle_add_local_once(move || {
+            watch_for_focus.grab_focus();
+        });
+    }
     if open_login {
         let commands = state.borrow().commands.clone();
         login::open(&window, login_options, commands);
+    }
+}
+
+fn open_settings(
+    parent: &ApplicationWindow,
+    state: &Rc<RefCell<AppState>>,
+    options: &ResolveOptions,
+    order: &Rc<RefCell<Vec<String>>>,
+) {
+    let mut builder = gtk4::Window::builder()
+        .transient_for(parent)
+        .modal(true)
+        .title("Settings")
+        .default_width(480)
+        .default_height(660);
+    if let Some(app) = parent.application() {
+        builder = builder.application(&app);
+    }
+    let dialog = builder.build();
+    dialog.add_css_class("settings-window");
+
+    let body = gtk4::Box::new(Orientation::Vertical, 8);
+    body.add_css_class("settings-body");
+    body.set_margin_top(16);
+    body.set_margin_bottom(12);
+    body.set_margin_start(16);
+    body.set_margin_end(16);
+
+    let title = Label::new(Some("Settings"));
+    title.add_css_class("settings-title");
+    title.set_xalign(0.0);
+    body.append(&title);
+
+    let (feed, refresh_secs) = {
+        let state = state.borrow();
+        (state.feed, state.refresh_secs)
+    };
+
+    body.append(&section_label("MARKET DATA"));
+
+    let feed_dd = DropDown::from_strings(&["IEX", "SIP"]);
+    feed_dd.set_valign(gtk4::Align::Center);
+    feed_dd.set_selected(if feed == Feed::Sip { 1 } else { 0 });
+    {
+        let st = state.clone();
+        let options = options.clone();
+        let order = order.clone();
+        feed_dd.connect_selected_notify(move |dropdown| {
+            let next = if dropdown.selected() == 1 {
+                Feed::Sip
+            } else {
+                Feed::Iex
+            };
+            let mut state = st.borrow_mut();
+            if state.feed == next {
+                return;
+            }
+            state.feed = next;
+            state.loading = true;
+            state.bars.clear();
+            let refresh_secs = state.refresh_secs;
+            let _ = state.commands.try_send(Command::SetSettings {
+                feed: next,
+                refresh_secs,
+            });
+            drop(state);
+            persist(&options, &order, &st);
+        });
+    }
+    body.append(&settings_row(
+        "Feed",
+        "IEX is free. SIP requires a paid market-data subscription.",
+        &feed_dd,
+    ));
+
+    let refresh_dd = DropDown::from_strings(&["20 seconds", "30 seconds", "60 seconds"]);
+    refresh_dd.set_valign(gtk4::Align::Center);
+    let refresh_index = ui_state::REFRESH_OPTIONS
+        .iter()
+        .position(|value| *value == refresh_secs)
+        .unwrap_or(1);
+    refresh_dd.set_selected(refresh_index as u32);
+    {
+        let st = state.clone();
+        let options = options.clone();
+        let order = order.clone();
+        refresh_dd.connect_selected_notify(move |dropdown| {
+            let Some(secs) = ui_state::REFRESH_OPTIONS
+                .get(dropdown.selected() as usize)
+                .copied()
+            else {
+                return;
+            };
+            let mut state = st.borrow_mut();
+            if state.refresh_secs == secs {
+                return;
+            }
+            state.refresh_secs = secs;
+            let feed = state.feed;
+            let _ = state.commands.try_send(Command::SetSettings {
+                feed,
+                refresh_secs: secs,
+            });
+            drop(state);
+            persist(&options, &order, &st);
+        });
+    }
+    body.append(&settings_row(
+        "Refresh cadence",
+        "Open-market polling interval. Closed-market polling backs off automatically.",
+        &refresh_dd,
+    ));
+
+    body.append(&section_label("CACHE"));
+    let cache = alpa_client::BarsCache::discover();
+    let cache_summary = Label::new(Some(&cache_stats_text(&cache)));
+    cache_summary.add_css_class("settings-row-detail");
+    cache_summary.set_xalign(0.0);
+    cache_summary.set_wrap(true);
+    cache_summary.set_max_width_chars(50);
+
+    let clear_cache = Button::with_label("Clear");
+    clear_cache.set_valign(gtk4::Align::Center);
+    body.append(&settings_row(
+        "Historical bars",
+        "Cached bars on disk. Clearing does not unload the open chart.",
+        &clear_cache,
+    ));
+    body.append(&cache_summary);
+    if let Some(root) = cache.root() {
+        let path = Label::new(Some(&root.display().to_string()));
+        path.add_css_class("settings-path");
+        path.set_xalign(0.0);
+        path.set_ellipsize(pango::EllipsizeMode::Middle);
+        path.set_tooltip_text(Some(&root.display().to_string()));
+        body.append(&path);
+    }
+    {
+        let cache = cache.clone();
+        let stats = cache_summary.clone();
+        clear_cache.connect_clicked(move |_| match cache.clear() {
+            Ok(removed) => stats.set_text(&format!("0 files · 0 B · removed {removed}")),
+            Err(error) => stats.set_text(&format!("Clear failed: {error}")),
+        });
+    }
+
+    body.append(&section_label("WINDOW"));
+    let decorations = if std::env::var("ALPA_NATIVE_DECORATIONS").as_deref() == Ok("1") {
+        "Using the system title bar."
+    } else {
+        "Borderless chrome. Relaunch with ALPA_NATIVE_DECORATIONS=1 for system title bars."
+    };
+    let decorations_label = Label::new(Some(decorations));
+    decorations_label.add_css_class("settings-row-detail");
+    decorations_label.set_xalign(0.0);
+    decorations_label.set_wrap(true);
+    decorations_label.set_max_width_chars(50);
+    body.append(&decorations_label);
+
+    body.append(&section_label("SHORTCUTS"));
+    for (keys, action) in [
+        ("Ctrl+F  /", "Focus symbol search"),
+        ("Ctrl+R  F5", "Refresh chart and quotes"),
+        ("1 – 5", "1m · 5m · 15m · 1h · 1D"),
+        ("Delete", "Remove selected watchlist symbol"),
+        ("Ctrl+,  F1", "Open settings"),
+    ] {
+        body.append(&shortcut_row(keys, action));
+    }
+
+    let done = Button::with_label("Done");
+    done.add_css_class("suggested-action");
+    {
+        let dialog = dialog.clone();
+        done.connect_clicked(move |_| dialog.close());
+    }
+
+    let footer = gtk4::Box::new(Orientation::Horizontal, 0);
+    footer.add_css_class("settings-footer");
+    footer.set_margin_top(8);
+    footer.set_margin_bottom(14);
+    footer.set_margin_start(20);
+    footer.set_margin_end(20);
+    footer.set_halign(gtk4::Align::End);
+    footer.append(&done);
+
+    let scroll = gtk4::ScrolledWindow::new();
+    scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
+    scroll.set_child(Some(&body));
+    scroll.set_vexpand(true);
+
+    let outer = gtk4::Box::new(Orientation::Vertical, 0);
+    outer.append(&scroll);
+    outer.append(&gtk4::Separator::new(Orientation::Horizontal));
+    outer.append(&footer);
+    dialog.set_child(Some(&outer));
+
+    {
+        let dialog_for_keys = dialog.clone();
+        let keys = gtk4::EventControllerKey::new();
+        keys.connect_key_pressed(move |_, key, _, _| {
+            if key == gtk4::gdk::Key::Escape {
+                dialog_for_keys.close();
+                return glib::Propagation::Stop;
+            }
+            glib::Propagation::Proceed
+        });
+        dialog.add_controller(keys);
+    }
+
+    dialog.present();
+}
+
+fn section_label(text: &str) -> Label {
+    let label = Label::new(Some(text));
+    label.add_css_class("settings-section");
+    label.set_xalign(0.0);
+    label.set_margin_top(4);
+    label
+}
+
+fn settings_row(title: &str, description: &str, control: &impl IsA<gtk4::Widget>) -> gtk4::Box {
+    let text = gtk4::Box::new(Orientation::Vertical, 2);
+    text.set_hexpand(true);
+    let name = Label::new(Some(title));
+    name.add_css_class("settings-row-title");
+    name.set_xalign(0.0);
+    let detail = Label::new(Some(description));
+    detail.add_css_class("settings-row-detail");
+    detail.set_xalign(0.0);
+    detail.set_wrap(true);
+    detail.set_max_width_chars(42);
+    text.append(&name);
+    text.append(&detail);
+
+    let row = gtk4::Box::new(Orientation::Horizontal, 12);
+    row.add_css_class("settings-row");
+    row.append(&text);
+    row.append(control);
+    row
+}
+
+fn shortcut_row(keys: &str, action: &str) -> gtk4::Box {
+    let row = gtk4::Box::new(Orientation::Horizontal, 12);
+    let key = Label::new(Some(keys));
+    key.add_css_class("shortcut-key");
+    key.set_xalign(0.0);
+    key.set_width_chars(12);
+    let action = Label::new(Some(action));
+    action.add_css_class("settings-row-detail");
+    action.set_xalign(0.0);
+    row.append(&key);
+    row.append(&action);
+    row
+}
+
+fn cache_stats_text(cache: &alpa_client::BarsCache) -> String {
+    match cache.stats() {
+        Ok((files, bytes)) => format!("{files} files · {}", human_size(bytes)),
+        Err(error) => format!("Unavailable: {error}"),
+    }
+}
+
+fn human_size(bytes: u64) -> String {
+    if bytes < 1024 {
+        format!("{bytes} B")
+    } else if bytes < 1_048_576 {
+        format!("{:.1} KB", bytes as f64 / 1024.0)
+    } else {
+        format!("{:.1} MB", bytes as f64 / 1_048_576.0)
     }
 }
 
@@ -1112,7 +1493,14 @@ fn persist(
 ) {
     let state = state.borrow();
     let symbols = order.borrow().clone();
-    if let Err(error) = ui_state::save(options, &symbols, &state.selected, state.timeframe) {
+    if let Err(error) = ui_state::save(
+        options,
+        &symbols,
+        &state.selected,
+        state.timeframe,
+        state.feed,
+        state.refresh_secs,
+    ) {
         tracing::warn!(%error, "saving desktop state failed");
     }
 }
@@ -1171,6 +1559,13 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
             ui.subtitle.set_text(&format!("{mode} · {source}"));
             let commands = state.borrow().commands.clone();
             sync_watchlist(&ui.order, &commands);
+        }
+        Update::Settings { feed } => {
+            let mut state = state.borrow_mut();
+            state.feed = feed;
+            state.bars.clear();
+            drop(state);
+            ui.chart.queue_draw();
         }
         Update::Loading { symbol, timeframe } => {
             state.borrow_mut().loading = true;
