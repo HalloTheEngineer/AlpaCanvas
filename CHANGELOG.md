@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Account equity view with 1D, 1W, 1M, 3M, 1Y, and ALL ranges, a hover
+  crosshair, range P&L, and a dashed baseline. Toggle it with `Ctrl+E`; the
+  view and range persist in `ui.toml`.
+- Account-scoped equity-history disk cache with `0600` files, instant startup,
+  and `alpa cache equity path|stats|clear`.
+- Equity history check in `alpa verify`.
+
+### Changed
+
+- The settings dialog shows and can clear both the bar cache and the account
+  equity cache.
+
 ## 0.2.4 — 2026-11-28
 
 ### Added

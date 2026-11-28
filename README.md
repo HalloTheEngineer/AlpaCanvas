@@ -80,7 +80,7 @@ alpa login                 # prompts for API key + secret, paper account
 alpa login --oauth         # browser OAuth, paper + REST only
 alpa login --live          # API keys for the live account
 alpa doctor                # config, credential source, connectivity
-alpa verify                # account, clock, positions, orders, bars, websocket
+alpa verify                # account, clock, positions, orders, equity, bars, websocket
 ```
 
 `--oauth` requires a registered OAuth app; see
@@ -119,9 +119,13 @@ On a headless machine, bare `alpa` prints the command list instead.
 - Watchlist rows show last price and daily change
 - Drag watchlist rows to reorder; press Delete or right-click to remove
 - Keyboard shortcuts: `Ctrl+F` or `/` search, `1`–`5` switch timeframe,
-  `Ctrl+R` or `F5` refresh, `Ctrl+,` or `F1` open settings
+  `Ctrl+E` toggle Chart/Equity, `Ctrl+R` or `F5` refresh, `Ctrl+,` or
+  `F1` open settings
 - Settings dialog for the market-data feed (IEX/SIP), refresh cadence, and
-  clearing the on-disk bar cache
+  clearing the bar and account-equity caches
+- Account equity view with 1D / 1W / 1M / 3M / 1Y / ALL ranges, crosshair
+  detail, range P&L, and an account-scoped on-disk cache (see
+  [`docs/equity.md`](docs/equity.md))
 - OAuth profiles show `● REST 20s` and refresh every 20 seconds
 - Watchlist with symbol search (press Enter to add)
 - Candlesticks and volume for 1Min / 5Min / 15Min / 1Hour / 1Day
@@ -146,9 +150,10 @@ alpa positions
 alpa orders --status open
 alpa bars AAPL --timeframe 1Day --limit 30
 alpa clock
-alpa verify               # 6 checks; OAuth profiles skip the stream
+alpa verify               # 7 checks; OAuth profiles skip the stream
 alpa verify --require-stream
 alpa watch AAPL MSFT --trades --count 5
+alpa cache equity stats
 ```
 
 Add `--json` to any read command.
@@ -184,8 +189,13 @@ exercises authentication failures.
 - Historical bars are cached under `~/.cache/alpacanvas/bars` (respects
   `XDG_CACHE_HOME`), pruned to 256 files / 50 MB. Manage it with
   `alpa cache path|stats|clear|prune`. See [`docs/cache.md`](docs/cache.md).
-- The watchlist, selected symbol, timeframe, feed, and refresh cadence are
-  stored in `~/.config/alpa/ui.toml` (non-secret, `0600`).
+- Account equity history is cached separately under
+  `~/.cache/alpacanvas/equity` (respects `XDG_CACHE_HOME`). Files are scoped
+  to the account and environment and stored `0600`; manage them with
+  `alpa cache equity path|stats|clear` or the settings dialog.
+- The watchlist, selected symbol, timeframe, feed, refresh cadence, chart view,
+  and equity range are stored in `~/.config/alpa/ui.toml` (non-secret,
+  `0600`).
 
 See [`docs/auth.md`](docs/auth.md) for the auth design and
 [`docs/oauth.md`](docs/oauth.md) for OAuth setup, limits, and troubleshooting.

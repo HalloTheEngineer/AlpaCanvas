@@ -1,6 +1,6 @@
 //! CLI access to the historical bar cache.
 
-use alpa_client::{BarsCache, Error};
+use alpa_client::{BarsCache, EquityCache, Error};
 use serde_json::json;
 
 #[derive(Clone, Copy, clap::Subcommand)]
@@ -13,6 +13,21 @@ pub enum CacheAction {
     Clear,
     /// Remove the oldest files until under the cache limits
     Prune,
+    /// Inspect or clear the account equity-history cache
+    Equity {
+        #[command(subcommand)]
+        action: EquityCacheAction,
+    },
+}
+
+#[derive(Clone, Copy, clap::Subcommand)]
+pub enum EquityCacheAction {
+    /// Print the equity cache directory
+    Path,
+    /// Show equity cache file count and size
+    Stats,
+    /// Remove all cached equity history
+    Clear,
 }
 
 pub fn run(action: CacheAction, as_json: bool) -> Result<(), Error> {
@@ -57,6 +72,44 @@ pub fn run(action: CacheAction, as_json: bool) -> Result<(), Error> {
                 println!("{}", json!({ "files": files, "bytes": bytes }));
             } else {
                 println!("{files} files · {}", human_size(bytes));
+            }
+        }
+        CacheAction::Equity { action } => return equity_run(action, as_json),
+    }
+    Ok(())
+}
+
+fn equity_run(action: EquityCacheAction, as_json: bool) -> Result<(), Error> {
+    let cache = EquityCache::discover();
+    match action {
+        EquityCacheAction::Path => {
+            let root = cache
+                .root()
+                .ok_or_else(|| Error::Config("equity cache directory is unavailable".into()))?;
+            if as_json {
+                println!("{}", json!({ "path": root }));
+            } else {
+                println!("{}", root.display());
+            }
+        }
+        EquityCacheAction::Stats => {
+            let (files, bytes) = cache
+                .stats()
+                .map_err(|error| Error::Config(format!("reading equity cache: {error}")))?;
+            if as_json {
+                println!("{}", json!({ "files": files, "bytes": bytes }));
+            } else {
+                println!("{files} files · {}", human_size(bytes));
+            }
+        }
+        EquityCacheAction::Clear => {
+            let removed = cache
+                .clear()
+                .map_err(|error| Error::Config(format!("clearing equity cache: {error}")))?;
+            if as_json {
+                println!("{}", json!({ "removed": removed }));
+            } else {
+                println!("removed {removed} cached equity files");
             }
         }
     }

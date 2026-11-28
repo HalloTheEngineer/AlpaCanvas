@@ -5,8 +5,8 @@ use crate::{
     error::{api_error, Error, Result},
 };
 use alpa_domain::{
-    Account, Adjustment, Bar, BarsResponse, Clock, Feed, Order, OrderStatusFilter, Position,
-    Symbol, Timeframe,
+    Account, Adjustment, Bar, BarsResponse, Clock, Feed, Order, OrderStatusFilter,
+    PortfolioHistory, PortfolioHistoryResponse, PortfolioRange, Position, Symbol, Timeframe,
 };
 use reqwest::{
     header::{HeaderMap, RETRY_AFTER},
@@ -53,6 +53,45 @@ impl AlpacaClient {
 
     pub async fn clock(&self) -> Result<Clock> {
         self.get(&self.auth.base_url, "/v2/clock", &[]).await
+    }
+
+    /// Fetch the account equity curve for a range preset.
+    pub async fn portfolio_history(&self, range: PortfolioRange) -> Result<PortfolioHistory> {
+        let path = "/v2/account/portfolio/history";
+        let response: PortfolioHistoryResponse = match self
+            .get(
+                &self.auth.base_url,
+                path,
+                &[
+                    ("period", range.period().to_string()),
+                    ("timeframe", range.timeframe().to_string()),
+                ],
+            )
+            .await
+        {
+            Ok(response) => response,
+            Err(Error::Api {
+                status,
+                ref message,
+                ..
+            }) if range.timeframe() != "1D"
+                && matches!(status, 400 | 422)
+                && message.to_ascii_lowercase().contains("timeframe") =>
+            {
+                tracing::debug!(%range, "retrying portfolio history with daily bars");
+                self.get(
+                    &self.auth.base_url,
+                    path,
+                    &[
+                        ("period", range.period().to_string()),
+                        ("timeframe", "1D".to_string()),
+                    ],
+                )
+                .await?
+            }
+            Err(error) => return Err(error),
+        };
+        Ok(PortfolioHistory::from_response(response, range))
     }
 
     pub async fn bars(&self, symbol: &Symbol, query: &BarsQuery) -> Result<Vec<Bar>> {
@@ -449,6 +488,130 @@ mod tests {
         assert_eq!(bars["SPY"].len(), 2);
         assert!(bars["SPY"][0].time < bars["SPY"][1].time);
         assert_eq!(bars["QQQ"].len(), 1);
+    }
+
+    #[tokio::test]
+    async fn portfolio_history_parses_equity_points() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut buffer = vec![0u8; 8192];
+            let read = socket.read(&mut buffer).await.unwrap();
+            let request = String::from_utf8_lossy(&buffer[..read]).to_string();
+            let body = r#"{"base_value":100000.0,"base_value_asof":"2026-11-20","equity":[100000.5,null,100250.25],"profit_loss":[0.5,null,250.25],"profit_loss_pct":[0.000005,null,0.0025],"timeframe":"1H","timestamp":[1763703000,1763706600,1763710200]}"#;
+            let response = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            socket.write_all(response.as_bytes()).await.unwrap();
+            socket.flush().await.ok();
+            request
+        });
+
+        let auth = Auth::from_credentials(
+            "test",
+            false,
+            Credentials::ApiKey {
+                key: SecretString::new("PK"),
+                secret: SecretString::new("SECRET"),
+            },
+            AuthSource::ProfileApiKey,
+            &EnvSnapshot {
+                base_url: Some(format!("http://{address}")),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let client = AlpacaClient::new(auth).unwrap();
+        let history = client
+            .portfolio_history(PortfolioRange::Month)
+            .await
+            .unwrap();
+        let request = server.await.unwrap();
+
+        assert!(request.contains("GET /v2/account/portfolio/history"));
+        assert!(request.contains("period=1M"));
+        assert!(request.contains("timeframe=1H"));
+        assert_eq!(history.points.len(), 2);
+        assert_eq!(
+            history.points[0].equity,
+            rust_decimal::Decimal::new(1000005, 1)
+        );
+        assert_eq!(
+            history.points[1].equity,
+            rust_decimal::Decimal::new(10025025, 2)
+        );
+        assert_eq!(history.base_value_asof.unwrap().to_string(), "2026-11-20");
+        assert_eq!(history.timeframe, "1H");
+        assert!(history.change().unwrap() > rust_decimal::Decimal::ZERO);
+    }
+
+    #[tokio::test]
+    async fn portfolio_history_retries_with_daily_bars() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let mut requests = Vec::new();
+            for attempt in 0..2 {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut buffer = vec![0u8; 8192];
+                let read = socket.read(&mut buffer).await.unwrap();
+                requests.push(String::from_utf8_lossy(&buffer[..read]).to_string());
+                let (status, body) = if attempt == 0 {
+                    (
+                        "400 Bad Request",
+                        r#"{"code":400,"message":"invalid timeframe provided: 1H"}"#.to_string(),
+                    )
+                } else {
+                    (
+                        "200 OK",
+                        r#"{"base_value":100.0,"equity":[100.0,101.0],"profit_loss":[0.0,1.0],"profit_loss_pct":[0.0,0.01],"timeframe":"1D","timestamp":[1763703000,1763710200]}"#.to_string(),
+                    )
+                };
+                let response = format!(
+                    "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                socket.write_all(response.as_bytes()).await.unwrap();
+                socket.flush().await.ok();
+            }
+            requests
+        });
+
+        let auth = Auth::from_credentials(
+            "test",
+            false,
+            Credentials::ApiKey {
+                key: SecretString::new("PK"),
+                secret: SecretString::new("SECRET"),
+            },
+            AuthSource::ProfileApiKey,
+            &EnvSnapshot {
+                base_url: Some(format!("http://{address}")),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let client = AlpacaClient::new(auth).unwrap();
+        let history = client
+            .portfolio_history(PortfolioRange::Month)
+            .await
+            .unwrap();
+        let requests = server.await.unwrap();
+
+        assert_eq!(requests.len(), 2);
+        assert!(requests[0].contains("timeframe=1H"));
+        assert!(requests[1].contains("timeframe=1D"));
+        assert_eq!(history.timeframe, "1D");
+        assert_eq!(history.points.len(), 2);
     }
 
     #[tokio::test]

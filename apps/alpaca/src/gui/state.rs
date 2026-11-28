@@ -2,7 +2,7 @@
 
 use super::engine::{DEFAULT_SYMBOL, DEFAULT_TIMEFRAME};
 use alpa_client::{Paths, ResolveOptions};
-use alpa_domain::{Feed, Timeframe};
+use alpa_domain::{Feed, PortfolioRange, Timeframe};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -14,6 +14,22 @@ use tracing::warn;
 pub const DEFAULT_SYMBOLS: &[&str] = &["SPY", "QQQ", "AAPL", "MSFT", "NVDA", "TSLA", "AMD", "META"];
 const MAX_SYMBOLS: usize = 64;
 pub const REFRESH_OPTIONS: [u64; 3] = [20, 30, 60];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum ChartView {
+    #[default]
+    Chart,
+    Equity,
+}
+
+impl ChartView {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Chart => "chart",
+            Self::Equity => "equity",
+        }
+    }
+}
 
 const SUPPORTED_TIMEFRAMES: [Timeframe; 5] = [
     Timeframe::Min1,
@@ -30,6 +46,8 @@ pub struct UiState {
     pub timeframe: Timeframe,
     pub feed: Feed,
     pub refresh_secs: u64,
+    pub view: ChartView,
+    pub equity_range: PortfolioRange,
 }
 
 impl Default for UiState {
@@ -44,6 +62,8 @@ impl Default for UiState {
             timeframe: DEFAULT_TIMEFRAME,
             feed: Feed::Iex,
             refresh_secs: 30,
+            view: ChartView::Chart,
+            equity_range: PortfolioRange::Month,
         }
     }
 }
@@ -60,6 +80,10 @@ struct UiFile {
     feed: Option<String>,
     #[serde(default)]
     refresh_secs: Option<u64>,
+    #[serde(default)]
+    view: Option<String>,
+    #[serde(default)]
+    equity_range: Option<String>,
 }
 
 pub fn load(options: &ResolveOptions) -> UiState {
@@ -110,9 +134,21 @@ pub fn load(options: &ResolveOptions) -> UiState {
             state.refresh_secs = refresh_secs;
         }
     }
+    if let Some(view) = file.view {
+        state.view = match view.trim().to_ascii_lowercase().as_str() {
+            "equity" => ChartView::Equity,
+            _ => ChartView::Chart,
+        };
+    }
+    if let Some(range) = file.equity_range {
+        if let Ok(range) = range.parse::<PortfolioRange>() {
+            state.equity_range = range;
+        }
+    }
     state
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn save(
     options: &ResolveOptions,
     symbols: &[String],
@@ -120,6 +156,8 @@ pub fn save(
     timeframe: Timeframe,
     feed: Feed,
     refresh_secs: u64,
+    view: ChartView,
+    equity_range: PortfolioRange,
 ) -> Result<(), String> {
     let paths = Paths::discover(options.config_dir.clone(), options.env.config_dir.clone());
     paths.ensure().map_err(|error| error.to_string())?;
@@ -156,6 +194,8 @@ pub fn save(
         timeframe: Some(timeframe.as_api().to_string()),
         feed: Some(feed.as_api().to_string()),
         refresh_secs: Some(refresh_secs),
+        view: Some(view.as_str().to_string()),
+        equity_range: Some(equity_range.as_str().to_string()),
     };
     let body = toml::to_string(&file).map_err(|error| error.to_string())?;
     let path = paths.root().join("ui.toml");
@@ -241,6 +281,8 @@ mod tests {
             Timeframe::Hour1,
             Feed::Sip,
             60,
+            ChartView::Equity,
+            PortfolioRange::Year,
         )
         .unwrap();
 
@@ -250,6 +292,8 @@ mod tests {
         assert_eq!(state.timeframe, Timeframe::Hour1);
         assert_eq!(state.feed, Feed::Sip);
         assert_eq!(state.refresh_secs, 60);
+        assert_eq!(state.view, ChartView::Equity);
+        assert_eq!(state.equity_range, PortfolioRange::Year);
     }
 
     #[test]
@@ -280,6 +324,8 @@ mod tests {
             Timeframe::Day1,
             Feed::Iex,
             30,
+            ChartView::Chart,
+            PortfolioRange::Month,
         )
         .unwrap();
         let state = load(&options);
@@ -297,6 +343,8 @@ mod tests {
             Timeframe::Day1,
             Feed::Iex,
             30,
+            ChartView::Chart,
+            PortfolioRange::Month,
         )
         .unwrap();
         let state = load(&options);
@@ -314,6 +362,8 @@ mod tests {
             Timeframe::Week1,
             Feed::Iex,
             30,
+            ChartView::Chart,
+            PortfolioRange::Month,
         )
         .unwrap();
         let state = load(&options);
@@ -330,12 +380,16 @@ mod tests {
 selected = "SPY"
 feed = "otc"
 refresh_secs = 7
+view = "garbage"
+equity_range = "9Y"
 "#,
         )
         .unwrap();
         let state = load(&options);
         assert_eq!(state.feed, Feed::Iex);
         assert_eq!(state.refresh_secs, 30);
+        assert_eq!(state.view, ChartView::Chart);
+        assert_eq!(state.equity_range, PortfolioRange::Month);
     }
 
     #[cfg(unix)]
@@ -351,6 +405,8 @@ refresh_secs = 7
             Timeframe::Day1,
             Feed::Iex,
             30,
+            ChartView::Chart,
+            PortfolioRange::Month,
         )
         .unwrap();
         let mode = std::fs::metadata(dir.path().join("ui.toml"))

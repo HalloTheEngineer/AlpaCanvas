@@ -54,11 +54,40 @@ the cache without leaving the app.
 
 Add `--json` for machine-readable output.
 
+## Account equity history
+
+The equity graph uses a separate cache:
+
+```text
+$XDG_CACHE_HOME/alpacanvas/equity/
+# usually ~/.cache/alpacanvas/equity/
+```
+
+Equity history is account data, so this cache is scoped by a hash of the
+paper/live environment and account id. The account id is not stored in
+plaintext, and one account can never read another account's file. Files are
+versioned JSON, written atomically with `0600` permissions. Only timestamps,
+equity values, the base value, and fetch time are stored; tokens, credentials,
+positions, and orders are never written.
+
+Cached history renders immediately and is revalidated in the background.
+Freshness is 60 seconds while the market is open and 300 seconds while closed,
+adjusted by the refresh cadence. The cache is pruned to 64 files / 20 MB.
+
+```bash
+alpa cache equity path    # print the equity cache directory
+alpa cache equity stats   # file count and size
+alpa cache equity clear   # remove cached equity history
+```
+
+The GUI settings dialog shows both caches and can clear either one.
+
 ## What is not cached
 
-- Account, positions, orders, or clock
+- Account, positions, orders, or clock (live REST)
 - Watchlist quotes
 - Credentials or profile data
 
-Those remain live REST requests, with market-aware cadence and an inactive-window
-pause.
+Equity history is the one account-data cache, and it is stored separately as
+described above. Everything else remains live REST with market-aware cadence
+and an inactive-window pause.

@@ -165,7 +165,7 @@ enum Command {
     /// Print the config directory
     ConfigPath,
 
-    /// Inspect or clear the historical bar cache
+    /// Inspect or clear the bar or account-equity cache
     Cache {
         #[command(subcommand)]
         action: cache_cli::CacheAction,

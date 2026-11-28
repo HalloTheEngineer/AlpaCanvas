@@ -3,7 +3,7 @@ use alpa_client::{
     AlpacaClient, Auth, BarsQuery, Error, MarketStream, MarketSubscriptions, Paths, ResolveOptions,
     StreamEvent,
 };
-use alpa_domain::{Adjustment, Feed, OrderStatusFilter, Symbol, Timeframe};
+use alpa_domain::{Adjustment, Feed, OrderStatusFilter, PortfolioRange, Symbol, Timeframe};
 use chrono::{DateTime, NaiveDate, Utc};
 use serde_json::json;
 use std::time::{Duration, Instant};
@@ -690,6 +690,34 @@ pub async fn verify(
         Err(error) => {
             checks.push(VerifyCheck {
                 name: "orders",
+                status: CheckStatus::Fail,
+                detail: error.to_string(),
+            });
+            first_error.get_or_insert(error);
+        }
+    }
+
+    match client.portfolio_history(PortfolioRange::Month).await {
+        Ok(history) if !history.is_empty() => {
+            let last = history.latest().expect("checked non-empty");
+            checks.push(VerifyCheck {
+                name: "equity",
+                status: CheckStatus::Pass,
+                detail: format!(
+                    "1M · {} points · latest {}",
+                    history.points.len(),
+                    render::money(Some(last.equity))
+                ),
+            });
+        }
+        Ok(_) => checks.push(VerifyCheck {
+            name: "equity",
+            status: CheckStatus::Skip,
+            detail: "no portfolio history for this account".into(),
+        }),
+        Err(error) => {
+            checks.push(VerifyCheck {
+                name: "equity",
                 status: CheckStatus::Fail,
                 detail: error.to_string(),
             });

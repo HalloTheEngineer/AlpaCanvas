@@ -6,9 +6,11 @@
 pub mod decimal;
 pub mod market;
 pub mod models;
+pub mod portfolio;
 
 pub use market::{Adjustment, Feed, Timeframe};
 pub use models::{
     Account, Bar, BarsResponse, Clock, Order, OrderStatus, OrderStatusFilter, OrderType, Position,
     Side, Symbol,
 };
+pub use portfolio::{EquityPoint, PortfolioHistory, PortfolioHistoryResponse, PortfolioRange};

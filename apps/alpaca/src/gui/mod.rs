@@ -2,13 +2,16 @@
 
 mod chart_widget;
 pub mod engine;
+mod equity_widget;
 mod login;
 mod state;
 
 use self::engine::{Command, Snapshot, StreamState, Update};
 use self::state as ui_state;
 use alpa_client::{Backend, EnvSnapshot, Error, ResolveOptions};
-use alpa_domain::{Bar, Feed, Order, OrderStatus, Position, Timeframe};
+use alpa_domain::{
+    Bar, Feed, Order, OrderStatus, PortfolioHistory, PortfolioRange, Position, Timeframe,
+};
 use gtk4::gdk::prelude::ToplevelExt;
 use gtk4::prelude::*;
 use gtk4::{
@@ -40,6 +43,12 @@ pub struct AppState {
     pub loading: bool,
     pub feed: Feed,
     pub refresh_secs: u64,
+    pub view: ui_state::ChartView,
+    pub equity_range: PortfolioRange,
+    pub equity: Option<PortfolioHistory>,
+    pub equity_loading: bool,
+    pub equity_error: Option<String>,
+    pub equity_hover: Option<(f64, f64)>,
 }
 
 type RemoveWatch = Rc<dyn Fn(&str)>;
@@ -54,6 +63,7 @@ struct WatchRow {
 
 struct Ui {
     chart: DrawingArea,
+    equity_chart: DrawingArea,
     subtitle: Label,
     symbol_label: Label,
     badge: Label,
@@ -118,6 +128,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     let ui_state = ui_state::load(&resolve);
     let initial_symbol = ui_state.selected.clone();
     let initial_timeframe = ui_state.timeframe;
+    let initial_view = ui_state.view;
+    let initial_range = ui_state.equity_range;
 
     let login_options = resolve.clone();
     let (updates, commands) = engine::spawn(
@@ -139,6 +151,12 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         loading: true,
         feed: ui_state.feed,
         refresh_secs: ui_state.refresh_secs,
+        view: initial_view,
+        equity_range: initial_range,
+        equity: None,
+        equity_loading: false,
+        equity_error: None,
+        equity_hover: None,
     }));
 
     {
@@ -149,6 +167,18 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     }
 
     let chart = chart_widget::build(state.clone());
+    let equity_chart = equity_widget::build(state.clone());
+
+    let chart_stack = Stack::new();
+    chart_stack.add_named(&chart, Some("price"));
+    chart_stack.add_named(&equity_chart, Some("equity"));
+    chart_stack.set_visible_child_name(if initial_view == ui_state::ChartView::Equity {
+        "equity"
+    } else {
+        "price"
+    });
+    chart_stack.set_hexpand(true);
+    chart_stack.set_vexpand(true);
 
     let title = Label::new(Some("AlpaCanvas"));
     title.add_css_class("app-title");
@@ -466,20 +496,181 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         button.set_active(true);
     }
 
-    let hint = Label::new(Some("scroll: zoom   drag: pan"));
+    let equity_label = Label::new(Some("ACCOUNT EQUITY"));
+    equity_label.add_css_class("equity-symbol");
+    equity_label.set_xalign(0.0);
+
+    let range_box = gtk4::Box::new(Orientation::Horizontal, 0);
+    range_box.add_css_class("linked");
+    let mut range_group: Option<ToggleButton> = None;
+    let mut range_buttons: Vec<(PortfolioRange, ToggleButton)> = Vec::new();
+    for range in PortfolioRange::all().iter().copied() {
+        let button = ToggleButton::with_label(range.label());
+        button.add_css_class("flat");
+        button.add_css_class("tf");
+        if let Some(first) = &range_group {
+            button.set_group(Some(first));
+        } else {
+            range_group = Some(button.clone());
+        }
+
+        let st = state.clone();
+        let options_for_range = login_options.clone();
+        let order_for_range = order.clone();
+        button.connect_toggled(move |button| {
+            if !button.is_active() {
+                return;
+            }
+            let mut state = st.borrow_mut();
+            if state.equity_range == range {
+                return;
+            }
+            state.equity_range = range;
+            state.equity = None;
+            state.equity_error = None;
+            state.equity_loading = true;
+            let visible = state.view == ui_state::ChartView::Equity;
+            let _ = state
+                .commands
+                .try_send(Command::SetEquityView { visible, range });
+            drop(state);
+            persist(&options_for_range, &order_for_range, &st);
+        });
+        range_buttons.push((range, button.clone()));
+        range_box.append(&button);
+    }
+    if let Some((_, button)) = range_buttons
+        .iter()
+        .find(|(range, _)| *range == initial_range)
+    {
+        button.set_active(true);
+    } else if let Some((_, button)) = range_buttons.first() {
+        button.set_active(true);
+    }
+
+    let view_box = gtk4::Box::new(Orientation::Horizontal, 0);
+    view_box.add_css_class("linked");
+    let chart_view = ToggleButton::with_label("Chart");
+    chart_view.add_css_class("flat");
+    chart_view.add_css_class("tf");
+    let equity_view = ToggleButton::with_label("Equity");
+    equity_view.add_css_class("flat");
+    equity_view.add_css_class("tf");
+    equity_view.set_group(Some(&chart_view));
+    view_box.append(&chart_view);
+    view_box.append(&equity_view);
+    if initial_view == ui_state::ChartView::Equity {
+        equity_view.set_active(true);
+    } else {
+        chart_view.set_active(true);
+    }
+
+    let price_controls = gtk4::Box::new(Orientation::Horizontal, 10);
+    price_controls.append(&symbol_label);
+    price_controls.append(&tf_box);
+
+    let equity_controls = gtk4::Box::new(Orientation::Horizontal, 10);
+    equity_controls.append(&equity_label);
+    equity_controls.append(&range_box);
+    equity_controls.set_visible(initial_view == ui_state::ChartView::Equity);
+    price_controls.set_visible(initial_view == ui_state::ChartView::Chart);
+
+    let hint = Label::new(Some(if initial_view == ui_state::ChartView::Equity {
+        "hover: inspect"
+    } else {
+        "scroll: zoom   drag: pan"
+    }));
     hint.add_css_class("caption");
     hint.add_css_class("dim-label");
 
     let spacer = gtk4::Box::new(Orientation::Horizontal, 0);
     spacer.set_hexpand(true);
 
+    {
+        let st = state.clone();
+        let stack = chart_stack.clone();
+        let price = price_controls.clone();
+        let equity = equity_controls.clone();
+        let hint_for_view = hint.clone();
+        let chart_for_view = chart.clone();
+        let options = login_options.clone();
+        let order = order.clone();
+        chart_view.connect_toggled(move |button| {
+            if !button.is_active() {
+                return;
+            }
+            let mut state = st.borrow_mut();
+            if state.view == ui_state::ChartView::Chart {
+                return;
+            }
+            state.view = ui_state::ChartView::Chart;
+            let range = state.equity_range;
+            let _ = state.commands.try_send(Command::SetEquityView {
+                visible: false,
+                range,
+            });
+            drop(state);
+            stack.set_visible_child_name("price");
+            price.set_visible(true);
+            equity.set_visible(false);
+            hint_for_view.set_text("scroll: zoom   drag: pan");
+            chart_for_view.queue_draw();
+            persist(&options, &order, &st);
+        });
+    }
+    {
+        let st = state.clone();
+        let stack = chart_stack.clone();
+        let price = price_controls.clone();
+        let equity = equity_controls.clone();
+        let hint_for_view = hint.clone();
+        let equity_for_view = equity_chart.clone();
+        let options = login_options.clone();
+        let order = order.clone();
+        equity_view.connect_toggled(move |button| {
+            if !button.is_active() {
+                return;
+            }
+            let mut state = st.borrow_mut();
+            if state.view == ui_state::ChartView::Equity {
+                return;
+            }
+            state.view = ui_state::ChartView::Equity;
+            state.equity_loading = state.equity.is_none();
+            let range = state.equity_range;
+            let _ = state.commands.try_send(Command::SetEquityView {
+                visible: true,
+                range,
+            });
+            drop(state);
+            stack.set_visible_child_name("equity");
+            price.set_visible(false);
+            equity.set_visible(true);
+            hint_for_view.set_text("hover: inspect");
+            equity_for_view.queue_draw();
+            persist(&options, &order, &st);
+        });
+    }
+
+    let ensure_chart: Rc<dyn Fn()> = Rc::new({
+        let st = state.clone();
+        let chart_toggle = chart_view.clone();
+        move || {
+            let is_equity = st.borrow().view == ui_state::ChartView::Equity;
+            if is_equity {
+                chart_toggle.set_active(true);
+            }
+        }
+    });
+
     let toolbar = gtk4::Box::new(Orientation::Horizontal, 10);
     toolbar.set_margin_top(8);
     toolbar.set_margin_bottom(4);
     toolbar.set_margin_start(12);
     toolbar.set_margin_end(12);
-    toolbar.append(&symbol_label);
-    toolbar.append(&tf_box);
+    toolbar.append(&view_box);
+    toolbar.append(&price_controls);
+    toolbar.append(&equity_controls);
     toolbar.append(&spacer);
     toolbar.append(&hint);
 
@@ -488,7 +679,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     toolbar.add_css_class("chart-toolbar");
     hint.add_css_class("chart-hint");
     chart_panel.append(&toolbar);
-    chart_panel.append(&chart);
+    chart_panel.append(&chart_stack);
 
     let paned = Paned::new(Orientation::Horizontal);
     paned.set_start_child(Some(&sidebar));
@@ -622,6 +813,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     {
         let st = state.clone();
         let chart_for_select = chart.clone();
+        let ensure_chart_for_select = ensure_chart.clone();
         let symbol_for_select = symbol_label.clone();
         let options_for_select = login_options.clone();
         let order_for_select = order.clone();
@@ -633,6 +825,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
             if symbol.is_empty() {
                 return;
             }
+            ensure_chart_for_select();
             let mut state = st.borrow_mut();
             state.selected = symbol.clone();
             state.offset = 0;
@@ -656,6 +849,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         let remove_for_positions = remove_row.clone();
         let move_for_positions = move_row.clone();
         let commands_for_positions = state.borrow().commands.clone();
+        let ensure_chart_for_positions = ensure_chart.clone();
         positions_list.connect_row_selected(move |_, row| {
             let Some(row) = row else {
                 return;
@@ -664,6 +858,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
             if symbol.is_empty() {
                 return;
             }
+            ensure_chart_for_positions();
             let existing = rows_for_positions
                 .borrow()
                 .get(&symbol)
@@ -694,11 +889,13 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         let remove_for_orders = remove_row.clone();
         let move_for_orders = move_row.clone();
         let commands_for_orders = state.borrow().commands.clone();
+        let ensure_chart_for_orders = ensure_chart.clone();
         orders_list.connect_row_activated(move |_, row| {
             let symbol = row.widget_name().to_string();
             if symbol.is_empty() {
                 return;
             }
+            ensure_chart_for_orders();
             let existing = rows_for_orders
                 .borrow()
                 .get(&symbol)
@@ -729,11 +926,13 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         let remove_for_search = remove_row.clone();
         let move_for_search = move_row.clone();
         let commands_for_search = state.borrow().commands.clone();
+        let ensure_chart_for_search = ensure_chart.clone();
         search.connect_activate(move |entry| {
             let symbol = entry.text().trim().to_ascii_uppercase();
             if symbol.is_empty() {
                 return;
             }
+            ensure_chart_for_search();
             entry.set_text("");
             let existing = rows_for_search
                 .borrow()
@@ -831,6 +1030,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
 
     let ui = Ui {
         chart,
+        equity_chart,
         subtitle,
         symbol_label,
         badge,
@@ -866,6 +1066,9 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         let options_for_keys = login_options.clone();
         let order_for_keys = order.clone();
         let buttons_for_keys = tf_buttons.clone();
+        let ranges_for_keys = range_buttons.clone();
+        let chart_view_for_keys = chart_view.clone();
+        let equity_view_for_keys = equity_view.clone();
         let keys = gtk4::EventControllerKey::new();
         keys.connect_key_pressed(move |_, key, _, modifiers| {
             let ctrl = modifiers.contains(gtk4::gdk::ModifierType::CONTROL_MASK);
@@ -900,26 +1103,56 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
                 );
                 return glib::Propagation::Stop;
             }
+            if ctrl && key == gtk4::gdk::Key::e {
+                let is_equity = state_for_keys.borrow().view == ui_state::ChartView::Equity;
+                if is_equity {
+                    chart_view_for_keys.set_active(true);
+                } else {
+                    equity_view_for_keys.set_active(true);
+                }
+                return glib::Propagation::Stop;
+            }
             if text_focus {
                 return glib::Propagation::Proceed;
             }
 
-            let timeframe = match key {
-                gtk4::gdk::Key::_1 => Some(Timeframe::Min1),
-                gtk4::gdk::Key::_2 => Some(Timeframe::Min5),
-                gtk4::gdk::Key::_3 => Some(Timeframe::Min15),
-                gtk4::gdk::Key::_4 => Some(Timeframe::Hour1),
-                gtk4::gdk::Key::_5 => Some(Timeframe::Day1),
-                _ => None,
-            };
-            if let Some(timeframe) = timeframe {
-                if let Some((_, button)) = buttons_for_keys
-                    .iter()
-                    .find(|(value, _)| *value == timeframe)
-                {
-                    button.set_active(true);
+            let equity_view_active = state_for_keys.borrow().view == ui_state::ChartView::Equity;
+            if equity_view_active {
+                let range = match key {
+                    gtk4::gdk::Key::_1 => Some(PortfolioRange::Day),
+                    gtk4::gdk::Key::_2 => Some(PortfolioRange::Week),
+                    gtk4::gdk::Key::_3 => Some(PortfolioRange::Month),
+                    gtk4::gdk::Key::_4 => Some(PortfolioRange::Quarter),
+                    gtk4::gdk::Key::_5 => Some(PortfolioRange::Year),
+                    gtk4::gdk::Key::_6 => Some(PortfolioRange::All),
+                    _ => None,
+                };
+                if let Some(range) = range {
+                    if let Some((_, button)) =
+                        ranges_for_keys.iter().find(|(value, _)| *value == range)
+                    {
+                        button.set_active(true);
+                    }
+                    return glib::Propagation::Stop;
                 }
-                return glib::Propagation::Stop;
+            } else {
+                let timeframe = match key {
+                    gtk4::gdk::Key::_1 => Some(Timeframe::Min1),
+                    gtk4::gdk::Key::_2 => Some(Timeframe::Min5),
+                    gtk4::gdk::Key::_3 => Some(Timeframe::Min15),
+                    gtk4::gdk::Key::_4 => Some(Timeframe::Hour1),
+                    gtk4::gdk::Key::_5 => Some(Timeframe::Day1),
+                    _ => None,
+                };
+                if let Some(timeframe) = timeframe {
+                    if let Some((_, button)) = buttons_for_keys
+                        .iter()
+                        .find(|(value, _)| *value == timeframe)
+                    {
+                        button.set_active(true);
+                    }
+                    return glib::Propagation::Stop;
+                }
             }
             if key == gtk4::gdk::Key::slash {
                 search_for_keys.grab_focus();
@@ -954,7 +1187,7 @@ fn open_settings(
         .modal(true)
         .title("Settings")
         .default_width(480)
-        .default_height(660);
+        .default_height(720);
     if let Some(app) = parent.application() {
         builder = builder.application(&app);
     }
@@ -1065,7 +1298,7 @@ fn open_settings(
     clear_cache.set_valign(gtk4::Align::Center);
     body.append(&settings_row(
         "Historical bars",
-        "Cached bars on disk. Clearing does not unload the open chart.",
+        "On-disk bars. The open chart stays loaded.",
         &clear_cache,
     ));
     body.append(&cache_summary);
@@ -1081,6 +1314,38 @@ fn open_settings(
         let cache = cache.clone();
         let stats = cache_summary.clone();
         clear_cache.connect_clicked(move |_| match cache.clear() {
+            Ok(removed) => stats.set_text(&format!("0 files · 0 B · removed {removed}")),
+            Err(error) => stats.set_text(&format!("Clear failed: {error}")),
+        });
+    }
+
+    let equity_cache = alpa_client::EquityCache::discover();
+    let equity_summary = Label::new(Some(&equity_cache_stats_text(&equity_cache)));
+    equity_summary.add_css_class("settings-row-detail");
+    equity_summary.set_xalign(0.0);
+    equity_summary.set_wrap(true);
+    equity_summary.set_max_width_chars(50);
+
+    let clear_equity = Button::with_label("Clear");
+    clear_equity.set_valign(gtk4::Align::Center);
+    body.append(&settings_row(
+        "Account equity",
+        "Account-scoped, stored 0600. Clear to remove.",
+        &clear_equity,
+    ));
+    body.append(&equity_summary);
+    if let Some(root) = equity_cache.root() {
+        let path = Label::new(Some(&root.display().to_string()));
+        path.add_css_class("settings-path");
+        path.set_xalign(0.0);
+        path.set_ellipsize(pango::EllipsizeMode::Middle);
+        path.set_tooltip_text(Some(&root.display().to_string()));
+        body.append(&path);
+    }
+    {
+        let cache = equity_cache.clone();
+        let stats = equity_summary.clone();
+        clear_equity.connect_clicked(move |_| match cache.clear() {
             Ok(removed) => stats.set_text(&format!("0 files · 0 B · removed {removed}")),
             Err(error) => stats.set_text(&format!("Clear failed: {error}")),
         });
@@ -1103,7 +1368,8 @@ fn open_settings(
     for (keys, action) in [
         ("Ctrl+F  /", "Focus symbol search"),
         ("Ctrl+R  F5", "Refresh chart and quotes"),
-        ("1 – 5", "1m · 5m · 15m · 1h · 1D"),
+        ("Ctrl+E", "Toggle Chart / Equity"),
+        ("1 – 6", "Timeframes · equity ranges"),
         ("Delete", "Remove selected watchlist symbol"),
         ("Ctrl+,  F1", "Open settings"),
     ] {
@@ -1194,6 +1460,13 @@ fn shortcut_row(keys: &str, action: &str) -> gtk4::Box {
     row.append(&key);
     row.append(&action);
     row
+}
+
+fn equity_cache_stats_text(cache: &alpa_client::EquityCache) -> String {
+    match cache.stats() {
+        Ok((files, bytes)) => format!("{files} files · {}", human_size(bytes)),
+        Err(error) => format!("Unavailable: {error}"),
+    }
 }
 
 fn cache_stats_text(cache: &alpa_client::BarsCache) -> String {
@@ -1500,6 +1773,8 @@ fn persist(
         state.timeframe,
         state.feed,
         state.refresh_secs,
+        state.view,
+        state.equity_range,
     ) {
         tracing::warn!(%error, "saving desktop state failed");
     }
@@ -1557,8 +1832,22 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
                     .set_markup("<span foreground=\"#34d399\" weight=\"bold\">PAPER</span>");
             }
             ui.subtitle.set_text(&format!("{mode} · {source}"));
+            let (view, range) = {
+                let mut state = state.borrow_mut();
+                state.equity = None;
+                state.equity_error = None;
+                state.equity_loading = state.view == ui_state::ChartView::Equity;
+                (state.view, state.equity_range)
+            };
             let commands = state.borrow().commands.clone();
             sync_watchlist(&ui.order, &commands);
+            if view == ui_state::ChartView::Equity {
+                let _ = commands.try_send(Command::SetEquityView {
+                    visible: true,
+                    range,
+                });
+            }
+            ui.equity_chart.queue_draw();
         }
         Update::Settings { feed } => {
             let mut state = state.borrow_mut();
@@ -1566,6 +1855,85 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
             state.bars.clear();
             drop(state);
             ui.chart.queue_draw();
+        }
+        Update::EquityLoading { range } => {
+            let mut state = state.borrow_mut();
+            if state.equity_range != range {
+                return;
+            }
+            state.equity_loading = true;
+            state.equity_error = None;
+            let equity_view = state.view == ui_state::ChartView::Equity;
+            let status = format!("Loading equity {}…", range.label());
+            if equity_view {
+                state.status = status.clone();
+            }
+            drop(state);
+            if equity_view {
+                ui.status.set_text(&status);
+            }
+            ui.equity_chart.queue_draw();
+        }
+        Update::Equity {
+            range,
+            history,
+            cached,
+        } => {
+            let mut state = state.borrow_mut();
+            if state.equity_range != range {
+                return;
+            }
+            let count = history.points.len();
+            let updated = history.latest().map(|point| point.time);
+            let high = history
+                .high()
+                .map(|value| alpa_chart::money(alpa_chart::to_f64(value)));
+            let low = history
+                .low()
+                .map(|value| alpa_chart::money(alpa_chart::to_f64(value)));
+            state.equity = Some(history);
+            state.equity_loading = false;
+            state.equity_error = None;
+            let equity_view = state.view == ui_state::ChartView::Equity;
+            let status = match updated {
+                Some(time) => {
+                    let suffix = if cached { " · cached" } else { "" };
+                    let range = match (high, low) {
+                        (Some(high), Some(low)) => format!(" · H {high} · L {low}"),
+                        _ => String::new(),
+                    };
+                    format!(
+                        "{count} points{suffix}{range} · updated {} ET",
+                        alpa_chart::et_hms(time)
+                    )
+                }
+                None => format!("{count} points · no history"),
+            };
+            if equity_view {
+                state.status = status.clone();
+            }
+            drop(state);
+            if equity_view {
+                ui.status.set_text(&status);
+            }
+            ui.equity_chart.queue_draw();
+        }
+        Update::EquityError { range, message } => {
+            let mut state = state.borrow_mut();
+            if state.equity_range != range {
+                return;
+            }
+            state.equity_loading = false;
+            state.equity_error = Some(message.clone());
+            let equity_view = state.view == ui_state::ChartView::Equity;
+            if equity_view {
+                state.status = message.clone();
+            }
+            drop(state);
+            if equity_view {
+                ui.status.set_text(&message);
+            }
+            ui.equity_chart.queue_draw();
         }
         Update::Loading { symbol, timeframe } => {
             state.borrow_mut().loading = true;
@@ -1595,9 +1963,10 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
                 };
                 (Some(last.close), change)
             });
-            let (current, status_text) = {
+            let (current, chart_view, status_text) = {
                 let mut state = state.borrow_mut();
                 let current = state.selected == symbol && state.timeframe == timeframe;
+                let chart_view = state.view == ui_state::ChartView::Chart;
                 let key = (symbol.clone(), timeframe);
                 // Keep a live tail that is newer than the REST snapshot; otherwise
                 // the 20s reconciliation would erase the forming candle.
@@ -1615,19 +1984,23 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
                 }
                 if current {
                     state.loading = false;
-                    state.status = if cached {
-                        format!(
-                            "{count} bars · cached · updated {} ET",
-                            alpa_chart::et_hms(at)
-                        )
-                    } else {
-                        format!("{count} bars · updated {} ET", alpa_chart::et_hms(at))
-                    };
+                    if chart_view {
+                        state.status = if cached {
+                            format!(
+                                "{count} bars · cached · updated {} ET",
+                                alpa_chart::et_hms(at)
+                            )
+                        } else {
+                            format!("{count} bars · updated {} ET", alpa_chart::et_hms(at))
+                        };
+                    }
                 }
-                (current, state.status.clone())
+                (current, chart_view, state.status.clone())
             };
             if current {
-                ui.status.set_text(&status_text);
+                if chart_view {
+                    ui.status.set_text(&status_text);
+                }
                 ui.chart.queue_draw();
             }
             if let Some((price, change)) = quote {

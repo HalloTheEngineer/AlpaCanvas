@@ -4,11 +4,12 @@
 //! immutable updates to the GTK main thread over an async channel.
 
 use alpa_client::{
-    AlpacaClient, Auth, BarKey, BarsCache, BarsQuery, Error, MarketStream, MarketSubscriptions,
-    ResolveOptions, StreamEvent,
+    AlpacaClient, Auth, BarKey, BarsCache, BarsQuery, CachedEquity, EquityCache, EquityScope,
+    Error, MarketStream, MarketSubscriptions, ResolveOptions, StreamEvent,
 };
 use alpa_domain::{
-    Account, Adjustment, Bar, Clock, Feed, Order, OrderStatusFilter, Position, Symbol, Timeframe,
+    Account, Adjustment, Bar, Clock, Feed, Order, OrderStatusFilter, PortfolioHistory,
+    PortfolioRange, Position, Symbol, Timeframe,
 };
 use async_channel::{Receiver, Sender};
 use chrono::{DateTime, Utc};
@@ -72,6 +73,18 @@ pub enum Update {
     Settings {
         feed: Feed,
     },
+    EquityLoading {
+        range: PortfolioRange,
+    },
+    Equity {
+        range: PortfolioRange,
+        history: PortfolioHistory,
+        cached: bool,
+    },
+    EquityError {
+        range: PortfolioRange,
+        message: String,
+    },
     StreamStatus(StreamState),
     Error(String),
     AuthError {
@@ -94,6 +107,10 @@ pub enum Command {
     SetSettings {
         feed: Feed,
         refresh_secs: u64,
+    },
+    SetEquityView {
+        visible: bool,
+        range: PortfolioRange,
     },
     Retry,
     Reauthenticate,
@@ -261,6 +278,11 @@ async fn session(
     let disk_cache = BarsCache::discover();
     let mut market_open = true;
     let mut active = true;
+    let mut equity_range = PortfolioRange::Month;
+    let mut equity_visible = false;
+    let mut account_id: Option<String> = None;
+    let equity_cache = EquityCache::discover();
+    let mut equity_memory: HashMap<PortfolioRange, CachedEquity> = HashMap::new();
 
     let _ = updates
         .send(Update::Loading {
@@ -297,6 +319,7 @@ async fn session(
         &mut cache,
         initial_full,
         &disk_cache,
+        &mut account_id,
         &mut market_open,
     )
     .await
@@ -306,6 +329,7 @@ async fn session(
     }
     let mut last_refresh = Instant::now();
     let mut last_quotes = Instant::now();
+    let mut last_equity = Instant::now();
 
     let mut stream = if client.auth().can_stream() {
         Some(start_stream(client.auth().clone(), &symbol, feed, updates))
@@ -346,7 +370,7 @@ async fn session(
                         RefreshTarget { symbol: &symbol, timeframe, feed },
                         &mut cache,
                         full,
-                        &disk_cache, &mut market_open,
+                        &disk_cache, &mut account_id, &mut market_open,
                     )
                     .await
                         == Step::Retry
@@ -359,6 +383,28 @@ async fn session(
                 if last_quotes.elapsed() >= quote_interval(market_open, refresh_secs) {
                     refresh_quotes(client, updates, &watchlist, feed).await;
                     last_quotes = Instant::now();
+                }
+
+                if equity_visible
+                    && last_equity.elapsed() >= quote_interval(market_open, refresh_secs)
+                {
+                    if serve_equity(
+                        client,
+                        updates,
+                        equity_range,
+                        market_open,
+                        refresh_secs,
+                        false,
+                        &mut equity_memory,
+                        &equity_cache,
+                        &mut account_id,
+                    )
+                    .await
+                        == Step::Retry
+                    {
+                        return Outcome::Retry;
+                    }
+                    last_equity = Instant::now();
                 }
             }
             command = commands.recv() => {
@@ -430,7 +476,7 @@ async fn session(
                                 RefreshTarget { symbol: &symbol, timeframe, feed },
                                 &mut cache,
                                 true,
-                                &disk_cache, &mut market_open,
+                                &disk_cache, &mut account_id, &mut market_open,
                             )
                             .await
                                 == Step::Retry
@@ -447,7 +493,7 @@ async fn session(
                             RefreshTarget { symbol: &symbol, timeframe, feed },
                             &mut cache,
                             true,
-                            &disk_cache, &mut market_open,
+                            &disk_cache, &mut account_id, &mut market_open,
                         )
                         .await
                             == Step::Retry
@@ -455,8 +501,26 @@ async fn session(
                             return Outcome::Retry;
                         }
                         refresh_quotes(client, updates, &watchlist, feed).await;
+                        if equity_visible
+                            && serve_equity(
+                                client,
+                                updates,
+                                equity_range,
+                                market_open,
+                                refresh_secs,
+                                true,
+                                &mut equity_memory,
+                                &equity_cache,
+                                &mut account_id,
+                            )
+                            .await
+                                == Step::Retry
+                        {
+                            return Outcome::Retry;
+                        }
                         last_refresh = Instant::now();
                         last_quotes = Instant::now();
+                        last_equity = Instant::now();
                     }
                     Ok(Command::SetWatchlist { symbols }) => {
                         let mut next = symbols
@@ -487,7 +551,7 @@ async fn session(
                                 RefreshTarget { symbol: &symbol, timeframe, feed },
                                 &mut cache,
                                 full,
-                                &disk_cache, &mut market_open,
+                                &disk_cache, &mut account_id, &mut market_open,
                             )
                             .await
                                 == Step::Retry
@@ -495,8 +559,26 @@ async fn session(
                                 return Outcome::Retry;
                             }
                             refresh_quotes(client, updates, &watchlist, feed).await;
+                            if equity_visible
+                                && serve_equity(
+                                    client,
+                                    updates,
+                                    equity_range,
+                                    market_open,
+                                    refresh_secs,
+                                    false,
+                                    &mut equity_memory,
+                                    &equity_cache,
+                                    &mut account_id,
+                                )
+                                .await
+                                    == Step::Retry
+                            {
+                                return Outcome::Retry;
+                            }
                             last_refresh = Instant::now();
                             last_quotes = Instant::now();
+                            last_equity = Instant::now();
                         }
                         active = next;
                     }
@@ -543,7 +625,7 @@ async fn session(
                                 &mut cache,
                                 true,
                                 &disk_cache,
-                                &mut market_open,
+                                &mut account_id, &mut market_open,
                             )
                             .await
                                 == Step::Retry
@@ -560,11 +642,150 @@ async fn session(
                             last_quotes = Instant::now();
                         }
                     }
+                    Ok(Command::SetEquityView { visible, range }) => {
+                        equity_visible = visible;
+                        if visible {
+                            equity_range = range;
+                            if serve_equity(
+                                client,
+                                updates,
+                                range,
+                                market_open,
+                                refresh_secs,
+                                false,
+                                &mut equity_memory,
+                                &equity_cache,
+                                &mut account_id,
+                            )
+                            .await
+                                == Step::Retry
+                            {
+                                return Outcome::Retry;
+                            }
+                            last_equity = Instant::now();
+                        }
+                    }
                     Ok(Command::Retry) => {}
                     Ok(Command::Reauthenticate) => return Outcome::Retry,
                     Ok(Command::Stop) | Err(_) => return Outcome::Stop,
                 }
             }
+        }
+    }
+}
+
+async fn equity_scope(
+    client: &AlpacaClient,
+    account_id: &mut Option<String>,
+) -> Option<EquityScope> {
+    if account_id.is_none() {
+        *account_id = client.account().await.ok().map(|account| account.id);
+    }
+    account_id
+        .as_ref()
+        .map(|id| EquityScope::new(client.auth().live, id))
+}
+
+fn equity_is_fresh(fetched_at: DateTime<Utc>, interval: Duration) -> bool {
+    Utc::now()
+        .signed_duration_since(fetched_at)
+        .to_std()
+        .map(|age| age <= interval)
+        .unwrap_or(false)
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn serve_equity(
+    client: &AlpacaClient,
+    updates: &Sender<Update>,
+    range: PortfolioRange,
+    market_open: bool,
+    refresh_secs: u64,
+    force: bool,
+    memory: &mut HashMap<PortfolioRange, CachedEquity>,
+    disk: &EquityCache,
+    account_id: &mut Option<String>,
+) -> Step {
+    let interval = quote_interval(market_open, refresh_secs);
+    if !force {
+        if let Some(cached) = memory.get(&range) {
+            let fresh = equity_is_fresh(cached.fetched_at, interval);
+            let _ = updates
+                .send(Update::Equity {
+                    range,
+                    history: cached.history.clone(),
+                    cached: true,
+                })
+                .await;
+            if fresh {
+                return Step::Continue;
+            }
+        } else if let Some(scope) = equity_scope(client, account_id).await {
+            if let Some(cached) = disk.load(&scope, range) {
+                let fresh = equity_is_fresh(cached.fetched_at, interval);
+                memory.insert(range, cached.clone());
+                let _ = updates
+                    .send(Update::Equity {
+                        range,
+                        history: cached.history,
+                        cached: true,
+                    })
+                    .await;
+                if fresh {
+                    return Step::Continue;
+                }
+            }
+        }
+    }
+
+    let _ = updates.send(Update::EquityLoading { range }).await;
+    fetch_equity(client, updates, range, memory, disk, account_id).await
+}
+
+async fn fetch_equity(
+    client: &AlpacaClient,
+    updates: &Sender<Update>,
+    range: PortfolioRange,
+    memory: &mut HashMap<PortfolioRange, CachedEquity>,
+    disk: &EquityCache,
+    account_id: &mut Option<String>,
+) -> Step {
+    match client.portfolio_history(range).await {
+        Ok(history) => {
+            let fetched_at = Utc::now();
+            if let Some(scope) = equity_scope(client, account_id).await {
+                if let Err(error) = disk.save(&scope, &history, fetched_at) {
+                    tracing::debug!(%error, "equity cache write failed");
+                }
+            }
+            memory.insert(
+                range,
+                CachedEquity {
+                    history: history.clone(),
+                    fetched_at,
+                },
+            );
+            let _ = updates
+                .send(Update::Equity {
+                    range,
+                    history,
+                    cached: false,
+                })
+                .await;
+            Step::Continue
+        }
+        Err(error) if error.is_auth() => {
+            send_auth(updates, &error).await;
+            Step::Retry
+        }
+        Err(error) => {
+            let _ = updates
+                .send(Update::EquityError {
+                    range,
+                    message: format!("equity history: {error}"),
+                })
+                .await;
+            Step::Continue
         }
     }
 }
@@ -624,6 +845,7 @@ async fn send_quote(updates: &Sender<Update>, symbol: &str, bars: &[Bar]) {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn refresh(
     client: &AlpacaClient,
     updates: &Sender<Update>,
@@ -631,6 +853,7 @@ async fn refresh(
     cache: &mut HashMap<(String, Timeframe, Feed), CachedSeries>,
     full_bars: bool,
     disk_cache: &BarsCache,
+    account_id: &mut Option<String>,
     market_open: &mut bool,
 ) -> Step {
     let symbol = target.symbol;
@@ -715,6 +938,7 @@ async fn refresh(
 
     match client.account().await {
         Ok(account) => {
+            *account_id = Some(account.id.clone());
             let positions = client.positions().await.unwrap_or_default();
             let orders = client
                 .orders(OrderStatusFilter::Open)

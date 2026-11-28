@@ -1,6 +1,7 @@
 import asyncio
 import datetime
 import json
+import math
 import os
 import random
 import threading
@@ -83,6 +84,41 @@ def _parse_time(value):
         return datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError:
         return None
+
+
+PORTFOLIO_STEPS = {"1Min": 60, "5Min": 300, "15Min": 900, "1H": 3600, "1D": 86400}
+PORTFOLIO_COUNTS = {"1D": 390, "1W": 390, "1M": 147, "3M": 65, "1A": 252, "all": 756}
+
+
+def select_portfolio_history(qs):
+    period = qs.get("period", ["1M"])[0]
+    timeframe = qs.get("timeframe", ["1D"])[0]
+    count = PORTFOLIO_COUNTS.get(period, 120)
+    step = PORTFOLIO_STEPS.get(timeframe, 86400)
+    end = datetime.datetime.now(datetime.timezone.utc).replace(second=0, microsecond=0)
+    timestamps = [int((end - datetime.timedelta(seconds=step * (count - 1 - i))).timestamp())
+                  for i in range(count)]
+    start_value = 98000.0
+    target = float(ACCOUNT["equity"])
+    equity = []
+    for i in range(count):
+        progress = i / max(count - 1, 1)
+        value = start_value + (target - start_value) * progress + 700 * math.sin(i / 9)
+        equity.append(round(value, 2))
+    equity[-1] = target
+    base_value = round(equity[0] - 250, 2)
+    profit_loss = [round(value - base_value, 2) for value in equity]
+    profit_loss_pct = [round((value - base_value) / base_value, 6) for value in equity]
+    base_asof = datetime.datetime.fromtimestamp(timestamps[0], datetime.timezone.utc).date()
+    return {
+        "base_value": base_value,
+        "base_value_asof": base_asof.isoformat(),
+        "equity": equity,
+        "profit_loss": profit_loss,
+        "profit_loss_pct": profit_loss_pct,
+        "timeframe": timeframe,
+        "timestamp": timestamps,
+    }
 
 
 def select_bars(symbol, qs):
@@ -173,6 +209,9 @@ class Handler(BaseHTTPRequestHandler):
             body = {"timestamp": now.isoformat().replace("+00:00", "Z"), "is_open": True,
                     "next_open": now.isoformat().replace("+00:00", "Z"),
                     "next_close": (now + datetime.timedelta(hours=6)).isoformat().replace("+00:00", "Z")}
+        elif parsed.path == "/v2/account/portfolio/history":
+            qs = parse_qs(parsed.query)
+            body = select_portfolio_history(qs)
         elif parsed.path == "/v2/stocks/bars":
             qs = parse_qs(parsed.query)
             symbols = [s for s in qs.get("symbols", [""])[0].split(",") if s]

@@ -5,8 +5,13 @@
 //! unit-testable without a display.
 
 pub mod bars;
+pub mod equity;
 
 pub use bars::{bucket_start, merge_live_bar, merge_trade};
+pub use equity::{
+    axis_money, detailed_time_label as equity_detailed_time_label, layout as equity_layout, money,
+    percent, signed_money, EquityLayout,
+};
 
 use alpa_domain::{Bar, Timeframe};
 use chrono::{DateTime, Utc};

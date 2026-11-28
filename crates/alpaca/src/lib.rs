@@ -6,6 +6,7 @@
 pub mod auth;
 pub mod cache;
 pub mod config;
+pub mod equity_cache;
 pub mod error;
 pub mod oauth;
 pub mod rest;
@@ -15,6 +16,7 @@ pub mod ws;
 pub use auth::{Auth, AuthSource, Credentials, EnvSnapshot, ResolveOptions};
 pub use cache::{BarKey, BarsCache, CachedBars};
 pub use config::{CredentialKind, GlobalConfig, Paths, ProfileMeta};
+pub use equity_cache::{CachedEquity, EquityCache, EquityScope};
 pub use error::{Error, Result};
 pub use oauth::{CancelToken, OAuthConfig, OAuthLoginOptions, OAuthToken};
 pub use rest::{AlpacaClient, BarsQuery};
