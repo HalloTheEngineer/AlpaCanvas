@@ -1,0 +1,338 @@
+/* AlpaCanvas theme */
+@define-color bg #0b0e14;
+@define-color panel #11151c;
+@define-color panel2 #151a24;
+@define-color border #1e2430;
+@define-color text #e6eaf0;
+@define-color muted #8a94a6;
+@define-color accent #2dd4bf;
+@define-color up #34d399;
+@define-color down #f87171;
+
+window.app-window,
+window.auth-window {
+    background-color: @bg;
+    color: @text;
+    font-family: "Noto Sans", "Cantarell", sans-serif;
+}
+
+window.app-window {
+    border: 1px solid @border;
+}
+
+.auth-form {
+    background-color: @bg;
+}
+
+entry {
+    background-color: @panel2;
+    border: 1px solid @border;
+    border-radius: 7px;
+    padding: 6px 9px;
+    color: @text;
+}
+
+entry:focus {
+    border-color: @accent;
+}
+
+button {
+    border-radius: 7px;
+}
+
+.suggested-action {
+    background-color: @accent;
+    color: #06110f;
+    font-weight: 700;
+}
+
+.suggested-action:hover {
+    background-color: #5eead4;
+}
+
+.topbar {
+    background-color: @panel;
+    border-bottom: 1px solid @border;
+    min-height: 48px;
+    padding: 4px 8px;
+}
+
+.app-icon {
+    color: @accent;
+}
+
+.app-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: @text;
+}
+
+.app-subtitle {
+    font-size: 11px;
+    color: @muted;
+}
+
+.connection-label {
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.mode-badge {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 5px;
+    background-color: alpha(@accent, 0.10);
+}
+
+.warning-label {
+    font-size: 13px;
+}
+
+.toolbar-button,
+.window-control {
+    background-color: transparent;
+    background-image: none;
+    border: 1px solid transparent;
+    box-shadow: none;
+}
+
+.toolbar-button {
+    min-width: 30px;
+    min-height: 30px;
+    border-radius: 7px;
+}
+
+.toolbar-button:hover {
+    background-color: alpha(white, 0.07);
+}
+
+.window-controls {
+    margin-left: 4px;
+}
+
+.window-control {
+    min-width: 32px;
+    min-height: 28px;
+    padding: 0 6px;
+    border-radius: 6px;
+    font-size: 15px;
+    font-weight: 600;
+    color: @muted;
+}
+
+.window-control:hover {
+    background-color: alpha(white, 0.08);
+    color: @text;
+}
+
+.window-close:hover {
+    background-color: #d94a4a;
+    color: white;
+}
+
+.symbol-search {
+    min-width: 150px;
+    border-radius: 8px;
+    background-color: @panel2;
+    border: 1px solid @border;
+}
+
+.stats-strip {
+    background-color: @bg;
+    border-bottom: 1px solid @border;
+}
+
+.stat-label {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: @muted;
+}
+
+.stat-value {
+    font-family: "DejaVu Sans Mono", monospace;
+    font-size: 17px;
+    font-weight: 600;
+    color: @text;
+}
+
+.sidebar,
+.sidebar scrolledwindow,
+.sidebar viewport,
+list.navigation-sidebar {
+    background-color: @panel;
+    background-image: none;
+    border-right: 1px solid @border;
+}
+
+list.navigation-sidebar {
+    border-right: none;
+}
+
+.sidebar-heading {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    color: @muted;
+}
+
+list.navigation-sidebar row.watch-row {
+    min-height: 42px;
+    background-color: transparent;
+    background-image: none;
+}
+
+list.navigation-sidebar row.watch-row:hover {
+    background-color: #17202c;
+    background-image: none;
+}
+
+list.navigation-sidebar row.watch-row:selected,
+list.navigation-sidebar row.watch-row:selected:hover {
+    background-color: #123a35;
+    background-image: none;
+    box-shadow: none;
+    color: @text;
+}
+
+list.navigation-sidebar row.watch-row:selected label,
+list.navigation-sidebar row.watch-row:selected .watch-symbol,
+list.navigation-sidebar row.watch-row:selected .watch-price,
+list.navigation-sidebar row.watch-row:selected .watch-change {
+    color: @text;
+}
+
+.chart-symbol {
+    font-family: "DejaVu Sans Mono", monospace;
+    font-size: 20px;
+    font-weight: 700;
+    color: @text;
+}
+
+.watch-symbol {
+    font-family: "DejaVu Sans Mono", monospace;
+    font-size: 12px;
+    font-weight: 700;
+    color: @text;
+}
+
+.watch-price {
+    font-family: "DejaVu Sans Mono", monospace;
+    font-size: 12px;
+    color: @text;
+}
+
+.watch-change {
+    font-family: "DejaVu Sans Mono", monospace;
+    font-size: 10px;
+}
+
+.chart-panel {
+    background-color: @bg;
+}
+
+.chart-toolbar {
+    background-color: @bg;
+    border-bottom: 1px solid @border;
+}
+
+.chart-hint {
+    font-size: 10px;
+    color: @muted;
+}
+
+.table-tabs {
+    background-color: @panel;
+    border-bottom: 1px solid @border;
+    padding: 0 8px;
+}
+
+.data-tab {
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 8px 14px;
+    font-size: 11px;
+    font-weight: 600;
+    color: @muted;
+}
+
+.data-tab:hover {
+    background-color: alpha(white, 0.04);
+    color: @text;
+}
+
+.data-tab:checked {
+    color: @text;
+    box-shadow: inset 0 -2px @accent;
+}
+
+.table-panel {
+    background-color: @bg;
+}
+
+.data-table row {
+    border-bottom: 1px solid alpha(@border, 0.55);
+}
+
+.data-table row:hover {
+    background-color: alpha(white, 0.035);
+}
+
+.data-table row:selected {
+    background-color: alpha(@accent, 0.10);
+}
+
+.statusbar {
+    background-color: @panel;
+    border-top: 1px solid @border;
+    color: @muted;
+    font-size: 11px;
+}
+
+.statusbar label {
+    color: @muted;
+}
+
+.notebook > header {
+    background-color: @panel;
+    border-color: @border;
+}
+
+button.tf:checked {
+    background-color: @accent;
+    background-image: none;
+    color: #06110f;
+    font-weight: 700;
+}
+
+.table-heading {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: @muted;
+}
+
+.empty-row {
+    color: @muted;
+    font-size: 11px;
+}
+
+headerbar {
+    background-color: @panel;
+    border-bottom: 1px solid @border;
+}
+
+scrollbar slider {
+    background-color: #2a3140;
+    border-radius: 6px;
+    min-width: 6px;
+    min-height: 24px;
+}
+
+scrollbar slider:hover {
+    background-color: #3a4354;
+}

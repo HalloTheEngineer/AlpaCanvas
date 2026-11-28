@@ -43,11 +43,13 @@ pub fn open(
         .default_width(540)
         .build();
     window.set_transient_for(Some(parent));
+    window.add_css_class("auth-window");
     if let Some(application) = parent.application() {
         window.set_application(Some(&application));
     }
 
     let header = HeaderBar::new();
+    header.add_css_class("auth-header");
     let title = Label::new(Some("Sign in to Alpaca"));
     title.add_css_class("title-4");
     header.set_title_widget(Some(&title));
@@ -174,7 +176,7 @@ pub fn open(
 
     let live_warning = Label::new(None);
     live_warning.set_markup(
-        "<span foreground=\"#ef5350\">Live account selected. Order entry is disabled, but the data is real.</span>",
+        "<span foreground=\"#f87171\">Live account selected. Order entry is disabled, but the data is real.</span>",
     );
     live_warning.set_wrap(true);
     live_warning.set_xalign(0.0);
@@ -227,6 +229,7 @@ pub fn open(
     switcher.set_stack(Some(&stack));
 
     let form = GtkBox::new(Orientation::Vertical, 12);
+    form.add_css_class("auth-form");
     form.set_margin_top(18);
     form.set_margin_bottom(18);
     form.set_margin_start(18);
@@ -565,7 +568,7 @@ fn show_warning(status: &Label, message: &str) {
 fn show_error(status: &Label, message: &str) {
     status.set_visible(true);
     status.set_markup(&format!(
-        "<span foreground=\"#ef5350\">{}</span>",
+        "<span foreground=\"#f87171\">{}</span>",
         glib::markup_escape_text(message)
     ));
 }

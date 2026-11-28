@@ -290,6 +290,15 @@ impl Auth {
         }
     }
 
+    /// Compact credential source for the desktop title bar.
+    pub fn describe_source_short(&self) -> String {
+        match self.source {
+            AuthSource::EnvApiKey => "environment keys".to_string(),
+            AuthSource::ProfileApiKey => format!("profile {:?}", self.profile),
+            AuthSource::ProfileOAuth => format!("profile {:?} · OAuth", self.profile),
+        }
+    }
+
     pub fn describe_source(&self) -> String {
         match self.source {
             AuthSource::EnvApiKey => "environment (ALPACA_API_KEY / ALPACA_SECRET_KEY)".to_string(),

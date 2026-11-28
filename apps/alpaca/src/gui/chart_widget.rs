@@ -9,14 +9,14 @@ use gtk4::{glib, pango, DrawingArea};
 use std::cell::RefCell;
 use std::rc::Rc;
 
-const BG: (f64, f64, f64) = (0.055, 0.063, 0.082);
-const PANEL: (f64, f64, f64) = (0.071, 0.082, 0.106);
-const GRID: (f64, f64, f64) = (0.145, 0.165, 0.204);
-const TEXT: (f64, f64, f64) = (0.780, 0.800, 0.835);
-const DIM: (f64, f64, f64) = (0.455, 0.490, 0.545);
-const UP: (f64, f64, f64) = (0.149, 0.651, 0.604);
-const DOWN: (f64, f64, f64) = (0.937, 0.325, 0.314);
-const CROSS: (f64, f64, f64) = (0.600, 0.635, 0.690);
+const BG: (f64, f64, f64) = (0.043, 0.055, 0.078);
+const PANEL: (f64, f64, f64) = (0.067, 0.082, 0.110);
+const GRID: (f64, f64, f64) = (0.118, 0.141, 0.180);
+const TEXT: (f64, f64, f64) = (0.851, 0.878, 0.918);
+const DIM: (f64, f64, f64) = (0.490, 0.529, 0.604);
+const UP: (f64, f64, f64) = (0.204, 0.827, 0.600);
+const DOWN: (f64, f64, f64) = (0.973, 0.443, 0.443);
+const CROSS: (f64, f64, f64) = (0.780, 0.824, 0.996);
 
 #[derive(Clone, Copy)]
 enum Align {
@@ -38,7 +38,7 @@ impl Painter {
 
     fn layout(&self, text: &str, size: i32) -> pango::Layout {
         let layout = pango::Layout::new(&self.context);
-        let mut font = pango::FontDescription::from_string("Sans");
+        let mut font = pango::FontDescription::from_string("DejaVu Sans Mono");
         font.set_absolute_size(f64::from(size) * f64::from(pango::SCALE));
         layout.set_font_description(Some(&font));
         layout.set_text(text);

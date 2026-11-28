@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Borderless desktop window with a custom title bar, window controls, drag-to-move, and edge resizing. Set `ALPA_NATIVE_DECORATIONS=1` for the native title bar.
+- Trading-terminal theme: dark layered panels, custom typography, denser tables, and a restyled chart.
+- Watchlist rows now show last price and daily change, refreshed periodically.
+- Positions and orders use compact tab controls instead of the native notebook.
+
 ## 0.1.1 — 2026-11-27
 
 ### Fixed

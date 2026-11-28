@@ -7,10 +7,11 @@ mod login;
 use self::engine::{Command, Snapshot, StreamState, Update, DEFAULT_SYMBOL, DEFAULT_TIMEFRAME};
 use alpa_client::{Backend, EnvSnapshot, Error, ResolveOptions};
 use alpa_domain::{Bar, Order, OrderStatus, Position, Timeframe};
+use gtk4::gdk::prelude::ToplevelExt;
 use gtk4::prelude::*;
 use gtk4::{
-    glib, pango, Application, ApplicationWindow, Button, DrawingArea, HeaderBar, Label, ListBox,
-    ListBoxRow, Orientation, Paned, SearchEntry, Stack, ToggleButton,
+    glib, pango, Application, ApplicationWindow, Button, DrawingArea, Image, Label, ListBox,
+    ListBoxRow, Orientation, Paned, SearchEntry, Stack, ToggleButton, WindowHandle,
 };
 use rust_decimal::Decimal;
 use std::cell::RefCell;
@@ -37,6 +38,13 @@ pub struct AppState {
     pub loading: bool,
 }
 
+#[derive(Clone)]
+struct WatchRow {
+    row: ListBoxRow,
+    price: Label,
+    change: Label,
+}
+
 struct Ui {
     chart: DrawingArea,
     subtitle: Label,
@@ -52,10 +60,11 @@ struct Ui {
     error_body: Label,
     positions_list: ListBox,
     orders_list: ListBox,
-    positions_tab: Label,
-    orders_tab: Label,
+    positions_tab: ToggleButton,
+    orders_tab: ToggleButton,
     connection: Label,
     warning: Label,
+    rows: Rc<RefCell<HashMap<String, WatchRow>>>,
 }
 
 pub fn run(options: GuiOptions) -> Result<(), Error> {
@@ -85,6 +94,19 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     gtk4::Window::set_default_icon_name("markets.alphacanvas.AlpaCanvas");
     install_css();
 
+    let borderless = std::env::var("ALPA_NATIVE_DECORATIONS")
+        .map(|value| value != "1")
+        .unwrap_or(true);
+    let window = ApplicationWindow::builder()
+        .application(app)
+        .title("AlpaCanvas")
+        .default_width(1200)
+        .default_height(760)
+        .build();
+    window.set_size_request(880, 560);
+    window.set_decorated(!borderless);
+    window.add_css_class("app-window");
+
     let login_options = resolve.clone();
     let (updates, commands) = engine::spawn(resolve);
     let state = Rc::new(RefCell::new(AppState {
@@ -102,50 +124,121 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     let chart = chart_widget::build(state.clone());
 
     let title = Label::new(Some("AlpaCanvas"));
-    title.add_css_class("title-4");
+    title.add_css_class("app-title");
     title.set_xalign(0.0);
     let subtitle = Label::new(Some("starting…"));
-    subtitle.add_css_class("caption");
-    subtitle.add_css_class("dim-label");
+    subtitle.add_css_class("app-subtitle");
     subtitle.set_xalign(0.0);
     subtitle.set_ellipsize(pango::EllipsizeMode::End);
-    subtitle.set_width_chars(48);
-    let title_box = gtk4::Box::new(Orientation::Vertical, 0);
+    subtitle.set_width_chars(42);
+    let title_box = gtk4::Box::new(Orientation::Vertical, 1);
+    title_box.set_valign(gtk4::Align::Center);
     title_box.append(&title);
     title_box.append(&subtitle);
 
     let badge = Label::new(None);
-    badge.set_markup("<span foreground=\"#26a69a\" weight=\"bold\">PAPER</span>");
+    badge.add_css_class("mode-badge");
+    badge.set_markup("<span foreground=\"#34d399\" weight=\"bold\">PAPER</span>");
 
     let warning = Label::new(None);
-    warning.set_markup("<span foreground=\"#e0a030\" weight=\"bold\">⚠</span>");
-    warning.set_margin_end(6);
+    warning.add_css_class("warning-label");
+    warning.set_markup("<span foreground=\"#f5b544\" weight=\"bold\">⚠</span>");
     warning.set_visible(false);
 
     let connection = Label::new(None);
-    connection.add_css_class("caption");
-    connection.set_margin_end(10);
+    connection.add_css_class("connection-label");
     set_connection(&connection, &StreamState::Connecting);
 
     let search = SearchEntry::new();
-    search.set_placeholder_text(Some("Add symbol"));
-    search.set_width_chars(11);
-    search.set_max_width_chars(16);
+    search.add_css_class("symbol-search");
+    search.set_placeholder_text(Some("Search symbol"));
+    search.set_width_chars(12);
+    search.set_max_width_chars(18);
 
     let refresh = Button::from_icon_name("view-refresh-symbolic");
+    refresh.add_css_class("toolbar-button");
     refresh.set_tooltip_text(Some("Refresh now"));
 
     let sign_in = Button::from_icon_name("dialog-password-symbolic");
+    sign_in.add_css_class("toolbar-button");
     sign_in.set_tooltip_text(Some("Sign in or switch account"));
 
-    let header = HeaderBar::new();
-    header.set_title_widget(Some(&title_box));
-    header.pack_end(&refresh);
-    header.pack_end(&sign_in);
-    header.pack_end(&search);
-    header.pack_end(&connection);
-    header.pack_end(&warning);
-    header.pack_end(&badge);
+    let app_icon = Image::from_icon_name(app_icon_name());
+    app_icon.set_pixel_size(28);
+    app_icon.add_css_class("app-icon");
+
+    let drag_box = gtk4::Box::new(Orientation::Horizontal, 10);
+    drag_box.set_valign(gtk4::Align::Center);
+    drag_box.append(&app_icon);
+    drag_box.append(&title_box);
+
+    let drag_handle = WindowHandle::new();
+    drag_handle.add_css_class("title-drag");
+    drag_handle.set_hexpand(true);
+    drag_handle.set_child(Some(&drag_box));
+    {
+        let window = window.clone();
+        let double_click = gtk4::GestureClick::new();
+        double_click.connect_pressed(move |gesture, n_press, _, _| {
+            if n_press == 2 {
+                if window.is_maximized() {
+                    window.unmaximize();
+                } else {
+                    window.maximize();
+                }
+                let _ = gesture.set_state(gtk4::EventSequenceState::Claimed);
+            }
+        });
+        drag_handle.add_controller(double_click);
+    }
+
+    let topbar = gtk4::Box::new(Orientation::Horizontal, 10);
+    topbar.add_css_class("topbar");
+    topbar.append(&drag_handle);
+    topbar.append(&connection);
+    topbar.append(&warning);
+    topbar.append(&badge);
+    topbar.append(&search);
+    topbar.append(&refresh);
+    topbar.append(&sign_in);
+
+    if borderless {
+        let minimize = window_control("−", "Minimize");
+        let maximize = window_control("□", "Maximize");
+        let close = window_control("×", "Close");
+        close.add_css_class("window-close");
+
+        {
+            let window = window.clone();
+            minimize.connect_clicked(move |_| window.minimize());
+        }
+        {
+            let window_for_click = window.clone();
+            let window_for_notify = window.clone();
+            let maximize = maximize.clone();
+            maximize.connect_clicked(move |_| {
+                if window_for_click.is_maximized() {
+                    window_for_click.unmaximize();
+                } else {
+                    window_for_click.maximize();
+                }
+            });
+            window_for_notify.connect_maximized_notify(move |window| {
+                maximize.set_label(if window.is_maximized() { "❐" } else { "□" });
+            });
+        }
+        {
+            let window = window.clone();
+            close.connect_clicked(move |_| window.close());
+        }
+
+        let controls = gtk4::Box::new(Orientation::Horizontal, 2);
+        controls.add_css_class("window-controls");
+        controls.append(&minimize);
+        controls.append(&maximize);
+        controls.append(&close);
+        topbar.append(&controls);
+    }
 
     let (equity_box, equity) = stat("EQUITY");
     let (pl_box, day_pl) = stat("DAY P&L");
@@ -153,7 +246,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     let (positions_box, positions) = stat("POSITIONS");
     let (market_box, market) = stat("MARKET");
 
-    let strip = gtk4::Box::new(Orientation::Horizontal, 32);
+    let strip = gtk4::Box::new(Orientation::Horizontal, 28);
+    strip.add_css_class("stats-strip");
     strip.set_margin_top(10);
     strip.set_margin_bottom(10);
     strip.set_margin_start(18);
@@ -167,14 +261,17 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     let watch = ListBox::new();
     watch.set_selection_mode(gtk4::SelectionMode::Single);
     watch.add_css_class("navigation-sidebar");
-    let rows: Rc<RefCell<HashMap<String, ListBoxRow>>> = Rc::new(RefCell::new(HashMap::new()));
+    let rows: Rc<RefCell<HashMap<String, WatchRow>>> = Rc::new(RefCell::new(HashMap::new()));
     for symbol in ["SPY", "QQQ", "AAPL", "MSFT", "NVDA", "TSLA", "AMD", "META"] {
         add_watch_row(&watch, symbol, &rows);
     }
+    {
+        let commands = state.borrow().commands.clone();
+        sync_watchlist(&rows, &commands);
+    }
 
     let sidebar_title = Label::new(Some("WATCHLIST"));
-    sidebar_title.add_css_class("caption-heading");
-    sidebar_title.add_css_class("dim-label");
+    sidebar_title.add_css_class("sidebar-heading");
     sidebar_title.set_xalign(0.0);
     sidebar_title.set_margin_top(10);
     sidebar_title.set_margin_bottom(6);
@@ -186,12 +283,14 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     watch_scroll.set_vexpand(true);
 
     let sidebar = gtk4::Box::new(Orientation::Vertical, 0);
-    sidebar.set_width_request(178);
+    sidebar.add_css_class("sidebar");
+    sidebar.set_width_request(190);
     sidebar.append(&sidebar_title);
     sidebar.append(&watch_scroll);
 
     let symbol_label = Label::new(Some(DEFAULT_SYMBOL));
     symbol_label.add_css_class("title-3");
+    symbol_label.add_css_class("chart-symbol");
     symbol_label.set_xalign(0.0);
 
     let tf_box = gtk4::Box::new(Orientation::Horizontal, 0);
@@ -265,13 +364,16 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     toolbar.append(&hint);
 
     let chart_panel = gtk4::Box::new(Orientation::Vertical, 0);
+    chart_panel.add_css_class("chart-panel");
+    toolbar.add_css_class("chart-toolbar");
+    hint.add_css_class("chart-hint");
     chart_panel.append(&toolbar);
     chart_panel.append(&chart);
 
     let paned = Paned::new(Orientation::Horizontal);
     paned.set_start_child(Some(&sidebar));
     paned.set_end_child(Some(&chart_panel));
-    paned.set_position(178);
+    paned.set_position(190);
     paned.set_resize_start_child(false);
     paned.set_shrink_start_child(false);
     paned.set_vexpand(true);
@@ -279,20 +381,45 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     let (positions_page, positions_list) = table_page(&position_columns());
     let (orders_page, orders_list) = table_page(&order_columns());
 
-    let positions_tab = Label::new(Some("Positions"));
-    positions_tab.set_margin_start(8);
-    positions_tab.set_margin_end(8);
-    let orders_tab = Label::new(Some("Orders"));
-    orders_tab.set_margin_start(8);
-    orders_tab.set_margin_end(8);
+    let table_stack = Stack::new();
+    table_stack.add_named(&positions_page, Some("positions"));
+    table_stack.add_named(&orders_page, Some("orders"));
+    table_stack.set_visible_child_name("positions");
 
-    let notebook = gtk4::Notebook::new();
-    notebook.append_page(&positions_page, Some(&positions_tab));
-    notebook.append_page(&orders_page, Some(&orders_tab));
+    let positions_tab = ToggleButton::with_label("Positions");
+    positions_tab.add_css_class("data-tab");
+    positions_tab.set_active(true);
+    let orders_tab = ToggleButton::with_label("Orders");
+    orders_tab.add_css_class("data-tab");
+    orders_tab.set_group(Some(&positions_tab));
+    {
+        let stack = table_stack.clone();
+        positions_tab.connect_toggled(move |button| {
+            if button.is_active() {
+                stack.set_visible_child_name("positions");
+            }
+        });
+    }
+    {
+        let stack = table_stack.clone();
+        orders_tab.connect_toggled(move |button| {
+            if button.is_active() {
+                stack.set_visible_child_name("orders");
+            }
+        });
+    }
+    let table_tabs = gtk4::Box::new(Orientation::Horizontal, 0);
+    table_tabs.add_css_class("table-tabs");
+    table_tabs.append(&positions_tab);
+    table_tabs.append(&orders_tab);
+    let table_panel = gtk4::Box::new(Orientation::Vertical, 0);
+    table_panel.add_css_class("table-panel");
+    table_panel.append(&table_tabs);
+    table_panel.append(&table_stack);
 
     let vertical = Paned::new(Orientation::Vertical);
     vertical.set_start_child(Some(&paned));
-    vertical.set_end_child(Some(&notebook));
+    vertical.set_end_child(Some(&table_panel));
     vertical.set_position(410);
     vertical.set_wide_handle(true);
     vertical.set_resize_start_child(true);
@@ -315,6 +442,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     clock.set_margin_end(14);
 
     let status_bar = gtk4::Box::new(Orientation::Horizontal, 8);
+    status_bar.add_css_class("statusbar");
     status_bar.append(&status);
     status_bar.append(&clock);
     glib::timeout_add_seconds_local(1, move || {
@@ -325,6 +453,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     let separator = gtk4::Separator::new(Orientation::Horizontal);
 
     let content = gtk4::Box::new(Orientation::Vertical, 0);
+    content.add_css_class("app-content");
     content.append(&strip);
     content.append(&separator);
     content.append(&vertical);
@@ -349,6 +478,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     error_actions.append(&retry);
 
     let error_inner = gtk4::Box::new(Orientation::Vertical, 12);
+    error_inner.add_css_class("auth-page");
     error_inner.set_halign(gtk4::Align::Center);
     error_inner.set_valign(gtk4::Align::Center);
     error_inner.set_vexpand(true);
@@ -391,6 +521,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     {
         let watch_for_positions = watch.clone();
         let rows_for_positions = rows.clone();
+        let commands_for_positions = state.borrow().commands.clone();
         positions_list.connect_row_selected(move |_, row| {
             let Some(row) = row else {
                 return;
@@ -399,10 +530,17 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
             if symbol.is_empty() {
                 return;
             }
-            let existing = rows_for_positions.borrow().get(&symbol).cloned();
+            let existing = rows_for_positions
+                .borrow()
+                .get(&symbol)
+                .map(|entry| entry.row.clone());
             let watch_row = match existing {
                 Some(row) => row,
-                None => add_watch_row(&watch_for_positions, &symbol, &rows_for_positions),
+                None => {
+                    let row = add_watch_row(&watch_for_positions, &symbol, &rows_for_positions);
+                    sync_watchlist(&rows_for_positions, &commands_for_positions);
+                    row
+                }
             };
             watch_for_positions.select_row(Some(&watch_row));
         });
@@ -411,15 +549,23 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     {
         let watch_for_orders = watch.clone();
         let rows_for_orders = rows.clone();
+        let commands_for_orders = state.borrow().commands.clone();
         orders_list.connect_row_activated(move |_, row| {
             let symbol = row.widget_name().to_string();
             if symbol.is_empty() {
                 return;
             }
-            let existing = rows_for_orders.borrow().get(&symbol).cloned();
+            let existing = rows_for_orders
+                .borrow()
+                .get(&symbol)
+                .map(|entry| entry.row.clone());
             let watch_row = match existing {
                 Some(row) => row,
-                None => add_watch_row(&watch_for_orders, &symbol, &rows_for_orders),
+                None => {
+                    let row = add_watch_row(&watch_for_orders, &symbol, &rows_for_orders);
+                    sync_watchlist(&rows_for_orders, &commands_for_orders);
+                    row
+                }
             };
             watch_for_orders.select_row(Some(&watch_row));
         });
@@ -428,16 +574,24 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     {
         let watch_for_search = watch.clone();
         let rows_for_search = rows.clone();
+        let commands_for_search = state.borrow().commands.clone();
         search.connect_activate(move |entry| {
             let symbol = entry.text().trim().to_ascii_uppercase();
             if symbol.is_empty() {
                 return;
             }
             entry.set_text("");
-            let existing = rows_for_search.borrow().get(&symbol).cloned();
+            let existing = rows_for_search
+                .borrow()
+                .get(&symbol)
+                .map(|entry| entry.row.clone());
             let row = match existing {
                 Some(row) => row,
-                None => add_watch_row(&watch_for_search, &symbol, &rows_for_search),
+                None => {
+                    let row = add_watch_row(&watch_for_search, &symbol, &rows_for_search);
+                    sync_watchlist(&rows_for_search, &commands_for_search);
+                    row
+                }
             };
             watch_for_search.select_row(Some(&row));
         });
@@ -463,15 +617,21 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         });
     }
 
-    let window = ApplicationWindow::builder()
-        .application(app)
-        .title("AlpaCanvas")
-        .default_width(1200)
-        .default_height(760)
-        .build();
-    window.set_titlebar(Some(&header));
-    window.set_child(Some(&stack));
-    window.set_size_request(880, 560);
+    let root = gtk4::Box::new(Orientation::Vertical, 0);
+    root.add_css_class("app-root");
+    root.append(&topbar);
+    root.append(&stack);
+    if borderless {
+        // Keep the resize edge outside the content so scrollbars remain usable.
+        root.set_margin_top(6);
+        root.set_margin_bottom(6);
+        root.set_margin_start(6);
+        root.set_margin_end(6);
+    }
+    window.set_child(Some(&root));
+    if borderless {
+        install_resize(&window);
+    }
 
     {
         let open_login: Rc<dyn Fn()> = Rc::new({
@@ -494,7 +654,11 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         });
     }
 
-    if let Some(row) = rows.borrow().get(DEFAULT_SYMBOL).cloned() {
+    let default_row = rows
+        .borrow()
+        .get(DEFAULT_SYMBOL)
+        .map(|entry| entry.row.clone());
+    if let Some(row) = default_row {
         watch.select_row(Some(&row));
     }
 
@@ -517,6 +681,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         orders_tab,
         connection,
         warning,
+        rows: rows.clone(),
     };
 
     let state_for_updates = state.clone();
@@ -533,11 +698,101 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     }
 }
 
+fn app_icon_name() -> &'static str {
+    if let Some(display) = gtk4::gdk::Display::default() {
+        let theme = gtk4::IconTheme::for_display(&display);
+        if theme.has_icon("markets.alphacanvas.AlpaCanvas") {
+            return "markets.alphacanvas.AlpaCanvas";
+        }
+    }
+    "view-statistics-symbolic"
+}
+
+fn window_control(label: &str, tooltip: &str) -> Button {
+    let button = Button::with_label(label);
+    button.add_css_class("window-control");
+    button.set_tooltip_text(Some(tooltip));
+    button
+}
+
+fn install_resize(window: &ApplicationWindow) {
+    let motion = gtk4::EventControllerMotion::new();
+    let window_motion = window.clone();
+    motion.connect_motion(move |_, x, y| {
+        let edge = edge_at(
+            x,
+            y,
+            f64::from(window_motion.width()),
+            f64::from(window_motion.height()),
+        );
+        window_motion.set_cursor_from_name(edge_cursor(edge));
+    });
+    let window_leave = window.clone();
+    motion.connect_leave(move |_| window_leave.set_cursor_from_name(None));
+    window.add_controller(motion);
+
+    let click = gtk4::GestureClick::new();
+    click.set_button(1);
+    click.set_propagation_phase(gtk4::PropagationPhase::Capture);
+    let window_click = window.clone();
+    click.connect_pressed(move |gesture, _n_press, x, y| {
+        let edge = edge_at(
+            x,
+            y,
+            f64::from(window_click.width()),
+            f64::from(window_click.height()),
+        );
+        let Some(edge) = edge else {
+            return;
+        };
+        let (Some(device), Some(surface)) =
+            (gesture.current_event_device(), window_click.surface())
+        else {
+            return;
+        };
+        let Ok(toplevel) = surface.downcast::<gtk4::gdk::Toplevel>() else {
+            return;
+        };
+        toplevel.begin_resize(edge, Some(&device), 1, x, y, gesture.current_event_time());
+        gesture.set_state(gtk4::EventSequenceState::Claimed);
+    });
+    window.add_controller(click);
+}
+
+fn edge_at(x: f64, y: f64, width: f64, height: f64) -> Option<gtk4::gdk::SurfaceEdge> {
+    const MARGIN: f64 = 6.0;
+    let left = x <= MARGIN;
+    let right = x >= width - MARGIN;
+    let top = y <= MARGIN;
+    let bottom = y >= height - MARGIN;
+    use gtk4::gdk::SurfaceEdge;
+    match (left, right, top, bottom) {
+        (true, _, true, _) => Some(SurfaceEdge::NorthWest),
+        (true, _, _, true) => Some(SurfaceEdge::SouthWest),
+        (_, true, true, _) => Some(SurfaceEdge::NorthEast),
+        (_, true, _, true) => Some(SurfaceEdge::SouthEast),
+        (true, _, _, _) => Some(SurfaceEdge::West),
+        (_, true, _, _) => Some(SurfaceEdge::East),
+        (_, _, true, _) => Some(SurfaceEdge::North),
+        (_, _, _, true) => Some(SurfaceEdge::South),
+        _ => None,
+    }
+}
+
+fn edge_cursor(edge: Option<gtk4::gdk::SurfaceEdge>) -> Option<&'static str> {
+    use gtk4::gdk::SurfaceEdge;
+    match edge {
+        Some(SurfaceEdge::NorthWest | SurfaceEdge::SouthEast) => Some("nwse-resize"),
+        Some(SurfaceEdge::NorthEast | SurfaceEdge::SouthWest) => Some("nesw-resize"),
+        Some(SurfaceEdge::North | SurfaceEdge::South) => Some("ns-resize"),
+        Some(SurfaceEdge::West | SurfaceEdge::East) => Some("ew-resize"),
+        _ => None,
+    }
+}
+
 fn install_css() {
     let provider = gtk4::CssProvider::new();
-    provider.load_from_data(
-        "button.tf:checked { background-color: #26a69a; background-image: none; color: #06110f; font-weight: 700; }",
-    );
+    provider.load_from_data(include_str!("theme.css"));
     if let Some(display) = gtk4::gdk::Display::default() {
         gtk4::style_context_add_provider_for_display(
             &display,
@@ -549,12 +804,12 @@ fn install_css() {
 
 fn stat(label: &str) -> (gtk4::Box, Label) {
     let container = gtk4::Box::new(Orientation::Vertical, 1);
+    container.add_css_class("stat");
     let name = Label::new(Some(label));
-    name.add_css_class("caption");
-    name.add_css_class("dim-label");
+    name.add_css_class("stat-label");
     name.set_xalign(0.0);
     let value = Label::new(Some("—"));
-    value.add_css_class("title-4");
+    value.add_css_class("stat-value");
     value.set_xalign(0.0);
     value.set_ellipsize(pango::EllipsizeMode::End);
     container.append(&name);
@@ -565,21 +820,87 @@ fn stat(label: &str) -> (gtk4::Box, Label) {
 fn add_watch_row(
     list: &ListBox,
     symbol: &str,
-    rows: &Rc<RefCell<HashMap<String, ListBoxRow>>>,
+    rows: &Rc<RefCell<HashMap<String, WatchRow>>>,
 ) -> ListBoxRow {
     let row = ListBoxRow::new();
     row.set_widget_name(symbol);
-    let label = Label::new(Some(symbol));
-    label.set_xalign(0.0);
-    label.add_css_class("monospace");
-    label.set_margin_top(7);
-    label.set_margin_bottom(7);
-    label.set_margin_start(12);
-    label.set_margin_end(12);
-    row.set_child(Some(&label));
+    row.add_css_class("watch-row");
+
+    let grid = gtk4::Grid::new();
+    grid.set_column_spacing(8);
+    grid.set_row_spacing(1);
+    grid.set_hexpand(true);
+    grid.set_margin_top(6);
+    grid.set_margin_bottom(6);
+    grid.set_margin_start(12);
+    grid.set_margin_end(10);
+
+    let symbol_label = Label::new(Some(symbol));
+    symbol_label.set_xalign(0.0);
+    symbol_label.set_valign(gtk4::Align::Center);
+    symbol_label.add_css_class("watch-symbol");
+
+    let price = Label::new(Some("—"));
+    price.set_xalign(1.0);
+    price.set_hexpand(true);
+    price.add_css_class("watch-price");
+
+    let change = Label::new(None);
+    change.set_xalign(1.0);
+    change.add_css_class("watch-change");
+
+    grid.attach(&symbol_label, 0, 0, 1, 2);
+    grid.attach(&price, 1, 0, 1, 1);
+    grid.attach(&change, 1, 1, 1, 1);
+
+    row.set_child(Some(&grid));
     list.append(&row);
-    rows.borrow_mut().insert(symbol.to_string(), row.clone());
+    rows.borrow_mut().insert(
+        symbol.to_string(),
+        WatchRow {
+            row: row.clone(),
+            price,
+            change,
+        },
+    );
     row
+}
+
+fn sync_watchlist(
+    rows: &Rc<RefCell<HashMap<String, WatchRow>>>,
+    commands: &async_channel::Sender<Command>,
+) {
+    let symbols = rows.borrow().keys().cloned().collect();
+    let _ = commands.try_send(Command::SetWatchlist { symbols });
+}
+
+fn set_watch_quote(
+    rows: &Rc<RefCell<HashMap<String, WatchRow>>>,
+    symbol: &str,
+    price: Option<Decimal>,
+    change: Option<Decimal>,
+) {
+    let rows = rows.borrow();
+    let Some(entry) = rows.get(symbol) else {
+        return;
+    };
+    entry.price.set_text(
+        &price
+            .map(|value| format!("{value:.2}"))
+            .unwrap_or_else(|| "—".to_string()),
+    );
+    if let Some(change) = change {
+        let color = if change >= Decimal::ZERO {
+            "#34d399"
+        } else {
+            "#f87171"
+        };
+        entry.change.set_markup(&format!(
+            "<span foreground=\"{color}\">{change:+.2}%</span>"
+        ));
+    } else {
+        entry.change.set_text("");
+    }
 }
 
 fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
@@ -599,12 +920,14 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
             }
             if live {
                 ui.badge
-                    .set_markup("<span foreground=\"#ef5350\" weight=\"bold\">LIVE</span>");
+                    .set_markup("<span foreground=\"#f87171\" weight=\"bold\">LIVE</span>");
             } else {
                 ui.badge
-                    .set_markup("<span foreground=\"#26a69a\" weight=\"bold\">PAPER</span>");
+                    .set_markup("<span foreground=\"#34d399\" weight=\"bold\">PAPER</span>");
             }
             ui.subtitle.set_text(&format!("{mode} · {source}"));
+            let commands = state.borrow().commands.clone();
+            sync_watchlist(&ui.rows, &commands);
         }
         Update::Loading { symbol, timeframe } => {
             state.borrow_mut().loading = true;
@@ -620,10 +943,23 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
             at,
         } => {
             let count = bars.len();
+            let quote = bars.last().map(|last| {
+                let change = if bars.len() >= 2 {
+                    let previous = bars[bars.len() - 2].close;
+                    if previous.is_zero() {
+                        None
+                    } else {
+                        Some((last.close - previous) / previous * Decimal::from(100))
+                    }
+                } else {
+                    None
+                };
+                (Some(last.close), change)
+            });
             let (current, status_text) = {
                 let mut state = state.borrow_mut();
                 let current = state.selected == symbol && state.timeframe == timeframe;
-                let key = (symbol, timeframe);
+                let key = (symbol.clone(), timeframe);
                 // Keep a live tail that is newer than the REST snapshot; otherwise
                 // the 20s reconciliation would erase the forming candle.
                 let live_tail = state
@@ -648,6 +984,16 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
                 ui.status.set_text(&status_text);
                 ui.chart.queue_draw();
             }
+            if let Some((price, change)) = quote {
+                set_watch_quote(&ui.rows, &symbol, price, change);
+            }
+        }
+        Update::WatchQuote {
+            symbol,
+            price,
+            change_pct,
+        } => {
+            set_watch_quote(&ui.rows, &symbol, price, change_pct);
         }
         Update::Snapshot(snapshot) => {
             update_snapshot(ui, &snapshot);
@@ -700,7 +1046,7 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
         }
         Update::Error(message) => {
             ui.status.set_markup(&format!(
-                "<span foreground=\"#ef5350\">{}</span>",
+                "<span foreground=\"#f87171\">{}</span>",
                 glib::markup_escape_text(&message)
             ));
         }
@@ -720,9 +1066,9 @@ fn update_snapshot(ui: &Ui, snapshot: &Snapshot) {
         ui.buying_power.set_text(&money(account.buying_power));
         let pl = account.day_pl();
         let color = if pl.unwrap_or_default() >= Decimal::ZERO {
-            "#26a69a"
+            "#34d399"
         } else {
-            "#ef5350"
+            "#f87171"
         };
         ui.day_pl.set_markup(&format!(
             "<span foreground=\"{color}\">{}</span>",
@@ -736,10 +1082,10 @@ fn update_snapshot(ui: &Ui, snapshot: &Snapshot) {
 
     fill_positions(&ui.positions_list, &snapshot.positions);
     ui.positions_tab
-        .set_text(&format!("Positions ({})", snapshot.positions.len()));
+        .set_label(&format!("Positions ({})", snapshot.positions.len()));
     fill_orders(&ui.orders_list, &snapshot.orders);
     ui.orders_tab
-        .set_text(&format!("Orders ({})", snapshot.orders.len()));
+        .set_label(&format!("Orders ({})", snapshot.orders.len()));
 }
 
 fn money(value: Option<Decimal>) -> String {
@@ -819,7 +1165,9 @@ fn table_page(columns: &[Cell]) -> (gtk4::Box, ListBox) {
     scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
     scroll.set_vexpand(true);
 
+    list.add_css_class("data-table");
     let container = gtk4::Box::new(Orientation::Vertical, 0);
+    container.add_css_class("table-page");
     container.append(&header);
     container.append(&separator);
     container.append(&scroll);
@@ -840,8 +1188,7 @@ fn table_grid(cells: &[Cell], header: bool) -> gtk4::Grid {
         let label = Label::new(None);
         if header {
             label.set_text(&cell.text);
-            label.add_css_class("caption-heading");
-            label.add_css_class("dim-label");
+            label.add_css_class("table-heading");
         } else if let Some(color) = cell.color {
             label.set_markup(&format!(
                 "<span foreground=\"{color}\">{}</span>",
@@ -875,7 +1222,7 @@ fn add_empty_row(list: &ListBox, text: &str) {
     row.set_selectable(false);
     row.set_activatable(false);
     let label = Label::new(Some(text));
-    label.add_css_class("dim-label");
+    label.add_css_class("empty-row");
     label.set_xalign(0.0);
     label.set_margin_top(12);
     label.set_margin_bottom(12);
@@ -902,9 +1249,9 @@ fn fill_positions(list: &ListBox, positions: &[Position]) {
     for position in sorted {
         let pl = position.unrealized_pl.unwrap_or_default();
         let color = if pl >= Decimal::ZERO {
-            "#26a69a"
+            "#34d399"
         } else {
-            "#ef5350"
+            "#f87171"
         };
         let plpc = position.unrealized_plpc.unwrap_or_default() * Decimal::from(100);
 
@@ -1004,7 +1351,7 @@ fn set_connection(label: &Label, status: &StreamState) {
             "#e0a030",
             format!("Reconnect attempt {attempt} in {delay_ms}ms"),
         ),
-        StreamState::Offline(message) => ("● offline", "#ef5350", message.clone()),
+        StreamState::Offline(message) => ("● offline", "#f87171", message.clone()),
     };
     label.set_markup(&format!("<span foreground=\"{color}\">{text}</span>"));
     label.set_tooltip_text(Some(&tooltip));

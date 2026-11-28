@@ -55,6 +55,11 @@ pub enum Update {
         symbol: String,
         bar: Bar,
     },
+    WatchQuote {
+        symbol: String,
+        price: Option<Decimal>,
+        change_pct: Option<Decimal>,
+    },
     StreamStatus(StreamState),
     Error(String),
     AuthError {
@@ -70,6 +75,9 @@ pub enum Command {
         timeframe: Timeframe,
     },
     Refresh,
+    SetWatchlist {
+        symbols: Vec<String>,
+    },
     Retry,
     Reauthenticate,
     Stop,
@@ -146,7 +154,7 @@ async fn run(options: ResolveOptions, updates: Sender<Update>, commands: Receive
         let _ = updates
             .send(Update::Session {
                 mode: auth.mode_label().to_string(),
-                source: auth.describe_source(),
+                source: auth.describe_source_short(),
                 live: auth.live,
                 warnings,
             })
@@ -181,6 +189,7 @@ async fn session(
 ) -> Outcome {
     let mut symbol = DEFAULT_SYMBOL.to_string();
     let mut timeframe = DEFAULT_TIMEFRAME;
+    let mut watchlist: Vec<String> = Vec::new();
 
     let _ = updates
         .send(Update::Loading {
@@ -205,8 +214,15 @@ async fn session(
     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     ticker.tick().await;
 
+    let mut quote_ticker = tokio::time::interval(Duration::from_secs(60));
+    quote_ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    quote_ticker.tick().await;
+
     loop {
         tokio::select! {
+            _ = quote_ticker.tick() => {
+                refresh_quotes(client, updates, &watchlist).await;
+            }
             _ = ticker.tick() => {
                 if stream
                     .as_ref()
@@ -246,11 +262,53 @@ async fn session(
                             return Outcome::Retry;
                         }
                     }
+                    Ok(Command::SetWatchlist { symbols }) => {
+                        watchlist = symbols
+                            .into_iter()
+                            .map(|value| value.trim().to_ascii_uppercase())
+                            .filter(|value| !value.is_empty())
+                            .collect();
+                        watchlist.sort();
+                        watchlist.dedup();
+                        refresh_quotes(client, updates, &watchlist).await;
+                    }
                     Ok(Command::Retry) => {}
                     Ok(Command::Reauthenticate) => return Outcome::Retry,
                     Ok(Command::Stop) | Err(_) => return Outcome::Stop,
                 }
             }
+        }
+    }
+}
+
+async fn refresh_quotes(client: &AlpacaClient, updates: &Sender<Update>, symbols: &[String]) {
+    for symbol in symbols {
+        let query = BarsQuery::recent(Timeframe::Day1, 2, Feed::Iex);
+        match client.bars(&Symbol::new(symbol), &query).await {
+            Ok(bars) => {
+                let price = bars.last().map(|bar| bar.close);
+                let change_pct = if bars.len() >= 2 {
+                    let last = bars[bars.len() - 1].close;
+                    let previous = bars[bars.len() - 2].close;
+                    if previous.is_zero() {
+                        None
+                    } else {
+                        Some((last - previous) / previous * Decimal::from(100))
+                    }
+                } else {
+                    None
+                };
+                if price.is_some() {
+                    let _ = updates
+                        .send(Update::WatchQuote {
+                            symbol: symbol.clone(),
+                            price,
+                            change_pct,
+                        })
+                        .await;
+                }
+            }
+            Err(error) => tracing::debug!(%symbol, %error, "watchlist quote failed"),
         }
     }
 }

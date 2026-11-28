@@ -14,22 +14,44 @@ EXPECTED_SECRET = os.environ.get("MOCK_SECRET", "SKMOCK")
 MOCK_OAUTH_TOKEN = os.environ.get("MOCK_OAUTH_TOKEN", "MOCKOAUTH")
 
 random.seed(7)
-price = 420.0
-bars = []
-end = datetime.datetime.now(datetime.timezone.utc).replace(hour=4, minute=0, second=0, microsecond=0)
-start = end - datetime.timedelta(days=420)
-d = start
-while d <= end:
-    if d.weekday() < 5:
-        o = price
-        c = max(1.0, o * (1 + random.gauss(0.0007, 0.011)))
-        h = max(o, c) * (1 + abs(random.gauss(0, 0.004)))
-        l = min(o, c) * (1 - abs(random.gauss(0, 0.004)))
-        v = int(abs(random.gauss(48_000_000, 14_000_000)))
-        bars.append({"t": d.strftime("%Y-%m-%dT%H:%M:%SZ"), "o": round(o, 2), "h": round(h, 2),
-                     "l": round(l, 2), "c": round(c, 2), "v": v, "n": v // 500, "vw": round((o + c) / 2, 2)})
-        price = c
-    d += datetime.timedelta(days=1)
+BAR_END = datetime.datetime.now(datetime.timezone.utc).replace(hour=4, minute=0, second=0, microsecond=0)
+BASE_PRICES = {
+    "SPY": 420.0,
+    "QQQ": 355.0,
+    "AAPL": 180.0,
+    "MSFT": 410.0,
+    "NVDA": 130.0,
+    "TSLA": 250.0,
+    "AMD": 110.0,
+    "META": 500.0,
+}
+
+
+def make_bars(seed, start_price):
+    rng = random.Random(seed)
+    series = []
+    price = start_price
+    day = BAR_END - datetime.timedelta(days=420)
+    while day <= BAR_END:
+        if day.weekday() < 5:
+            o = price
+            c = max(1.0, o * (1 + rng.gauss(0.0007, 0.011)))
+            h = max(o, c) * (1 + abs(rng.gauss(0, 0.004)))
+            l = min(o, c) * (1 - abs(rng.gauss(0, 0.004)))
+            v = int(abs(rng.gauss(48_000_000, 14_000_000)))
+            series.append({"t": day.strftime("%Y-%m-%dT%H:%M:%SZ"), "o": round(o, 2),
+                           "h": round(h, 2), "l": round(l, 2), "c": round(c, 2),
+                           "v": v, "n": v // 500, "vw": round((o + c) / 2, 2)})
+            price = c
+        day += datetime.timedelta(days=1)
+    return series
+
+
+BARS_BY_SYMBOL = {
+    symbol: make_bars(7 + index * 31, price)
+    for index, (symbol, price) in enumerate(BASE_PRICES.items())
+}
+DEFAULT_BARS = BARS_BY_SYMBOL["SPY"]
 
 ACCOUNT = {
     "id": "mock-account", "account_number": "PA3MOCK1234", "status": "ACTIVE", "currency": "USD",
@@ -134,16 +156,17 @@ class Handler(BaseHTTPRequestHandler):
             limit = int(qs.get("limit", ["100"])[0])
             start_raw = qs.get("start", [None])[0]
             end_raw = qs.get("end", [None])[0]
-            selected = bars
+            symbol_bars = BARS_BY_SYMBOL.get(symbol, DEFAULT_BARS)
+            selected = symbol_bars
             if start_raw is None and end_raw is None:
                 # Alpaca defaults start to the beginning of the current day, so
                 # a range-less request returns only the latest bar.
-                selected = bars[-1:]
+                selected = symbol_bars[-1:]
             else:
                 start_dt = _parse_time(start_raw) if start_raw else None
                 end_dt = _parse_time(end_raw) if end_raw else None
                 filtered = [
-                    bar for bar in bars
+                    bar for bar in symbol_bars
                     if (start_dt is None or _parse_time(bar["t"]) >= start_dt)
                     and (end_dt is None or _parse_time(bar["t"]) <= end_dt)
                 ]
