@@ -1,7 +1,8 @@
 //! Account portfolio-history payloads, range presets, and adjustments.
 
 use crate::decimal;
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
+use chrono_tz::America::New_York;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -306,6 +307,40 @@ pub struct PortfolioSummary {
     pub low: Option<Decimal>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DailyReturn {
+    pub date: NaiveDate,
+    pub fraction: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MonthlyReturn {
+    pub year: i32,
+    pub month: u32,
+    pub fraction: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Drawdown {
+    pub fraction: f64,
+    pub peak_time: DateTime<Utc>,
+    pub trough_time: DateTime<Utc>,
+    pub recovery_time: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct PortfolioPerformance {
+    pub period_return: Option<f64>,
+    pub max_drawdown: Option<Drawdown>,
+    pub best_day: Option<DailyReturn>,
+    pub worst_day: Option<DailyReturn>,
+    pub average_daily_return: Option<f64>,
+    pub volatility: Option<f64>,
+    pub positive_days: usize,
+    pub total_days: usize,
+    pub monthly_returns: Vec<MonthlyReturn>,
+}
+
 impl PortfolioHistory {
     pub fn from_response(
         response: PortfolioHistoryResponse,
@@ -453,9 +488,171 @@ impl PortfolioHistory {
         }
     }
 
+    pub fn performance(&self, adjust_cashflows: bool) -> PortfolioPerformance {
+        let points = self.points_for(adjust_cashflows);
+        let summary = self.summary(adjust_cashflows);
+        let daily = self.daily_returns(&points);
+        let best_day = daily
+            .iter()
+            .copied()
+            .max_by(|left, right| left.fraction.total_cmp(&right.fraction));
+        let worst_day = daily
+            .iter()
+            .copied()
+            .min_by(|left, right| left.fraction.total_cmp(&right.fraction));
+        let total_days = daily.len();
+        let positive_days = daily.iter().filter(|day| day.fraction > 0.0).count();
+        let average_daily_return = if daily.is_empty() {
+            None
+        } else {
+            Some(daily.iter().map(|day| day.fraction).sum::<f64>() / total_days as f64)
+        };
+        let volatility = average_daily_return.and_then(|mean| {
+            if total_days < 2 {
+                return None;
+            }
+            let variance = daily
+                .iter()
+                .map(|day| (day.fraction - mean).powi(2))
+                .sum::<f64>()
+                / (total_days as f64 - 1.0);
+            Some(variance.sqrt())
+        });
+
+        PortfolioPerformance {
+            period_return: summary.change_pct.map(as_f64),
+            max_drawdown: self.max_drawdown(&points),
+            best_day,
+            worst_day,
+            average_daily_return,
+            volatility,
+            positive_days,
+            total_days,
+            monthly_returns: self.monthly_returns(&points),
+        }
+    }
+
+    fn daily_returns(&self, points: &[EquityPoint]) -> Vec<DailyReturn> {
+        if points.len() < 2 {
+            return Vec::new();
+        }
+        let daily = self.timeframe == "1D";
+        let mut closes: Vec<(NaiveDate, Decimal)> = Vec::new();
+        for point in points {
+            let date = if daily {
+                point.time.date_naive()
+            } else {
+                point.time.with_timezone(&New_York).date_naive()
+            };
+            if let Some((last_date, last_value)) = closes.last_mut() {
+                if *last_date == date {
+                    *last_value = point.equity;
+                    continue;
+                }
+            }
+            closes.push((date, point.equity));
+        }
+        let mut returns = Vec::new();
+        for pair in closes.windows(2) {
+            let previous = as_f64(pair[0].1);
+            let current = as_f64(pair[1].1);
+            if previous != 0.0 {
+                returns.push(DailyReturn {
+                    date: pair[1].0,
+                    fraction: current / previous - 1.0,
+                });
+            }
+        }
+        returns
+    }
+
+    fn monthly_returns(&self, points: &[EquityPoint]) -> Vec<MonthlyReturn> {
+        let Some(first) = points.first() else {
+            return Vec::new();
+        };
+        let daily = self.timeframe == "1D";
+        let mut months: Vec<(i32, u32, Decimal)> = Vec::new();
+        for point in points {
+            let date = if daily {
+                point.time.date_naive()
+            } else {
+                point.time.with_timezone(&New_York).date_naive()
+            };
+            let year = date.year();
+            let month = date.month();
+            if let Some((last_year, last_month, last_value)) = months.last_mut() {
+                if *last_year == year && *last_month == month {
+                    *last_value = point.equity;
+                    continue;
+                }
+            }
+            months.push((year, month, point.equity));
+        }
+
+        let mut returns = Vec::new();
+        let mut previous = first.equity;
+        for (index, (year, month, last)) in months.iter().enumerate() {
+            let base = if index == 0 { first.equity } else { previous };
+            if !base.is_zero() {
+                returns.push(MonthlyReturn {
+                    year: *year,
+                    month: *month,
+                    fraction: as_f64(*last - base) / as_f64(base),
+                });
+            }
+            previous = *last;
+        }
+        returns
+    }
+
+    fn max_drawdown(&self, points: &[EquityPoint]) -> Option<Drawdown> {
+        let first = points.first()?;
+        let mut peak = as_f64(first.equity);
+        let mut peak_time = first.time;
+        let mut max_fraction = 0.0;
+        let mut peak_at_trough = peak_time;
+        let mut trough_time = first.time;
+        let mut peak_value_for_recovery = peak;
+        for point in points.iter().skip(1) {
+            let value = as_f64(point.equity);
+            if value > peak {
+                peak = value;
+                peak_time = point.time;
+            }
+            if peak > 0.0 {
+                let drawdown = (peak - value) / peak;
+                if drawdown > max_fraction {
+                    max_fraction = drawdown;
+                    peak_at_trough = peak_time;
+                    trough_time = point.time;
+                    peak_value_for_recovery = peak;
+                }
+            }
+        }
+        if max_fraction <= 0.0 {
+            return None;
+        }
+        let recovery_time = points
+            .iter()
+            .find(|point| {
+                point.time > trough_time && as_f64(point.equity) >= peak_value_for_recovery
+            })
+            .map(|point| point.time);
+        Some(Drawdown {
+            fraction: max_fraction,
+            peak_time: peak_at_trough,
+            trough_time,
+            recovery_time,
+        })
+    }
+
     pub fn has_cashflows(&self) -> bool {
         self.cashflows.iter().any(|flow| !flow.is_zero())
     }
+}
+
+fn as_f64(value: Decimal) -> f64 {
+    f64::try_from(value).unwrap_or(0.0)
 }
 
 #[cfg(test)]
@@ -621,6 +818,88 @@ mod tests {
         assert_eq!(adjusted.change, Some(Decimal::from(10)));
         assert_eq!(adjusted.change_pct, Some(Decimal::new(1, 1)));
         assert!(history.has_cashflows());
+    }
+
+    #[test]
+    fn performance_computes_returns_and_drawdown() {
+        let history = history(
+            &[
+                Some(Decimal::from(100)),
+                Some(Decimal::from(120)),
+                Some(Decimal::from(90)),
+                Some(Decimal::from(110)),
+                Some(Decimal::from(130)),
+            ],
+            &[1, 86_401, 172_801, 259_201, 345_601],
+            Some(Decimal::from(100)),
+            HashMap::new(),
+        );
+        let performance = history.performance(false);
+        assert!((performance.period_return.unwrap() - 0.3).abs() < 1e-9);
+        let drawdown = performance.max_drawdown.unwrap();
+        assert!((drawdown.fraction - 0.25).abs() < 1e-9);
+        assert!((performance.best_day.unwrap().fraction - (110.0 / 90.0 - 1.0)).abs() < 1e-9);
+        assert!((performance.worst_day.unwrap().fraction + 0.25).abs() < 1e-9);
+        assert_eq!(performance.positive_days, 3);
+        assert_eq!(performance.total_days, 4);
+        assert!(performance.volatility.unwrap() > 0.0);
+        assert_eq!(performance.monthly_returns.len(), 1);
+    }
+
+    #[test]
+    fn adjusted_performance_removes_external_flows() {
+        let mut cashflow = HashMap::new();
+        cashflow.insert(
+            "CSD".to_string(),
+            vec![
+                Some(Decimal::ZERO),
+                Some(Decimal::from(50)),
+                Some(Decimal::ZERO),
+            ],
+        );
+        let history = history(
+            &[
+                Some(Decimal::from(100)),
+                Some(Decimal::from(150)),
+                Some(Decimal::from(160)),
+            ],
+            &[1, 2, 3],
+            Some(Decimal::from(100)),
+            cashflow,
+        );
+        let performance = history.performance(true);
+        assert!((performance.period_return.unwrap() - 0.1).abs() < 1e-9);
+        assert!(performance.max_drawdown.is_none());
+    }
+
+    #[test]
+    fn monthly_returns_span_calendar_months() {
+        fn timestamp(year: i32, month: u32, day: u32) -> i64 {
+            NaiveDate::from_ymd_opt(year, month, day)
+                .unwrap()
+                .and_hms_opt(0, 0, 0)
+                .unwrap()
+                .and_utc()
+                .timestamp()
+        }
+        let history = history(
+            &[
+                Some(Decimal::from(100)),
+                Some(Decimal::from(110)),
+                Some(Decimal::from(121)),
+            ],
+            &[
+                timestamp(2026, 1, 1),
+                timestamp(2026, 1, 31),
+                timestamp(2026, 2, 28),
+            ],
+            Some(Decimal::from(100)),
+            HashMap::new(),
+        );
+        let performance = history.performance(false);
+        assert_eq!(performance.monthly_returns.len(), 2);
+        assert!((performance.monthly_returns[0].fraction - 0.1).abs() < 1e-9);
+        assert!((performance.monthly_returns[1].fraction - 0.1).abs() < 1e-9);
     }
 
     #[test]

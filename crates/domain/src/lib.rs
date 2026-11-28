@@ -14,6 +14,7 @@ pub use models::{
     Side, Symbol,
 };
 pub use portfolio::{
-    EquityPoint, EquityRange, IntradayReporting, PortfolioHistory, PortfolioHistoryResponse,
-    PortfolioRange, PortfolioSummary, EXTERNAL_CASHFLOW_TYPES,
+    DailyReturn, Drawdown, EquityPoint, EquityRange, IntradayReporting, MonthlyReturn,
+    PortfolioHistory, PortfolioHistoryResponse, PortfolioPerformance, PortfolioRange,
+    PortfolioSummary, EXTERNAL_CASHFLOW_TYPES,
 };

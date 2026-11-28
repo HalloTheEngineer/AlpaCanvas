@@ -68,6 +68,23 @@ Enable **Extended hours** in the Equity options menu to include pre-market and
 after-hours valuation for intraday ranges. Daily ranges are unchanged. The
 choice sends `intraday_reporting=extended_hours` and is persisted.
 
+## Performance details
+
+Enable **Stats** in the equity toolbar to show a performance panel below the
+chart:
+
+- Period return
+- Maximum drawdown
+- Best and worst day
+- Daily volatility
+- Win rate
+- Monthly returns
+
+The panel follows the selected curve. With **Exclude cashflows** enabled, all
+metrics use the cashflow-adjusted points. Daily metrics group intraday points
+by New York calendar day and daily points by UTC date. Monthly returns compare
+the last point of each month with the prior month close.
+
 ## Data and calculation
 
 - Source: `GET /v2/account/portfolio/history` on the paper or live trading API

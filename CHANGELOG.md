@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Equity performance panel with period return, max drawdown, best and worst
+  day, daily volatility, win rate, and monthly returns. The panel follows the
+  selected raw or cashflow-adjusted curve.
+
 ## 0.4.0 — 2026-11-28
 
 ### Added

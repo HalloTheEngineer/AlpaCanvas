@@ -129,6 +129,8 @@ On a headless machine, bare `alpa` prints the command list instead.
 - Cashflow-adjusted performance that removes external deposits, withdrawals,
   and journals while keeping dividends and fees in the return
 - Optional extended-hours reporting for intraday equity ranges
+- Equity performance panel with period return, max drawdown, best/worst day,
+  daily volatility, win rate, and monthly returns
 - OAuth profiles show `● REST 20s` and refresh every 20 seconds
 - Watchlist with symbol search (press Enter to add)
 - Candlesticks and volume for 1Min / 5Min / 15Min / 1Hour / 1Day

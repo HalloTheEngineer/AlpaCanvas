@@ -422,3 +422,28 @@ window.settings-window {
     letter-spacing: 1px;
     color: @text;
 }
+
+
+.performance-panel {
+    background-color: @bg;
+    border-top: 1px solid @border;
+    padding: 6px 12px 8px;
+}
+
+.performance-panel .stat-value {
+    font-size: 15px;
+}
+
+.month-card {
+    background-color: @panel;
+    border: 1px solid @border;
+    border-radius: 6px;
+    padding: 3px 8px;
+    min-width: 62px;
+}
+
+.month-value {
+    font-family: "DejaVu Sans Mono", monospace;
+    font-size: 12px;
+    font-weight: 600;
+}
