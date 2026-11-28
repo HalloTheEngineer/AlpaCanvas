@@ -5,9 +5,11 @@ use crate::{
     error::{api_error, Error, Result},
 };
 use alpa_domain::{
-    Account, Adjustment, Bar, BarsResponse, Clock, Feed, Order, OrderStatusFilter,
-    PortfolioHistory, PortfolioHistoryResponse, PortfolioRange, Position, Symbol, Timeframe,
+    Account, Adjustment, Bar, BarsResponse, Clock, EquityRange, Feed, IntradayReporting, Order,
+    OrderStatusFilter, PortfolioHistory, PortfolioHistoryResponse, Position, Symbol, Timeframe,
 };
+use chrono::{NaiveDate, TimeZone, Utc};
+use chrono_tz::America::New_York;
 use reqwest::{
     header::{HeaderMap, RETRY_AFTER},
     Client, StatusCode, Url,
@@ -55,17 +57,24 @@ impl AlpacaClient {
         self.get(&self.auth.base_url, "/v2/clock", &[]).await
     }
 
-    /// Fetch the account equity curve for a range preset.
-    pub async fn portfolio_history(&self, range: PortfolioRange) -> Result<PortfolioHistory> {
+    /// Fetch the account equity curve for a preset or custom range.
+    pub async fn portfolio_history(
+        &self,
+        range: EquityRange,
+        reporting: IntradayReporting,
+    ) -> Result<PortfolioHistory> {
+        if !range.is_valid() {
+            return Err(Error::Config(
+                "custom range end date must be on or after the start date".into(),
+            ));
+        }
         let path = "/v2/account/portfolio/history";
+        let timeframe = range.timeframe();
         let response: PortfolioHistoryResponse = match self
             .get(
                 &self.auth.base_url,
                 path,
-                &[
-                    ("period", range.period().to_string()),
-                    ("timeframe", range.timeframe().to_string()),
-                ],
+                &portfolio_params(range, timeframe, reporting),
             )
             .await
         {
@@ -74,7 +83,7 @@ impl AlpacaClient {
                 status,
                 ref message,
                 ..
-            }) if range.timeframe() != "1D"
+            }) if timeframe != "1D"
                 && matches!(status, 400 | 422)
                 && message.to_ascii_lowercase().contains("timeframe") =>
             {
@@ -82,16 +91,13 @@ impl AlpacaClient {
                 self.get(
                     &self.auth.base_url,
                     path,
-                    &[
-                        ("period", range.period().to_string()),
-                        ("timeframe", "1D".to_string()),
-                    ],
+                    &portfolio_params(range, "1D", reporting),
                 )
                 .await?
             }
             Err(error) => return Err(error),
         };
-        Ok(PortfolioHistory::from_response(response, range))
+        Ok(PortfolioHistory::from_response(response, range, reporting))
     }
 
     pub async fn bars(&self, symbol: &Symbol, query: &BarsQuery) -> Result<Vec<Bar>> {
@@ -245,6 +251,53 @@ impl BarsQuery {
     }
 }
 
+fn portfolio_params(
+    range: EquityRange,
+    timeframe: &str,
+    reporting: IntradayReporting,
+) -> Vec<(&'static str, String)> {
+    let mut params = vec![
+        ("timeframe", timeframe.to_string()),
+        ("cashflow_types", "JNLC,CSD,CSW".to_string()),
+    ];
+    match range {
+        EquityRange::Preset { range } => {
+            params.push(("period", range.period().to_string()));
+        }
+        EquityRange::Custom { start, end } => {
+            let (start, end) = custom_bounds(start, end, timeframe);
+            params.push(("start", start));
+            params.push(("end", end));
+        }
+    }
+    if timeframe != "1D" {
+        params.push(("intraday_reporting", reporting.as_api().to_string()));
+    }
+    params
+}
+
+fn custom_bounds(start: NaiveDate, end: NaiveDate, timeframe: &str) -> (String, String) {
+    let start_naive = start.and_hms_opt(0, 0, 0).expect("valid start time");
+    let end_naive = end.and_hms_opt(23, 59, 59).expect("valid end time");
+    if timeframe == "1D" {
+        return (
+            format!("{}T00:00:00Z", start.format("%Y-%m-%d")),
+            format!("{}T23:59:59Z", end.format("%Y-%m-%d")),
+        );
+    }
+    let start_utc = New_York
+        .from_local_datetime(&start_naive)
+        .earliest()
+        .map(|value| value.with_timezone(&Utc))
+        .unwrap_or_else(|| Utc.from_utc_datetime(&start_naive));
+    let end_utc = New_York
+        .from_local_datetime(&end_naive)
+        .earliest()
+        .map(|value| value.with_timezone(&Utc))
+        .unwrap_or_else(|| Utc.from_utc_datetime(&end_naive));
+    (start_utc.to_rfc3339(), end_utc.to_rfc3339())
+}
+
 fn bars_params(query: &BarsQuery) -> Vec<(&'static str, String)> {
     let mut params: Vec<(&'static str, String)> = vec![
         ("timeframe", query.timeframe.as_api().to_string()),
@@ -298,6 +351,7 @@ mod tests {
     use super::*;
     use crate::auth::{AuthSource, Credentials, EnvSnapshot};
     use crate::secrets::SecretString;
+    use alpa_domain::PortfolioRange;
 
     fn auth() -> Auth {
         Auth::from_credentials(
@@ -490,6 +544,31 @@ mod tests {
         assert_eq!(bars["QQQ"].len(), 1);
     }
 
+    #[test]
+    fn portfolio_history_params_cover_presets_and_custom_days() {
+        let preset = portfolio_params(
+            EquityRange::preset(PortfolioRange::Month),
+            "1H",
+            IntradayReporting::MarketHours,
+        );
+        assert!(preset.contains(&("period", "1M".to_string())));
+        assert!(preset.contains(&("timeframe", "1H".to_string())));
+        assert!(preset.contains(&("cashflow_types", "JNLC,CSD,CSW".to_string())));
+        assert!(preset.contains(&("intraday_reporting", "market_hours".to_string())));
+
+        let start = chrono::NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
+        let end = chrono::NaiveDate::from_ymd_opt(2026, 1, 31).unwrap();
+        let custom = portfolio_params(
+            EquityRange::Custom { start, end },
+            "1D",
+            IntradayReporting::ExtendedHours,
+        );
+        assert!(custom.contains(&("start", "2026-01-01T00:00:00Z".to_string())));
+        assert!(custom.contains(&("end", "2026-01-31T23:59:59Z".to_string())));
+        assert!(!custom.iter().any(|(key, _)| *key == "period"));
+        assert!(!custom.iter().any(|(key, _)| *key == "intraday_reporting"));
+    }
+
     #[tokio::test]
     async fn portfolio_history_parses_equity_points() {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -529,7 +608,10 @@ mod tests {
         .unwrap();
         let client = AlpacaClient::new(auth).unwrap();
         let history = client
-            .portfolio_history(PortfolioRange::Month)
+            .portfolio_history(
+                EquityRange::preset(PortfolioRange::Month),
+                IntradayReporting::MarketHours,
+            )
             .await
             .unwrap();
         let request = server.await.unwrap();
@@ -549,6 +631,72 @@ mod tests {
         assert_eq!(history.base_value_asof.unwrap().to_string(), "2026-11-20");
         assert_eq!(history.timeframe, "1H");
         assert!(history.change().unwrap() > rust_decimal::Decimal::ZERO);
+    }
+
+    #[tokio::test]
+    async fn portfolio_history_custom_range_uses_dates_and_extended_hours() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut buffer = vec![0u8; 8192];
+            let read = socket.read(&mut buffer).await.unwrap();
+            let request = String::from_utf8_lossy(&buffer[..read]).to_string();
+            let body = r#"{"base_value":100.0,"equity":[100.0,101.0],"cashflow":{"CSD":[0.0,10.0]},"timeframe":"5Min","timestamp":[1767243600,1767243900]}"#;
+            let response = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            socket.write_all(response.as_bytes()).await.unwrap();
+            socket.flush().await.ok();
+            request
+        });
+
+        let auth = Auth::from_credentials(
+            "test",
+            false,
+            Credentials::ApiKey {
+                key: SecretString::new("PK"),
+                secret: SecretString::new("SECRET"),
+            },
+            AuthSource::ProfileApiKey,
+            &EnvSnapshot {
+                base_url: Some(format!("http://{address}")),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let client = AlpacaClient::new(auth).unwrap();
+        let start = chrono::NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
+        let end = chrono::NaiveDate::from_ymd_opt(2026, 1, 7).unwrap();
+        let history = client
+            .portfolio_history(
+                EquityRange::Custom { start, end },
+                IntradayReporting::ExtendedHours,
+            )
+            .await
+            .unwrap();
+        let request = server.await.unwrap();
+
+        assert!(request.contains("timeframe=5Min"));
+        assert!(request.contains("start=2026-01-01T05%3A00%3A00"));
+        assert!(request.contains("end=2026-01-08T04%3A59%3A59"));
+        assert!(request.contains("intraday_reporting=extended_hours"));
+        assert!(request.contains("cashflow_types=JNLC%2CCSD%2CCSW"));
+        assert!(!request.contains("period="));
+        assert_eq!(history.points.len(), 2);
+        assert_eq!(
+            history.cashflows,
+            vec![rust_decimal::Decimal::ZERO, rust_decimal::Decimal::from(10)]
+        );
+        assert_eq!(
+            history.summary(true).change,
+            Some(rust_decimal::Decimal::from(-9))
+        );
     }
 
     #[tokio::test]
@@ -602,7 +750,10 @@ mod tests {
         .unwrap();
         let client = AlpacaClient::new(auth).unwrap();
         let history = client
-            .portfolio_history(PortfolioRange::Month)
+            .portfolio_history(
+                EquityRange::preset(PortfolioRange::Month),
+                IntradayReporting::MarketHours,
+            )
             .await
             .unwrap();
         let requests = server.await.unwrap();

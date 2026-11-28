@@ -66,9 +66,10 @@ $XDG_CACHE_HOME/alpacanvas/equity/
 Equity history is account data, so this cache is scoped by a hash of the
 paper/live environment and account id. The account id is not stored in
 plaintext, and one account can never read another account's file. Files are
-versioned JSON, written atomically with `0600` permissions. Only timestamps,
-equity values, the base value, and fetch time are stored; tokens, credentials,
-positions, and orders are never written.
+versioned JSON, written atomically with `0600` permissions. Keys include the
+range (or custom start/end dates) and the intraday reporting mode. Only
+timestamps, equity values, cashflows, the base value, and fetch time are
+stored; tokens, credentials, positions, and orders are never written.
 
 Cached history renders immediately and is revalidated in the background.
 Freshness is 60 seconds while the market is open and 300 seconds while closed,

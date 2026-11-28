@@ -67,6 +67,7 @@ version = "0.3.0"
 dependencies = [
  "alpa-domain",
  "chrono",
+ "chrono-tz",
  "dirs",
  "futures-util",
  "getrandom 0.3.4",

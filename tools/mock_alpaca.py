@@ -93,26 +93,57 @@ PORTFOLIO_COUNTS = {"1D": 390, "1W": 390, "1M": 147, "3M": 65, "1A": 252, "all":
 def select_portfolio_history(qs):
     period = qs.get("period", ["1M"])[0]
     timeframe = qs.get("timeframe", ["1D"])[0]
-    count = PORTFOLIO_COUNTS.get(period, 120)
     step = PORTFOLIO_STEPS.get(timeframe, 86400)
-    end = datetime.datetime.now(datetime.timezone.utc).replace(second=0, microsecond=0)
-    timestamps = [int((end - datetime.timedelta(seconds=step * (count - 1 - i))).timestamp())
-                  for i in range(count)]
+    start_raw = qs.get("start", [None])[0]
+    end_raw = qs.get("end", [None])[0]
+    start_dt = _parse_time(start_raw) if start_raw else None
+    end_dt = _parse_time(end_raw) if end_raw else None
+    if start_dt is not None and end_dt is not None and end_dt > start_dt:
+        count = int((end_dt - start_dt).total_seconds() // step) + 1
+        count = max(2, min(count, 2000))
+        timestamps = [int((start_dt + datetime.timedelta(seconds=step * i)).timestamp())
+                      for i in range(count)]
+    else:
+        count = PORTFOLIO_COUNTS.get(period, 120)
+        end_dt = datetime.datetime.now(datetime.timezone.utc).replace(second=0, microsecond=0)
+        timestamps = [int((end_dt - datetime.timedelta(seconds=step * (count - 1 - i))).timestamp())
+                      for i in range(count)]
+
+    deposits = [0.0] * count
+    withdrawals = [0.0] * count
+    dividends = [0.0] * count
+    if count > 6:
+        deposits[count // 3] = 5000.0
+        withdrawals[count // 2] = -1000.0
+        dividends[count // 4] = 25.0
+    flows = [deposit + withdrawal for deposit, withdrawal in zip(deposits, withdrawals)]
+    cumulative = []
+    running = 0.0
+    for flow in flows:
+        running += flow
+        cumulative.append(running)
+
     start_value = 98000.0
-    target = float(ACCOUNT["equity"])
-    equity = []
+    target = float(ACCOUNT["equity"]) - cumulative[-1]
+    performance = []
     for i in range(count):
         progress = i / max(count - 1, 1)
         value = start_value + (target - start_value) * progress + 700 * math.sin(i / 9)
-        equity.append(round(value, 2))
-    equity[-1] = target
-    base_value = round(equity[0] - 250, 2)
+        performance.append(value)
+    equity = [round(value + flow, 2) for value, flow in zip(performance, cumulative)]
+    equity[-1] = float(ACCOUNT["equity"])
+    base_value = round(performance[0], 2)
     profit_loss = [round(value - base_value, 2) for value in equity]
     profit_loss_pct = [round((value - base_value) / base_value, 6) for value in equity]
     base_asof = datetime.datetime.fromtimestamp(timestamps[0], datetime.timezone.utc).date()
     return {
         "base_value": base_value,
         "base_value_asof": base_asof.isoformat(),
+        "cashflow": {
+            "CSD": deposits,
+            "CSW": withdrawals,
+            "DIV": dividends,
+        },
         "equity": equity,
         "profit_loss": profit_loss,
         "profit_loss_pct": profit_loss_pct,

@@ -13,4 +13,7 @@ pub use models::{
     Account, Bar, BarsResponse, Clock, Order, OrderStatus, OrderStatusFilter, OrderType, Position,
     Side, Symbol,
 };
-pub use portfolio::{EquityPoint, PortfolioHistory, PortfolioHistoryResponse, PortfolioRange};
+pub use portfolio::{
+    EquityPoint, EquityRange, IntradayReporting, PortfolioHistory, PortfolioHistoryResponse,
+    PortfolioRange, PortfolioSummary, EXTERNAL_CASHFLOW_TYPES,
+};

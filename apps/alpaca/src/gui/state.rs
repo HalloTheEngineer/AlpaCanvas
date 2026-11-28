@@ -2,7 +2,8 @@
 
 use super::engine::{DEFAULT_SYMBOL, DEFAULT_TIMEFRAME};
 use alpa_client::{Paths, ResolveOptions};
-use alpa_domain::{Feed, PortfolioRange, Timeframe};
+use alpa_domain::{EquityRange, Feed, PortfolioRange, Timeframe};
+use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -47,7 +48,9 @@ pub struct UiState {
     pub feed: Feed,
     pub refresh_secs: u64,
     pub view: ChartView,
-    pub equity_range: PortfolioRange,
+    pub equity_range: EquityRange,
+    pub equity_adjust_cashflows: bool,
+    pub equity_extended_hours: bool,
 }
 
 impl Default for UiState {
@@ -63,7 +66,9 @@ impl Default for UiState {
             feed: Feed::Iex,
             refresh_secs: 30,
             view: ChartView::Chart,
-            equity_range: PortfolioRange::Month,
+            equity_range: EquityRange::default(),
+            equity_adjust_cashflows: false,
+            equity_extended_hours: false,
         }
     }
 }
@@ -84,6 +89,14 @@ struct UiFile {
     view: Option<String>,
     #[serde(default)]
     equity_range: Option<String>,
+    #[serde(default)]
+    equity_start: Option<String>,
+    #[serde(default)]
+    equity_end: Option<String>,
+    #[serde(default)]
+    equity_adjust_cashflows: Option<bool>,
+    #[serde(default)]
+    equity_extended_hours: Option<bool>,
 }
 
 pub fn load(options: &ResolveOptions) -> UiState {
@@ -141,9 +154,30 @@ pub fn load(options: &ResolveOptions) -> UiState {
         };
     }
     if let Some(range) = file.equity_range {
-        if let Ok(range) = range.parse::<PortfolioRange>() {
-            state.equity_range = range;
+        if range.trim().eq_ignore_ascii_case("custom") {
+            let start = file
+                .equity_start
+                .as_deref()
+                .and_then(|value| NaiveDate::parse_from_str(value, "%Y-%m-%d").ok());
+            let end = file
+                .equity_end
+                .as_deref()
+                .and_then(|value| NaiveDate::parse_from_str(value, "%Y-%m-%d").ok());
+            if let (Some(start), Some(end)) = (start, end) {
+                let custom = EquityRange::Custom { start, end };
+                if custom.is_valid() {
+                    state.equity_range = custom;
+                }
+            }
+        } else if let Ok(range) = range.parse::<PortfolioRange>() {
+            state.equity_range = EquityRange::preset(range);
         }
+    }
+    if let Some(adjust) = file.equity_adjust_cashflows {
+        state.equity_adjust_cashflows = adjust;
+    }
+    if let Some(extended) = file.equity_extended_hours {
+        state.equity_extended_hours = extended;
     }
     state
 }
@@ -157,7 +191,9 @@ pub fn save(
     feed: Feed,
     refresh_secs: u64,
     view: ChartView,
-    equity_range: PortfolioRange,
+    equity_range: EquityRange,
+    equity_adjust_cashflows: bool,
+    equity_extended_hours: bool,
 ) -> Result<(), String> {
     let paths = Paths::discover(options.config_dir.clone(), options.env.config_dir.clone());
     paths.ensure().map_err(|error| error.to_string())?;
@@ -188,6 +224,15 @@ pub fn save(
     } else {
         30
     };
+    let (equity_range, equity_start, equity_end) = match equity_range {
+        EquityRange::Preset { range } => (range.as_str().to_string(), None, None),
+        EquityRange::Custom { start, end } if start <= end => (
+            "custom".to_string(),
+            Some(start.format("%Y-%m-%d").to_string()),
+            Some(end.format("%Y-%m-%d").to_string()),
+        ),
+        _ => ("1M".to_string(), None, None),
+    };
     let file = UiFile {
         watchlist,
         selected: Some(selected),
@@ -195,7 +240,11 @@ pub fn save(
         feed: Some(feed.as_api().to_string()),
         refresh_secs: Some(refresh_secs),
         view: Some(view.as_str().to_string()),
-        equity_range: Some(equity_range.as_str().to_string()),
+        equity_range: Some(equity_range),
+        equity_start,
+        equity_end,
+        equity_adjust_cashflows: Some(equity_adjust_cashflows),
+        equity_extended_hours: Some(equity_extended_hours),
     };
     let body = toml::to_string(&file).map_err(|error| error.to_string())?;
     let path = paths.root().join("ui.toml");
@@ -282,7 +331,12 @@ mod tests {
             Feed::Sip,
             60,
             ChartView::Equity,
-            PortfolioRange::Year,
+            EquityRange::Custom {
+                start: NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
+                end: NaiveDate::from_ymd_opt(2026, 1, 31).unwrap(),
+            },
+            true,
+            true,
         )
         .unwrap();
 
@@ -293,7 +347,15 @@ mod tests {
         assert_eq!(state.feed, Feed::Sip);
         assert_eq!(state.refresh_secs, 60);
         assert_eq!(state.view, ChartView::Equity);
-        assert_eq!(state.equity_range, PortfolioRange::Year);
+        assert_eq!(
+            state.equity_range,
+            EquityRange::Custom {
+                start: NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
+                end: NaiveDate::from_ymd_opt(2026, 1, 31).unwrap(),
+            }
+        );
+        assert!(state.equity_adjust_cashflows);
+        assert!(state.equity_extended_hours);
     }
 
     #[test]
@@ -325,7 +387,9 @@ mod tests {
             Feed::Iex,
             30,
             ChartView::Chart,
-            PortfolioRange::Month,
+            EquityRange::preset(PortfolioRange::Month),
+            false,
+            false,
         )
         .unwrap();
         let state = load(&options);
@@ -344,7 +408,9 @@ mod tests {
             Feed::Iex,
             30,
             ChartView::Chart,
-            PortfolioRange::Month,
+            EquityRange::preset(PortfolioRange::Month),
+            false,
+            false,
         )
         .unwrap();
         let state = load(&options);
@@ -363,7 +429,9 @@ mod tests {
             Feed::Iex,
             30,
             ChartView::Chart,
-            PortfolioRange::Month,
+            EquityRange::preset(PortfolioRange::Month),
+            false,
+            false,
         )
         .unwrap();
         let state = load(&options);
@@ -389,7 +457,29 @@ equity_range = "9Y"
         assert_eq!(state.feed, Feed::Iex);
         assert_eq!(state.refresh_secs, 30);
         assert_eq!(state.view, ChartView::Chart);
-        assert_eq!(state.equity_range, PortfolioRange::Month);
+        assert_eq!(state.equity_range, EquityRange::default());
+    }
+
+    #[test]
+    fn invalid_custom_range_falls_back_to_default() {
+        let dir = tempfile::tempdir().unwrap();
+        let options = options(dir.path());
+        std::fs::write(
+            dir.path().join("ui.toml"),
+            r#"watchlist = ["SPY"]
+selected = "SPY"
+equity_range = "custom"
+equity_start = "2026-02-01"
+equity_end = "2026-01-01"
+equity_adjust_cashflows = true
+equity_extended_hours = true
+"#,
+        )
+        .unwrap();
+        let state = load(&options);
+        assert_eq!(state.equity_range, EquityRange::default());
+        assert!(state.equity_adjust_cashflows);
+        assert!(state.equity_extended_hours);
     }
 
     #[cfg(unix)]
@@ -406,7 +496,9 @@ equity_range = "9Y"
             Feed::Iex,
             30,
             ChartView::Chart,
-            PortfolioRange::Month,
+            EquityRange::preset(PortfolioRange::Month),
+            false,
+            false,
         )
         .unwrap();
         let mode = std::fs::metadata(dir.path().join("ui.toml"))

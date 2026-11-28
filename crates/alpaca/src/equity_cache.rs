@@ -6,7 +6,7 @@
 //! fetch time; no account number, token, position, or order data is stored.
 
 use crate::config::write_private;
-use alpa_domain::{PortfolioHistory, PortfolioRange};
+use alpa_domain::{EquityRange, IntradayReporting, PortfolioHistory};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -15,7 +15,7 @@ use std::{
     time::SystemTime,
 };
 
-const CACHE_VERSION: u32 = 1;
+const CACHE_VERSION: u32 = 2;
 const MAX_FILES: usize = 64;
 const MAX_BYTES: u64 = 20 * 1024 * 1024;
 
@@ -71,14 +71,20 @@ impl EquityCache {
         self.root.as_deref()
     }
 
-    pub fn load(&self, scope: &EquityScope, range: PortfolioRange) -> Option<CachedEquity> {
+    pub fn load(
+        &self,
+        scope: &EquityScope,
+        range: EquityRange,
+        reporting: IntradayReporting,
+    ) -> Option<CachedEquity> {
         let root = self.root.as_ref()?;
         let scope_hash = format!("{:016x}", scope.hash());
-        let raw = fs::read_to_string(root.join(file_name(&scope_hash, range))).ok()?;
+        let raw = fs::read_to_string(root.join(file_name(&scope_hash, range, reporting))).ok()?;
         let file: CachedFile = serde_json::from_str(&raw).ok()?;
         if file.version != CACHE_VERSION
             || file.scope != scope_hash
             || file.history.range != range
+            || file.history.reporting != reporting
             || file.history.is_empty()
         {
             return None;
@@ -110,7 +116,7 @@ impl EquityCache {
         };
         let body = serde_json::to_vec(&file)
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-        let path = root.join(file_name(&scope_hash, history.range));
+        let path = root.join(file_name(&scope_hash, history.range, history.reporting));
         let temporary = path.with_extension("tmp");
         write_private(&temporary, &body)?;
         if let Err(error) = fs::rename(&temporary, &path) {
@@ -198,8 +204,12 @@ struct CachedFile {
     history: PortfolioHistory,
 }
 
-fn file_name(scope_hash: &str, range: PortfolioRange) -> String {
-    format!("{scope_hash}-{}.json", range.as_str())
+fn file_name(scope_hash: &str, range: EquityRange, reporting: IntradayReporting) -> String {
+    format!(
+        "{scope_hash}-{}-{}.json",
+        range.cache_key(),
+        reporting.as_api()
+    )
 }
 
 fn fnv1a(bytes: &[u8]) -> u64 {
@@ -214,11 +224,11 @@ fn fnv1a(bytes: &[u8]) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use alpa_domain::{EquityPoint, PortfolioRange};
+    use alpa_domain::{EquityPoint, EquityRange, PortfolioRange};
     use chrono::TimeZone;
     use rust_decimal::Decimal;
 
-    fn history(range: PortfolioRange, values: &[i64]) -> PortfolioHistory {
+    fn history(range: EquityRange, values: &[i64]) -> PortfolioHistory {
         let points = values
             .iter()
             .enumerate()
@@ -232,10 +242,12 @@ mod tests {
             .collect();
         PortfolioHistory {
             range,
+            reporting: IntradayReporting::MarketHours,
             timeframe: "1D".to_string(),
             base_value: values.first().map(|value| Decimal::from(*value)),
             base_value_asof: None,
             points,
+            cashflows: Vec::new(),
         }
     }
 
@@ -244,11 +256,17 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let cache = EquityCache::new_at(dir.path());
         let scope = EquityScope::new(false, "account-a");
-        let history = history(PortfolioRange::Month, &[100, 102, 101]);
+        let history = history(EquityRange::preset(PortfolioRange::Month), &[100, 102, 101]);
         let fetched_at = Utc.with_ymd_and_hms(2026, 11, 28, 12, 0, 0).unwrap();
         cache.save(&scope, &history, fetched_at).unwrap();
 
-        let loaded = cache.load(&scope, PortfolioRange::Month).unwrap();
+        let loaded = cache
+            .load(
+                &scope,
+                EquityRange::preset(PortfolioRange::Month),
+                IntradayReporting::MarketHours,
+            )
+            .unwrap();
         assert_eq!(loaded.history.points.len(), 3);
         assert_eq!(loaded.history.points[2].equity, Decimal::from(101));
         assert_eq!(loaded.fetched_at, fetched_at);
@@ -261,11 +279,75 @@ mod tests {
         let paper = EquityScope::new(false, "same-id");
         let live = EquityScope::new(true, "same-id");
         cache
-            .save(&paper, &history(PortfolioRange::Month, &[100]), Utc::now())
+            .save(
+                &paper,
+                &history(EquityRange::preset(PortfolioRange::Month), &[100]),
+                Utc::now(),
+            )
             .unwrap();
-        assert!(cache.load(&live, PortfolioRange::Month).is_none());
         assert!(cache
-            .load(&EquityScope::new(false, "other"), PortfolioRange::Month)
+            .load(
+                &live,
+                EquityRange::preset(PortfolioRange::Month),
+                IntradayReporting::MarketHours
+            )
+            .is_none());
+        assert!(cache
+            .load(
+                &EquityScope::new(false, "other"),
+                EquityRange::preset(PortfolioRange::Month),
+                IntradayReporting::MarketHours
+            )
+            .is_none());
+    }
+
+    #[test]
+    fn reporting_modes_are_isolated() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = EquityCache::new_at(dir.path());
+        let scope = EquityScope::new(false, "account-a");
+        let mut history = history(EquityRange::preset(PortfolioRange::Day), &[100, 101]);
+        history.reporting = IntradayReporting::ExtendedHours;
+        cache.save(&scope, &history, Utc::now()).unwrap();
+        assert!(cache
+            .load(
+                &scope,
+                EquityRange::preset(PortfolioRange::Day),
+                IntradayReporting::MarketHours
+            )
+            .is_none());
+        assert!(cache
+            .load(
+                &scope,
+                EquityRange::preset(PortfolioRange::Day),
+                IntradayReporting::ExtendedHours
+            )
+            .is_some());
+    }
+
+    #[test]
+    fn custom_ranges_are_isolated() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = EquityCache::new_at(dir.path());
+        let scope = EquityScope::new(false, "account-a");
+        let start = chrono::NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
+        let end = chrono::NaiveDate::from_ymd_opt(2026, 1, 31).unwrap();
+        let range = EquityRange::Custom { start, end };
+        cache
+            .save(&scope, &history(range, &[100, 101]), Utc::now())
+            .unwrap();
+        assert!(cache
+            .load(&scope, range, IntradayReporting::MarketHours)
+            .is_some());
+        assert!(cache
+            .load(
+                &scope,
+                EquityRange::Custom {
+                    start,
+                    end: chrono::NaiveDate::from_ymd_opt(2026, 2, 1).unwrap(),
+                },
+                IntradayReporting::MarketHours
+            )
             .is_none());
     }
 
@@ -275,9 +357,19 @@ mod tests {
         let cache = EquityCache::new_at(dir.path());
         let scope = EquityScope::new(false, "account-a");
         cache
-            .save(&scope, &history(PortfolioRange::Day, &[100]), Utc::now())
+            .save(
+                &scope,
+                &history(EquityRange::preset(PortfolioRange::Day), &[100]),
+                Utc::now(),
+            )
             .unwrap();
-        assert!(cache.load(&scope, PortfolioRange::Week).is_none());
+        assert!(cache
+            .load(
+                &scope,
+                EquityRange::preset(PortfolioRange::Week),
+                IntradayReporting::MarketHours
+            )
+            .is_none());
     }
 
     #[test]
@@ -286,10 +378,18 @@ mod tests {
         let cache = EquityCache::new_at(dir.path());
         let scope = EquityScope::new(false, "account-a");
         cache
-            .save(&scope, &history(PortfolioRange::Day, &[100]), Utc::now())
+            .save(
+                &scope,
+                &history(EquityRange::preset(PortfolioRange::Day), &[100]),
+                Utc::now(),
+            )
             .unwrap();
         cache
-            .save(&scope, &history(PortfolioRange::Week, &[100]), Utc::now())
+            .save(
+                &scope,
+                &history(EquityRange::preset(PortfolioRange::Week), &[100]),
+                Utc::now(),
+            )
             .unwrap();
         assert_eq!(cache.stats().unwrap().0, 2);
         assert_eq!(cache.clear().unwrap(), 2);
@@ -304,7 +404,11 @@ mod tests {
         let cache = EquityCache::new_at(dir.path());
         let scope = EquityScope::new(false, "account-a");
         cache
-            .save(&scope, &history(PortfolioRange::Day, &[100]), Utc::now())
+            .save(
+                &scope,
+                &history(EquityRange::preset(PortfolioRange::Day), &[100]),
+                Utc::now(),
+            )
             .unwrap();
         let file = std::fs::read_dir(dir.path())
             .unwrap()

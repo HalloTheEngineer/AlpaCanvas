@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Custom equity ranges with a start/end calendar and automatic resolution.
+- Cashflow-adjusted equity performance that excludes external transfers
+  (`JNLC`, `CSD`, `CSW`) while keeping dividends and fees.
+- Optional extended-hours reporting for intraday equity ranges.
+- An equity options menu for custom dates, cashflow adjustment, and extended
+  hours; the choices persist in `ui.toml`.
+
 ## 0.3.0 — 2026-11-28
 
 ### Added

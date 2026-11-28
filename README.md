@@ -123,9 +123,12 @@ On a headless machine, bare `alpa` prints the command list instead.
   `F1` open settings
 - Settings dialog for the market-data feed (IEX/SIP), refresh cadence, and
   clearing the bar and account-equity caches
-- Account equity view with 1D / 1W / 1M / 3M / 1Y / ALL ranges, crosshair
-  detail, range P&L, and an account-scoped on-disk cache (see
-  [`docs/equity.md`](docs/equity.md))
+- Account equity view with 1D / 1W / 1M / 3M / 1Y / ALL ranges, custom
+  start/end dates, crosshair detail, range P&L, and an account-scoped on-disk
+  cache (see [`docs/equity.md`](docs/equity.md))
+- Cashflow-adjusted performance that removes external deposits, withdrawals,
+  and journals while keeping dividends and fees in the return
+- Optional extended-hours reporting for intraday equity ranges
 - OAuth profiles show `● REST 20s` and refresh every 20 seconds
 - Watchlist with symbol search (press Enter to add)
 - Candlesticks and volume for 1Min / 5Min / 15Min / 1Hour / 1Day
@@ -194,8 +197,8 @@ exercises authentication failures.
   to the account and environment and stored `0600`; manage them with
   `alpa cache equity path|stats|clear` or the settings dialog.
 - The watchlist, selected symbol, timeframe, feed, refresh cadence, chart view,
-  and equity range are stored in `~/.config/alpa/ui.toml` (non-secret,
-  `0600`).
+  equity range, custom dates, cashflow-adjustment toggle, and extended-hours
+  toggle are stored in `~/.config/alpa/ui.toml` (non-secret, `0600`).
 
 See [`docs/auth.md`](docs/auth.md) for the auth design and
 [`docs/oauth.md`](docs/oauth.md) for OAuth setup, limits, and troubleshooting.

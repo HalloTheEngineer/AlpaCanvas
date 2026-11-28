@@ -6,6 +6,7 @@
 use rust_decimal::Decimal;
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
+use std::collections::HashMap;
 use std::str::FromStr;
 
 /// Deserialize an optional decimal from a string, number, or null.
@@ -35,6 +36,38 @@ where
     D: Deserializer<'de>,
 {
     opt(deserializer)?.ok_or_else(|| serde::de::Error::custom("missing decimal value"))
+}
+
+/// Deserialize a map of nullable decimal vectors from strings or numbers.
+pub fn opt_vec_map<'de, D>(
+    deserializer: D,
+) -> Result<HashMap<String, Vec<Option<Decimal>>>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let values = HashMap::<String, Vec<Value>>::deserialize(deserializer)?;
+    values
+        .into_iter()
+        .map(|(key, values)| {
+            let parsed = values
+                .into_iter()
+                .map(|value| match value {
+                    Value::Null => Ok(None),
+                    Value::String(s) if s.trim().is_empty() => Ok(None),
+                    Value::String(s) => Decimal::from_str(s.trim())
+                        .map(Some)
+                        .map_err(serde::de::Error::custom),
+                    Value::Number(n) => Decimal::from_str(&n.to_string())
+                        .map(Some)
+                        .map_err(serde::de::Error::custom),
+                    other => Err(serde::de::Error::custom(format!(
+                        "expected a decimal string, number, or null, got {other}"
+                    ))),
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok((key, parsed))
+        })
+        .collect()
 }
 
 /// Deserialize a vector of nullable decimals from strings or numbers.

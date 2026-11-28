@@ -8,6 +8,7 @@ rust-version.workspace = true
 [dependencies]
 alpa-domain = { path = "../domain" }
 chrono.workspace = true
+chrono-tz.workspace = true
 dirs.workspace = true
 futures-util.workspace = true
 getrandom.workspace = true

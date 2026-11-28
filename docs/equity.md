@@ -17,27 +17,67 @@ for that symbol.
 | `3M` | three months | daily |
 | `1Y` | one year | daily |
 | `ALL` | full history | daily |
+| Custom | start/end dates | automatic |
 
-While the Equity view is active, keys `1`–`6` select these ranges. The
+While the Equity view is active, keys `1`–`6` select the preset ranges. The
 selected view and range persist in `~/.config/alpa/ui.toml`.
 
 The range summary shows the latest equity, the change in dollars and percent
-from the period baseline, the baseline date, and a dashed baseline on the
-chart. Hover over the curve for the timestamp, point value, and change from
-baseline.
+from the period baseline, the baseline, and a dashed baseline on the chart.
+Hover over the curve for the timestamp, point value, and change from baseline.
+
+## Custom ranges
+
+Open the **Equity options** menu and choose **Custom range…**. Pick a start
+and end date, then Apply. The resolution is chosen from the span:
+
+| Span | Resolution |
+|---|---|
+| 2 days or less | 1 minute |
+| 7 days or less | 5 minutes |
+| 30 days or less | 1 hour |
+| More than 30 days | daily |
+
+Custom daily ranges use UTC day boundaries. Intraday ranges use New York day
+boundaries so the end session is fully included. If Alpaca rejects the chosen
+resolution, AlpacaCanvas retries with daily bars.
+
+The custom dates are stored as `equity_start` and `equity_end` in `ui.toml`.
+
+## Cashflow-adjusted performance
+
+Open the **Equity options** menu and enable **Exclude cashflows** to remove
+external cash movements from the curve. AlpacaCanvas requests the external
+transfer activity types `JNLC`, `CSD`, and `CSW`, then subtracts cumulative
+external flows relative to the first point:
+
+```text
+adjusted[i] = equity[i] - (cumulative_flow[i] - cumulative_flow[0])
+```
+
+Dividends, fees, and trading gains remain part of performance. If Alpaca
+returns no cashflow data, or the arrays do not align with the equity points,
+the raw curve is shown.
+
+The summary switches its baseline to the first adjusted point and labels the
+curve `cashflow adj.`. Toggling does not require a refetch.
+
+## Extended hours
+
+Enable **Extended hours** in the Equity options menu to include pre-market and
+after-hours valuation for intraday ranges. Daily ranges are unchanged. The
+choice sends `intraday_reporting=extended_hours` and is persisted.
 
 ## Data and calculation
 
 - Source: `GET /v2/account/portfolio/history` on the paper or live trading API
-- Intraday ranges use regular market hours by default
+- Regular market hours are the default for intraday ranges
+- Cashflow adjustment uses `JNLC,CSD,CSW`; dividends and fees are not removed
 - P&L is calculated as `equity - base_value` and `equity / base_value - 1`
 - If Alpaca omits `base_value`, the first non-zero equity point is used
 - Null or unparseable points are skipped; points are sorted by timestamp
 - Daily timestamps are displayed in UTC; intraday timestamps use New York time
-- Cashflows are not removed from the equity line
-
-If Alpaca rejects an intraday resolution for a range, AlpacaCanvas retries that
-range with daily bars.
+- Cashflow arrays are treated as the net flow during each time window
 
 ## Cache and privacy
 
@@ -46,10 +86,11 @@ instant. It is the only account-data cache.
 
 - Location: `$XDG_CACHE_HOME/alpacanvas/equity/`
 - Scope: hash of paper/live environment plus account id
+- Key: range or custom dates, plus the intraday reporting mode
 - Permissions: `0600` files, owner-only directory
-- Contents: timestamps, equity values, base value, and fetch time
+- Contents: timestamps, equity values, base value, cashflows, and fetch time
 - Never stored: account number, tokens, credentials, positions, or orders
-- Freshness: 60 seconds open / 300 seconds closed, adjusted by the refresh cadence
+- Freshness: 60 seconds open / 300 seconds closed, adjusted by cadence
 - Limits: 64 files / 20 MB
 
 Inspect or clear it with:
@@ -64,8 +105,10 @@ The settings dialog also shows the cache path and size and can clear it.
 
 ## Limitations
 
-- Intraday P&L from Alpaca resets per trading day; the chart's summary uses the
+- Intraday P&L from Alpaca resets per trading day; the chart summary uses the
   period baseline so multi-day ranges stay comparable
+- Cashflow adjustment assumes per-window cashflow amounts; a real deposit
+  should be checked if the result looks surprising
 - Portfolio-history timestamps are interval start labels, not trade times
-- The endpoint updates on Alpaca's cadence, not live tick-by-tick
+- The endpoint updates on Alpaca cadence, not live tick-by-tick
 - Accounts with no funded history show an empty state

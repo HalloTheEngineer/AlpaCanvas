@@ -130,21 +130,22 @@ fn draw(area: &DrawingArea, cr: &cairo::Context, width: i32, height: i32, state:
         draw_empty(cr, &painter, width, height, state);
         return;
     };
-    if history.range != state.equity_range {
+    let expected_reporting = if state.equity_extended_hours {
+        alpa_domain::IntradayReporting::ExtendedHours
+    } else {
+        alpa_domain::IntradayReporting::MarketHours
+    };
+    if history.range != state.equity_range || history.reporting != expected_reporting {
         draw_empty(cr, &painter, width, height, state);
         return;
     }
 
-    let base = history.base().map(alpa_chart::to_f64);
+    let adjust = state.equity_adjust_cashflows;
+    let points = history.points_for(adjust);
+    let summary = history.summary(adjust);
+    let base = summary.base.map(alpa_chart::to_f64);
     let daily = history.timeframe == "1D";
-    let layout = equity_layout(
-        &history.points,
-        base,
-        width,
-        height,
-        state.equity_range,
-        daily,
-    );
+    let layout = equity_layout(&points, base, width, height, state.equity_range, daily);
 
     fill(
         cr,
@@ -169,8 +170,8 @@ fn draw(area: &DrawingArea, cr: &cairo::Context, width: i32, height: i32, state:
         return;
     }
 
-    let change = history.change().map(alpa_chart::to_f64);
-    let change_pct = history.change_pct().map(alpa_chart::to_f64);
+    let change = summary.change.map(alpa_chart::to_f64);
+    let change_pct = summary.change_pct.map(alpa_chart::to_f64);
     let line_color = match change {
         Some(value) if value < 0.0 => DOWN,
         Some(value) if value > 0.0 => UP,
@@ -178,7 +179,7 @@ fn draw(area: &DrawingArea, cr: &cairo::Context, width: i32, height: i32, state:
     };
 
     draw_summary(
-        cr, &painter, &layout, state, history, change, change_pct, line_color, base,
+        cr, &painter, &layout, state, &summary, change, change_pct, line_color, base,
     );
     draw_grid(cr, &painter, &layout);
     draw_area(cr, &layout, line_color);
@@ -188,7 +189,7 @@ fn draw(area: &DrawingArea, cr: &cairo::Context, width: i32, height: i32, state:
 
     if let Some((mouse_x, mouse_y)) = state.equity_hover {
         if let Some(index) = layout.index_at(mouse_x, mouse_y) {
-            draw_crosshair(cr, &painter, &layout, state, history, index, line_color);
+            draw_crosshair(cr, &painter, &layout, base, daily, index, line_color);
         }
     }
 
@@ -222,7 +223,7 @@ fn draw_empty(cr: &cairo::Context, painter: &Painter, width: f64, height: f64, s
             width,
             height,
             "Loading equity history…",
-            state.equity_range.label(),
+            &state.equity_range.description(),
         );
     } else {
         draw_message(
@@ -270,16 +271,16 @@ fn draw_summary(
     painter: &Painter,
     layout: &EquityLayout,
     state: &AppState,
-    history: &alpa_domain::PortfolioHistory,
+    summary: &alpa_domain::PortfolioSummary,
     change: Option<f64>,
     change_pct: Option<f64>,
     color: (f64, f64, f64),
     base: Option<f64>,
 ) {
-    let Some(latest) = history.latest() else {
+    let Some(latest) = summary.latest else {
         return;
     };
-    let value = alpa_chart::to_f64(latest.equity);
+    let value = alpa_chart::to_f64(latest);
     painter.text(
         cr,
         layout.plot.x + 4.0,
@@ -306,17 +307,19 @@ fn draw_summary(
     );
 
     let (width, _) = painter.measure(&change_text, 11);
+    let basis = if state.equity_adjust_cashflows {
+        "cashflow adj."
+    } else {
+        "account value"
+    };
     let base_text = match base {
         Some(base) => format!(
-            "{}  ·  vs {}  ·  base {}",
-            state.equity_range.label(),
-            money(base),
-            history
-                .base_value_asof
-                .map(|date| date.to_string())
-                .unwrap_or_else(|| "first point".to_string())
+            "{}  ·  {}  ·  vs {}",
+            state.equity_range.description(),
+            basis,
+            money(base)
         ),
-        None => state.equity_range.label().to_string(),
+        None => format!("{}  ·  {}", state.equity_range.description(), basis),
     };
     painter.text(
         cr,
@@ -474,19 +477,16 @@ fn draw_crosshair(
     cr: &cairo::Context,
     painter: &Painter,
     layout: &EquityLayout,
-    state: &AppState,
-    history: &alpa_domain::PortfolioHistory,
+    base: Option<f64>,
+    daily: bool,
     index: usize,
     color: (f64, f64, f64),
 ) {
     let Some(point) = layout.points.get(index) else {
         return;
     };
-    let change = history
-        .base()
-        .map(|base| point.equity - alpa_chart::to_f64(base));
-    let change_pct = history.base().and_then(|base| {
-        let base = alpa_chart::to_f64(base);
+    let change = base.map(|base| point.equity - base);
+    let change_pct = base.and_then(|base| {
         if base == 0.0 {
             None
         } else {
@@ -525,7 +525,7 @@ fn draw_crosshair(
         TEXT,
     );
 
-    let time_label = equity_detailed_time_label(point.time, history.timeframe == "1D");
+    let time_label = equity_detailed_time_label(point.time, daily);
     let (time_width, _) = painter.measure(&time_label, 10);
     let tag_width = f64::from(time_width) + 14.0;
     let tag_x = (point.x - tag_width / 2.0).clamp(layout.plot.x, layout.plot.right() - tag_width);
@@ -600,7 +600,6 @@ fn draw_crosshair(
         Align::Left,
     );
 
-    let _ = state;
     let _ = index;
 }
 

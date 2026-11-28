@@ -1,10 +1,14 @@
-//! Account portfolio-history payloads and range presets.
+//! Account portfolio-history payloads, range presets, and adjustments.
 
 use crate::decimal;
 use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::{fmt, str::FromStr};
+
+/// Activity types treated as external cash transfers.
+pub const EXTERNAL_CASHFLOW_TYPES: [&str; 3] = ["JNLC", "CSD", "CSW"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 pub enum PortfolioRange {
@@ -128,6 +132,133 @@ impl FromStr for PortfolioRange {
     }
 }
 
+/// A preset range or an explicit start/end date pair.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum EquityRange {
+    Preset { range: PortfolioRange },
+    Custom { start: NaiveDate, end: NaiveDate },
+}
+
+impl Default for EquityRange {
+    fn default() -> Self {
+        Self::Preset {
+            range: PortfolioRange::Month,
+        }
+    }
+}
+
+impl EquityRange {
+    pub const fn preset(range: PortfolioRange) -> Self {
+        Self::Preset { range }
+    }
+
+    pub const fn is_custom(self) -> bool {
+        matches!(self, Self::Custom { .. })
+    }
+
+    pub const fn preset_range(self) -> Option<PortfolioRange> {
+        match self {
+            Self::Preset { range } => Some(range),
+            Self::Custom { .. } => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Preset { range } => range.as_str(),
+            Self::Custom { .. } => "custom",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Preset { range } => range.label(),
+            Self::Custom { .. } => "CUSTOM",
+        }
+    }
+
+    pub fn description(self) -> String {
+        match self {
+            Self::Preset { range } => range.label().to_string(),
+            Self::Custom { start, end } => {
+                format!("{} – {}", start.format("%b %-d"), end.format("%b %-d"))
+            }
+        }
+    }
+
+    pub fn timeframe(self) -> &'static str {
+        match self {
+            Self::Preset { range } => range.timeframe(),
+            Self::Custom { start, end } => {
+                let days = (end - start).num_days() + 1;
+                if days <= 2 {
+                    "1Min"
+                } else if days <= 7 {
+                    "5Min"
+                } else if days <= 30 {
+                    "1H"
+                } else {
+                    "1D"
+                }
+            }
+        }
+    }
+
+    pub fn cache_key(self) -> String {
+        match self {
+            Self::Preset { range } => range.as_str().to_string(),
+            Self::Custom { start, end } => {
+                format!("custom-{}-{}", start.format("%Y%m%d"), end.format("%Y%m%d"))
+            }
+        }
+    }
+
+    pub fn start(self) -> Option<NaiveDate> {
+        match self {
+            Self::Preset { .. } => None,
+            Self::Custom { start, .. } => Some(start),
+        }
+    }
+
+    pub fn end(self) -> Option<NaiveDate> {
+        match self {
+            Self::Preset { .. } => None,
+            Self::Custom { end, .. } => Some(end),
+        }
+    }
+
+    pub fn is_valid(self) -> bool {
+        match self {
+            Self::Preset { .. } => true,
+            Self::Custom { start, end } => start <= end,
+        }
+    }
+}
+
+impl fmt::Display for EquityRange {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.description())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum IntradayReporting {
+    #[default]
+    MarketHours,
+    ExtendedHours,
+}
+
+impl IntradayReporting {
+    pub const fn as_api(self) -> &'static str {
+        match self {
+            Self::MarketHours => "market_hours",
+            Self::ExtendedHours => "extended_hours",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EquityPoint {
     pub time: DateTime<Utc>,
@@ -143,6 +274,8 @@ pub struct PortfolioHistoryResponse {
     pub base_value_asof: Option<NaiveDate>,
     #[serde(default, deserialize_with = "decimal::opt_vec")]
     pub equity: Vec<Option<Decimal>>,
+    #[serde(default, deserialize_with = "decimal::opt_vec_map")]
+    pub cashflow: HashMap<String, Vec<Option<Decimal>>>,
     #[serde(default)]
     pub timestamp: Vec<i64>,
     #[serde(default)]
@@ -151,36 +284,72 @@ pub struct PortfolioHistoryResponse {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PortfolioHistory {
-    pub range: PortfolioRange,
+    pub range: EquityRange,
+    pub reporting: IntradayReporting,
     pub timeframe: String,
     pub base_value: Option<Decimal>,
     pub base_value_asof: Option<NaiveDate>,
     pub points: Vec<EquityPoint>,
+    /// Net external cashflow per point, aligned with the points vector.
+    #[serde(default)]
+    pub cashflows: Vec<Decimal>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PortfolioSummary {
+    pub latest: Option<Decimal>,
+    pub latest_time: Option<DateTime<Utc>>,
+    pub base: Option<Decimal>,
+    pub change: Option<Decimal>,
+    pub change_pct: Option<Decimal>,
+    pub high: Option<Decimal>,
+    pub low: Option<Decimal>,
 }
 
 impl PortfolioHistory {
-    pub fn from_response(response: PortfolioHistoryResponse, range: PortfolioRange) -> Self {
-        let mut points = response
-            .timestamp
+    pub fn from_response(
+        response: PortfolioHistoryResponse,
+        range: EquityRange,
+        reporting: IntradayReporting,
+    ) -> Self {
+        let mut rows = Vec::new();
+        for (index, timestamp) in response.timestamp.iter().enumerate() {
+            let Some(equity) = response.equity.get(index).copied().flatten() else {
+                continue;
+            };
+            let Some(time) = DateTime::from_timestamp(*timestamp, 0) else {
+                continue;
+            };
+            let flow = response
+                .cashflow
+                .iter()
+                .filter(|(kind, _)| EXTERNAL_CASHFLOW_TYPES.contains(&kind.as_str()))
+                .map(|(_, values)| values.get(index).copied().flatten().unwrap_or_default())
+                .sum::<Decimal>();
+            rows.push((time, equity, flow));
+        }
+        rows.sort_by_key(|(time, _, _)| *time);
+        rows.dedup_by_key(|(time, _, _)| *time);
+
+        let points = rows
             .iter()
-            .zip(response.equity.iter())
-            .filter_map(|(timestamp, equity)| {
-                let equity = (*equity)?;
-                let time = DateTime::from_timestamp(*timestamp, 0)?;
-                Some(EquityPoint { time, equity })
+            .map(|(time, equity, _)| EquityPoint {
+                time: *time,
+                equity: *equity,
             })
             .collect::<Vec<_>>();
-        points.sort_by_key(|point| point.time);
-        points.dedup_by_key(|point| point.time);
+        let cashflows = rows.iter().map(|(_, _, flow)| *flow).collect();
 
         Self {
             range,
+            reporting,
             timeframe: response
                 .timeframe
                 .unwrap_or_else(|| range.timeframe().to_string()),
             base_value: response.base_value,
             base_value_asof: response.base_value_asof,
             points,
+            cashflows,
         }
     }
 
@@ -219,6 +388,74 @@ impl PortfolioHistory {
     pub fn low(&self) -> Option<Decimal> {
         self.points.iter().map(|point| point.equity).min()
     }
+
+    /// Remove external cash transfers from the curve, relative to the first point.
+    ///
+    /// Flows are treated as the net amount during each time window, matching
+    /// Alpaca's portfolio-history examples. If the data is absent or does not
+    /// align, the raw points are returned unchanged.
+    pub fn adjusted_points(&self) -> Vec<EquityPoint> {
+        if self.cashflows.len() != self.points.len()
+            || self.cashflows.iter().all(|flow| flow.is_zero())
+        {
+            return self.points.clone();
+        }
+        let first_cumulative = self.cashflows.first().copied().unwrap_or_default();
+        let mut cumulative = Decimal::ZERO;
+        self.points
+            .iter()
+            .zip(self.cashflows.iter())
+            .map(|(point, flow)| {
+                cumulative += *flow;
+                EquityPoint {
+                    time: point.time,
+                    equity: point.equity - (cumulative - first_cumulative),
+                }
+            })
+            .collect()
+    }
+
+    pub fn points_for(&self, adjust_cashflows: bool) -> Vec<EquityPoint> {
+        if adjust_cashflows {
+            self.adjusted_points()
+        } else {
+            self.points.clone()
+        }
+    }
+
+    pub fn summary(&self, adjust_cashflows: bool) -> PortfolioSummary {
+        let points = self.points_for(adjust_cashflows);
+        let latest = points.last();
+        let base = if adjust_cashflows {
+            points
+                .first()
+                .map(|point| point.equity)
+                .filter(|value| !value.is_zero())
+        } else {
+            self.base()
+        };
+        let change = latest.and_then(|point| base.map(|base| point.equity - base));
+        let change_pct = base.and_then(|base| {
+            if base.is_zero() {
+                None
+            } else {
+                change.map(|change| change / base)
+            }
+        });
+        PortfolioSummary {
+            latest: latest.map(|point| point.equity),
+            latest_time: latest.map(|point| point.time),
+            base,
+            change,
+            change_pct,
+            high: points.iter().map(|point| point.equity).max(),
+            low: points.iter().map(|point| point.equity).min(),
+        }
+    }
+
+    pub fn has_cashflows(&self) -> bool {
+        self.cashflows.iter().any(|flow| !flow.is_zero())
+    }
 }
 
 #[cfg(test)]
@@ -229,15 +466,21 @@ mod tests {
         equity: &[Option<Decimal>],
         timestamps: &[i64],
         base: Option<Decimal>,
+        cashflow: HashMap<String, Vec<Option<Decimal>>>,
     ) -> PortfolioHistory {
         let response = PortfolioHistoryResponse {
             base_value: base,
             base_value_asof: None,
             equity: equity.to_vec(),
+            cashflow,
             timestamp: timestamps.to_vec(),
             timeframe: Some("1D".to_string()),
         };
-        PortfolioHistory::from_response(response, PortfolioRange::Month)
+        PortfolioHistory::from_response(
+            response,
+            EquityRange::preset(PortfolioRange::Month),
+            IntradayReporting::MarketHours,
+        )
     }
 
     #[test]
@@ -255,6 +498,43 @@ mod tests {
     }
 
     #[test]
+    fn custom_ranges_choose_resolution_and_cache_key() {
+        let start = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
+        let end = NaiveDate::from_ymd_opt(2026, 1, 31).unwrap();
+        let range = EquityRange::Custom { start, end };
+        assert_eq!(range.timeframe(), "1D");
+        assert_eq!(range.cache_key(), "custom-20260101-20260131");
+        assert_eq!(range.description(), "Jan 1 – Jan 31");
+        assert!(range.is_valid());
+        assert!(!EquityRange::Custom {
+            start: end,
+            end: start
+        }
+        .is_valid());
+
+        let two_days = EquityRange::Custom {
+            start,
+            end: NaiveDate::from_ymd_opt(2026, 1, 2).unwrap(),
+        };
+        assert_eq!(two_days.timeframe(), "1Min");
+        let seven_days = EquityRange::Custom {
+            start,
+            end: NaiveDate::from_ymd_opt(2026, 1, 7).unwrap(),
+        };
+        assert_eq!(seven_days.timeframe(), "5Min");
+        let thirty_days = EquityRange::Custom {
+            start,
+            end: NaiveDate::from_ymd_opt(2026, 1, 30).unwrap(),
+        };
+        assert_eq!(thirty_days.timeframe(), "1H");
+        let thirty_one_days = EquityRange::Custom {
+            start,
+            end: NaiveDate::from_ymd_opt(2026, 1, 31).unwrap(),
+        };
+        assert_eq!(thirty_one_days.timeframe(), "1D");
+    }
+
+    #[test]
     fn response_skips_nulls_and_sorts_by_time() {
         let history = history(
             &[
@@ -265,6 +545,7 @@ mod tests {
             ],
             &[300, 400, 100, 200],
             Some(Decimal::from(2)),
+            HashMap::new(),
         );
         assert_eq!(history.points.len(), 3);
         assert_eq!(history.points[0].equity, Decimal::from(2));
@@ -282,8 +563,61 @@ mod tests {
             &[Some(Decimal::from(10)), Some(Decimal::from(12))],
             &[1, 2],
             None,
+            HashMap::new(),
         );
         assert_eq!(history.base(), Some(Decimal::from(10)));
         assert_eq!(history.change(), Some(Decimal::from(2)));
+    }
+
+    #[test]
+    fn cashflows_are_removed_relative_to_the_first_point() {
+        let mut cashflow = HashMap::new();
+        cashflow.insert(
+            "CSD".to_string(),
+            vec![
+                Some(Decimal::ZERO),
+                Some(Decimal::from(50)),
+                Some(Decimal::ZERO),
+            ],
+        );
+        cashflow.insert(
+            "DIV".to_string(),
+            vec![
+                Some(Decimal::ZERO),
+                Some(Decimal::from(25)),
+                Some(Decimal::ZERO),
+            ],
+        );
+        let history = history(
+            &[
+                Some(Decimal::from(100)),
+                Some(Decimal::from(150)),
+                Some(Decimal::from(160)),
+            ],
+            &[1, 2, 3],
+            Some(Decimal::from(100)),
+            cashflow,
+        );
+        let raw = history.summary(false);
+        assert_eq!(raw.change, Some(Decimal::from(60)));
+        let adjusted = history.summary(true);
+        assert_eq!(adjusted.latest, Some(Decimal::from(110)));
+        assert_eq!(adjusted.base, Some(Decimal::from(100)));
+        assert_eq!(adjusted.change, Some(Decimal::from(10)));
+        assert_eq!(adjusted.change_pct, Some(Decimal::new(1, 1)));
+        assert!(history.has_cashflows());
+    }
+
+    #[test]
+    fn cashflows_without_aligned_data_fall_back_to_raw() {
+        let mut cashflow = HashMap::new();
+        cashflow.insert("CSD".to_string(), vec![Some(Decimal::from(50))]);
+        let history = history(
+            &[Some(Decimal::from(100)), Some(Decimal::from(150))],
+            &[1, 2],
+            Some(Decimal::from(100)),
+            cashflow,
+        );
+        assert_eq!(history.adjusted_points(), history.points);
     }
 }

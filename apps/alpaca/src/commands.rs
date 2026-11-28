@@ -3,7 +3,10 @@ use alpa_client::{
     AlpacaClient, Auth, BarsQuery, Error, MarketStream, MarketSubscriptions, Paths, ResolveOptions,
     StreamEvent,
 };
-use alpa_domain::{Adjustment, Feed, OrderStatusFilter, PortfolioRange, Symbol, Timeframe};
+use alpa_domain::{
+    Adjustment, EquityRange, Feed, IntradayReporting, OrderStatusFilter, PortfolioRange, Symbol,
+    Timeframe,
+};
 use chrono::{DateTime, NaiveDate, Utc};
 use serde_json::json;
 use std::time::{Duration, Instant};
@@ -697,7 +700,13 @@ pub async fn verify(
         }
     }
 
-    match client.portfolio_history(PortfolioRange::Month).await {
+    match client
+        .portfolio_history(
+            EquityRange::preset(PortfolioRange::Month),
+            IntradayReporting::MarketHours,
+        )
+        .await
+    {
         Ok(history) if !history.is_empty() => {
             let last = history.latest().expect("checked non-empty");
             checks.push(VerifyCheck {

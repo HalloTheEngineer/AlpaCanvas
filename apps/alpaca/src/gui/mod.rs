@@ -10,8 +10,10 @@ use self::engine::{Command, Snapshot, StreamState, Update};
 use self::state as ui_state;
 use alpa_client::{Backend, EnvSnapshot, Error, ResolveOptions};
 use alpa_domain::{
-    Bar, Feed, Order, OrderStatus, PortfolioHistory, PortfolioRange, Position, Timeframe,
+    Bar, EquityRange, Feed, IntradayReporting, Order, OrderStatus, PortfolioHistory,
+    PortfolioRange, Position, Timeframe,
 };
+use chrono::{Datelike, NaiveDate};
 use gtk4::gdk::prelude::ToplevelExt;
 use gtk4::prelude::*;
 use gtk4::{
@@ -44,7 +46,9 @@ pub struct AppState {
     pub feed: Feed,
     pub refresh_secs: u64,
     pub view: ui_state::ChartView,
-    pub equity_range: PortfolioRange,
+    pub equity_range: EquityRange,
+    pub equity_adjust_cashflows: bool,
+    pub equity_extended_hours: bool,
     pub equity: Option<PortfolioHistory>,
     pub equity_loading: bool,
     pub equity_error: Option<String>,
@@ -153,6 +157,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         refresh_secs: ui_state.refresh_secs,
         view: initial_view,
         equity_range: initial_range,
+        equity_adjust_cashflows: ui_state.equity_adjust_cashflows,
+        equity_extended_hours: ui_state.equity_extended_hours,
         equity: None,
         equity_loading: false,
         equity_error: None,
@@ -500,6 +506,15 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     equity_label.add_css_class("equity-symbol");
     equity_label.set_xalign(0.0);
 
+    let custom_label = Label::new(None);
+    custom_label.add_css_class("caption");
+    custom_label.add_css_class("dim-label");
+    if initial_range.is_custom() {
+        custom_label.set_text(&initial_range.description());
+    } else {
+        custom_label.set_visible(false);
+    }
+
     let range_box = gtk4::Box::new(Orientation::Horizontal, 0);
     range_box.add_css_class("linked");
     let mut range_group: Option<ToggleButton> = None;
@@ -517,36 +532,132 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         let st = state.clone();
         let options_for_range = login_options.clone();
         let order_for_range = order.clone();
+        let custom_label_for_range = custom_label.clone();
         button.connect_toggled(move |button| {
             if !button.is_active() {
                 return;
             }
             let mut state = st.borrow_mut();
-            if state.equity_range == range {
+            let next = EquityRange::preset(range);
+            if state.equity_range == next {
                 return;
             }
-            state.equity_range = range;
+            state.equity_range = next;
             state.equity = None;
             state.equity_error = None;
             state.equity_loading = true;
             let visible = state.view == ui_state::ChartView::Equity;
-            let _ = state
-                .commands
-                .try_send(Command::SetEquityView { visible, range });
+            let reporting = equity_reporting(state.equity_extended_hours);
+            let _ = state.commands.try_send(Command::SetEquityView {
+                visible,
+                range: next,
+                reporting,
+            });
             drop(state);
+            custom_label_for_range.set_visible(false);
             persist(&options_for_range, &order_for_range, &st);
         });
         range_buttons.push((range, button.clone()));
         range_box.append(&button);
     }
-    if let Some((_, button)) = range_buttons
-        .iter()
-        .find(|(range, _)| *range == initial_range)
+    if let EquityRange::Preset {
+        range: initial_preset,
+    } = initial_range
     {
-        button.set_active(true);
-    } else if let Some((_, button)) = range_buttons.first() {
-        button.set_active(true);
+        if let Some((_, button)) = range_buttons
+            .iter()
+            .find(|(range, _)| *range == initial_preset)
+        {
+            button.set_active(true);
+        }
     }
+
+    let equity_menu = gtk4::MenuButton::new();
+    equity_menu.set_icon_name("view-more-symbolic");
+    equity_menu.set_tooltip_text(Some("Equity options"));
+    equity_menu.add_css_class("flat");
+    equity_menu.add_css_class("tf");
+
+    let menu_popover = gtk4::Popover::new();
+    menu_popover.add_css_class("context-menu");
+    let menu_box = gtk4::Box::new(Orientation::Vertical, 6);
+    menu_box.set_margin_top(8);
+    menu_box.set_margin_bottom(8);
+    menu_box.set_margin_start(8);
+    menu_box.set_margin_end(8);
+
+    let adjust_check = gtk4::CheckButton::with_label("Exclude cashflows");
+    adjust_check.set_active(state.borrow().equity_adjust_cashflows);
+    {
+        let st = state.clone();
+        let options = login_options.clone();
+        let order = order.clone();
+        let chart = equity_chart.clone();
+        adjust_check.connect_toggled(move |check| {
+            let mut state = st.borrow_mut();
+            if state.equity_adjust_cashflows == check.is_active() {
+                return;
+            }
+            state.equity_adjust_cashflows = check.is_active();
+            drop(state);
+            chart.queue_draw();
+            persist(&options, &order, &st);
+        });
+    }
+
+    let extended_check = gtk4::CheckButton::with_label("Extended hours");
+    extended_check.set_active(state.borrow().equity_extended_hours);
+    {
+        let st = state.clone();
+        let options = login_options.clone();
+        let order = order.clone();
+        let chart = equity_chart.clone();
+        extended_check.connect_toggled(move |check| {
+            let mut state = st.borrow_mut();
+            if state.equity_extended_hours == check.is_active() {
+                return;
+            }
+            state.equity_extended_hours = check.is_active();
+            state.equity = None;
+            state.equity_error = None;
+            let visible = state.view == ui_state::ChartView::Equity;
+            state.equity_loading = visible;
+            let range = state.equity_range;
+            let reporting = equity_reporting(state.equity_extended_hours);
+            let _ = state.commands.try_send(Command::SetEquityView {
+                visible,
+                range,
+                reporting,
+            });
+            drop(state);
+            chart.queue_draw();
+            persist(&options, &order, &st);
+        });
+    }
+
+    let custom_button = Button::with_label("Custom range…");
+    custom_button.add_css_class("flat");
+    custom_button.set_halign(gtk4::Align::Fill);
+    {
+        let st = state.clone();
+        let options = login_options.clone();
+        let order = order.clone();
+        let parent = window.clone();
+        let buttons = range_buttons.clone();
+        let label = custom_label.clone();
+        let popover = menu_popover.clone();
+        custom_button.connect_clicked(move |_| {
+            popover.popdown();
+            open_custom_range(&parent, &st, &options, &order, &buttons, &label);
+        });
+    }
+
+    menu_box.append(&adjust_check);
+    menu_box.append(&extended_check);
+    menu_box.append(&gtk4::Separator::new(Orientation::Horizontal));
+    menu_box.append(&custom_button);
+    menu_popover.set_child(Some(&menu_box));
+    equity_menu.set_popover(Some(&menu_popover));
 
     let view_box = gtk4::Box::new(Orientation::Horizontal, 0);
     view_box.add_css_class("linked");
@@ -572,6 +683,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     let equity_controls = gtk4::Box::new(Orientation::Horizontal, 10);
     equity_controls.append(&equity_label);
     equity_controls.append(&range_box);
+    equity_controls.append(&equity_menu);
+    equity_controls.append(&custom_label);
     equity_controls.set_visible(initial_view == ui_state::ChartView::Equity);
     price_controls.set_visible(initial_view == ui_state::ChartView::Chart);
 
@@ -605,9 +718,11 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
             }
             state.view = ui_state::ChartView::Chart;
             let range = state.equity_range;
+            let reporting = equity_reporting(state.equity_extended_hours);
             let _ = state.commands.try_send(Command::SetEquityView {
                 visible: false,
                 range,
+                reporting,
             });
             drop(state);
             stack.set_visible_child_name("price");
@@ -638,9 +753,11 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
             state.view = ui_state::ChartView::Equity;
             state.equity_loading = state.equity.is_none();
             let range = state.equity_range;
+            let reporting = equity_reporting(state.equity_extended_hours);
             let _ = state.commands.try_send(Command::SetEquityView {
                 visible: true,
                 range,
+                reporting,
             });
             drop(state);
             stack.set_visible_child_name("equity");
@@ -1759,6 +1876,190 @@ fn sync_watchlist(order: &Rc<RefCell<Vec<String>>>, commands: &async_channel::Se
     let _ = commands.try_send(Command::SetWatchlist { symbols });
 }
 
+fn equity_reporting(extended_hours: bool) -> IntradayReporting {
+    if extended_hours {
+        IntradayReporting::ExtendedHours
+    } else {
+        IntradayReporting::MarketHours
+    }
+}
+
+fn apply_custom_range(
+    range: EquityRange,
+    state: &Rc<RefCell<AppState>>,
+    options: &ResolveOptions,
+    order: &Rc<RefCell<Vec<String>>>,
+    range_buttons: &[(PortfolioRange, ToggleButton)],
+    custom_label: &Label,
+) {
+    {
+        let mut state = state.borrow_mut();
+        state.equity_range = range;
+        state.equity = None;
+        state.equity_error = None;
+        let visible = state.view == ui_state::ChartView::Equity;
+        state.equity_loading = visible;
+        let reporting = equity_reporting(state.equity_extended_hours);
+        let _ = state.commands.try_send(Command::SetEquityView {
+            visible,
+            range,
+            reporting,
+        });
+    }
+    for (_, button) in range_buttons {
+        button.set_active(false);
+    }
+    custom_label.set_text(&range.description());
+    custom_label.set_visible(true);
+    persist(options, order, state);
+}
+
+fn calendar_for(date: NaiveDate) -> gtk4::Calendar {
+    let calendar = gtk4::Calendar::new();
+    if let Ok(datetime) = glib::DateTime::from_local(
+        date.year(),
+        date.month() as i32,
+        date.day() as i32,
+        0,
+        0,
+        0.0,
+    ) {
+        calendar.select_day(&datetime);
+    }
+    calendar
+}
+
+fn calendar_date(calendar: &gtk4::Calendar) -> Option<NaiveDate> {
+    let date = calendar.date();
+    NaiveDate::from_ymd_opt(date.year(), date.month() as u32, date.day_of_month() as u32)
+}
+
+fn open_custom_range(
+    parent: &ApplicationWindow,
+    state: &Rc<RefCell<AppState>>,
+    options: &ResolveOptions,
+    order: &Rc<RefCell<Vec<String>>>,
+    range_buttons: &[(PortfolioRange, ToggleButton)],
+    custom_label: &Label,
+) {
+    let today = chrono::Utc::now().date_naive();
+    let (start, end) = match state.borrow().equity_range {
+        EquityRange::Custom { start, end } => (start, end),
+        _ => (today - chrono::Duration::days(30), today),
+    };
+
+    let mut builder = gtk4::Window::builder()
+        .transient_for(parent)
+        .modal(true)
+        .title("Custom equity range")
+        .default_width(680)
+        .default_height(380);
+    if let Some(app) = parent.application() {
+        builder = builder.application(&app);
+    }
+    let dialog = builder.build();
+    dialog.add_css_class("settings-window");
+
+    let body = gtk4::Box::new(Orientation::Vertical, 12);
+    body.set_margin_top(18);
+    body.set_margin_bottom(18);
+    body.set_margin_start(18);
+    body.set_margin_end(18);
+
+    let title = Label::new(Some("Custom equity range"));
+    title.add_css_class("settings-title");
+    title.set_xalign(0.0);
+    body.append(&title);
+
+    let start_calendar = calendar_for(start);
+    start_calendar.set_hexpand(true);
+    let end_calendar = calendar_for(end);
+    end_calendar.set_hexpand(true);
+
+    let calendars = gtk4::Box::new(Orientation::Horizontal, 18);
+    for (label, calendar) in [("Start", &start_calendar), ("End", &end_calendar)] {
+        let column = gtk4::Box::new(Orientation::Vertical, 6);
+        let heading = Label::new(Some(label));
+        heading.add_css_class("settings-section");
+        heading.set_xalign(0.0);
+        column.append(&heading);
+        column.append(calendar);
+        calendars.append(&column);
+    }
+    body.append(&calendars);
+
+    let error = Label::new(None);
+    error.add_css_class("settings-row-detail");
+    error.set_xalign(0.0);
+    error.set_visible(false);
+    body.append(&error);
+
+    let actions = gtk4::Box::new(Orientation::Horizontal, 8);
+    actions.set_halign(gtk4::Align::End);
+    let cancel = Button::with_label("Cancel");
+    let apply = Button::with_label("Apply");
+    apply.add_css_class("suggested-action");
+    actions.append(&cancel);
+    actions.append(&apply);
+    body.append(&actions);
+    dialog.set_child(Some(&body));
+
+    {
+        let dialog = dialog.clone();
+        cancel.connect_clicked(move |_| dialog.close());
+    }
+    {
+        let dialog = dialog.clone();
+        let st = state.clone();
+        let options = options.clone();
+        let order = order.clone();
+        let buttons = range_buttons.to_vec();
+        let label = custom_label.clone();
+        let start_calendar = start_calendar.clone();
+        let end_calendar = end_calendar.clone();
+        let error = error.clone();
+        apply.connect_clicked(move |_| {
+            let Some(start) = calendar_date(&start_calendar) else {
+                error.set_text("Choose a valid start date.");
+                error.set_visible(true);
+                return;
+            };
+            let Some(end) = calendar_date(&end_calendar) else {
+                error.set_text("Choose a valid end date.");
+                error.set_visible(true);
+                return;
+            };
+            if start > end {
+                error.set_text("Start date must be on or before end date.");
+                error.set_visible(true);
+                return;
+            }
+            if end > today {
+                error.set_text("End date cannot be in the future.");
+                error.set_visible(true);
+                return;
+            }
+            let range = EquityRange::Custom { start, end };
+            apply_custom_range(range, &st, &options, &order, &buttons, &label);
+            dialog.close();
+        });
+    }
+    {
+        let dialog_for_keys = dialog.clone();
+        let keys = gtk4::EventControllerKey::new();
+        keys.connect_key_pressed(move |_, key, _, _| {
+            if key == gtk4::gdk::Key::Escape {
+                dialog_for_keys.close();
+                return glib::Propagation::Stop;
+            }
+            glib::Propagation::Proceed
+        });
+        dialog.add_controller(keys);
+    }
+
+    dialog.present();
+}
+
 fn persist(
     options: &ResolveOptions,
     order: &Rc<RefCell<Vec<String>>>,
@@ -1775,6 +2076,8 @@ fn persist(
         state.refresh_secs,
         state.view,
         state.equity_range,
+        state.equity_adjust_cashflows,
+        state.equity_extended_hours,
     ) {
         tracing::warn!(%error, "saving desktop state failed");
     }
@@ -1832,12 +2135,16 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
                     .set_markup("<span foreground=\"#34d399\" weight=\"bold\">PAPER</span>");
             }
             ui.subtitle.set_text(&format!("{mode} · {source}"));
-            let (view, range) = {
+            let (view, range, reporting) = {
                 let mut state = state.borrow_mut();
                 state.equity = None;
                 state.equity_error = None;
                 state.equity_loading = state.view == ui_state::ChartView::Equity;
-                (state.view, state.equity_range)
+                (
+                    state.view,
+                    state.equity_range,
+                    equity_reporting(state.equity_extended_hours),
+                )
             };
             let commands = state.borrow().commands.clone();
             sync_watchlist(&ui.order, &commands);
@@ -1845,6 +2152,7 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
                 let _ = commands.try_send(Command::SetEquityView {
                     visible: true,
                     range,
+                    reporting,
                 });
             }
             ui.equity_chart.queue_draw();
@@ -1864,7 +2172,7 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
             state.equity_loading = true;
             state.equity_error = None;
             let equity_view = state.view == ui_state::ChartView::Equity;
-            let status = format!("Loading equity {}…", range.label());
+            let status = format!("Loading equity {}…", range.description());
             if equity_view {
                 state.status = status.clone();
             }
@@ -1880,16 +2188,21 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
             cached,
         } => {
             let mut state = state.borrow_mut();
-            if state.equity_range != range {
+            if state.equity_range != range
+                || history.reporting != equity_reporting(state.equity_extended_hours)
+            {
                 return;
             }
             let count = history.points.len();
-            let updated = history.latest().map(|point| point.time);
-            let high = history
-                .high()
+            let adjust = state.equity_adjust_cashflows;
+            let extended_hours = history.reporting == IntradayReporting::ExtendedHours;
+            let summary = history.summary(adjust);
+            let updated = summary.latest_time;
+            let high = summary
+                .high
                 .map(|value| alpa_chart::money(alpa_chart::to_f64(value)));
-            let low = history
-                .low()
+            let low = summary
+                .low
                 .map(|value| alpa_chart::money(alpa_chart::to_f64(value)));
             state.equity = Some(history);
             state.equity_loading = false;
@@ -1898,12 +2211,14 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
             let status = match updated {
                 Some(time) => {
                     let suffix = if cached { " · cached" } else { "" };
+                    let adjusted = if adjust { " · cashflow adjusted" } else { "" };
+                    let hours = if extended_hours { " · ext hours" } else { "" };
                     let range = match (high, low) {
                         (Some(high), Some(low)) => format!(" · H {high} · L {low}"),
                         _ => String::new(),
                     };
                     format!(
-                        "{count} points{suffix}{range} · updated {} ET",
+                        "{count} points{suffix}{adjusted}{hours}{range} · updated {} ET",
                         alpa_chart::et_hms(time)
                     )
                 }

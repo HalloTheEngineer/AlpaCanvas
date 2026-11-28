@@ -8,8 +8,8 @@ use alpa_client::{
     Error, MarketStream, MarketSubscriptions, ResolveOptions, StreamEvent,
 };
 use alpa_domain::{
-    Account, Adjustment, Bar, Clock, Feed, Order, OrderStatusFilter, PortfolioHistory,
-    PortfolioRange, Position, Symbol, Timeframe,
+    Account, Adjustment, Bar, Clock, EquityRange, Feed, IntradayReporting, Order,
+    OrderStatusFilter, PortfolioHistory, Position, Symbol, Timeframe,
 };
 use async_channel::{Receiver, Sender};
 use chrono::{DateTime, Utc};
@@ -74,15 +74,15 @@ pub enum Update {
         feed: Feed,
     },
     EquityLoading {
-        range: PortfolioRange,
+        range: EquityRange,
     },
     Equity {
-        range: PortfolioRange,
+        range: EquityRange,
         history: PortfolioHistory,
         cached: bool,
     },
     EquityError {
-        range: PortfolioRange,
+        range: EquityRange,
         message: String,
     },
     StreamStatus(StreamState),
@@ -110,7 +110,8 @@ pub enum Command {
     },
     SetEquityView {
         visible: bool,
-        range: PortfolioRange,
+        range: EquityRange,
+        reporting: IntradayReporting,
     },
     Retry,
     Reauthenticate,
@@ -278,11 +279,12 @@ async fn session(
     let disk_cache = BarsCache::discover();
     let mut market_open = true;
     let mut active = true;
-    let mut equity_range = PortfolioRange::Month;
+    let mut equity_range = EquityRange::default();
+    let mut equity_reporting = IntradayReporting::MarketHours;
     let mut equity_visible = false;
     let mut account_id: Option<String> = None;
     let equity_cache = EquityCache::discover();
-    let mut equity_memory: HashMap<PortfolioRange, CachedEquity> = HashMap::new();
+    let mut equity_memory: HashMap<(EquityRange, IntradayReporting), CachedEquity> = HashMap::new();
 
     let _ = updates
         .send(Update::Loading {
@@ -391,7 +393,7 @@ async fn session(
                     if serve_equity(
                         client,
                         updates,
-                        equity_range,
+                        equity_range, equity_reporting,
                         market_open,
                         refresh_secs,
                         false,
@@ -505,7 +507,7 @@ async fn session(
                             && serve_equity(
                                 client,
                                 updates,
-                                equity_range,
+                                equity_range, equity_reporting,
                                 market_open,
                                 refresh_secs,
                                 true,
@@ -563,7 +565,7 @@ async fn session(
                                 && serve_equity(
                                     client,
                                     updates,
-                                    equity_range,
+                                    equity_range, equity_reporting,
                                     market_open,
                                     refresh_secs,
                                     false,
@@ -642,14 +644,20 @@ async fn session(
                             last_quotes = Instant::now();
                         }
                     }
-                    Ok(Command::SetEquityView { visible, range }) => {
+                    Ok(Command::SetEquityView {
+                        visible,
+                        range,
+                        reporting,
+                    }) => {
                         equity_visible = visible;
                         if visible {
                             equity_range = range;
+                            equity_reporting = reporting;
                             if serve_equity(
                                 client,
                                 updates,
                                 range,
+                                equity_reporting,
                                 market_open,
                                 refresh_secs,
                                 false,
@@ -698,17 +706,19 @@ fn equity_is_fresh(fetched_at: DateTime<Utc>, interval: Duration) -> bool {
 async fn serve_equity(
     client: &AlpacaClient,
     updates: &Sender<Update>,
-    range: PortfolioRange,
+    range: EquityRange,
+    reporting: IntradayReporting,
     market_open: bool,
     refresh_secs: u64,
     force: bool,
-    memory: &mut HashMap<PortfolioRange, CachedEquity>,
+    memory: &mut HashMap<(EquityRange, IntradayReporting), CachedEquity>,
     disk: &EquityCache,
     account_id: &mut Option<String>,
 ) -> Step {
     let interval = quote_interval(market_open, refresh_secs);
+    let key = (range, reporting);
     if !force {
-        if let Some(cached) = memory.get(&range) {
+        if let Some(cached) = memory.get(&key) {
             let fresh = equity_is_fresh(cached.fetched_at, interval);
             let _ = updates
                 .send(Update::Equity {
@@ -721,9 +731,9 @@ async fn serve_equity(
                 return Step::Continue;
             }
         } else if let Some(scope) = equity_scope(client, account_id).await {
-            if let Some(cached) = disk.load(&scope, range) {
+            if let Some(cached) = disk.load(&scope, range, reporting) {
                 let fresh = equity_is_fresh(cached.fetched_at, interval);
-                memory.insert(range, cached.clone());
+                memory.insert(key, cached.clone());
                 let _ = updates
                     .send(Update::Equity {
                         range,
@@ -739,18 +749,19 @@ async fn serve_equity(
     }
 
     let _ = updates.send(Update::EquityLoading { range }).await;
-    fetch_equity(client, updates, range, memory, disk, account_id).await
+    fetch_equity(client, updates, range, reporting, memory, disk, account_id).await
 }
 
 async fn fetch_equity(
     client: &AlpacaClient,
     updates: &Sender<Update>,
-    range: PortfolioRange,
-    memory: &mut HashMap<PortfolioRange, CachedEquity>,
+    range: EquityRange,
+    reporting: IntradayReporting,
+    memory: &mut HashMap<(EquityRange, IntradayReporting), CachedEquity>,
     disk: &EquityCache,
     account_id: &mut Option<String>,
 ) -> Step {
-    match client.portfolio_history(range).await {
+    match client.portfolio_history(range, reporting).await {
         Ok(history) => {
             let fetched_at = Utc::now();
             if let Some(scope) = equity_scope(client, account_id).await {
@@ -759,7 +770,7 @@ async fn fetch_equity(
                 }
             }
             memory.insert(
-                range,
+                (range, reporting),
                 CachedEquity {
                     history: history.clone(),
                     fetched_at,

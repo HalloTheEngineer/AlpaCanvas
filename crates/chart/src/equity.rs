@@ -5,7 +5,7 @@
 //! formatted in UTC; intraday timestamps use New York time.
 
 use crate::{nice_step, Rect};
-use alpa_domain::{EquityPoint, PortfolioRange};
+use alpa_domain::{EquityPoint, EquityRange, PortfolioRange};
 use chrono::{DateTime, Utc};
 use chrono_tz::America::New_York;
 
@@ -73,7 +73,7 @@ pub fn layout(
     base_value: Option<f64>,
     width: f64,
     height: f64,
-    range: PortfolioRange,
+    range: EquityRange,
     daily: bool,
 ) -> EquityLayout {
     let plot_width = (width - LEFT - RIGHT).max(10.0);
@@ -187,17 +187,33 @@ pub fn layout(
     }
 }
 
-pub fn axis_time_label(time: DateTime<Utc>, range: PortfolioRange, daily: bool) -> String {
+pub fn axis_time_label(time: DateTime<Utc>, range: EquityRange, daily: bool) -> String {
     if daily {
-        return match range {
-            PortfolioRange::Year | PortfolioRange::All => time.format("%b %y").to_string(),
-            _ => time.format("%b %d").to_string(),
+        let long = match range {
+            EquityRange::Preset {
+                range: PortfolioRange::Year | PortfolioRange::All,
+            } => true,
+            EquityRange::Custom { start, end } => (end - start).num_days() > 365,
+            _ => false,
+        };
+        return if long {
+            time.format("%b %y").to_string()
+        } else {
+            time.format("%b %d").to_string()
         };
     }
     let et = time.with_timezone(&New_York);
-    match range {
-        PortfolioRange::Day => et.format("%H:%M").to_string(),
-        _ => et.format("%b %d").to_string(),
+    let intraday_time = match range {
+        EquityRange::Preset {
+            range: PortfolioRange::Day,
+        } => true,
+        EquityRange::Custom { start, end } => (end - start).num_days() <= 2,
+        _ => false,
+    };
+    if intraday_time {
+        et.format("%H:%M").to_string()
+    } else {
+        et.format("%b %d").to_string()
     }
 }
 
@@ -290,7 +306,7 @@ mod tests {
             Some(100.5),
             800.0,
             400.0,
-            PortfolioRange::Month,
+            EquityRange::preset(PortfolioRange::Month),
             false,
         );
         assert_eq!(layout.points.len(), 5);
@@ -304,7 +320,14 @@ mod tests {
     #[test]
     fn hit_testing_finds_nearest_point() {
         let points = points(&[100, 101, 102]);
-        let layout = layout(&points, None, 400.0, 300.0, PortfolioRange::Day, false);
+        let layout = layout(
+            &points,
+            None,
+            400.0,
+            300.0,
+            EquityRange::preset(PortfolioRange::Day),
+            false,
+        );
         let middle = &layout.points[1];
         assert_eq!(layout.index_at(middle.x, middle.y), Some(1));
         assert_eq!(layout.index_at(layout.plot.x - 1.0, middle.y), None);
@@ -314,8 +337,30 @@ mod tests {
     fn intraday_day_labels_show_time() {
         let time = DateTime::from_timestamp(1_763_704_800, 0).unwrap();
         assert_eq!(
-            axis_time_label(time, PortfolioRange::Day, false),
+            axis_time_label(time, EquityRange::preset(PortfolioRange::Day), false),
             time.with_timezone(&New_York).format("%H:%M").to_string()
+        );
+    }
+
+    #[test]
+    fn custom_range_labels_follow_the_span() {
+        let time = DateTime::from_timestamp(1_763_704_800, 0).unwrap();
+        let start = chrono::NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
+        let two_days = EquityRange::Custom {
+            start,
+            end: chrono::NaiveDate::from_ymd_opt(2026, 1, 2).unwrap(),
+        };
+        let month = EquityRange::Custom {
+            start,
+            end: chrono::NaiveDate::from_ymd_opt(2026, 1, 30).unwrap(),
+        };
+        assert_eq!(
+            axis_time_label(time, two_days, false),
+            time.with_timezone(&New_York).format("%H:%M").to_string()
+        );
+        assert_eq!(
+            axis_time_label(time, month, true),
+            time.format("%b %d").to_string()
         );
     }
 
@@ -323,15 +368,15 @@ mod tests {
     fn daily_labels_are_not_shifted_to_the_previous_evening() {
         let time = DateTime::from_timestamp(1_698_796_800, 0).unwrap();
         assert_eq!(
-            axis_time_label(time, PortfolioRange::Quarter, true),
+            axis_time_label(time, EquityRange::preset(PortfolioRange::Quarter), true),
             time.format("%b %d").to_string()
         );
         assert_ne!(
-            axis_time_label(time, PortfolioRange::Quarter, true),
+            axis_time_label(time, EquityRange::preset(PortfolioRange::Quarter), true),
             time.with_timezone(&New_York).format("%b %d").to_string()
         );
         assert_eq!(
-            axis_time_label(time, PortfolioRange::Year, true),
+            axis_time_label(time, EquityRange::preset(PortfolioRange::Year), true),
             time.format("%b %y").to_string()
         );
     }
