@@ -27,6 +27,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.4.0" date="2026-11-28">
+      <description>
+        <p>Add custom equity date ranges, cashflow-adjusted performance that excludes external transfers while retaining dividends and fees, and optional extended-hours reporting. The equity cache now keys ranges and reporting modes separately.</p>
+      </description>
+    </release>
     <release version="0.3.0" date="2026-11-28">
       <description>
         <p>Add an account equity history view with 1D to ALL ranges, crosshair detail, range P&amp;L, and a private account-scoped cache. Toggle it with Ctrl+E; inspect and clear equity cache data from settings or the CLI.</p>
