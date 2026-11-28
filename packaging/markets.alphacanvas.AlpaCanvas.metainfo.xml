@@ -27,6 +27,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.2.1" date="2026-11-28">
+      <description>
+        <p>Performance and offline-cache release: fewer API requests, market-aware polling, batched watchlist quotes, and a versioned historical-bar cache for instant startup.</p>
+      </description>
+    </release>
     <release version="0.2.0" date="2026-11-28">
       <description>
         <p>Desktop visual refresh: borderless window with custom chrome, trading-terminal theme, compact data tabs, richer chart styling, and watchlist quotes.</p>
