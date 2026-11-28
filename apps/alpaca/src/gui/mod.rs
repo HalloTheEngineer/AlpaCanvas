@@ -40,6 +40,9 @@ pub struct AppState {
     pub loading: bool,
 }
 
+type RemoveWatch = Rc<dyn Fn(&str)>;
+type MoveWatch = Rc<dyn Fn(&str, &str)>;
+
 #[derive(Clone)]
 struct WatchRow {
     row: ListBoxRow,
@@ -262,9 +265,100 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     watch.add_css_class("navigation-sidebar");
     let rows: Rc<RefCell<HashMap<String, WatchRow>>> = Rc::new(RefCell::new(HashMap::new()));
     let order: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(Vec::new()));
+
+    let remove_row: RemoveWatch = Rc::new({
+        let watch = watch.clone();
+        let rows = rows.clone();
+        let order = order.clone();
+        let state = state.clone();
+        let commands = state.borrow().commands.clone();
+        let options = login_options.clone();
+        move |symbol: &str| {
+            if order.borrow().len() <= 1 {
+                return;
+            }
+            let row = rows.borrow().get(symbol).map(|entry| entry.row.clone());
+            let Some(row) = row else {
+                return;
+            };
+            watch.remove(&row);
+            rows.borrow_mut().remove(symbol);
+            order.borrow_mut().retain(|value| value != symbol);
+            if state.borrow().selected.as_str() == symbol {
+                let first = order.borrow().first().cloned();
+                if let Some(first) = first {
+                    let first_row = rows.borrow().get(&first).map(|entry| entry.row.clone());
+                    if let Some(first_row) = first_row {
+                        watch.select_row(Some(&first_row));
+                    }
+                }
+            }
+            sync_watchlist(&order, &commands);
+            persist(&options, &order, &state);
+        }
+    });
+
+    let move_row: MoveWatch = Rc::new({
+        let watch = watch.clone();
+        let rows = rows.clone();
+        let order = order.clone();
+        let state = state.clone();
+        let commands = state.borrow().commands.clone();
+        let options = login_options.clone();
+        move |from: &str, to: &str| {
+            if from == to {
+                return;
+            }
+            let row = rows.borrow().get(from).map(|entry| entry.row.clone());
+            let Some(row) = row else {
+                return;
+            };
+            {
+                let mut order = order.borrow_mut();
+                if !reorder_symbols(&mut order, from, to) {
+                    return;
+                }
+            }
+            let position = order
+                .borrow()
+                .iter()
+                .position(|value| value == from)
+                .unwrap_or(0);
+            watch.remove(&row);
+            watch.insert(&row, position as i32);
+            let selected = state.borrow().selected.clone();
+            if let Some(selected_row) = rows.borrow().get(&selected).map(|entry| entry.row.clone())
+            {
+                watch.select_row(Some(&selected_row));
+            }
+            sync_watchlist(&order, &commands);
+            persist(&options, &order, &state);
+        }
+    });
+
     for symbol in &ui_state.watchlist {
-        add_watch_row(&watch, symbol, &rows, &order);
+        add_watch_row(&watch, symbol, &rows, &order, &remove_row, &move_row);
     }
+
+    {
+        let watch_for_keys = watch.clone();
+        let remove_for_keys = remove_row.clone();
+        let keys = gtk4::EventControllerKey::new();
+        keys.connect_key_pressed(move |_, key, _, _| {
+            if key == gtk4::gdk::Key::Delete {
+                if let Some(row) = watch_for_keys.selected_row() {
+                    let symbol = row.widget_name().to_string();
+                    if !symbol.is_empty() {
+                        remove_for_keys(&symbol);
+                    }
+                    return glib::Propagation::Stop;
+                }
+            }
+            glib::Propagation::Proceed
+        });
+        watch.add_controller(keys);
+    }
+
     {
         let commands = state.borrow().commands.clone();
         sync_watchlist(&order, &commands);
@@ -535,6 +629,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         let watch_for_positions = watch.clone();
         let rows_for_positions = rows.clone();
         let order_for_positions = order.clone();
+        let remove_for_positions = remove_row.clone();
+        let move_for_positions = move_row.clone();
         let commands_for_positions = state.borrow().commands.clone();
         positions_list.connect_row_selected(move |_, row| {
             let Some(row) = row else {
@@ -556,6 +652,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
                         &symbol,
                         &rows_for_positions,
                         &order_for_positions,
+                        &remove_for_positions,
+                        &move_for_positions,
                     );
                     sync_watchlist(&order_for_positions, &commands_for_positions);
                     row
@@ -569,6 +667,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         let watch_for_orders = watch.clone();
         let rows_for_orders = rows.clone();
         let order_for_orders = order.clone();
+        let remove_for_orders = remove_row.clone();
+        let move_for_orders = move_row.clone();
         let commands_for_orders = state.borrow().commands.clone();
         orders_list.connect_row_activated(move |_, row| {
             let symbol = row.widget_name().to_string();
@@ -587,6 +687,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
                         &symbol,
                         &rows_for_orders,
                         &order_for_orders,
+                        &remove_for_orders,
+                        &move_for_orders,
                     );
                     sync_watchlist(&order_for_orders, &commands_for_orders);
                     row
@@ -600,6 +702,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         let watch_for_search = watch.clone();
         let rows_for_search = rows.clone();
         let order_for_search = order.clone();
+        let remove_for_search = remove_row.clone();
+        let move_for_search = move_row.clone();
         let commands_for_search = state.borrow().commands.clone();
         search.connect_activate(move |entry| {
             let symbol = entry.text().trim().to_ascii_uppercase();
@@ -619,6 +723,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
                         &symbol,
                         &rows_for_search,
                         &order_for_search,
+                        &remove_for_search,
+                        &move_for_search,
                     );
                     sync_watchlist(&order_for_search, &commands_for_search);
                     row
@@ -845,11 +951,33 @@ fn stat(label: &str) -> (gtk4::Box, Label) {
     (container, value)
 }
 
+fn reorder_symbols(order: &mut Vec<String>, from: &str, to: &str) -> bool {
+    let Some(from_index) = order.iter().position(|value| value == from) else {
+        return false;
+    };
+    let Some(to_index) = order.iter().position(|value| value == to) else {
+        return false;
+    };
+    if from_index == to_index {
+        return false;
+    }
+    let item = order.remove(from_index);
+    let insert = if from_index < to_index {
+        to_index - 1
+    } else {
+        to_index
+    };
+    order.insert(insert, item);
+    true
+}
+
 fn add_watch_row(
     list: &ListBox,
     symbol: &str,
     rows: &Rc<RefCell<HashMap<String, WatchRow>>>,
     order: &Rc<RefCell<Vec<String>>>,
+    on_remove: &RemoveWatch,
+    on_move: &MoveWatch,
 ) -> ListBoxRow {
     let row = ListBoxRow::new();
     row.set_widget_name(symbol);
@@ -898,6 +1026,77 @@ fn add_watch_row(
             change,
         },
     );
+
+    {
+        let popover = gtk4::Popover::new();
+        popover.set_parent(&row);
+        popover.add_css_class("context-menu");
+        let content = gtk4::Box::new(Orientation::Vertical, 2);
+        content.set_margin_top(6);
+        content.set_margin_bottom(6);
+        content.set_margin_start(6);
+        content.set_margin_end(6);
+        let remove = Button::with_label(&format!("Remove {symbol}"));
+        remove.add_css_class("flat");
+        remove.set_halign(gtk4::Align::Fill);
+        let on_remove = on_remove.clone();
+        let symbol_owned = symbol.to_string();
+        let popover_for_click = popover.clone();
+        remove.connect_clicked(move |_| {
+            popover_for_click.popdown();
+            on_remove(&symbol_owned);
+        });
+        content.append(&remove);
+        popover.set_child(Some(&content));
+
+        let gesture = gtk4::GestureClick::new();
+        gesture.set_button(3);
+        let popover_for_menu = popover.clone();
+        gesture.connect_pressed(move |gesture, _, x, y| {
+            if gesture.current_button() == 3 {
+                popover_for_menu
+                    .set_pointing_to(Some(&gtk4::gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+                popover_for_menu.popup();
+            }
+        });
+        row.add_controller(gesture);
+    }
+
+    {
+        let source = gtk4::DragSource::new();
+        source.set_actions(gtk4::gdk::DragAction::MOVE);
+        let drag_symbol = symbol.to_string();
+        source.connect_prepare(move |_, _, _| {
+            Some(gtk4::gdk::ContentProvider::for_value(
+                &drag_symbol.to_value(),
+            ))
+        });
+        row.add_controller(source);
+
+        let target = gtk4::DropTarget::new(String::static_type(), gtk4::gdk::DragAction::MOVE);
+        let target_symbol = symbol.to_string();
+        let on_move = on_move.clone();
+        let row_for_enter = row.clone();
+        target.connect_enter(move |_, _, _| {
+            row_for_enter.add_css_class("drop-target");
+            gtk4::gdk::DragAction::MOVE
+        });
+        let row_for_leave = row.clone();
+        target.connect_leave(move |_| {
+            row_for_leave.remove_css_class("drop-target");
+        });
+        target.connect_drop(move |_, value, _, _| {
+            if let Ok(source) = value.get::<String>() {
+                if source != target_symbol {
+                    on_move(&source, &target_symbol);
+                    return true;
+                }
+            }
+            false
+        });
+        row.add_controller(target);
+    }
+
     row
 }
 
@@ -1407,4 +1606,28 @@ fn set_connection(label: &Label, status: &StreamState) {
     };
     label.set_markup(&format!("<span foreground=\"{color}\">{text}</span>"));
     label.set_tooltip_text(Some(&tooltip));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::reorder_symbols;
+
+    #[test]
+    fn reorder_moves_symbol_before_target() {
+        let mut order = vec!["SPY".to_string(), "QQQ".to_string(), "AAPL".to_string()];
+        assert!(reorder_symbols(&mut order, "SPY", "AAPL"));
+        assert_eq!(order, vec!["QQQ", "SPY", "AAPL"]);
+
+        let mut order = vec!["SPY".to_string(), "QQQ".to_string(), "AAPL".to_string()];
+        assert!(reorder_symbols(&mut order, "AAPL", "SPY"));
+        assert_eq!(order, vec!["AAPL", "SPY", "QQQ"]);
+    }
+
+    #[test]
+    fn reorder_ignores_unknown_or_same_symbols() {
+        let mut order = vec!["SPY".to_string(), "QQQ".to_string()];
+        assert!(!reorder_symbols(&mut order, "SPY", "SPY"));
+        assert!(!reorder_symbols(&mut order, "AMD", "SPY"));
+        assert_eq!(order, vec!["SPY", "QQQ"]);
+    }
 }

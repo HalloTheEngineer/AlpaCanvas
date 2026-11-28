@@ -117,6 +117,7 @@ On a headless machine, bare `alpa` prints the command list instead.
 - Set `ALPA_NATIVE_DECORATIONS=1` to use the desktop's native title bar
 - Sign in from the title bar with API keys or browser OAuth
 - Watchlist rows show last price and daily change
+- Drag watchlist rows to reorder; press Delete or right-click to remove
 - OAuth profiles show `● REST 20s` and refresh every 20 seconds
 - Watchlist with symbol search (press Enter to add)
 - Candlesticks and volume for 1Min / 5Min / 15Min / 1Hour / 1Day

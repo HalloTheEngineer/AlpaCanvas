@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Remove watchlist symbols with Delete or the right-click menu, and drag rows
+  to reorder them. The new order is persisted immediately.
+
+
 ## 0.2.2 — 2026-11-28
 
 ### Added
