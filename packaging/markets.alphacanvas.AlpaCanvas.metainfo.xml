@@ -27,6 +27,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.3.0" date="2026-11-28">
+      <description>
+        <p>Add an account equity history view with 1D to ALL ranges, crosshair detail, range P&amp;L, and a private account-scoped cache. Toggle it with Ctrl+E; inspect and clear equity cache data from settings or the CLI.</p>
+      </description>
+    </release>
     <release version="0.2.4" date="2026-11-28">
       <description>
         <p>Keyboard shortcuts and an in-app settings dialog: choose the IEX or SIP feed, adjust refresh cadence, inspect and clear the bar cache, and view the shortcut reference.</p>
