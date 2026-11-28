@@ -3,8 +3,10 @@
 mod chart_widget;
 pub mod engine;
 mod login;
+mod state;
 
-use self::engine::{Command, Snapshot, StreamState, Update, DEFAULT_SYMBOL, DEFAULT_TIMEFRAME};
+use self::engine::{Command, Snapshot, StreamState, Update};
+use self::state as ui_state;
 use alpa_client::{Backend, EnvSnapshot, Error, ResolveOptions};
 use alpa_domain::{Bar, Order, OrderStatus, Position, Timeframe};
 use gtk4::gdk::prelude::ToplevelExt;
@@ -65,6 +67,7 @@ struct Ui {
     connection: Label,
     warning: Label,
     rows: Rc<RefCell<HashMap<String, WatchRow>>>,
+    order: Rc<RefCell<Vec<String>>>,
 }
 
 pub fn run(options: GuiOptions) -> Result<(), Error> {
@@ -107,11 +110,15 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     window.set_decorated(!borderless);
     window.add_css_class("app-window");
 
+    let ui_state = ui_state::load(&resolve);
+    let initial_symbol = ui_state.selected.clone();
+    let initial_timeframe = ui_state.timeframe;
+
     let login_options = resolve.clone();
-    let (updates, commands) = engine::spawn(resolve);
+    let (updates, commands) = engine::spawn(resolve, initial_symbol.clone(), initial_timeframe);
     let state = Rc::new(RefCell::new(AppState {
-        selected: DEFAULT_SYMBOL.to_string(),
-        timeframe: DEFAULT_TIMEFRAME,
+        selected: initial_symbol.clone(),
+        timeframe: initial_timeframe,
         bars: HashMap::new(),
         visible: 140,
         offset: 0,
@@ -254,12 +261,20 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     watch.set_selection_mode(gtk4::SelectionMode::Single);
     watch.add_css_class("navigation-sidebar");
     let rows: Rc<RefCell<HashMap<String, WatchRow>>> = Rc::new(RefCell::new(HashMap::new()));
-    for symbol in ["SPY", "QQQ", "AAPL", "MSFT", "NVDA", "TSLA", "AMD", "META"] {
-        add_watch_row(&watch, symbol, &rows);
+    let order: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(Vec::new()));
+    for symbol in &ui_state.watchlist {
+        add_watch_row(&watch, symbol, &rows, &order);
     }
     {
         let commands = state.borrow().commands.clone();
-        sync_watchlist(&rows, &commands);
+        sync_watchlist(&order, &commands);
+    }
+    if let Some(row) = rows
+        .borrow()
+        .get(&initial_symbol)
+        .map(|entry| entry.row.clone())
+    {
+        watch.select_row(Some(&row));
     }
 
     let sidebar_title = Label::new(Some("WATCHLIST"));
@@ -280,7 +295,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     sidebar.append(&sidebar_title);
     sidebar.append(&watch_scroll);
 
-    let symbol_label = Label::new(Some(DEFAULT_SYMBOL));
+    let symbol_label = Label::new(Some(&initial_symbol));
     symbol_label.add_css_class("title-3");
     symbol_label.add_css_class("chart-symbol");
     symbol_label.set_xalign(0.0);
@@ -308,6 +323,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
 
         let st = state.clone();
         let chart_for_tf = chart.clone();
+        let options_for_tf = login_options.clone();
+        let order_for_tf = order.clone();
         button.connect_toggled(move |button| {
             if !button.is_active() {
                 return;
@@ -326,6 +343,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
             });
             drop(state);
             chart_for_tf.queue_draw();
+            persist(&options_for_tf, &order_for_tf, &st);
         });
         tf_buttons.push((timeframe, button.clone()));
         tf_box.append(&button);
@@ -333,7 +351,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
 
     if let Some((_, button)) = tf_buttons
         .iter()
-        .find(|(timeframe, _)| *timeframe == DEFAULT_TIMEFRAME)
+        .find(|(timeframe, _)| *timeframe == initial_timeframe)
     {
         button.set_active(true);
     }
@@ -487,6 +505,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         let st = state.clone();
         let chart_for_select = chart.clone();
         let symbol_for_select = symbol_label.clone();
+        let options_for_select = login_options.clone();
+        let order_for_select = order.clone();
         watch.connect_row_selected(move |_, row| {
             let Some(row) = row else {
                 return;
@@ -507,12 +527,14 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
             drop(state);
             symbol_for_select.set_text(&symbol);
             chart_for_select.queue_draw();
+            persist(&options_for_select, &order_for_select, &st);
         });
     }
 
     {
         let watch_for_positions = watch.clone();
         let rows_for_positions = rows.clone();
+        let order_for_positions = order.clone();
         let commands_for_positions = state.borrow().commands.clone();
         positions_list.connect_row_selected(move |_, row| {
             let Some(row) = row else {
@@ -529,8 +551,13 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
             let watch_row = match existing {
                 Some(row) => row,
                 None => {
-                    let row = add_watch_row(&watch_for_positions, &symbol, &rows_for_positions);
-                    sync_watchlist(&rows_for_positions, &commands_for_positions);
+                    let row = add_watch_row(
+                        &watch_for_positions,
+                        &symbol,
+                        &rows_for_positions,
+                        &order_for_positions,
+                    );
+                    sync_watchlist(&order_for_positions, &commands_for_positions);
                     row
                 }
             };
@@ -541,6 +568,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     {
         let watch_for_orders = watch.clone();
         let rows_for_orders = rows.clone();
+        let order_for_orders = order.clone();
         let commands_for_orders = state.borrow().commands.clone();
         orders_list.connect_row_activated(move |_, row| {
             let symbol = row.widget_name().to_string();
@@ -554,8 +582,13 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
             let watch_row = match existing {
                 Some(row) => row,
                 None => {
-                    let row = add_watch_row(&watch_for_orders, &symbol, &rows_for_orders);
-                    sync_watchlist(&rows_for_orders, &commands_for_orders);
+                    let row = add_watch_row(
+                        &watch_for_orders,
+                        &symbol,
+                        &rows_for_orders,
+                        &order_for_orders,
+                    );
+                    sync_watchlist(&order_for_orders, &commands_for_orders);
                     row
                 }
             };
@@ -566,6 +599,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     {
         let watch_for_search = watch.clone();
         let rows_for_search = rows.clone();
+        let order_for_search = order.clone();
         let commands_for_search = state.borrow().commands.clone();
         search.connect_activate(move |entry| {
             let symbol = entry.text().trim().to_ascii_uppercase();
@@ -580,8 +614,13 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
             let row = match existing {
                 Some(row) => row,
                 None => {
-                    let row = add_watch_row(&watch_for_search, &symbol, &rows_for_search);
-                    sync_watchlist(&rows_for_search, &commands_for_search);
+                    let row = add_watch_row(
+                        &watch_for_search,
+                        &symbol,
+                        &rows_for_search,
+                        &order_for_search,
+                    );
+                    sync_watchlist(&order_for_search, &commands_for_search);
                     row
                 }
             };
@@ -640,18 +679,14 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
 
     {
         let commands = state.borrow().commands.clone();
+        let options = login_options.clone();
+        let order = order.clone();
+        let st = state.clone();
         window.connect_close_request(move |_| {
+            persist(&options, &order, &st);
             let _ = commands.try_send(Command::Stop);
             glib::Propagation::Proceed
         });
-    }
-
-    let default_row = rows
-        .borrow()
-        .get(DEFAULT_SYMBOL)
-        .map(|entry| entry.row.clone());
-    if let Some(row) = default_row {
-        watch.select_row(Some(&row));
     }
 
     let ui = Ui {
@@ -674,6 +709,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         connection,
         warning,
         rows: rows.clone(),
+        order: order.clone(),
     };
 
     let state_for_updates = state.clone();
@@ -813,6 +849,7 @@ fn add_watch_row(
     list: &ListBox,
     symbol: &str,
     rows: &Rc<RefCell<HashMap<String, WatchRow>>>,
+    order: &Rc<RefCell<Vec<String>>>,
 ) -> ListBoxRow {
     let row = ListBoxRow::new();
     row.set_widget_name(symbol);
@@ -847,6 +884,12 @@ fn add_watch_row(
 
     row.set_child(Some(&grid));
     list.append(&row);
+    {
+        let mut order = order.borrow_mut();
+        if !order.iter().any(|existing| existing == symbol) {
+            order.push(symbol.to_string());
+        }
+    }
     rows.borrow_mut().insert(
         symbol.to_string(),
         WatchRow {
@@ -858,12 +901,21 @@ fn add_watch_row(
     row
 }
 
-fn sync_watchlist(
-    rows: &Rc<RefCell<HashMap<String, WatchRow>>>,
-    commands: &async_channel::Sender<Command>,
-) {
-    let symbols = rows.borrow().keys().cloned().collect();
+fn sync_watchlist(order: &Rc<RefCell<Vec<String>>>, commands: &async_channel::Sender<Command>) {
+    let symbols = order.borrow().clone();
     let _ = commands.try_send(Command::SetWatchlist { symbols });
+}
+
+fn persist(
+    options: &ResolveOptions,
+    order: &Rc<RefCell<Vec<String>>>,
+    state: &Rc<RefCell<AppState>>,
+) {
+    let state = state.borrow();
+    let symbols = order.borrow().clone();
+    if let Err(error) = ui_state::save(options, &symbols, &state.selected, state.timeframe) {
+        tracing::warn!(%error, "saving desktop state failed");
+    }
 }
 
 fn set_watch_quote(
@@ -919,7 +971,7 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
             }
             ui.subtitle.set_text(&format!("{mode} · {source}"));
             let commands = state.borrow().commands.clone();
-            sync_watchlist(&ui.rows, &commands);
+            sync_watchlist(&ui.order, &commands);
         }
         Update::Loading { symbol, timeframe } => {
             state.borrow_mut().loading = true;

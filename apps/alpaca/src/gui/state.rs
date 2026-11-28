@@ -1,0 +1,285 @@
+//! Non-secret desktop state: watchlist, selected symbol, and timeframe.
+
+use super::engine::{DEFAULT_SYMBOL, DEFAULT_TIMEFRAME};
+use alpa_client::{Paths, ResolveOptions};
+use alpa_domain::Timeframe;
+use serde::{Deserialize, Serialize};
+use std::{
+    fs,
+    io::{self, Write},
+    path::Path,
+};
+use tracing::warn;
+
+pub const DEFAULT_SYMBOLS: &[&str] = &["SPY", "QQQ", "AAPL", "MSFT", "NVDA", "TSLA", "AMD", "META"];
+const MAX_SYMBOLS: usize = 64;
+const SUPPORTED_TIMEFRAMES: [Timeframe; 5] = [
+    Timeframe::Min1,
+    Timeframe::Min5,
+    Timeframe::Min15,
+    Timeframe::Hour1,
+    Timeframe::Day1,
+];
+
+#[derive(Clone, Debug)]
+pub struct UiState {
+    pub watchlist: Vec<String>,
+    pub selected: String,
+    pub timeframe: Timeframe,
+}
+
+impl Default for UiState {
+    fn default() -> Self {
+        let watchlist = DEFAULT_SYMBOLS
+            .iter()
+            .map(|symbol| symbol.to_string())
+            .collect::<Vec<_>>();
+        Self {
+            watchlist,
+            selected: DEFAULT_SYMBOL.to_string(),
+            timeframe: DEFAULT_TIMEFRAME,
+        }
+    }
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct UiFile {
+    #[serde(default)]
+    watchlist: Vec<String>,
+    #[serde(default)]
+    selected: Option<String>,
+    #[serde(default)]
+    timeframe: Option<String>,
+}
+
+pub fn load(options: &ResolveOptions) -> UiState {
+    let paths = Paths::discover(options.config_dir.clone(), options.env.config_dir.clone());
+    let path = paths.root().join("ui.toml");
+    let raw = match fs::read_to_string(&path) {
+        Ok(raw) => raw,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return UiState::default(),
+        Err(error) => {
+            warn!(%error, path = %path.display(), "could not read desktop state");
+            return UiState::default();
+        }
+    };
+    let file = match toml::from_str::<UiFile>(&raw) {
+        Ok(file) => file,
+        Err(error) => {
+            warn!(%error, path = %path.display(), "ignoring malformed desktop state");
+            return UiState::default();
+        }
+    };
+
+    let mut state = UiState::default();
+    let watchlist = normalize(file.watchlist);
+    if !watchlist.is_empty() {
+        state.watchlist = watchlist;
+    }
+    state.selected = file
+        .selected
+        .map(|symbol| symbol.trim().to_ascii_uppercase())
+        .filter(|symbol| state.watchlist.contains(symbol))
+        .unwrap_or_else(|| state.watchlist[0].clone());
+    if let Some(timeframe) = file.timeframe {
+        if let Ok(timeframe) = timeframe.parse::<Timeframe>() {
+            if SUPPORTED_TIMEFRAMES.contains(&timeframe) {
+                state.timeframe = timeframe;
+            }
+        }
+    }
+    state
+}
+
+pub fn save(
+    options: &ResolveOptions,
+    symbols: &[String],
+    selected: &str,
+    timeframe: Timeframe,
+) -> Result<(), String> {
+    let paths = Paths::discover(options.config_dir.clone(), options.env.config_dir.clone());
+    paths.ensure().map_err(|error| error.to_string())?;
+
+    let mut watchlist = normalize(symbols.to_vec());
+    if watchlist.is_empty() {
+        watchlist = UiState::default().watchlist;
+    }
+    let selected = selected.trim().to_ascii_uppercase();
+    let selected = if watchlist.contains(&selected) {
+        selected
+    } else {
+        watchlist[0].clone()
+    };
+
+    let timeframe = if SUPPORTED_TIMEFRAMES.contains(&timeframe) {
+        timeframe
+    } else {
+        DEFAULT_TIMEFRAME
+    };
+    let file = UiFile {
+        watchlist,
+        selected: Some(selected),
+        timeframe: Some(timeframe.as_api().to_string()),
+    };
+    let body = toml::to_string(&file).map_err(|error| error.to_string())?;
+    let path = paths.root().join("ui.toml");
+    write_atomic(&path, body.as_bytes()).map_err(|error| error.to_string())
+}
+
+fn normalize(symbols: Vec<String>) -> Vec<String> {
+    let mut output = Vec::new();
+    for symbol in symbols {
+        let symbol = symbol.trim().to_ascii_uppercase();
+        if symbol.is_empty()
+            || symbol.len() > 16
+            || !symbol.chars().all(|character| {
+                character.is_ascii_alphanumeric() || matches!(character, '.' | '-')
+            })
+        {
+            continue;
+        }
+        if !output.contains(&symbol) {
+            output.push(symbol);
+        }
+        if output.len() >= MAX_SYMBOLS {
+            break;
+        }
+    }
+    output
+}
+
+fn write_atomic(path: &Path, body: &[u8]) -> io::Result<()> {
+    let temporary = path.with_file_name("ui.toml.tmp");
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(&temporary)?;
+        file.write_all(body)?;
+        file.sync_all()?;
+        fs::set_permissions(&temporary, fs::Permissions::from_mode(0o600))?;
+    }
+
+    #[cfg(not(unix))]
+    {
+        let mut file = fs::File::create(&temporary)?;
+        file.write_all(body)?;
+        file.sync_all()?;
+    }
+
+    if let Err(error) = fs::rename(&temporary, path) {
+        let _ = fs::remove_file(&temporary);
+        return Err(error);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use alpa_client::{Backend, EnvSnapshot};
+    use std::path::PathBuf;
+
+    fn options(dir: &std::path::Path) -> ResolveOptions {
+        ResolveOptions {
+            profile: None,
+            config_dir: Some(PathBuf::from(dir)),
+            backend: Backend::File,
+            env: EnvSnapshot::default(),
+        }
+    }
+
+    #[test]
+    fn round_trips_watchlist_selection_and_timeframe() {
+        let dir = tempfile::tempdir().unwrap();
+        let options = options(dir.path());
+        save(
+            &options,
+            &["SPY".into(), "QQQ".into(), "AAPL".into()],
+            "QQQ",
+            Timeframe::Hour1,
+        )
+        .unwrap();
+
+        let state = load(&options);
+        assert_eq!(state.watchlist, vec!["SPY", "QQQ", "AAPL"]);
+        assert_eq!(state.selected, "QQQ");
+        assert_eq!(state.timeframe, Timeframe::Hour1);
+    }
+
+    #[test]
+    fn malformed_state_falls_back_to_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        let options = options(dir.path());
+        std::fs::write(dir.path().join("ui.toml"), "not = [valid").unwrap();
+        let state = load(&options);
+        assert_eq!(state.watchlist, UiState::default().watchlist);
+        assert_eq!(state.selected, DEFAULT_SYMBOL);
+        assert_eq!(state.timeframe, DEFAULT_TIMEFRAME);
+    }
+
+    #[test]
+    fn invalid_and_duplicate_symbols_are_dropped() {
+        let dir = tempfile::tempdir().unwrap();
+        let options = options(dir.path());
+        save(
+            &options,
+            &[
+                " spy ".into(),
+                "SPY".into(),
+                "BAD SYMBOL".into(),
+                "BTC/USD".into(),
+                "".into(),
+            ],
+            "SPY",
+            Timeframe::Day1,
+        )
+        .unwrap();
+        let state = load(&options);
+        assert_eq!(state.watchlist, vec!["SPY"]);
+    }
+
+    #[test]
+    fn missing_selection_falls_back_to_first_symbol() {
+        let dir = tempfile::tempdir().unwrap();
+        let options = options(dir.path());
+        save(
+            &options,
+            &["SPY".into(), "QQQ".into()],
+            "AAPL",
+            Timeframe::Day1,
+        )
+        .unwrap();
+        let state = load(&options);
+        assert_eq!(state.selected, "SPY");
+    }
+
+    #[test]
+    fn unsupported_timeframe_falls_back_to_default() {
+        let dir = tempfile::tempdir().unwrap();
+        let options = options(dir.path());
+        save(&options, &["SPY".into()], "SPY", Timeframe::Week1).unwrap();
+        let state = load(&options);
+        assert_eq!(state.timeframe, DEFAULT_TIMEFRAME);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn state_file_is_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let options = options(dir.path());
+        save(&options, &["SPY".into()], "SPY", Timeframe::Day1).unwrap();
+        let mode = std::fs::metadata(dir.path().join("ui.toml"))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o600);
+    }
+}

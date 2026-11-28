@@ -11,6 +11,8 @@
 - Cache historical bars on disk with atomic writes, TTLs, and a 50 MB / 256-file
   limit; load cached charts immediately at startup. Add
   `alpa cache path|stats|clear|prune`.
+- Persist the watchlist order, selected symbol, and timeframe in
+  `~/.config/alpa/ui.toml`, and start the engine on the saved symbol/timeframe.
 
 ## 0.2.0 — 2026-11-28
 

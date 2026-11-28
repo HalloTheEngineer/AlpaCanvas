@@ -42,9 +42,11 @@ dependencies = [
  "pangocairo",
  "rpassword",
  "rust_decimal",
+ "serde",
  "serde_json",
  "tempfile",
  "tokio",
+ "toml",
  "tracing",
  "tracing-subscriber",
 ]

@@ -179,6 +179,8 @@ exercises authentication failures.
 - Historical bars are cached under `~/.cache/alpacanvas/bars` (respects
   `XDG_CACHE_HOME`), pruned to 256 files / 50 MB. Manage it with
   `alpa cache path|stats|clear|prune`. See [`docs/cache.md`](docs/cache.md).
+- The watchlist, selected symbol, and timeframe are stored in
+  `~/.config/alpa/ui.toml` (non-secret, `0600`).
 
 See [`docs/auth.md`](docs/auth.md) for the auth design and
 [`docs/oauth.md`](docs/oauth.md) for OAuth setup, limits, and troubleshooting.

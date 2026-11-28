@@ -129,7 +129,11 @@ struct CachedSeries {
 
 /// Start the engine thread. The returned receiver is consumed on the GTK main
 /// thread with `glib::spawn_future_local`.
-pub fn spawn(options: ResolveOptions) -> (Receiver<Update>, Sender<Command>) {
+pub fn spawn(
+    options: ResolveOptions,
+    initial_symbol: String,
+    initial_timeframe: Timeframe,
+) -> (Receiver<Update>, Sender<Command>) {
     let (update_tx, update_rx) = async_channel::unbounded();
     let (command_tx, command_rx) = async_channel::unbounded();
 
@@ -148,14 +152,26 @@ pub fn spawn(options: ResolveOptions) -> (Receiver<Update>, Sender<Command>) {
                     return;
                 }
             };
-            runtime.block_on(run(options, update_tx, command_rx));
+            runtime.block_on(run(
+                options,
+                update_tx,
+                command_rx,
+                initial_symbol,
+                initial_timeframe,
+            ));
         })
         .expect("failed to spawn the engine thread");
 
     (update_rx, command_tx)
 }
 
-async fn run(options: ResolveOptions, updates: Sender<Update>, commands: Receiver<Command>) {
+async fn run(
+    options: ResolveOptions,
+    updates: Sender<Update>,
+    commands: Receiver<Command>,
+    initial_symbol: String,
+    initial_timeframe: Timeframe,
+) {
     'session: loop {
         let auth = match Auth::resolve(&options) {
             Ok(auth) => auth,
@@ -197,7 +213,15 @@ async fn run(options: ResolveOptions, updates: Sender<Update>, commands: Receive
             }
         };
 
-        match session(&client, &updates, &commands).await {
+        match session(
+            &client,
+            &updates,
+            &commands,
+            initial_symbol.clone(),
+            initial_timeframe,
+        )
+        .await
+        {
             Outcome::Retry => continue 'session,
             Outcome::Stop => return,
         }
@@ -208,9 +232,11 @@ async fn session(
     client: &AlpacaClient,
     updates: &Sender<Update>,
     commands: &Receiver<Command>,
+    initial_symbol: String,
+    initial_timeframe: Timeframe,
 ) -> Outcome {
-    let mut symbol = DEFAULT_SYMBOL.to_string();
-    let mut timeframe = DEFAULT_TIMEFRAME;
+    let mut symbol = initial_symbol;
+    let mut timeframe = initial_timeframe;
     let mut watchlist: Vec<String> = Vec::new();
     let mut cache: HashMap<(String, Timeframe), CachedSeries> = HashMap::new();
     let disk_cache = BarsCache::discover();
