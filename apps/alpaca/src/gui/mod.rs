@@ -176,21 +176,6 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     drag_handle.add_css_class("title-drag");
     drag_handle.set_hexpand(true);
     drag_handle.set_child(Some(&drag_box));
-    {
-        let window = window.clone();
-        let double_click = gtk4::GestureClick::new();
-        double_click.connect_pressed(move |gesture, n_press, _, _| {
-            if n_press == 2 {
-                if window.is_maximized() {
-                    window.unmaximize();
-                } else {
-                    window.maximize();
-                }
-                let _ = gesture.set_state(gtk4::EventSequenceState::Claimed);
-            }
-        });
-        drag_handle.add_controller(double_click);
-    }
 
     let topbar = gtk4::Box::new(Orientation::Horizontal, 10);
     topbar.add_css_class("topbar");
