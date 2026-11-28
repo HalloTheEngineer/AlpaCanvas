@@ -121,6 +121,13 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         loading: true,
     }));
 
+    {
+        let commands = state.borrow().commands.clone();
+        window.connect_is_active_notify(move |window| {
+            let _ = commands.try_send(Command::SetActive(window.is_active()));
+        });
+    }
+
     let chart = chart_widget::build(state.clone());
 
     let title = Label::new(Some("AlpaCanvas"));

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Reuse cached chart series when switching back to a symbol/timeframe, with timeframe-aware freshness.
+- Reconcile with the latest bars instead of refetching full history every cycle; full history refreshes every five minutes.
+- Slow polling when the market is closed and pause periodic polling while the window is inactive.
+- Batch watchlist quotes into one multi-symbol request instead of one request per symbol.
+
 ## 0.2.0 — 2026-11-28
 
 ### Changed

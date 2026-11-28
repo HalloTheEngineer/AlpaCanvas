@@ -85,6 +85,29 @@ def _parse_time(value):
         return None
 
 
+def select_bars(symbol, qs):
+    limit = int(qs.get("limit", ["100"])[0])
+    start_raw = qs.get("start", [None])[0]
+    end_raw = qs.get("end", [None])[0]
+    symbol_bars = BARS_BY_SYMBOL.get(symbol, DEFAULT_BARS)
+    if start_raw is None and end_raw is None:
+        # Alpaca defaults start to the beginning of the current day, so a
+        # range-less request returns only the latest bar.
+        return symbol_bars[-1:]
+    start_dt = _parse_time(start_raw) if start_raw else None
+    end_dt = _parse_time(end_raw) if end_raw else None
+    filtered = [
+        bar for bar in symbol_bars
+        if (start_dt is None or _parse_time(bar["t"]) >= start_dt)
+        and (end_dt is None or _parse_time(bar["t"]) <= end_dt)
+    ]
+    if qs.get("sort", ["asc"])[0] == "desc":
+        # Newest first, matching Alpaca's descending order.
+        return list(reversed(filtered[-limit:]))
+    # Earliest first, matching Alpaca's ascending order.
+    return filtered[:limit]
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         print("REQ", self.path, flush=True)
@@ -150,33 +173,17 @@ class Handler(BaseHTTPRequestHandler):
             body = {"timestamp": now.isoformat().replace("+00:00", "Z"), "is_open": True,
                     "next_open": now.isoformat().replace("+00:00", "Z"),
                     "next_close": (now + datetime.timedelta(hours=6)).isoformat().replace("+00:00", "Z")}
+        elif parsed.path == "/v2/stocks/bars":
+            qs = parse_qs(parsed.query)
+            symbols = [s for s in qs.get("symbols", [""])[0].split(",") if s]
+            body = {
+                "bars": {symbol: select_bars(symbol, qs) for symbol in symbols},
+                "next_page_token": None,
+            }
         elif "/bars" in parsed.path:
             symbol = parsed.path.split("/")[3]
             qs = parse_qs(parsed.query)
-            limit = int(qs.get("limit", ["100"])[0])
-            start_raw = qs.get("start", [None])[0]
-            end_raw = qs.get("end", [None])[0]
-            symbol_bars = BARS_BY_SYMBOL.get(symbol, DEFAULT_BARS)
-            selected = symbol_bars
-            if start_raw is None and end_raw is None:
-                # Alpaca defaults start to the beginning of the current day, so
-                # a range-less request returns only the latest bar.
-                selected = symbol_bars[-1:]
-            else:
-                start_dt = _parse_time(start_raw) if start_raw else None
-                end_dt = _parse_time(end_raw) if end_raw else None
-                filtered = [
-                    bar for bar in symbol_bars
-                    if (start_dt is None or _parse_time(bar["t"]) >= start_dt)
-                    and (end_dt is None or _parse_time(bar["t"]) <= end_dt)
-                ]
-                if qs.get("sort", ["asc"])[0] == "desc":
-                    # Newest first, matching Alpaca's descending order.
-                    selected = list(reversed(filtered[-limit:]))
-                else:
-                    # Earliest first, matching Alpaca's ascending order.
-                    selected = filtered[:limit]
-            body = {"bars": selected, "symbol": symbol, "next_page_token": None}
+            body = {"bars": select_bars(symbol, qs), "symbol": symbol, "next_page_token": None}
         else:
             body = {}
         self.send_json(200, body)
