@@ -45,6 +45,23 @@ impl AsRef<str> for Symbol {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Asset {
+    pub symbol: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default, rename = "class")]
+    pub asset_class: String,
+    #[serde(default)]
+    pub exchange: String,
+    #[serde(default)]
+    pub status: String,
+    #[serde(default)]
+    pub tradable: bool,
+    #[serde(default)]
+    pub fractionable: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Account {
     pub id: String,

@@ -10,8 +10,8 @@ pub mod portfolio;
 
 pub use market::{Adjustment, Feed, Timeframe};
 pub use models::{
-    Account, Bar, BarsResponse, Clock, Order, OrderStatus, OrderStatusFilter, OrderType, Position,
-    Side, Symbol,
+    Account, Asset, Bar, BarsResponse, Clock, Order, OrderStatus, OrderStatusFilter, OrderType,
+    Position, Side, Symbol,
 };
 pub use portfolio::{
     BenchmarkSeries, DailyReturn, Drawdown, EquityPoint, EquityRange, IntradayReporting,

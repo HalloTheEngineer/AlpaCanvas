@@ -1,8 +1,8 @@
 //! Cairo candlestick renderer and pointer interaction.
 
 use super::drawings::{
-    self, fibonacci_y, hit_test, level_price, Drawing, DrawingDraft, DrawingDrag, DrawingGeometry,
-    DrawingKind, DrawingPoint, DrawingStyle, DrawingTool,
+    self, drawing_handles, fibonacci_y, hit_test, level_price, DragHandle, Drawing, DrawingDraft,
+    DrawingDrag, DrawingGeometry, DrawingKind, DrawingPoint, DrawingStyle, DrawingTool,
 };
 use super::{AppState, MeasureState};
 use alpa_chart::{
@@ -154,20 +154,22 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
             let symbol = state.selected.clone();
             let timeframe = state.timeframe;
             if state.drawing_tool == DrawingTool::Cursor && state.measure.is_none() {
-                if let Some(index) = drawing_hit_at(
+                if let Some((index, handle)) = drawing_grab_at(
                     &state,
                     area_begin.width() as f64,
                     area_begin.height() as f64,
                     x,
                     y,
                 ) {
-                    tracing::debug!(index, "drawing drag start");
+                    tracing::debug!(index, ?handle, "drawing drag start");
                     let before = state.drawings.get(&symbol, timeframe).to_vec();
                     state.selected_drawing = Some(index);
                     state.drawing_drag = Some(DrawingDrag {
+                        start_x: x,
                         start_y: y,
                         before,
                         index,
+                        handle,
                     });
                     drop(state);
                     area_begin.queue_draw();
@@ -183,6 +185,9 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
             let symbol = state.selected.clone();
             let timeframe = state.timeframe;
             if let Some(active) = state.drawing_drag.clone() {
+                if dx.abs() < 0.5 && dy.abs() < 0.5 {
+                    return;
+                }
                 let key = (symbol.clone(), timeframe);
                 let moved = {
                     let Some(all) = state.bars.get(&key) else {
@@ -201,31 +206,98 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                         area_update.height() as f64,
                         timeframe,
                     );
-                    let price_delta =
-                        layout.y_to_price(active.start_y + dy) - layout.y_to_price(active.start_y);
-                    let index_delta = (dx / layout.slot.max(1.0)).round() as isize;
-                    let lo = layout.lo;
-                    let hi = layout.hi;
-                    let Some(mut drawing) = state
-                        .drawings
-                        .get(&symbol, timeframe)
-                        .get(active.index)
-                        .cloned()
-                    else {
+                    let Some(original) = active.before.get(active.index).cloned() else {
                         return;
                     };
-                    if drawing.kind == DrawingKind::Horizontal {
-                        drawing.start.price = (drawing.start.price + price_delta).clamp(lo, hi);
-                        drawing.end.price = drawing.start.price;
-                    } else {
-                        for point in [&mut drawing.start, &mut drawing.end] {
-                            if let Some(global) = all.iter().position(|bar| bar.time == point.time)
-                            {
-                                let next = (global as isize + index_delta)
-                                    .clamp(0, all.len() as isize - 1);
-                                point.time = all[next as usize].time;
-                                point.price = (point.price + price_delta).clamp(lo, hi);
+                    let pointer_x = (active.start_x + dx).clamp(layout.plot.x, layout.plot.right());
+                    let pointer_y =
+                        (active.start_y + dy).clamp(layout.plot.y, layout.plot.bottom());
+                    let pointer_price = layout.y_to_price(pointer_y);
+                    let lo = layout.lo;
+                    let hi = layout.hi;
+                    let mut drawing = original.clone();
+                    match active.handle {
+                        DragHandle::Body => {
+                            let mut price_delta = pointer_price
+                                - layout.y_to_price(
+                                    active.start_y.clamp(layout.plot.y, layout.plot.bottom()),
+                                );
+                            let index_delta = (dx / layout.slot.max(1.0)).round() as isize;
+                            if drawing.kind == DrawingKind::Horizontal {
+                                drawing.start.price =
+                                    (drawing.start.price + price_delta).clamp(lo, hi);
+                                drawing.end.price = drawing.start.price;
+                            } else {
+                                let min_price = drawing.start.price.min(drawing.end.price);
+                                let max_price = drawing.start.price.max(drawing.end.price);
+                                price_delta = price_delta.clamp(lo - min_price, hi - max_price);
+                                for point in [&mut drawing.start, &mut drawing.end] {
+                                    if let Some(global) =
+                                        all.iter().position(|bar| bar.time == point.time)
+                                    {
+                                        let next = (global as isize + index_delta)
+                                            .clamp(0, all.len() as isize - 1);
+                                        point.time = all[next as usize].time;
+                                        point.price = (point.price + price_delta).clamp(lo, hi);
+                                    }
+                                }
                             }
+                        }
+                        DragHandle::Start | DragHandle::End => {
+                            let Some(index) = layout.index_at(pointer_x, pointer_y) else {
+                                return;
+                            };
+                            let Some(bar) = all.get(start + index) else {
+                                return;
+                            };
+                            let point = if active.handle == DragHandle::Start {
+                                &mut drawing.start
+                            } else {
+                                &mut drawing.end
+                            };
+                            point.time = bar.time;
+                            point.price = pointer_price.clamp(lo, hi);
+                        }
+                        DragHandle::Corner(corner) => {
+                            let Some(geometry) =
+                                drawing_geometry(&original, &all[start..end], &layout)
+                            else {
+                                return;
+                            };
+                            let (fixed_x, fixed_y) = match corner {
+                                0 => (geometry.right(), geometry.bottom()),
+                                1 => (geometry.left(), geometry.bottom()),
+                                2 => (geometry.right(), geometry.top()),
+                                _ => (geometry.left(), geometry.top()),
+                            };
+                            let Some(index) = layout.index_at(pointer_x, pointer_y) else {
+                                return;
+                            };
+                            let Some(bar) = all.get(start + index) else {
+                                return;
+                            };
+                            let fixed_time = if (geometry.start_x - fixed_x).abs()
+                                <= (geometry.end_x - fixed_x).abs()
+                            {
+                                original.start.time
+                            } else {
+                                original.end.time
+                            };
+                            let fixed_price = if (geometry.start_y - fixed_y).abs()
+                                <= (geometry.end_y - fixed_y).abs()
+                            {
+                                original.start.price
+                            } else {
+                                original.end.price
+                            };
+                            drawing.start = DrawingPoint {
+                                time: fixed_time,
+                                price: fixed_price.clamp(lo, hi),
+                            };
+                            drawing.end = DrawingPoint {
+                                time: bar.time,
+                                price: pointer_price.clamp(lo, hi),
+                            };
                         }
                     }
                     drawing
@@ -525,6 +597,16 @@ fn drawing_geometry(
 }
 
 fn drawing_hit_at(state: &AppState, width: f64, height: f64, x: f64, y: f64) -> Option<usize> {
+    drawing_grab_at(state, width, height, x, y).map(|(index, _)| index)
+}
+
+fn drawing_grab_at(
+    state: &AppState,
+    width: f64,
+    height: f64,
+    x: f64,
+    y: f64,
+) -> Option<(usize, DragHandle)> {
     let key = (state.selected.clone(), state.timeframe);
     let all = state.bars.get(&key)?;
     if all.is_empty() {
@@ -547,7 +629,17 @@ fn drawing_hit_at(state: &AppState, width: f64, height: f64, x: f64, y: f64) -> 
         .rev()
         .find_map(|(index, drawing)| {
             let geometry = drawing_geometry(drawing, bars, &layout)?;
-            hit_test(drawing.kind, geometry, x, y, DRAW_TOLERANCE).then_some(index)
+            let selected = state.selected_drawing == Some(index);
+            if selected || drawing.kind != DrawingKind::Rectangle {
+                for (handle, handle_x, handle_y) in drawing_handles(drawing.kind, geometry) {
+                    let distance = ((x - handle_x).powi(2) + (y - handle_y).powi(2)).sqrt();
+                    if distance <= DRAW_TOLERANCE + 2.0 {
+                        return Some((index, handle));
+                    }
+                }
+            }
+            hit_test(drawing.kind, geometry, x, y, DRAW_TOLERANCE)
+                .then_some((index, DragHandle::Body))
         })
 }
 
@@ -926,8 +1018,10 @@ fn draw_drawing(
             cr.set_dash(&[], 0.0);
             if selected {
                 for (x, y) in [
-                    (geometry.start_x, geometry.start_y),
-                    (geometry.end_x, geometry.end_y),
+                    (geometry.left(), geometry.top()),
+                    (geometry.right(), geometry.top()),
+                    (geometry.left(), geometry.bottom()),
+                    (geometry.right(), geometry.bottom()),
                 ] {
                     draw_handle(cr, x, y, DRAW_SELECTED, true);
                 }

@@ -15,6 +15,7 @@ use tracing::warn;
 pub const DEFAULT_SYMBOLS: &[&str] = &["SPY", "QQQ", "AAPL", "MSFT", "NVDA", "TSLA", "AMD", "META"];
 const MAX_SYMBOLS: usize = 64;
 pub const REFRESH_OPTIONS: [u64; 3] = [20, 30, 60];
+pub const TEXT_SCALES: [u16; 4] = [100, 110, 125, 150];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum ChartView {
@@ -58,6 +59,7 @@ pub struct UiState {
     pub equity_range: EquityRange,
     pub equity_adjust_cashflows: bool,
     pub equity_extended_hours: bool,
+    pub text_scale: u16,
     pub equity_show_stats: bool,
     pub equity_percent_view: bool,
     pub equity_benchmark: bool,
@@ -79,6 +81,7 @@ impl Default for UiState {
             equity_range: EquityRange::default(),
             equity_adjust_cashflows: false,
             equity_extended_hours: false,
+            text_scale: 100,
             equity_show_stats: false,
             equity_percent_view: false,
             equity_benchmark: false,
@@ -110,6 +113,8 @@ struct UiFile {
     equity_adjust_cashflows: Option<bool>,
     #[serde(default)]
     equity_extended_hours: Option<bool>,
+    #[serde(default)]
+    text_scale: Option<u16>,
     #[serde(default)]
     equity_show_stats: Option<bool>,
     #[serde(default)]
@@ -198,6 +203,11 @@ pub fn load(options: &ResolveOptions) -> UiState {
     if let Some(extended) = file.equity_extended_hours {
         state.equity_extended_hours = extended;
     }
+    if let Some(scale) = file.text_scale {
+        if TEXT_SCALES.contains(&scale) {
+            state.text_scale = scale;
+        }
+    }
     if let Some(show_stats) = file.equity_show_stats {
         state.equity_show_stats = show_stats;
     }
@@ -222,6 +232,7 @@ pub fn save(
     equity_range: EquityRange,
     equity_adjust_cashflows: bool,
     equity_extended_hours: bool,
+    text_scale: u16,
     equity_view: EquityViewPrefs,
 ) -> Result<(), String> {
     let paths = Paths::discover(options.config_dir.clone(), options.env.config_dir.clone());
@@ -274,6 +285,7 @@ pub fn save(
         equity_end,
         equity_adjust_cashflows: Some(equity_adjust_cashflows),
         equity_extended_hours: Some(equity_extended_hours),
+        text_scale: Some(text_scale),
         equity_show_stats: Some(equity_view.show_stats),
         equity_percent_view: Some(equity_view.percent),
         equity_benchmark: Some(equity_view.benchmark),
@@ -369,6 +381,7 @@ mod tests {
             },
             true,
             true,
+            125,
             EquityViewPrefs {
                 show_stats: true,
                 percent: true,
@@ -393,6 +406,7 @@ mod tests {
         );
         assert!(state.equity_adjust_cashflows);
         assert!(state.equity_extended_hours);
+        assert_eq!(state.text_scale, 125);
         assert!(state.equity_show_stats);
         assert!(state.equity_percent_view);
         assert!(state.equity_benchmark);
@@ -430,6 +444,7 @@ mod tests {
             EquityRange::preset(PortfolioRange::Month),
             false,
             false,
+            100,
             EquityViewPrefs::default(),
         )
         .unwrap();
@@ -452,6 +467,7 @@ mod tests {
             EquityRange::preset(PortfolioRange::Month),
             false,
             false,
+            100,
             EquityViewPrefs::default(),
         )
         .unwrap();
@@ -474,6 +490,7 @@ mod tests {
             EquityRange::preset(PortfolioRange::Month),
             false,
             false,
+            100,
             EquityViewPrefs::default(),
         )
         .unwrap();
@@ -542,6 +559,7 @@ equity_extended_hours = true
             EquityRange::preset(PortfolioRange::Month),
             false,
             false,
+            100,
             EquityViewPrefs::default(),
         )
         .unwrap();

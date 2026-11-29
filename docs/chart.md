@@ -62,7 +62,9 @@ price toolbar, or use the keyboard:
   the end.
 - Hold **Shift** while clicking to snap the price to the nearest OHLC value.
 - **Esc** cancels a draft, clears a measurement, or clears the selection.
-- With **Select** active, click a drawing to select it and drag it to move it.
+- With **Select** active, drag the body to move a drawing, or drag an
+  endpoint/corner handle to resize it. Rectangles expose four corner handles;
+  trendlines and Fibonacci drawings expose both endpoints.
 - **Delete** removes the selected drawing.
 - **Ctrl+Z** undoes; **Ctrl+Shift+Z** or **Ctrl+Y** redoes.
 - **Clear all** in the Draw menu removes every drawing for the current chart.
@@ -71,8 +73,14 @@ price toolbar, or use the keyboard:
 - **Esc** cancels a draft or measurement, clears the selection, and returns to
   the Select tool when a drawing tool is active.
 
-Symbol search suggests watchlist symbols and a built-in catalog as you type.
-Press Enter to add the first suggestion, or click a suggestion directly.
+Symbol search uses Alpaca's active US-equity asset list. It suggests watchlist
+symbols first, then matches symbol prefixes and company names, and shows the
+full company name. The list is cached for 24 hours and falls back to a small
+built-in catalog when unavailable. Press Enter to add the typed symbol or the
+highlighted suggestion.
+
+Ticker logos in the watchlist, positions, and orders come from
+Elbstream. See [`docs/logos.md`](logos.md).
 
 Drawings are stored per symbol and timeframe in
 `~/.config/alpa/drawings.toml` (or under `ALPA_CONFIG_DIR`).

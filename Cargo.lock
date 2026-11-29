@@ -30,7 +30,7 @@ dependencies = [
 
 [[package]]
 name = "alpa"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "alpa-chart",
  "alpa-client",
@@ -38,8 +38,10 @@ dependencies = [
  "async-channel",
  "chrono",
  "clap",
+ "dirs",
  "gtk4",
  "pangocairo",
+ "reqwest",
  "rpassword",
  "rust_decimal",
  "serde",
@@ -53,7 +55,7 @@ dependencies = [
 
 [[package]]
 name = "alpa-chart"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "alpa-domain",
  "chrono",
@@ -63,7 +65,7 @@ dependencies = [
 
 [[package]]
 name = "alpa-client"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "alpa-domain",
  "chrono",
@@ -88,7 +90,7 @@ dependencies = [
 
 [[package]]
 name = "alpa-domain"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -924,6 +926,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b1f9e3d69d39e4862ffed03ed071a76f9a13ba1d9109d355b0f0aa6b15e393c4"
 dependencies = [
  "futures-core",
+ "futures-sink",
 ]
 
 [[package]]
@@ -992,9 +995,11 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0d50a92467f8ba5dd6e3ee5d4bd04d73ab2e4e1c44474a0674821dfce14b79bc"
 dependencies = [
  "futures-core",
+ "futures-io",
  "futures-macro",
  "futures-sink",
  "futures-task",
+ "memchr",
  "pin-project-lite",
  "slab",
 ]
@@ -2295,7 +2300,9 @@ dependencies = [
  "base64",
  "bytes",
  "encoding_rs",
+ "futures-channel",
  "futures-core",
+ "futures-util",
  "h2",
  "http",
  "http-body",

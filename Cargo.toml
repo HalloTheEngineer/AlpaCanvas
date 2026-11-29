@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/domain", "crates/alpaca", "crates/chart", "apps/alpaca"]
 
 [workspace.package]
-version = "0.10.0"
+version = "0.11.0"
 edition = "2021"
 license = "MIT"
 rust-version = "1.89"
@@ -12,7 +12,7 @@ rust-version = "1.89"
 anyhow = "1"
 chrono = { version = "0.4", features = ["serde"] }
 chrono-tz = "0.10"
-gtk4 = "0.10"
+gtk4 = { version = "0.10", features = ["v4_6"] }
 pangocairo = "0.21"
 async-channel = "2"
 alpa-chart = { path = "crates/chart" }
@@ -21,7 +21,7 @@ dirs = "6"
 futures-util = "0.3"
 getrandom = "0.3"
 keyring = "4.2"
-reqwest = { version = "0.13", features = ["json", "gzip", "query", "form"] }
+reqwest = { version = "0.13", features = ["json", "gzip", "query", "form", "blocking"] }
 rpassword = "7"
 rust_decimal = { version = "1.43", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }

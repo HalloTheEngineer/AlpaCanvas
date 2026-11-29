@@ -7,6 +7,7 @@ mod drawings;
 pub mod engine;
 mod equity_widget;
 mod login;
+mod logos;
 mod state;
 
 use self::alerts::AlertStore;
@@ -14,20 +15,20 @@ use self::drawings::{Drawing, DrawingDraft, DrawingDrag, DrawingStore, DrawingTo
 use self::engine::{Command, Snapshot, StreamState, Update};
 use self::state as ui_state;
 use alpa_chart::MeasurePoint;
-use alpa_client::{Backend, EnvSnapshot, Error, ResolveOptions};
+use alpa_client::{AssetCache, Backend, EnvSnapshot, Error, ResolveOptions};
 use alpa_domain::{
-    Bar, BenchmarkSeries, EquityRange, Feed, IntradayReporting, MonthlyReturn, Order, OrderStatus,
-    PortfolioHistory, PortfolioRange, Position, Timeframe,
+    Asset, Bar, BenchmarkSeries, EquityRange, Feed, IntradayReporting, MonthlyReturn, Order,
+    OrderStatus, PortfolioHistory, PortfolioRange, Position, Timeframe,
 };
 use chrono::{Datelike, NaiveDate};
 use gtk4::gdk::prelude::ToplevelExt;
 use gtk4::prelude::*;
 use gtk4::{
     glib, pango, Application, ApplicationWindow, Button, DrawingArea, DropDown, Image, Label,
-    ListBox, ListBoxRow, Orientation, Paned, SearchEntry, Stack, ToggleButton, WindowHandle,
+    ListBox, ListBoxRow, Orientation, Paned, Stack, ToggleButton, WindowHandle,
 };
 use rust_decimal::Decimal;
-use std::cell::RefCell;
+use std::cell::{Cell as StdCell, RefCell};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -48,6 +49,7 @@ pub struct MeasureState {
 pub struct AppState {
     pub selected: String,
     pub timeframe: Timeframe,
+    pub assets: Vec<Asset>,
     pub bars: HashMap<(String, Timeframe), Vec<Bar>>,
     pub visible: usize,
     pub offset: usize,
@@ -70,6 +72,7 @@ pub struct AppState {
     pub equity_range: EquityRange,
     pub equity_adjust_cashflows: bool,
     pub equity_extended_hours: bool,
+    pub text_scale: u16,
     pub equity_show_stats: bool,
     pub equity_percent_view: bool,
     pub equity_benchmark: bool,
@@ -90,6 +93,7 @@ struct WatchRow {
     row: ListBoxRow,
     price: Label,
     change: Label,
+    prev_close: StdCell<Option<Decimal>>,
 }
 
 struct Ui {
@@ -116,6 +120,7 @@ struct Ui {
     order: Rc<RefCell<Vec<String>>>,
     performance: PerformanceWidgets,
     options: ResolveOptions,
+    search_model: gtk4::ListStore,
 }
 
 #[derive(Clone)]
@@ -157,7 +162,6 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         settings.set_gtk_application_prefer_dark_theme(true);
     }
     gtk4::Window::set_default_icon_name("markets.alphacanvas.AlpaCanvas");
-    install_css();
 
     let borderless = std::env::var("ALPA_NATIVE_DECORATIONS")
         .map(|value| value != "1")
@@ -173,12 +177,17 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     window.add_css_class("app-window");
 
     let ui_state = ui_state::load(&resolve);
+    install_css(ui_state.text_scale);
     let initial_symbol = ui_state.selected.clone();
     let initial_timeframe = ui_state.timeframe;
     let initial_view = ui_state.view;
     let initial_range = ui_state.equity_range;
 
     let login_options = resolve.clone();
+    let assets = AssetCache::discover()
+        .load()
+        .map(|cached| cached.assets)
+        .unwrap_or_default();
     let drawings = drawings::load(&login_options);
     let alerts = alerts::load(&login_options);
     let (updates, commands) = engine::spawn(
@@ -191,6 +200,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     let state = Rc::new(RefCell::new(AppState {
         selected: initial_symbol.clone(),
         timeframe: initial_timeframe,
+        assets,
         bars: HashMap::new(),
         visible: 140,
         offset: 0,
@@ -213,6 +223,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         equity_range: initial_range,
         equity_adjust_cashflows: ui_state.equity_adjust_cashflows,
         equity_extended_hours: ui_state.equity_extended_hours,
+        text_scale: ui_state.text_scale,
         equity_show_stats: ui_state.equity_show_stats,
         equity_percent_view: ui_state.equity_percent_view,
         equity_benchmark: ui_state.equity_benchmark,
@@ -273,27 +284,52 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     connection.add_css_class("connection-label");
     set_connection(&connection, &StreamState::Connecting);
 
-    let search = SearchEntry::new();
+    let search = gtk4::Entry::new();
     search.add_css_class("symbol-search");
     search.set_placeholder_text(Some("Search symbol  ·  /"));
     search.set_tooltip_text(Some("Focus with / or Ctrl+F"));
-    search.set_width_chars(12);
-    search.set_max_width_chars(18);
+    search.set_width_chars(16);
+    search.set_max_width_chars(24);
+    search.set_icon_from_icon_name(
+        gtk4::EntryIconPosition::Primary,
+        Some("system-search-symbolic"),
+    );
+    search.set_icon_tooltip_text(gtk4::EntryIconPosition::Primary, Some("Ticker search"));
 
-    let search_popover = gtk4::Popover::new();
-    search_popover.set_parent(&search);
-    search_popover.set_has_arrow(false);
-    search_popover.set_position(gtk4::PositionType::Bottom);
-    search_popover.add_css_class("search-popover");
-    let search_list = ListBox::new();
-    search_list.set_selection_mode(gtk4::SelectionMode::Single);
-    search_list.add_css_class("search-suggestions");
-    let search_scroll = gtk4::ScrolledWindow::new();
-    search_scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
-    search_scroll.set_max_content_height(260);
-    search_scroll.set_propagate_natural_height(true);
-    search_scroll.set_child(Some(&search_list));
-    search_popover.set_child(Some(&search_scroll));
+    let search_model =
+        gtk4::ListStore::new(&[glib::Type::STRING, glib::Type::STRING, glib::Type::STRING]);
+    let completion = gtk4::EntryCompletion::new();
+    completion.set_model(Some(&search_model));
+    completion.set_text_column(0);
+    completion.set_minimum_key_length(1);
+    completion.set_inline_completion(false);
+    completion.set_inline_selection(false);
+    completion.set_popup_completion(true);
+    let completion_model = search_model.clone();
+    completion.set_match_func(move |_, text, iter| {
+        let query = text.trim().to_ascii_lowercase();
+        if query.is_empty() {
+            return false;
+        }
+        let haystack = completion_model
+            .get_value(iter, 2)
+            .get::<String>()
+            .unwrap_or_default();
+        haystack.contains(&query)
+    });
+    {
+        let entry = search.clone();
+        completion.connect_match_selected(move |_, model, iter| {
+            let symbol = model.get_value(iter, 1).get::<String>().unwrap_or_default();
+            if symbol.is_empty() {
+                return glib::Propagation::Proceed;
+            }
+            entry.set_text(&symbol);
+            entry.emit_activate();
+            glib::Propagation::Stop
+        });
+    }
+    search.set_completion(Some(&completion));
 
     let refresh_icon = Image::from_icon_name("view-refresh-symbolic");
     let refresh_spinner = gtk4::Spinner::new();
@@ -417,56 +453,6 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         });
     }
 
-    {
-        let popover = search_popover.clone();
-        let list = search_list.clone();
-        let order_for_suggest = order.clone();
-        search.connect_search_changed(move |entry| {
-            let query = entry.text().trim().to_ascii_uppercase();
-            while let Some(child) = list.first_child() {
-                list.remove(&child);
-            }
-            if query.is_empty() {
-                popover.popdown();
-                return;
-            }
-            let suggestions = symbol_suggestions(&order_for_suggest.borrow(), &query);
-            if suggestions.is_empty() {
-                popover.popdown();
-                return;
-            }
-            for symbol in suggestions {
-                let row = gtk4::ListBoxRow::new();
-                row.set_widget_name(&symbol);
-                let label = Label::new(Some(&symbol));
-                label.add_css_class("search-suggestion");
-                label.set_xalign(0.0);
-                label.set_margin_top(5);
-                label.set_margin_bottom(5);
-                label.set_margin_start(9);
-                label.set_margin_end(9);
-                row.set_child(Some(&label));
-                list.append(&row);
-            }
-            if !popover.is_visible() {
-                popover.popup();
-            }
-        });
-    }
-    {
-        let entry = search.clone();
-        let popover = search_popover.clone();
-        search_list.connect_row_activated(move |_, row| {
-            let symbol = row.widget_name().to_string();
-            if symbol.is_empty() {
-                return;
-            }
-            entry.set_text(&symbol);
-            entry.emit_activate();
-            popover.popdown();
-        });
-    }
-
     let remove_row: RemoveWatch = Rc::new({
         let watch = watch.clone();
         let rows = rows.clone();
@@ -569,6 +555,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         let commands = state.borrow().commands.clone();
         sync_watchlist(&order, &commands);
     }
+    populate_search_model(&search_model, &order.borrow(), &state.borrow().assets);
     if let Some(row) = rows
         .borrow()
         .get(&initial_symbol)
@@ -594,6 +581,15 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     sidebar.set_width_request(190);
     sidebar.append(&sidebar_title);
     sidebar.append(&watch_scroll);
+    let logo_credit =
+        gtk4::LinkButton::with_label("https://elbstream.com/logos", "Logos by Elbstream");
+    logo_credit.add_css_class("logo-attribution");
+    logo_credit.set_halign(gtk4::Align::Start);
+    logo_credit.set_margin_start(12);
+    logo_credit.set_margin_end(8);
+    logo_credit.set_margin_top(4);
+    logo_credit.set_margin_bottom(8);
+    sidebar.append(&logo_credit);
 
     let symbol_label = Label::new(Some(&initial_symbol));
     symbol_label.add_css_class("title-3");
@@ -1501,18 +1497,13 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         let move_for_search = move_row.clone();
         let commands_for_search = state.borrow().commands.clone();
         let ensure_chart_for_search = ensure_chart.clone();
-        let list_for_search = search_list.clone();
-        let popover_for_search = search_popover.clone();
         search.connect_activate(move |entry| {
-            let symbol = list_for_search
-                .row_at_index(0)
-                .map(|row| row.widget_name().to_string())
-                .filter(|symbol| !symbol.is_empty())
-                .unwrap_or_else(|| entry.text().trim().to_ascii_uppercase());
+            let text = entry.text().trim().to_ascii_uppercase();
+            let symbol = text.split_whitespace().next().unwrap_or("").to_string();
+            tracing::debug!(%symbol, text = %entry.text(), "search activate");
             if symbol.is_empty() {
                 return;
             }
-            popover_for_search.popdown();
             ensure_chart_for_search();
             entry.set_text("");
             let existing = rows_for_search
@@ -1638,6 +1629,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         order: order.clone(),
         performance,
         options: login_options.clone(),
+        search_model: search_model.clone(),
     };
 
     let state_for_updates = state.clone();
@@ -1994,6 +1986,41 @@ fn open_settings(
         &refresh_dd,
     ));
 
+    let scale_dd = DropDown::from_strings(&["100%", "110%", "125%", "150%"]);
+    scale_dd.set_valign(gtk4::Align::Center);
+    let current_scale = state.borrow().text_scale;
+    let scale_index = ui_state::TEXT_SCALES
+        .iter()
+        .position(|value| *value == current_scale)
+        .unwrap_or(0);
+    scale_dd.set_selected(scale_index as u32);
+    {
+        let st = state.clone();
+        let options = options.clone();
+        let order = order.clone();
+        scale_dd.connect_selected_notify(move |dropdown| {
+            let Some(scale) = ui_state::TEXT_SCALES
+                .get(dropdown.selected() as usize)
+                .copied()
+            else {
+                return;
+            };
+            let mut state = st.borrow_mut();
+            if state.text_scale == scale {
+                return;
+            }
+            state.text_scale = scale;
+            drop(state);
+            install_css(scale);
+            persist(&options, &order, &st);
+        });
+    }
+    body.append(&settings_row(
+        "Text size",
+        "Scales app text immediately. Icons and chart drawing labels keep their fixed size.",
+        &scale_dd,
+    ));
+
     body.append(&section_label("CACHE"));
     let cache = alpa_client::BarsCache::discover();
     let cache_summary = Label::new(Some(&cache_stats_text(&cache)));
@@ -2286,16 +2313,52 @@ fn edge_cursor(edge: Option<gtk4::gdk::SurfaceEdge>) -> Option<&'static str> {
     }
 }
 
-fn install_css() {
-    let provider = gtk4::CssProvider::new();
-    provider.load_from_data(include_str!("theme.css"));
-    if let Some(display) = gtk4::gdk::Display::default() {
-        gtk4::style_context_add_provider_for_display(
-            &display,
-            &provider,
-            gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION,
-        );
+thread_local! {
+    static THEME_PROVIDER: RefCell<Option<gtk4::CssProvider>> = const { RefCell::new(None) };
+}
+
+fn install_css(scale: u16) {
+    let css = scaled_theme(include_str!("theme.css"), scale);
+    THEME_PROVIDER.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        if slot.is_none() {
+            let provider = gtk4::CssProvider::new();
+            if let Some(display) = gtk4::gdk::Display::default() {
+                gtk4::style_context_add_provider_for_display(
+                    &display,
+                    &provider,
+                    gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION,
+                );
+            }
+            *slot = Some(provider);
+        }
+        if let Some(provider) = slot.as_ref() {
+            provider.load_from_data(&css);
+        }
+    });
+}
+
+fn scaled_theme(css: &str, scale: u16) -> String {
+    let factor = f64::from(scale.clamp(50, 250)) / 100.0;
+    let mut output = format!("window {{ font-size: {scale}%; }}\n");
+    for part in css.split_inclusive(';') {
+        if let Some(position) = part.find("font-size:") {
+            let (prefix, suffix) = part.split_at(position + "font-size:".len());
+            let whitespace = suffix.len() - suffix.trim_start().len();
+            let value = suffix.trim_start();
+            if let Some(px) = value.find("px") {
+                if let Ok(size) = value[..px].trim().parse::<f64>() {
+                    output.push_str(prefix);
+                    output.push_str(&suffix[..whitespace]);
+                    output.push_str(&format!("{:.2}px", size * factor));
+                    output.push_str(&value[px + 2..]);
+                    continue;
+                }
+            }
+        }
+        output.push_str(part);
     }
+    output
 }
 
 fn build_performance_panel() -> PerformanceWidgets {
@@ -2554,6 +2617,9 @@ fn add_watch_row(
     grid.set_margin_start(12);
     grid.set_margin_end(10);
 
+    let logo = logos::widget(symbol, 22);
+    logo.set_valign(gtk4::Align::Center);
+
     let symbol_label = Label::new(Some(symbol));
     symbol_label.set_xalign(0.0);
     symbol_label.set_valign(gtk4::Align::Center);
@@ -2568,9 +2634,10 @@ fn add_watch_row(
     change.set_xalign(1.0);
     change.add_css_class("watch-change");
 
-    grid.attach(&symbol_label, 0, 0, 1, 2);
-    grid.attach(&price, 1, 0, 1, 1);
-    grid.attach(&change, 1, 1, 1, 1);
+    grid.attach(&logo, 0, 0, 1, 2);
+    grid.attach(&symbol_label, 1, 0, 1, 2);
+    grid.attach(&price, 2, 0, 1, 1);
+    grid.attach(&change, 2, 1, 1, 1);
 
     row.set_child(Some(&grid));
     list.append(&row);
@@ -2586,6 +2653,7 @@ fn add_watch_row(
             row: row.clone(),
             price,
             change,
+            prev_close: StdCell::new(None),
         },
     );
 
@@ -2671,31 +2739,50 @@ const SYMBOL_CATALOG: &[&str] = &[
     "XLE", "XLF", "XLK", "BTC-USD", "ETH-USD",
 ];
 
-fn symbol_suggestions(watchlist: &[String], query: &str) -> Vec<String> {
-    let mut output = Vec::new();
-    for prefix in [true, false] {
-        for symbol in watchlist
+fn completion_display(symbol: &str, name: &str) -> String {
+    let name = name.trim();
+    if name.is_empty() {
+        symbol.to_string()
+    } else {
+        format!("{symbol}  ·  {name}")
+    }
+}
+
+fn populate_search_model(model: &gtk4::ListStore, watchlist: &[String], assets: &[Asset]) {
+    model.clear();
+    let mut rows: Vec<(String, String)> = Vec::new();
+    for symbol in watchlist {
+        let name = assets
             .iter()
-            .map(String::as_str)
-            .chain(SYMBOL_CATALOG.iter().copied())
-        {
-            if output.len() >= 8 {
-                return output;
-            }
-            if output.iter().any(|existing| existing == symbol) {
-                continue;
-            }
-            let matches = if prefix {
-                symbol.starts_with(query)
-            } else {
-                !symbol.starts_with(query) && symbol.contains(query)
-            };
-            if matches {
-                output.push(symbol.to_string());
-            }
+            .find(|asset| asset.symbol == *symbol)
+            .map(|asset| asset.name.clone())
+            .unwrap_or_default();
+        rows.push((symbol.clone(), name));
+    }
+    let mut remaining: Vec<(String, String)> = if assets.is_empty() {
+        SYMBOL_CATALOG
+            .iter()
+            .map(|symbol| (symbol.to_string(), String::new()))
+            .collect()
+    } else {
+        assets
+            .iter()
+            .filter(|asset| asset.tradable && asset.asset_class == "us_equity")
+            .map(|asset| (asset.symbol.clone(), asset.name.clone()))
+            .collect()
+    };
+    remaining.sort_by(|left, right| left.0.cmp(&right.0));
+    for (symbol, name) in remaining {
+        if !rows.iter().any(|(existing, _)| existing == &symbol) {
+            rows.push((symbol, name));
         }
     }
-    output
+    for (symbol, name) in rows {
+        let iter = model.append();
+        let display = completion_display(&symbol, &name);
+        let haystack = format!("{symbol} {name}").to_ascii_lowercase();
+        model.set(&iter, &[(0, &display), (1, &symbol), (2, &haystack)]);
+    }
 }
 
 fn sync_watchlist(order: &Rc<RefCell<Vec<String>>>, commands: &async_channel::Sender<Command>) {
@@ -2922,6 +3009,7 @@ fn persist(
         state.equity_range,
         state.equity_adjust_cashflows,
         state.equity_extended_hours,
+        state.text_scale,
         ui_state::EquityViewPrefs {
             show_stats: state.equity_show_stats,
             percent: state.equity_percent_view,
@@ -3034,15 +3122,39 @@ fn set_watch_quote(
     price: Option<Decimal>,
     change: Option<Decimal>,
 ) {
+    tracing::debug!(%symbol, ?price, ?change, "watch quote");
     let rows = rows.borrow();
     let Some(entry) = rows.get(symbol) else {
         return;
     };
+    if let (Some(price), Some(change)) = (price, change) {
+        let denominator = Decimal::ONE + change / Decimal::from(100);
+        if !denominator.is_zero() {
+            entry.prev_close.set(Some(price / denominator));
+        }
+    }
     entry.price.set_text(
         &price
             .map(|value| format!("{value:.2}"))
             .unwrap_or_else(|| "—".to_string()),
     );
+    set_watch_change(entry, change);
+}
+
+fn set_watch_price(rows: &Rc<RefCell<HashMap<String, WatchRow>>>, symbol: &str, price: Decimal) {
+    tracing::debug!(%symbol, %price, "watch price");
+    let rows = rows.borrow();
+    let Some(entry) = rows.get(symbol) else {
+        return;
+    };
+    entry.price.set_text(&format!("{price:.2}"));
+    if let Some(previous) = entry.prev_close.get().filter(|value| !value.is_zero()) {
+        let change = (price - previous) / previous * Decimal::from(100);
+        set_watch_change(entry, Some(change));
+    }
+}
+
+fn set_watch_change(entry: &WatchRow, change: Option<Decimal>) {
     if let Some(change) = change {
         let color = if change >= Decimal::ZERO {
             "#34d399"
@@ -3242,6 +3354,12 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
             ui.equity_chart.queue_draw();
             ui.performance.populate(&state_rc.borrow());
         }
+        Update::Assets(assets) => {
+            let count = assets.len();
+            populate_search_model(&ui.search_model, &ui.order.borrow(), &assets);
+            state.borrow_mut().assets = assets;
+            tracing::debug!(count, "asset list updated");
+        }
         Update::Loading { symbol, timeframe } => {
             state.borrow_mut().loading = true;
             ui.symbol_label.set_text(&symbol);
@@ -3326,6 +3444,10 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
             if let Some(price) = price {
                 alerts_ui::check(ui, state, &symbol, alpa_chart::to_f64(price));
             }
+        }
+        Update::WatchPrice { symbol, price } => {
+            set_watch_price(&ui.rows, &symbol, price);
+            alerts_ui::check(ui, state, &symbol, alpa_chart::to_f64(price));
         }
         Update::Snapshot(snapshot) => {
             update_snapshot(ui, &snapshot);
@@ -3439,6 +3561,7 @@ struct Cell {
     width: i32,
     right: bool,
     color: Option<&'static str>,
+    logo: Option<String>,
 }
 
 impl Cell {
@@ -3448,6 +3571,18 @@ impl Cell {
             width,
             right,
             color: None,
+            logo: None,
+        }
+    }
+
+    fn symbol(text: impl Into<String>, width: i32) -> Self {
+        let text = text.into();
+        Self {
+            text: text.clone(),
+            width,
+            right: false,
+            color: None,
+            logo: Some(text),
         }
     }
 
@@ -3457,13 +3592,14 @@ impl Cell {
             width,
             right,
             color: Some(color),
+            logo: None,
         }
     }
 }
 
 fn position_columns() -> Vec<Cell> {
     vec![
-        Cell::new("SYMBOL", 64, false),
+        Cell::new("SYMBOL", 90, false),
         Cell::new("SIDE", 44, false),
         Cell::new("QTY", 56, true),
         Cell::new("AVG", 70, true),
@@ -3476,7 +3612,7 @@ fn position_columns() -> Vec<Cell> {
 
 fn order_columns() -> Vec<Cell> {
     vec![
-        Cell::new("SYMBOL", 64, false),
+        Cell::new("SYMBOL", 90, false),
         Cell::new("SIDE", 44, false),
         Cell::new("TYPE", 64, false),
         Cell::new("QTY", 56, true),
@@ -3489,6 +3625,7 @@ fn order_columns() -> Vec<Cell> {
 
 fn table_page(columns: &[Cell]) -> (gtk4::Box, ListBox) {
     let header = table_grid(columns, true);
+    header.add_css_class("table-header");
     let separator = gtk4::Separator::new(Orientation::Horizontal);
     let list = ListBox::new();
     list.set_selection_mode(gtk4::SelectionMode::Single);
@@ -3531,15 +3668,33 @@ fn table_grid(cells: &[Cell], header: bool) -> gtk4::Grid {
             label.set_text(&cell.text);
         }
         label.set_xalign(if cell.right { 1.0 } else { 0.0 });
-        label.set_size_request(cell.width, -1);
         label.set_ellipsize(pango::EllipsizeMode::End);
         if !header {
             label.add_css_class("monospace");
         }
-        if index == last {
-            label.set_hexpand(true);
+
+        if let Some(symbol) = &cell.logo {
+            let content = gtk4::Box::new(Orientation::Horizontal, 6);
+            content.set_size_request(cell.width, -1);
+            content.append(&logos::widget(symbol, 18));
+            label.set_size_request((cell.width - 24).max(1), -1);
+            content.append(&label);
+            if index == last {
+                content.set_hexpand(true);
+            }
+            grid.attach(&content, index as i32, 0, 1, 1);
+        } else {
+            if header && index == 0 {
+                label.set_margin_start(24);
+                label.set_size_request((cell.width - 24).max(1), -1);
+            } else {
+                label.set_size_request(cell.width, -1);
+            }
+            if index == last {
+                label.set_hexpand(true);
+            }
+            grid.attach(&label, index as i32, 0, 1, 1);
         }
-        grid.attach(&label, index as i32, 0, 1, 1);
     }
     grid
 }
@@ -3579,7 +3734,7 @@ fn fill_positions(list: &ListBox, positions: &[Position]) {
             .cmp(&a.market_value.unwrap_or_default().abs())
     });
 
-    for position in sorted {
+    for (index, position) in sorted.into_iter().enumerate() {
         let pl = position.unrealized_pl.unwrap_or_default();
         let color = if pl >= Decimal::ZERO {
             "#34d399"
@@ -3589,7 +3744,7 @@ fn fill_positions(list: &ListBox, positions: &[Position]) {
         let plpc = position.unrealized_plpc.unwrap_or_default() * Decimal::from(100);
 
         let cells = vec![
-            Cell::new(position.symbol.to_string(), 64, false),
+            Cell::symbol(position.symbol.as_str(), 90),
             Cell::new(
                 position.side.clone().unwrap_or_else(|| "long".to_string()),
                 44,
@@ -3605,6 +3760,12 @@ fn fill_positions(list: &ListBox, positions: &[Position]) {
 
         let row = ListBoxRow::new();
         row.set_widget_name(position.symbol.as_str());
+        row.add_css_class("data-row");
+        row.add_css_class(if index % 2 == 0 {
+            "data-row-even"
+        } else {
+            "data-row-odd"
+        });
         row.set_child(Some(&table_grid(&cells, false)));
         list.append(&row);
     }
@@ -3621,7 +3782,7 @@ fn fill_orders(list: &ListBox, orders: &[Order]) {
     let mut sorted: Vec<&Order> = orders.iter().collect();
     sorted.sort_by_key(|order| std::cmp::Reverse(order.submitted_at));
 
-    for order in sorted {
+    for (index, order) in sorted.into_iter().enumerate() {
         let status = order.status.clone().unwrap_or(OrderStatus::Unknown);
         let status_text = status.to_string();
         let status_cell = match status {
@@ -3633,7 +3794,7 @@ fn fill_orders(list: &ListBox, orders: &[Order]) {
         };
 
         let cells = vec![
-            Cell::new(order.symbol.to_string(), 64, false),
+            Cell::symbol(order.symbol.as_str(), 90),
             Cell::new(order.side.to_string(), 44, false),
             Cell::new(order.order_type.to_string(), 64, false),
             Cell::new(format_qty(order.qty.unwrap_or_default()), 56, true),
@@ -3652,6 +3813,12 @@ fn fill_orders(list: &ListBox, orders: &[Order]) {
 
         let row = ListBoxRow::new();
         row.set_widget_name(order.symbol.as_str());
+        row.add_css_class("data-row");
+        row.add_css_class(if index % 2 == 0 {
+            "data-row-even"
+        } else {
+            "data-row-odd"
+        });
         row.set_child(Some(&table_grid(&cells, false)));
         list.append(&row);
     }
@@ -3692,7 +3859,7 @@ fn set_connection(label: &Label, status: &StreamState) {
 
 #[cfg(test)]
 mod tests {
-    use super::{reorder_symbols, symbol_suggestions};
+    use super::{completion_display, reorder_symbols, scaled_theme};
 
     #[test]
     fn reorder_moves_symbol_before_target() {
@@ -3714,13 +3881,19 @@ mod tests {
     }
 
     #[test]
-    fn symbol_suggestions_prefer_prefixes_and_the_watchlist() {
-        let watchlist = vec!["SPY".to_string(), "QQQ".to_string()];
-        assert_eq!(symbol_suggestions(&watchlist, "SP"), vec!["SPY"]);
-        assert_eq!(symbol_suggestions(&watchlist, "QQ"), vec!["QQQ"]);
-        let broad = symbol_suggestions(&watchlist, "A");
-        assert!(broad.contains(&"AAPL".to_string()));
-        assert!(broad.len() <= 8);
-        assert!(symbol_suggestions(&watchlist, "ZZZZ").is_empty());
+    fn css_scales_font_sizes_and_inherited_text() {
+        let css = scaled_theme("a { font-size: 10px; color: red; }", 125);
+        assert!(css.contains("font-size: 125%"));
+        assert!(css.contains("font-size: 12.50px"));
+        assert!(css.contains("color: red"));
+    }
+
+    #[test]
+    fn completion_rows_include_company_names() {
+        assert_eq!(
+            completion_display("AAPL", "Apple Inc."),
+            "AAPL  ·  Apple Inc."
+        );
+        assert_eq!(completion_display("SPY", ""), "SPY");
     }
 }

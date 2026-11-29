@@ -238,11 +238,40 @@ pub struct DrawingDraft {
     pub start: DrawingPoint,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DragHandle {
+    Body,
+    Start,
+    End,
+    Corner(u8),
+}
+
 #[derive(Clone, Debug)]
 pub struct DrawingDrag {
+    pub start_x: f64,
     pub start_y: f64,
     pub before: Vec<Drawing>,
     pub index: usize,
+    pub handle: DragHandle,
+}
+
+pub fn drawing_handles(
+    kind: DrawingKind,
+    geometry: DrawingGeometry,
+) -> Vec<(DragHandle, f64, f64)> {
+    match kind {
+        DrawingKind::Trend | DrawingKind::Fibonacci => vec![
+            (DragHandle::Start, geometry.start_x, geometry.start_y),
+            (DragHandle::End, geometry.end_x, geometry.end_y),
+        ],
+        DrawingKind::Rectangle => vec![
+            (DragHandle::Corner(0), geometry.left(), geometry.top()),
+            (DragHandle::Corner(1), geometry.right(), geometry.top()),
+            (DragHandle::Corner(2), geometry.left(), geometry.bottom()),
+            (DragHandle::Corner(3), geometry.right(), geometry.bottom()),
+        ],
+        DrawingKind::Horizontal => Vec::new(),
+    }
 }
 
 #[derive(Clone, Debug, Default)]

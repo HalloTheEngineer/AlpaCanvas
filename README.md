@@ -3,7 +3,7 @@
 A native Alpaca trading dashboard built as a headless core plus thin shells.
 Linux-first, Rust, GTK4, no webview.
 
-**Status: v0.10.0.** Read-only by construction — there is no order-submission code
+**Status: v0.11.0.** Read-only by construction — there is no order-submission code
 in this workspace. Authentication (API keys or paper OAuth), REST reads,
 websocket smoke tests, a native candlestick chart, desktop sign-in, and an
 end-to-end access check are implemented.
@@ -34,8 +34,8 @@ Prebuilt Linux tarballs are published on
 
 ```bash
 # download both files from the release first
-sha256sum -c alpacanvas-0.10.0-x86_64-linux.tar.gz.sha256
-tar -xzf alpacanvas-0.10.0-x86_64-linux.tar.gz
+sha256sum -c alpacanvas-0.11.0-x86_64-linux.tar.gz.sha256
+tar -xzf alpacanvas-0.11.0-x86_64-linux.tar.gz
 cd alpacanvas
 ./install.sh
 alpa
@@ -142,9 +142,17 @@ On a headless machine, bare `alpa` prints the command list instead.
   percentage, bar-count, and duration differences (see
   [`docs/chart.md`](docs/chart.md))
 - Persistent price-chart drawings: horizontal lines, trendlines, rectangles,
-  and Fibonacci retracements, with move, delete, undo/redo, and per-drawing
-  color, width, and dashed styles
-- Symbol search suggestions from the watchlist and a built-in ticker catalog
+  and Fibonacci retracements, with body move and endpoint/corner resizing,
+  delete, undo/redo, and per-drawing color, width, and dashed styles
+- Symbol search backed by Alpaca's active US-equity asset list, with full
+  company names and watchlist symbols first
+- Live watchlist quotes over the market stream (up to 30 symbols), with REST
+  fallback
+- Ticker logos from Elbstream with a local disk cache and visible attribution
+  (see [`docs/logos.md`](docs/logos.md))
+- Adjustable text size in Settings (100–150%) applied immediately
+- Restyled positions and orders tables with striped rows, logos, and hover
+  states
 - Local one-shot price alerts with desktop notifications and persistent
   history (see [`docs/alerts.md`](docs/alerts.md))
 - Account strip: equity, day P&L, buying power, positions, market clock

@@ -18,6 +18,8 @@ alpa-client = { path = "../../crates/alpaca" }
 alpa-domain = { path = "../../crates/domain" }
 alpa-chart = { workspace = true, optional = true }
 async-channel = { workspace = true, optional = true }
+dirs.workspace = true
+reqwest.workspace = true
 chrono.workspace = true
 clap.workspace = true
 gtk4 = { workspace = true, optional = true }

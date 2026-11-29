@@ -5,8 +5,9 @@ use crate::{
     error::{api_error, Error, Result},
 };
 use alpa_domain::{
-    Account, Adjustment, Bar, BarsResponse, Clock, EquityRange, Feed, IntradayReporting, Order,
-    OrderStatusFilter, PortfolioHistory, PortfolioHistoryResponse, Position, Symbol, Timeframe,
+    Account, Adjustment, Asset, Bar, BarsResponse, Clock, EquityRange, Feed, IntradayReporting,
+    Order, OrderStatusFilter, PortfolioHistory, PortfolioHistoryResponse, Position, Symbol,
+    Timeframe,
 };
 use chrono::{NaiveDate, TimeZone, Utc};
 use chrono_tz::America::New_York;
@@ -58,6 +59,14 @@ impl AlpacaClient {
     }
 
     /// Fetch the account equity curve for a preset or custom range.
+    pub async fn assets(&self) -> Result<Vec<Asset>> {
+        let params = [
+            ("status", "active".to_string()),
+            ("asset_class", "us_equity".to_string()),
+        ];
+        self.get(&self.auth.base_url, "/v2/assets", &params).await
+    }
+
     pub async fn portfolio_history(
         &self,
         range: EquityRange,
@@ -567,6 +576,54 @@ mod tests {
         assert!(custom.contains(&("end", "2026-01-31T23:59:59Z".to_string())));
         assert!(!custom.iter().any(|(key, _)| *key == "period"));
         assert!(!custom.iter().any(|(key, _)| *key == "intraday_reporting"));
+    }
+
+    #[tokio::test]
+    async fn assets_parse_and_request_active_equities() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut buffer = vec![0u8; 8192];
+            let read = socket.read(&mut buffer).await.unwrap();
+            let request = String::from_utf8_lossy(&buffer[..read]).to_string();
+            let body = r#"[{"symbol":"AAPL","name":"Apple Inc.","class":"us_equity","exchange":"NASDAQ","status":"active","tradable":true}]"#;
+            let response = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            socket.write_all(response.as_bytes()).await.unwrap();
+            socket.flush().await.ok();
+            request
+        });
+
+        let auth = Auth::from_credentials(
+            "test",
+            false,
+            Credentials::ApiKey {
+                key: SecretString::new("PK"),
+                secret: SecretString::new("SECRET"),
+            },
+            AuthSource::ProfileApiKey,
+            &EnvSnapshot {
+                base_url: Some(format!("http://{address}")),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let client = AlpacaClient::new(auth).unwrap();
+        let assets = client.assets().await.unwrap();
+        let request = server.await.unwrap();
+        assert!(request.contains("GET /v2/assets"));
+        assert!(request.contains("status=active"));
+        assert!(request.contains("asset_class=us_equity"));
+        assert_eq!(assets.len(), 1);
+        assert_eq!(assets[0].symbol, "AAPL");
+        assert_eq!(assets[0].name, "Apple Inc.");
     }
 
     #[tokio::test]

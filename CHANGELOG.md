@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.11.0 — 2026-11-29
+
+### Added
+
+- Autocomplete backed by Alpaca's official active US-equity asset list, with
+  full company names and a 24-hour local cache.
+- Ticker logos from Elbstream in the watchlist, positions, and orders, with a
+  disk cache and visible attribution.
+- Live watchlist quotes over the market stream for up to 30 symbols.
+- Text-size scaling in Settings, applied immediately.
+- Restyled positions and orders tables with striped rows, headers, hover
+  states, and ticker logos.
+
+### Fixed
+
+- Drawing drag no longer accumulates pointer deltas. Body drags move the whole
+  shape; endpoints and rectangle corners resize only the grabbed handle.
+- Watchlist quotes populate without selecting a ticker and survive session
+  reconnects.
+- Search autocomplete no longer steals focus while typing.
+
 ## 0.10.0 — 2026-11-29
 
 ### Added

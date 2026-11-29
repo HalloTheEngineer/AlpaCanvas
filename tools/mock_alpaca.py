@@ -53,6 +53,20 @@ BARS_BY_SYMBOL = {
     for index, (symbol, price) in enumerate(BASE_PRICES.items())
 }
 DEFAULT_BARS = BARS_BY_SYMBOL["SPY"]
+ASSET_NAMES = {
+    "SPY": "SPDR S&P 500 ETF Trust",
+    "QQQ": "Invesco QQQ Trust",
+    "AAPL": "Apple Inc.",
+    "MSFT": "Microsoft Corporation",
+    "NVDA": "NVIDIA Corporation",
+    "TSLA": "Tesla, Inc.",
+    "AMD": "Advanced Micro Devices, Inc.",
+    "META": "Meta Platforms, Inc.",
+    "AMZN": "Amazon.com, Inc.",
+    "GOOGL": "Alphabet Inc.",
+    "NFLX": "Netflix, Inc.",
+    "JPM": "JPMorgan Chase & Co.",
+}
 
 ACCOUNT = {
     "id": "mock-account", "account_number": "PA3MOCK1234", "status": "ACTIVE", "currency": "USD",
@@ -240,6 +254,19 @@ class Handler(BaseHTTPRequestHandler):
             body = {"timestamp": now.isoformat().replace("+00:00", "Z"), "is_open": True,
                     "next_open": now.isoformat().replace("+00:00", "Z"),
                     "next_close": (now + datetime.timedelta(hours=6)).isoformat().replace("+00:00", "Z")}
+        elif parsed.path == "/v2/assets":
+            body = [
+                {
+                    "symbol": symbol,
+                    "name": name,
+                    "class": "us_equity",
+                    "exchange": "NASDAQ",
+                    "status": "active",
+                    "tradable": True,
+                    "fractionable": True,
+                }
+                for symbol, name in ASSET_NAMES.items()
+            ]
         elif parsed.path == "/v2/account/portfolio/history":
             qs = parse_qs(parsed.query)
             body = select_portfolio_history(qs)

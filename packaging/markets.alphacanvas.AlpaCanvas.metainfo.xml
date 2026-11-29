@@ -27,6 +27,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.11.0" date="2026-11-29">
+      <description>
+        <p>Add official Alpaca ticker autocomplete with company names, live watchlist quotes, Elbstream ticker logos, adjustable text size, restyled positions and orders tables, and corrected drawing resize behavior.</p>
+      </description>
+    </release>
     <release version="0.10.0" date="2026-11-29">
       <description>
         <p>Add ticker autocomplete, per-drawing color and line styles, a test-alert button, refresh animation, unified button and dropdown styling, and chart-label contrast fixes.</p>

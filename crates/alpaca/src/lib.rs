@@ -3,6 +3,7 @@
 //! The crate is UI-agnostic: shells (GTK, headless CLI) depend on it and never
 //! touch credentials or HTTP directly.
 
+pub mod assets_cache;
 pub mod auth;
 pub mod cache;
 pub mod config;
@@ -13,6 +14,7 @@ pub mod rest;
 pub mod secrets;
 pub mod ws;
 
+pub use assets_cache::{AssetCache, CachedAssets};
 pub use auth::{Auth, AuthSource, Credentials, EnvSnapshot, ResolveOptions};
 pub use cache::{BarKey, BarsCache, CachedBars};
 pub use config::{CredentialKind, GlobalConfig, Paths, ProfileMeta};
