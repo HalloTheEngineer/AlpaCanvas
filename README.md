@@ -231,7 +231,8 @@ exercises authentication failures.
 See [`docs/auth.md`](docs/auth.md) for the auth design and
 [`docs/oauth.md`](docs/oauth.md) for OAuth setup, limits, and troubleshooting.
 
-See [`CHANGELOG.md`](CHANGELOG.md) for release notes.
+See [`CHANGELOG.md`](CHANGELOG.md) for user-facing changes and
+[`docs/releasing.md`](docs/releasing.md) for the release process.
 
 ## Notes
 
