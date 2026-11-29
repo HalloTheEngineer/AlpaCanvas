@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.13.0 — 2026-11-29
+
+### Added
+
+- Multiple named watchlists in a right-hand panel of sections, each with its
+  own **+** button, rename/delete menu, drag reordering, and empty state.
+- A new-list action and name validation, with the last remaining list
+  replaced by a fresh **Main** list when deleted.
+- A full positions and orders window with every column, opened from the compact
+  left-panel table.
+
+### Changed
+
+- Moved the watchlist panel to the right and the positions/orders panel to the
+  left, with compact columns in the sidebar.
+- Symbol search now loads a chart without adding the symbol to a watchlist;
+  adding is explicit through a list's **+** button.
+- Watchlist quotes subscribe to the union of all lists, still capped at 30
+  streaming symbols with REST fallback.
+- `ui.toml` stores `[[watchlists]]` entries. Legacy `watchlist = [...]`
+  files migrate to a single **Main** list.
+- Autocomplete is now a custom result popup whose width follows the widest row
+  in the visible result set instead of the longest asset name in the catalog.
+
 ## 0.12.0 — 2026-11-29
 
 ### Added

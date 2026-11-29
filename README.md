@@ -3,7 +3,7 @@
 A native Alpaca trading dashboard built as a headless core plus thin shells.
 Linux-first, Rust, GTK4, no webview.
 
-**Status: v0.12.0.** Read-only by construction — there is no order-submission code
+**Status: v0.13.0.** Read-only by construction — there is no order-submission code
 in this workspace. Authentication (API keys or paper OAuth), REST reads,
 websocket smoke tests, a native candlestick chart, desktop sign-in, and an
 end-to-end access check are implemented.
@@ -34,8 +34,8 @@ Prebuilt Linux tarballs are published on
 
 ```bash
 # download both files from the release first
-sha256sum -c alpacanvas-0.12.0-x86_64-linux.tar.gz.sha256
-tar -xzf alpacanvas-0.12.0-x86_64-linux.tar.gz
+sha256sum -c alpacanvas-0.13.0-x86_64-linux.tar.gz.sha256
+tar -xzf alpacanvas-0.13.0-x86_64-linux.tar.gz
 cd alpacanvas
 ./install.sh
 alpa
@@ -116,8 +116,11 @@ On a headless machine, bare `alpa` prints the command list instead.
 - Borderless window with a custom title bar and window controls
 - Set `ALPA_NATIVE_DECORATIONS=1` to use the desktop's native title bar
 - Sign in from the title bar with API keys or browser OAuth
+- Multiple named watchlists in a right-hand panel of sections; each list has
+  a **+** button that appends the current chart symbol
 - Watchlist rows show last price and daily change
-- Drag watchlist rows to reorder; press Delete or right-click to remove
+- Drag watchlist rows to reorder within a list; press Delete or right-click to
+  remove (see [`docs/watchlists.md`](docs/watchlists.md))
 - Keyboard shortcuts: `Ctrl+F` or `/` search, `1`–`5` switch timeframe,
   `Ctrl+E` toggle Chart/Equity, `Ctrl+R` or `F5` refresh, `Ctrl+,` or
   `F1` open settings
@@ -134,7 +137,8 @@ On a headless machine, bare `alpa` prints the command list instead.
 - Optional SPY benchmark overlay with SPY and relative returns
 - Percent-return labels for the equity axis, baseline, and crosshair
 - OAuth profiles show `● REST 20s` and refresh every 20 seconds
-- Watchlist with symbol search (press Enter to add)
+- Symbol search loads a chart without changing any watchlist; add it with the
+  list's **+** button
 - Candlesticks and volume for 1Min / 5Min / 15Min / 1Hour / 1Day
 - Crosshair with OHLCV readout and price/time tags
 - Scroll to zoom, drag to pan, `F` to fit all loaded bars
@@ -153,13 +157,13 @@ On a headless machine, bare `alpa` prints the command list instead.
 - Ticker logos from Elbstream with a local disk cache and visible attribution
   (see [`docs/logos.md`](docs/logos.md))
 - Adjustable text size in Settings (100–150%) applied immediately
-- Restyled positions and orders tables with striped rows, logos, and hover
-  states
+- Compact positions and orders tables in the left panel, with a button that
+  opens the full column set in a larger window
 - Local one-shot price alerts with desktop notifications and persistent
   history (see [`docs/alerts.md`](docs/alerts.md))
 - Account strip: equity, day P&L, buying power, positions, market clock
-- Positions and open-orders tables with live P&L; click a position (or
-  double-click an order) to load its chart
+- Positions and open-orders tables with live P&L; click a position or order to
+  load its chart
 - Live trades and 1-minute bars over WebSocket, aggregated client-side into
   5m / 15m / 1h / 1D candles, with a connection indicator
 - REST reconciliation every 20 seconds (the chart keeps working if the stream
@@ -219,9 +223,10 @@ exercises authentication failures.
   `~/.cache/alpacanvas/equity` (respects `XDG_CACHE_HOME`). Files are scoped
   to the account and environment and stored `0600`; manage them with
   `alpa cache equity path|stats|clear` or the settings dialog.
-- The watchlist, selected symbol, timeframe, feed, refresh cadence, chart view,
-  equity range, custom dates, cashflow-adjustment toggle, and extended-hours
-  toggle are stored in `~/.config/alpa/ui.toml` (non-secret, `0600`).
+- Watchlists, the selected symbol, timeframe, feed, refresh cadence, chart
+  view, equity range, custom dates, cashflow-adjustment toggle, and
+  extended-hours toggle are stored in `~/.config/alpa/ui.toml` (non-secret,
+  `0600`).
 
 See [`docs/auth.md`](docs/auth.md) for the auth design and
 [`docs/oauth.md`](docs/oauth.md) for OAuth setup, limits, and troubleshooting.

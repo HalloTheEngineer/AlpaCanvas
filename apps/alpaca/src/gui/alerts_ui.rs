@@ -102,12 +102,7 @@ fn send_notification(app: &gtk4::Application, id: &str, title: &str, body: &str)
     app.send_notification(Some(id), &notification);
 }
 
-pub fn open(
-    parent: &ApplicationWindow,
-    state: &Rc<RefCell<AppState>>,
-    options: &ResolveOptions,
-    order: &Rc<RefCell<Vec<String>>>,
-) {
+pub fn open(parent: &ApplicationWindow, state: &Rc<RefCell<AppState>>, options: &ResolveOptions) {
     let mut builder = gtk4::Window::builder()
         .transient_for(parent)
         .modal(true)
@@ -255,7 +250,6 @@ pub fn open(
     {
         let st = state.clone();
         let options = options.clone();
-        let order = order.clone();
         let active_list = active_list.clone();
         let history_list = history_list.clone();
         let error = error.clone();
@@ -271,8 +265,13 @@ pub fn open(
                 show_error(&error, "Enter a valid symbol.");
                 return;
             }
-            if !order.borrow().iter().any(|value| value == &symbol) {
-                show_error(&error, "Add the symbol to the watchlist first.");
+            let in_watchlist = st
+                .borrow()
+                .watchlists
+                .iter()
+                .any(|list| list.symbols.iter().any(|value| value == &symbol));
+            if !in_watchlist {
+                show_error(&error, "Add the symbol to a watchlist first.");
                 return;
             }
             let Ok(price) = price_entry.text().to_string().trim().parse::<f64>() else {

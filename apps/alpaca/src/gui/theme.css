@@ -139,24 +139,26 @@ stackswitcher button {
     margin-bottom: 4px;
 }
 
-.search-popover > contents {
+.search-menu {
     background-color: @panel;
     border: 1px solid @border;
     border-radius: 8px;
+    padding: 4px;
+    box-shadow: 0 8px 24px alpha(black, 0.35);
 }
 
-.search-suggestion {
-    font-family: "DejaVu Sans Mono", monospace;
-    font-size: 13px;
-    font-weight: 600;
+.search-menu scrolledwindow,
+.search-menu viewport,
+.search-menu list {
+    background-color: transparent;
 }
 
-list.search-suggestions row {
+.search-menu list row {
     border-radius: 6px;
 }
 
-list.search-suggestions row:hover,
-list.search-suggestions row:selected {
+.search-menu list row:hover,
+.search-menu list row:selected {
     background-color: alpha(@accent, 0.14);
 }
 
@@ -252,6 +254,16 @@ popover.context-menu button:hover {
 
 .data-row-odd {
     background-color: transparent;
+}
+
+.destructive-action {
+    background-color: #7f1d1d;
+    color: #fee2e2;
+    font-weight: 700;
+}
+
+.destructive-action:hover {
+    background-color: #991b1b;
 }
 
 .suggested-action {
@@ -378,11 +390,65 @@ popover.context-menu button:hover {
 list.navigation-sidebar {
     background-color: @panel;
     background-image: none;
-    border-right: 1px solid @border;
 }
 
-list.navigation-sidebar {
-    border-right: none;
+.watch-panel {
+    background-color: @panel;
+    border-left: 1px solid @border;
+}
+
+.watch-panel-header {
+    background-color: @panel;
+}
+
+.watch-section {
+    border-bottom: 1px solid alpha(@border, 0.7);
+    padding-bottom: 4px;
+}
+
+.watch-list-header {
+    padding: 2px 8px 2px 12px;
+}
+
+.watch-list-name {
+    font-size: 11px;
+    font-weight: 700;
+    color: @text;
+}
+
+.watch-empty {
+    padding: 4px 12px 10px 12px;
+    font-size: 11px;
+    color: @muted;
+}
+
+.watch-header-button {
+    min-width: 22px;
+    min-height: 22px;
+    padding: 2px;
+}
+
+list.navigation-sidebar.watch-list {
+    background-color: transparent;
+}
+
+.table-detail-button {
+    min-height: 24px;
+    padding: 2px 8px;
+    margin: 2px 2px 2px 0;
+    font-size: 10px;
+    font-weight: 600;
+}
+
+.table-reference-header {
+    background-color: @panel;
+    border-bottom: 1px solid @border;
+}
+
+.search-result {
+    font-family: "DejaVu Sans Mono", monospace;
+    font-size: 12px;
+    color: @text;
 }
 
 .sidebar-heading {

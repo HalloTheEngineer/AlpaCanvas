@@ -88,8 +88,11 @@ price toolbar, or use the keyboard:
 Symbol search uses Alpaca's active US-equity asset list. It suggests watchlist
 symbols first, then matches symbol prefixes and company names, and shows the
 full company name. The list is cached for 24 hours and falls back to a small
-built-in catalog when unavailable. Press Enter to add the typed symbol or the
-highlighted suggestion.
+built-in catalog when unavailable. Press Enter or click a suggestion to load
+that symbol on the chart. Search never changes a watchlist; use the **+**
+button on a list to append the current chart symbol. The suggestion popup is
+sized from the widest row in the current result set, capped to one viewport, so
+its width does not jump to the longest asset name in the full catalog.
 
 Ticker logos in the watchlist, positions, and orders come from
 Elbstream. See [`docs/logos.md`](logos.md).

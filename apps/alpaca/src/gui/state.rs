@@ -13,9 +13,42 @@ use std::{
 use tracing::warn;
 
 pub const DEFAULT_SYMBOLS: &[&str] = &["SPY", "QQQ", "AAPL", "MSFT", "NVDA", "TSLA", "AMD", "META"];
-const MAX_SYMBOLS: usize = 64;
+pub const MAX_SYMBOLS_PER_LIST: usize = 64;
+pub const MAX_WATCHLISTS: usize = 32;
+const MAX_LIST_NAME: usize = 40;
 pub const REFRESH_OPTIONS: [u64; 3] = [20, 30, 60];
 pub const TEXT_SCALES: [u16; 4] = [100, 110, 125, 150];
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Watchlist {
+    /// Stable in-memory identity. Not persisted.
+    #[serde(skip)]
+    pub id: u64,
+    pub name: String,
+    #[serde(default)]
+    pub symbols: Vec<String>,
+}
+
+impl Watchlist {
+    pub fn new(id: u64, name: impl Into<String>, symbols: Vec<String>) -> Self {
+        Self {
+            id,
+            name: name.into(),
+            symbols,
+        }
+    }
+}
+
+fn default_watchlists() -> Vec<Watchlist> {
+    vec![Watchlist::new(
+        0,
+        "Main",
+        DEFAULT_SYMBOLS
+            .iter()
+            .map(|symbol| symbol.to_string())
+            .collect(),
+    )]
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum ChartView {
@@ -50,7 +83,7 @@ pub struct EquityViewPrefs {
 
 #[derive(Clone, Debug)]
 pub struct UiState {
-    pub watchlist: Vec<String>,
+    pub watchlists: Vec<Watchlist>,
     pub selected: String,
     pub timeframe: Timeframe,
     pub feed: Feed,
@@ -67,12 +100,8 @@ pub struct UiState {
 
 impl Default for UiState {
     fn default() -> Self {
-        let watchlist = DEFAULT_SYMBOLS
-            .iter()
-            .map(|symbol| symbol.to_string())
-            .collect::<Vec<_>>();
         Self {
-            watchlist,
+            watchlists: default_watchlists(),
             selected: DEFAULT_SYMBOL.to_string(),
             timeframe: DEFAULT_TIMEFRAME,
             feed: Feed::Iex,
@@ -92,6 +121,9 @@ impl Default for UiState {
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct UiFile {
     #[serde(default)]
+    watchlists: Vec<Watchlist>,
+    /// Legacy single watchlist, migrated to a list named "Main".
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     watchlist: Vec<String>,
     #[serde(default)]
     selected: Option<String>,
@@ -142,16 +174,23 @@ pub fn load(options: &ResolveOptions) -> UiState {
         }
     };
 
-    let mut state = UiState::default();
-    let watchlist = normalize(file.watchlist);
-    if !watchlist.is_empty() {
-        state.watchlist = watchlist;
-    }
-    state.selected = file
+    let watchlists = load_watchlists(&file);
+    let fallback = watchlists
+        .iter()
+        .flat_map(|list| list.symbols.iter())
+        .next()
+        .cloned()
+        .unwrap_or_else(|| DEFAULT_SYMBOL.to_string());
+    let selected = file
         .selected
-        .map(|symbol| symbol.trim().to_ascii_uppercase())
-        .filter(|symbol| state.watchlist.contains(symbol))
-        .unwrap_or_else(|| state.watchlist[0].clone());
+        .as_deref()
+        .and_then(clean_symbol)
+        .unwrap_or(fallback);
+    let mut state = UiState {
+        watchlists,
+        selected,
+        ..UiState::default()
+    };
     if let Some(timeframe) = file.timeframe {
         if let Ok(timeframe) = timeframe.parse::<Timeframe>() {
             if SUPPORTED_TIMEFRAMES.contains(&timeframe) {
@@ -223,7 +262,7 @@ pub fn load(options: &ResolveOptions) -> UiState {
 #[allow(clippy::too_many_arguments)]
 pub fn save(
     options: &ResolveOptions,
-    symbols: &[String],
+    watchlists: &[Watchlist],
     selected: &str,
     timeframe: Timeframe,
     feed: Feed,
@@ -238,16 +277,18 @@ pub fn save(
     let paths = Paths::discover(options.config_dir.clone(), options.env.config_dir.clone());
     paths.ensure().map_err(|error| error.to_string())?;
 
-    let mut watchlist = normalize(symbols.to_vec());
-    if watchlist.is_empty() {
-        watchlist = UiState::default().watchlist;
+    let mut watchlists = normalize_watchlists(watchlists.to_vec());
+    if watchlists.is_empty() {
+        watchlists = default_watchlists();
     }
-    let selected = selected.trim().to_ascii_uppercase();
-    let selected = if watchlist.contains(&selected) {
-        selected
-    } else {
-        watchlist[0].clone()
-    };
+    let selected = clean_symbol(selected).unwrap_or_else(|| {
+        watchlists
+            .iter()
+            .flat_map(|list| list.symbols.iter())
+            .next()
+            .cloned()
+            .unwrap_or_else(|| DEFAULT_SYMBOL.to_string())
+    });
 
     let timeframe = if SUPPORTED_TIMEFRAMES.contains(&timeframe) {
         timeframe
@@ -274,7 +315,8 @@ pub fn save(
         _ => ("1M".to_string(), None, None),
     };
     let file = UiFile {
-        watchlist,
+        watchlists,
+        watchlist: Vec::new(),
         selected: Some(selected),
         timeframe: Some(timeframe.as_api().to_string()),
         feed: Some(feed.as_api().to_string()),
@@ -295,22 +337,79 @@ pub fn save(
     write_atomic(&path, body.as_bytes()).map_err(|error| error.to_string())
 }
 
-fn normalize(symbols: Vec<String>) -> Vec<String> {
-    let mut output = Vec::new();
-    for symbol in symbols {
-        let symbol = symbol.trim().to_ascii_uppercase();
-        if symbol.is_empty()
-            || symbol.len() > 16
-            || !symbol.chars().all(|character| {
-                character.is_ascii_alphanumeric() || matches!(character, '.' | '-')
-            })
+fn load_watchlists(file: &UiFile) -> Vec<Watchlist> {
+    let mut lists = if !file.watchlists.is_empty() {
+        normalize_watchlists(file.watchlists.clone())
+    } else {
+        let legacy = normalize(file.watchlist.clone());
+        if legacy.is_empty() {
+            Vec::new()
+        } else {
+            vec![Watchlist::new(0, "Main", legacy)]
+        }
+    };
+    if lists.is_empty() {
+        lists = default_watchlists();
+    }
+    for (index, list) in lists.iter_mut().enumerate() {
+        list.id = index as u64;
+    }
+    lists
+}
+
+fn normalize_watchlists(lists: Vec<Watchlist>) -> Vec<Watchlist> {
+    let mut output: Vec<Watchlist> = Vec::new();
+    for list in lists {
+        if output.len() >= MAX_WATCHLISTS {
+            break;
+        }
+        let name = clean_name(&list.name);
+        if name.is_empty() {
+            continue;
+        }
+        if output
+            .iter()
+            .any(|existing| existing.name.eq_ignore_ascii_case(&name))
         {
             continue;
         }
+        output.push(Watchlist::new(0, name, normalize(list.symbols)));
+    }
+    output
+}
+
+fn clean_name(name: &str) -> String {
+    let name = name
+        .trim()
+        .chars()
+        .filter(|character| !character.is_control())
+        .collect::<String>();
+    name.chars().take(MAX_LIST_NAME).collect()
+}
+
+fn clean_symbol(value: &str) -> Option<String> {
+    let symbol = value.trim().to_ascii_uppercase();
+    if symbol.is_empty()
+        || symbol.len() > 16
+        || !symbol
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '.' | '-'))
+    {
+        return None;
+    }
+    Some(symbol)
+}
+
+fn normalize(symbols: Vec<String>) -> Vec<String> {
+    let mut output = Vec::new();
+    for symbol in symbols {
+        let Some(symbol) = clean_symbol(&symbol) else {
+            continue;
+        };
         if !output.contains(&symbol) {
             output.push(symbol);
         }
-        if output.len() >= MAX_SYMBOLS {
+        if output.len() >= MAX_SYMBOLS_PER_LIST {
             break;
         }
     }
@@ -363,13 +462,21 @@ mod tests {
         }
     }
 
+    fn list(name: &str, symbols: &[&str]) -> Watchlist {
+        Watchlist::new(
+            0,
+            name,
+            symbols.iter().map(|symbol| symbol.to_string()).collect(),
+        )
+    }
+
     #[test]
     fn round_trips_watchlist_selection_and_timeframe() {
         let dir = tempfile::tempdir().unwrap();
         let options = options(dir.path());
         save(
             &options,
-            &["SPY".into(), "QQQ".into(), "AAPL".into()],
+            &[list("Main", &["SPY", "QQQ", "AAPL"])],
             "QQQ",
             Timeframe::Hour1,
             Feed::Sip,
@@ -391,7 +498,8 @@ mod tests {
         .unwrap();
 
         let state = load(&options);
-        assert_eq!(state.watchlist, vec!["SPY", "QQQ", "AAPL"]);
+        assert_eq!(state.watchlists[0].name, "Main");
+        assert_eq!(state.watchlists[0].symbols, vec!["SPY", "QQQ", "AAPL"]);
         assert_eq!(state.selected, "QQQ");
         assert_eq!(state.timeframe, Timeframe::Hour1);
         assert_eq!(state.feed, Feed::Sip);
@@ -413,28 +521,68 @@ mod tests {
     }
 
     #[test]
-    fn malformed_state_falls_back_to_defaults() {
-        let dir = tempfile::tempdir().unwrap();
-        let options = options(dir.path());
-        std::fs::write(dir.path().join("ui.toml"), "not = [valid").unwrap();
-        let state = load(&options);
-        assert_eq!(state.watchlist, UiState::default().watchlist);
-        assert_eq!(state.selected, DEFAULT_SYMBOL);
-        assert_eq!(state.timeframe, DEFAULT_TIMEFRAME);
-    }
-
-    #[test]
-    fn invalid_and_duplicate_symbols_are_dropped() {
+    fn round_trips_multiple_named_watchlists() {
         let dir = tempfile::tempdir().unwrap();
         let options = options(dir.path());
         save(
             &options,
             &[
-                " spy ".into(),
-                "SPY".into(),
-                "BAD SYMBOL".into(),
-                "BTC/USD".into(),
-                "".into(),
+                list("Main", &["SPY", "QQQ"]),
+                list("Growth", &["NVDA", "AMD"]),
+            ],
+            "NVDA",
+            Timeframe::Day1,
+            Feed::Iex,
+            30,
+            ChartView::Chart,
+            EquityRange::preset(PortfolioRange::Month),
+            false,
+            false,
+            100,
+            EquityViewPrefs::default(),
+        )
+        .unwrap();
+        let raw = std::fs::read_to_string(dir.path().join("ui.toml")).unwrap();
+        assert!(raw.contains("[[watchlists]]"));
+        assert!(!raw.contains("watchlist ="));
+
+        let state = load(&options);
+        assert_eq!(state.watchlists.len(), 2);
+        assert_eq!(state.watchlists[0].name, "Main");
+        assert_eq!(state.watchlists[0].symbols, vec!["SPY", "QQQ"]);
+        assert_eq!(state.watchlists[1].name, "Growth");
+        assert_eq!(state.watchlists[1].symbols, vec!["NVDA", "AMD"]);
+        assert_eq!(state.selected, "NVDA");
+    }
+
+    #[test]
+    fn legacy_watchlist_migrates_to_main_list() {
+        let dir = tempfile::tempdir().unwrap();
+        let options = options(dir.path());
+        std::fs::write(
+            dir.path().join("ui.toml"),
+            r#"watchlist = ["spy", "QQQ", "QQQ"]
+selected = "SPY"
+"#,
+        )
+        .unwrap();
+        let state = load(&options);
+        assert_eq!(state.watchlists.len(), 1);
+        assert_eq!(state.watchlists[0].name, "Main");
+        assert_eq!(state.watchlists[0].symbols, vec!["SPY", "QQQ"]);
+    }
+
+    #[test]
+    fn empty_and_duplicate_list_names_are_dropped() {
+        let dir = tempfile::tempdir().unwrap();
+        let options = options(dir.path());
+        save(
+            &options,
+            &[
+                list("Main", &["SPY"]),
+                list("main", &["QQQ"]),
+                list("   ", &["AAPL"]),
+                list("Growth", &["NVDA"]),
             ],
             "SPY",
             Timeframe::Day1,
@@ -449,17 +597,76 @@ mod tests {
         )
         .unwrap();
         let state = load(&options);
-        assert_eq!(state.watchlist, vec!["SPY"]);
+        assert_eq!(state.watchlists.len(), 2);
+        assert_eq!(state.watchlists[0].name, "Main");
+        assert_eq!(state.watchlists[1].name, "Growth");
     }
 
     #[test]
-    fn missing_selection_falls_back_to_first_symbol() {
+    fn malformed_state_falls_back_to_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        let options = options(dir.path());
+        std::fs::write(dir.path().join("ui.toml"), "not = [valid").unwrap();
+        let state = load(&options);
+        assert_eq!(state.watchlists, UiState::default().watchlists);
+        assert_eq!(state.selected, DEFAULT_SYMBOL);
+        assert_eq!(state.timeframe, DEFAULT_TIMEFRAME);
+    }
+
+    #[test]
+    fn invalid_and_duplicate_symbols_are_dropped() {
         let dir = tempfile::tempdir().unwrap();
         let options = options(dir.path());
         save(
             &options,
-            &["SPY".into(), "QQQ".into()],
+            &[list("Main", &[" spy ", "SPY", "BAD SYMBOL", "BTC/USD", ""])],
+            "SPY",
+            Timeframe::Day1,
+            Feed::Iex,
+            30,
+            ChartView::Chart,
+            EquityRange::preset(PortfolioRange::Month),
+            false,
+            false,
+            100,
+            EquityViewPrefs::default(),
+        )
+        .unwrap();
+        let state = load(&options);
+        assert_eq!(state.watchlists[0].symbols, vec!["SPY"]);
+    }
+
+    #[test]
+    fn selection_outside_watchlists_is_preserved() {
+        let dir = tempfile::tempdir().unwrap();
+        let options = options(dir.path());
+        save(
+            &options,
+            &[list("Main", &["SPY", "QQQ"])],
             "AAPL",
+            Timeframe::Day1,
+            Feed::Iex,
+            30,
+            ChartView::Chart,
+            EquityRange::preset(PortfolioRange::Month),
+            false,
+            false,
+            100,
+            EquityViewPrefs::default(),
+        )
+        .unwrap();
+        let state = load(&options);
+        assert_eq!(state.selected, "AAPL");
+    }
+
+    #[test]
+    fn invalid_selection_falls_back_to_first_symbol() {
+        let dir = tempfile::tempdir().unwrap();
+        let options = options(dir.path());
+        save(
+            &options,
+            &[list("Main", &["SPY", "QQQ"])],
+            "BAD SYMBOL",
             Timeframe::Day1,
             Feed::Iex,
             30,
@@ -481,7 +688,7 @@ mod tests {
         let options = options(dir.path());
         save(
             &options,
-            &["SPY".into()],
+            &[list("Main", &["SPY"])],
             "SPY",
             Timeframe::Week1,
             Feed::Iex,
@@ -550,7 +757,7 @@ equity_extended_hours = true
         let options = options(dir.path());
         save(
             &options,
-            &["SPY".into()],
+            &[list("Main", &["SPY"])],
             "SPY",
             Timeframe::Day1,
             Feed::Iex,
