@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.12.0 — 2026-11-29
+
+### Added
+
+- Toggleable position entry and open stop/limit order levels on the price
+  chart.
+- About panel next to Settings with version, credits, license, and Elbstream
+  logo attribution.
+- Dropdown and popover restyling for a less native appearance.
+- Account icon for sign-in and a properly sized close control on the sign-in
+  window.
+
+### Fixed
+
+- Search suggestions hide when the field loses focus; Esc clears the field and
+  returns focus to the watchlist.
+- Added bottom spacing below the chart utility row.
+- Moved Elbstream attribution out of the watchlist sidebar and into About.
+
 ## 0.11.0 — 2026-11-29
 
 ### Added

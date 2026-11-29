@@ -22,9 +22,11 @@ provided by the [Elbstream Logo API](https://elbstream.com/logos).
 ## Attribution
 
 The free Elbstream tier requires a visible link back to Elbstream wherever
-logos are shown. AlpaCanvas places a **Logos by Elbstream** link at the bottom
-of the watchlist sidebar. If you distribute AlpaCanvas as a commercial product,
-review Elbstream's terms or obtain a license that matches your distribution.
+logos are shown. AlpaCanvas places a **Logos by Elbstream** credit in the
+**About** panel, opened from the info button next to Settings. If you
+distribute AlpaCanvas, review Elbstream's terms: the free tier may require the
+link to remain visible on every page where logos appear, or a license that
+matches your distribution.
 
 ## Privacy
 

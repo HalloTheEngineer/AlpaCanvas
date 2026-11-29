@@ -50,9 +50,21 @@ pub fn open(
 
     let header = HeaderBar::new();
     header.add_css_class("auth-header");
+    header.set_show_title_buttons(false);
     let title = Label::new(Some("Sign in to Alpaca"));
     title.add_css_class("title-4");
     header.set_title_widget(Some(&title));
+    let close = Button::from_icon_name("window-close-symbolic");
+    close.add_css_class("toolbar-button");
+    close.add_css_class("auth-close");
+    close.set_margin_top(4);
+    close.set_margin_bottom(4);
+    close.set_tooltip_text(Some("Close"));
+    {
+        let window = window.clone();
+        close.connect_clicked(move |_| window.close());
+    }
+    header.pack_end(&close);
     window.set_titlebar(Some(&header));
 
     let paths = Paths::discover(options.config_dir.clone(), options.env.config_dir.clone());

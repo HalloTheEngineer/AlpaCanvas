@@ -41,6 +41,18 @@ both endpoints are visible again.
 The price chart hint shows the current shortcuts. The same shortcuts apply
 while the Search field is not focused.
 
+## Position and order levels
+
+The **Positions** toggle in the price toolbar draws levels for the selected
+symbol:
+
+- average entry price, labelled `LONG` or `SHORT` with quantity
+- stop prices from open stop and stop-limit orders
+- limit prices from open limit and stop-limit orders
+
+Levels are drawn only when the price is inside the visible chart range. The
+toggle is session-only and starts enabled.
+
 ## Drawings
 
 The price chart supports persistent drawings. Open the **Draw** menu in the

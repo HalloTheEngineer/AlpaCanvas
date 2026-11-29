@@ -10,7 +10,7 @@ use alpa_chart::{
     summarize_measure, ChartLayout, MeasurePoint, MeasureSummary, Rect,
 };
 use alpa_client::ResolveOptions;
-use alpa_domain::Timeframe;
+use alpa_domain::{OrderType, Timeframe};
 use gtk4::cairo;
 use gtk4::prelude::*;
 use gtk4::{glib, pango, DrawingArea};
@@ -95,6 +95,8 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
     area.set_hexpand(true);
     area.set_vexpand(true);
     area.set_height_request(240);
+    area.set_focusable(true);
+    area.add_css_class("chart-canvas");
 
     {
         let state = state.clone();
@@ -360,6 +362,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
         click.set_button(1);
         let options_click = options.clone();
         click.connect_pressed(move |gesture, _n_press, x, y| {
+            area_click.grab_focus();
             let shift = gesture
                 .current_event_state()
                 .contains(gtk4::gdk::ModifierType::SHIFT_MASK);
@@ -713,6 +716,7 @@ fn draw(area: &DrawingArea, cr: &cairo::Context, width: i32, height: i32, state:
     draw_grid(cr, &painter, &layout);
     draw_candles(cr, &layout);
     draw_last_price(cr, &painter, &layout, bars, state.timeframe);
+    draw_position_levels(cr, &painter, &layout, state);
     draw_drawings(cr, &painter, &layout, bars, state);
     draw_drawing_badge(cr, &painter, &layout, state);
 
@@ -864,6 +868,102 @@ fn draw_last_price(
         color,
         (1.0, 1.0, 1.0),
     );
+}
+
+fn draw_position_levels(
+    cr: &cairo::Context,
+    painter: &Painter,
+    layout: &ChartLayout,
+    state: &AppState,
+) {
+    if !state.positions_visible {
+        return;
+    }
+    let symbol = state.selected.as_str();
+    if let Some(position) = state
+        .positions
+        .iter()
+        .find(|position| position.symbol.as_str() == symbol)
+    {
+        if let Some(entry) = position.avg_entry_price {
+            draw_level(
+                cr,
+                painter,
+                layout,
+                alpa_chart::to_f64(entry),
+                CROSS,
+                &format!(
+                    "{} {} @ {}",
+                    if position.is_short() { "SHORT" } else { "LONG" },
+                    position.qty.normalize(),
+                    money(alpa_chart::to_f64(entry))
+                ),
+            );
+        }
+    }
+    for order in state
+        .orders
+        .iter()
+        .filter(|order| order.symbol.as_str() == symbol)
+    {
+        if let Some(stop) = order.stop_price {
+            draw_level(
+                cr,
+                painter,
+                layout,
+                alpa_chart::to_f64(stop),
+                DOWN,
+                &format!("STOP {}", money(alpa_chart::to_f64(stop))),
+            );
+        }
+        if let Some(limit) = order.limit_price {
+            let color = if order.order_type == OrderType::StopLimit {
+                DOWN
+            } else {
+                UP
+            };
+            draw_level(
+                cr,
+                painter,
+                layout,
+                alpa_chart::to_f64(limit),
+                color,
+                &format!("LIMIT {}", money(alpa_chart::to_f64(limit))),
+            );
+        }
+    }
+}
+
+fn draw_level(
+    cr: &cairo::Context,
+    painter: &Painter,
+    layout: &ChartLayout,
+    price: f64,
+    color: (f64, f64, f64),
+    label: &str,
+) {
+    let y = layout.price_to_y(price);
+    if y < layout.plot.y || y > layout.plot.bottom() {
+        return;
+    }
+    cr.set_dash(&[5.0, 4.0], 0.0);
+    line(cr, layout.plot.x, y, layout.plot.right(), y, color, 1.0);
+    cr.set_dash(&[], 0.0);
+    let (width, _) = painter.measure(label, 9);
+    let box_width = f64::from(width) + 10.0;
+    let x = layout.plot.x + 6.0;
+    let text_y = y.clamp(layout.plot.y + 9.0, layout.plot.bottom() - 9.0);
+    fill(
+        cr,
+        Rect {
+            x: x - 3.0,
+            y: text_y - 8.0,
+            w: box_width,
+            h: 16.0,
+        },
+        (0.075, 0.086, 0.110),
+    );
+    painter.text(cr, x + 2.0, text_y, label, color, 9, Align::Left);
 }
 
 fn draw_drawings(

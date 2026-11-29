@@ -112,6 +112,8 @@ pub fn build(state: Rc<RefCell<AppState>>) -> DrawingArea {
     area.set_hexpand(true);
     area.set_vexpand(true);
     area.set_height_request(240);
+    area.set_focusable(true);
+    area.add_css_class("chart-canvas");
 
     {
         let state = state.clone();
@@ -145,6 +147,7 @@ pub fn build(state: Rc<RefCell<AppState>>) -> DrawingArea {
         let click = gtk4::GestureClick::new();
         click.set_button(1);
         click.connect_pressed(move |gesture, _n_press, x, y| {
+            area_click.grab_focus();
             let Some(point) = measure_point_at(
                 &state.borrow(),
                 area_click.width() as f64,

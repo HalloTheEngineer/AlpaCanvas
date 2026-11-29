@@ -121,6 +121,15 @@ stackswitcher button {
     padding: 4px 14px;
 }
 
+.auth-header {
+    min-height: 48px;
+    padding: 4px 8px;
+}
+
+.auth-close {
+    margin: 4px;
+}
+
 .auth-actions {
     margin-top: 8px;
 }
@@ -151,19 +160,31 @@ list.search-suggestions row:selected {
     background-color: alpha(@accent, 0.14);
 }
 
+dropdown > button {
+    min-height: 26px;
+    padding: 3px 10px;
+}
+
 dropdown popover > contents {
     background-color: @panel;
     border: 1px solid @border;
     border-radius: 8px;
+    padding: 4px;
 }
 
-dropdown popover listview row {
-    padding: 4px 8px;
+dropdown popover listview > row {
+    min-height: 28px;
+    padding: 3px 8px;
     border-radius: 6px;
 }
 
-dropdown popover listview row:selected {
+dropdown popover listview > row:selected {
     background-color: alpha(@accent, 0.18);
+    color: @text;
+}
+
+dropdown popover listview > row:hover {
+    background-color: alpha(white, 0.05);
 }
 
 popover.context-menu button,
@@ -191,13 +212,10 @@ popover.context-menu button:hover {
     font-weight: 700;
 }
 
-.logo-attribution {
-    font-size: 16px;
-    color: @muted;
-}
-
-.logo-attribution:hover {
-    color: @accent;
+.about-title {
+    font-size: 24px;
+    font-weight: 700;
+    color: @text;
 }
 
 .watch-row {
@@ -432,6 +450,11 @@ list.navigation-sidebar row.watch-row:selected .watch-change {
 .chart-toolbar {
     background-color: @bg;
     border-bottom: 1px solid @border;
+    padding-bottom: 8px;
+}
+
+.chart-canvas:focus {
+    outline: none;
 }
 
 .chart-hint {

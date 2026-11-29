@@ -1,5 +1,6 @@
 //! GTK4 desktop shell: watchlist, account strip, and candlestick chart.
 
+mod about;
 mod alerts;
 mod alerts_ui;
 mod chart_widget;
@@ -50,6 +51,9 @@ pub struct AppState {
     pub selected: String,
     pub timeframe: Timeframe,
     pub assets: Vec<Asset>,
+    pub positions: Vec<Position>,
+    pub orders: Vec<Order>,
+    pub positions_visible: bool,
     pub bars: HashMap<(String, Timeframe), Vec<Bar>>,
     pub visible: usize,
     pub offset: usize,
@@ -201,6 +205,9 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         selected: initial_symbol.clone(),
         timeframe: initial_timeframe,
         assets,
+        positions: Vec::new(),
+        orders: Vec::new(),
+        positions_visible: true,
         bars: HashMap::new(),
         visible: 140,
         offset: 0,
@@ -347,13 +354,17 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     alerts_button.add_css_class("toolbar-button");
     alerts_button.set_tooltip_text(Some("Price alerts"));
 
-    let sign_in = Button::from_icon_name("dialog-password-symbolic");
+    let sign_in = Button::from_icon_name("avatar-default-symbolic");
     sign_in.add_css_class("toolbar-button");
     sign_in.set_tooltip_text(Some("Sign in or switch account"));
 
     let settings_button = Button::from_icon_name("emblem-system-symbolic");
     settings_button.add_css_class("toolbar-button");
     settings_button.set_tooltip_text(Some("Settings (Ctrl+,)"));
+
+    let about_button = Button::from_icon_name("help-about-symbolic");
+    about_button.add_css_class("toolbar-button");
+    about_button.set_tooltip_text(Some("About AlpaCanvas"));
 
     let app_icon = Image::from_icon_name(app_icon_name());
     app_icon.set_pixel_size(28);
@@ -378,8 +389,13 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     topbar.append(&search);
     topbar.append(&refresh);
     topbar.append(&alerts_button);
+    topbar.append(&about_button);
     topbar.append(&settings_button);
     topbar.append(&sign_in);
+    {
+        let parent = window.clone();
+        about_button.connect_clicked(move |_| about::open(&parent));
+    }
 
     if borderless {
         let minimize = window_control("−", "Minimize");
@@ -556,6 +572,35 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         sync_watchlist(&order, &commands);
     }
     populate_search_model(&search_model, &order.borrow(), &state.borrow().assets);
+    {
+        let focus = gtk4::EventControllerFocus::new();
+        let enter_completion = completion.clone();
+        focus.connect_enter(move |_| {
+            enter_completion.set_popup_completion(true);
+        });
+        let leave_completion = completion.clone();
+        focus.connect_leave(move |_| {
+            leave_completion.set_popup_completion(false);
+        });
+        search.add_controller(focus);
+    }
+    {
+        let entry = search.clone();
+        let watch = watch.clone();
+        let keys = gtk4::EventControllerKey::new();
+        keys.set_propagation_phase(gtk4::PropagationPhase::Capture);
+        let completion = completion.clone();
+        keys.connect_key_pressed(move |_, key, _, _| {
+            if key == gtk4::gdk::Key::Escape {
+                entry.set_text("");
+                completion.set_popup_completion(false);
+                watch.grab_focus();
+                return glib::Propagation::Stop;
+            }
+            glib::Propagation::Proceed
+        });
+        search.add_controller(keys);
+    }
     if let Some(row) = rows
         .borrow()
         .get(&initial_symbol)
@@ -581,15 +626,6 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     sidebar.set_width_request(190);
     sidebar.append(&sidebar_title);
     sidebar.append(&watch_scroll);
-    let logo_credit =
-        gtk4::LinkButton::with_label("https://elbstream.com/logos", "Logos by Elbstream");
-    logo_credit.add_css_class("logo-attribution");
-    logo_credit.set_halign(gtk4::Align::Start);
-    logo_credit.set_margin_start(12);
-    logo_credit.set_margin_end(8);
-    logo_credit.set_margin_top(4);
-    logo_credit.set_margin_bottom(8);
-    sidebar.append(&logo_credit);
 
     let symbol_label = Label::new(Some(&initial_symbol));
     symbol_label.add_css_class("title-3");
@@ -1102,10 +1138,27 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     draw_popover.set_child(Some(&draw_box));
     draw_menu.set_popover(Some(&draw_popover));
 
+    let positions_button = ToggleButton::with_label("Positions");
+    positions_button.add_css_class("flat");
+    positions_button.add_css_class("tf");
+    positions_button.set_tooltip_text(Some(
+        "Show the average entry and open-order price levels for this symbol",
+    ));
+    positions_button.set_active(state.borrow().positions_visible);
+    {
+        let st = state.clone();
+        let chart = chart.clone();
+        positions_button.connect_toggled(move |button| {
+            st.borrow_mut().positions_visible = button.is_active();
+            chart.queue_draw();
+        });
+    }
+
     let price_controls = gtk4::Box::new(Orientation::Horizontal, 10);
     price_controls.append(&symbol_label);
     price_controls.append(&tf_box);
     price_controls.append(&draw_menu);
+    price_controls.append(&positions_button);
 
     let equity_controls = gtk4::Box::new(Orientation::Horizontal, 10);
     equity_controls.append(&equity_label);
@@ -3450,7 +3503,13 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
             alerts_ui::check(ui, state, &symbol, alpa_chart::to_f64(price));
         }
         Update::Snapshot(snapshot) => {
+            {
+                let mut state = state.borrow_mut();
+                state.positions = snapshot.positions.clone();
+                state.orders = snapshot.orders.clone();
+            }
             update_snapshot(ui, &snapshot);
+            ui.chart.queue_draw();
         }
         Update::Trade {
             symbol,
