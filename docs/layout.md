@@ -5,16 +5,22 @@
 The main window has two thin vertical rails:
 
 - **Left rail:** Positions and Orders selectors.
-- **Right rail:** Watchlists selector.
+- **Right rail:** Watchlists toggle, color-coded watchlist entries, and a
+  permanent **+** to create a watchlist.
 
 Both content panes start collapsed. Clicking a rail icon opens its pane.
 Clicking the active Positions or Orders icon again collapses the left pane.
 Clicking the other left icon switches tabs without a horizontal tab header.
-The Watchlists icon toggles the right pane.
+Clicking a color-coded watchlist entry selects that list and opens the right
+pane. Right-click a watchlist entry to rename or delete it.
 
-The active rail button is highlighted while its pane is open. The panes are
-session-only: every launch starts with both collapsed, and pane widths reset to
-their defaults.
+The right-pane header reads `Watchlists - <name>` for the selected list. Its
+**+** appends the current chart symbol to that list. The watchlist content
+shows only the selected list.
+
+The active pane toggle is highlighted while its pane is open, and the selected
+watchlist entry is highlighted in the rail. The panes are session-only: every
+launch starts with both collapsed, and pane widths reset to their defaults.
 
 ## Resizing
 
@@ -29,8 +35,8 @@ Each side pane has a narrow divider next to the chart:
   table scrolls horizontally and watchlist labels ellipsize so the pane can
   become quite narrow.
 
-When a pane is collapsed, it leaves the layout entirely after the slide
-animation. The chart then uses all remaining width.
+When a pane is collapsed, it leaves the layout entirely after the close tween.
+The chart then uses all remaining width.
 
 When the window is resized, the chart viewport shrinks first. Once the chart
 reaches its minimum, the window's minimum width prevents further shrinking

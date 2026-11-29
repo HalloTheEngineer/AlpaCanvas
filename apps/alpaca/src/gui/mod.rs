@@ -26,8 +26,7 @@ use chrono::{Datelike, NaiveDate};
 use gtk4::prelude::*;
 use gtk4::{
     glib, pango, Application, ApplicationWindow, Button, DrawingArea, DropDown, Image, Label,
-    ListBox, ListBoxRow, Orientation, Revealer, RevealerTransitionType, Stack, ToggleButton,
-    WindowHandle,
+    ListBox, ListBoxRow, Orientation, Paned, Stack, ToggleButton, WindowHandle,
 };
 use rust_decimal::Decimal;
 use std::cell::{Cell as StdCell, RefCell};
@@ -39,18 +38,12 @@ const LEFT_PANEL_DEFAULT: i32 = 348;
 const RIGHT_PANEL_DEFAULT: i32 = 240;
 const CHART_MIN_WIDTH: i32 = 500;
 const RAIL_WIDTH: i32 = 44;
-const PANEL_HANDLE_WIDTH: i32 = 6;
+const PANED_HANDLE_WIDTH: i32 = 6;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum TableTab {
     Positions,
     Orders,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum PanelSide {
-    Left,
-    Right,
 }
 
 const fn short_timeframe(timeframe: Timeframe) -> &'static str {
@@ -141,6 +134,7 @@ type MoveWatch = Rc<dyn Fn(u64, &str, &str)>;
 type WatchRows = Rc<RefCell<HashMap<(u64, String), WatchRow>>>;
 type NameValidator = Rc<dyn Fn(&str) -> Result<String, String>>;
 type NameAccept = Rc<dyn Fn(String)>;
+type OpenRightSlot = Rc<RefCell<Option<Rc<dyn Fn()>>>>;
 
 #[derive(Clone)]
 struct WatchRow {
@@ -154,8 +148,8 @@ struct WatchRow {
 struct WatchListUi {
     list_box: ListBox,
     section: gtk4::Box,
-    name_label: Label,
     empty_label: Label,
+    rail_button: ToggleButton,
 }
 
 struct Ui {
@@ -497,22 +491,48 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     status.set_margin_top(6);
     status.set_margin_bottom(6);
 
-    let watch_title = Label::new(Some("WATCHLISTS"));
-    watch_title.add_css_class("sidebar-heading");
-    watch_title.set_xalign(0.0);
-    watch_title.set_hexpand(true);
-    let new_list = Button::from_icon_name("list-add-symbolic");
-    new_list.add_css_class("flat");
-    new_list.add_css_class("watch-header-button");
-    new_list.set_tooltip_text(Some("New watchlist"));
+    let watch_header_dot = Label::new(None);
+    watch_header_dot.add_css_class("watch-header-dot");
+    watch_header_dot.set_xalign(0.0);
+    let watch_header_label = Label::new(Some("Watchlists"));
+    watch_header_label.add_css_class("panel-title");
+    watch_header_label.add_css_class("watch-header-label");
+    watch_header_label.set_xalign(0.0);
+    watch_header_label.set_hexpand(true);
+    watch_header_label.set_ellipsize(pango::EllipsizeMode::End);
+    let add_ticker = Button::from_icon_name("list-add-symbolic");
+    add_ticker.add_css_class("flat");
+    add_ticker.add_css_class("watch-header-button");
+    add_ticker.set_tooltip_text(Some("Add the current chart symbol"));
     let watch_header = gtk4::Box::new(Orientation::Horizontal, 6);
     watch_header.add_css_class("watch-panel-header");
     watch_header.set_margin_top(10);
     watch_header.set_margin_bottom(6);
     watch_header.set_margin_start(12);
     watch_header.set_margin_end(8);
-    watch_header.append(&watch_title);
-    watch_header.append(&new_list);
+    watch_header.append(&watch_header_dot);
+    watch_header.append(&watch_header_label);
+    watch_header.append(&add_ticker);
+
+    let watch_rail_entries = gtk4::Box::new(Orientation::Vertical, 6);
+    watch_rail_entries.add_css_class("watch-rail-entries");
+    let selected_watch_id = Rc::new(StdCell::new(
+        state
+            .borrow()
+            .watchlists
+            .first()
+            .map(|list| list.id)
+            .unwrap_or(0),
+    ));
+    let open_right_slot: OpenRightSlot = Rc::new(RefCell::new(None));
+    let open_right_for_ctx: Rc<dyn Fn()> = Rc::new({
+        let slot = open_right_slot.clone();
+        move || {
+            if let Some(open) = slot.borrow().as_ref() {
+                open();
+            }
+        }
+    });
 
     let watch_scroll = gtk4::ScrolledWindow::new();
     watch_scroll.set_child(Some(&watch_body));
@@ -521,7 +541,6 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
 
     let watch_panel = gtk4::Box::new(Orientation::Vertical, 0);
     watch_panel.add_css_class("watch-panel");
-    watch_panel.set_width_request(RIGHT_PANEL_DEFAULT);
     watch_panel.append(&watch_header);
     watch_panel.append(&watch_scroll);
 
@@ -1181,13 +1200,19 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         watches: watches.clone(),
         rows: rows.clone(),
         watch_body: watch_body.clone(),
+        rail_entries: watch_rail_entries.clone(),
         options: login_options.clone(),
         status: status.clone(),
         window: window.clone(),
         next_id: next_id.clone(),
+        selected: selected_watch_id.clone(),
+        header_dot: watch_header_dot.clone(),
+        header_label: watch_header_label.clone(),
+        add_ticker: add_ticker.clone(),
         symbol_label: symbol_label.clone(),
         chart: chart.clone(),
         ensure_chart: ensure_chart.clone(),
+        open_right: open_right_for_ctx.clone(),
     };
 
     {
@@ -1198,11 +1223,16 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     }
     {
         let ctx = watch_ctx.clone();
-        new_list.connect_clicked(move |_| ctx.create_list());
+        add_ticker.connect_clicked(move |_| {
+            let id = ctx.selected.get();
+            ctx.add_current(id);
+        });
     }
     for list in state.borrow().watchlists.clone() {
         watch_ctx.add_section(&list);
     }
+    let initial_watch_id = selected_watch_id.get();
+    watch_ctx.select_list(initial_watch_id, false);
     watch_ctx.sync();
     select_symbol_rows(&initial_symbol, &watches, &rows);
     let focus_watch: Rc<dyn Fn()> = Rc::new({
@@ -1229,8 +1259,9 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     chart_panel.append(&chart_stack);
     chart_panel.append(&performance.panel);
 
-    let (positions_page, positions_list) = table_page(&position_columns_compact());
-    let (orders_page, orders_list) = table_page(&order_columns_compact());
+    let (positions_page, positions_list, positions_content) =
+        table_page(&position_columns_compact());
+    let (orders_page, orders_list, orders_content) = table_page(&order_columns_compact());
 
     let table_stack = Stack::new();
     table_stack.add_named(&positions_page, Some("positions"));
@@ -1257,7 +1288,6 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     table_header.append(&detail_button);
     let table_panel = gtk4::Box::new(Orientation::Vertical, 0);
     table_panel.add_css_class("table-panel");
-    table_panel.set_width_request(LEFT_PANEL_DEFAULT);
     table_panel.append(&table_header);
     table_panel.append(&table_stack);
 
@@ -1267,40 +1297,95 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
 
     let left_width = Rc::new(StdCell::new(LEFT_PANEL_DEFAULT));
     let right_width = Rc::new(StdCell::new(RIGHT_PANEL_DEFAULT));
-    let left_handle = panel_handle(PanelSide::Left, &table_panel, &chart_panel, &left_width);
-    let left_container = gtk4::Box::new(Orientation::Horizontal, 0);
-    left_container.append(&table_panel);
-    left_container.append(&left_handle);
-    let left_revealer = Revealer::new();
-    left_revealer.set_transition_type(RevealerTransitionType::SlideRight);
-    left_revealer.set_transition_duration(160);
-    left_revealer.set_child(Some(&left_container));
-    left_revealer.set_reveal_child(false);
-    left_revealer.set_visible(false);
+    let left_anim = Rc::new(StdCell::new(0u64));
+    let right_anim = Rc::new(StdCell::new(0u64));
+    let left_animating = Rc::new(StdCell::new(false));
+    let right_animating = Rc::new(StdCell::new(false));
+    let left_open = Rc::new(StdCell::new(false));
+    let right_open = Rc::new(StdCell::new(false));
+
+    chart_panel.set_hexpand(true);
+    chart_panel.set_size_request(CHART_MIN_WIDTH, -1);
+
+    let inner_paned = Paned::new(Orientation::Horizontal);
+    inner_paned.add_css_class("content-paned");
+    inner_paned.set_start_child(Some(&chart_panel));
+    inner_paned.set_end_child(Some(&watch_panel));
+    inner_paned.set_resize_start_child(true);
+    inner_paned.set_resize_end_child(false);
+    inner_paned.set_shrink_start_child(false);
+    inner_paned.set_shrink_end_child(false);
+    inner_paned.set_vexpand(true);
+    inner_paned.set_hexpand(true);
+
+    let outer_paned = Paned::new(Orientation::Horizontal);
+    outer_paned.add_css_class("content-paned");
+    outer_paned.set_start_child(Some(&table_panel));
+    outer_paned.set_end_child(Some(&inner_paned));
+    outer_paned.set_position(0);
+    outer_paned.set_resize_start_child(false);
+    outer_paned.set_resize_end_child(true);
+    outer_paned.set_shrink_start_child(false);
+    outer_paned.set_shrink_end_child(false);
+    outer_paned.set_vexpand(true);
+    outer_paned.set_hexpand(true);
+
+    table_panel.set_visible(false);
+    watch_panel.set_visible(false);
+    outer_paned.add_css_class("left-collapsed");
+    inner_paned.add_css_class("right-collapsed");
+
     {
-        let revealer = left_revealer.clone();
-        revealer.connect_child_revealed_notify(move |revealer| {
-            if !revealer.reveals_child() && !revealer.is_child_revealed() {
-                revealer.set_visible(false);
+        let open = right_open.clone();
+        let animating = right_animating.clone();
+        inner_paned.connect_max_position_notify(move |paned| {
+            if !open.get() && !animating.get() {
+                paned.set_position(paned.width());
             }
         });
     }
-
-    let right_handle = panel_handle(PanelSide::Right, &watch_panel, &chart_panel, &right_width);
-    let right_container = gtk4::Box::new(Orientation::Horizontal, 0);
-    right_container.append(&right_handle);
-    right_container.append(&watch_panel);
-    let right_revealer = Revealer::new();
-    right_revealer.set_transition_type(RevealerTransitionType::SlideLeft);
-    right_revealer.set_transition_duration(160);
-    right_revealer.set_child(Some(&right_container));
-    right_revealer.set_reveal_child(false);
-    right_revealer.set_visible(false);
     {
-        let revealer = right_revealer.clone();
-        revealer.connect_child_revealed_notify(move |revealer| {
-            if !revealer.reveals_child() && !revealer.is_child_revealed() {
-                revealer.set_visible(false);
+        let open = right_open.clone();
+        inner_paned.connect_map(move |paned| {
+            if !open.get() {
+                paned.set_position(paned.width());
+            }
+        });
+    }
+    {
+        let open = left_open.clone();
+        let animating = left_animating.clone();
+        let pane = table_panel.clone();
+        let width = left_width.clone();
+        let positions = positions_content.clone();
+        let orders = orders_content.clone();
+        outer_paned.connect_position_notify(move |paned| {
+            if open.get() && !animating.get() && pane.is_visible() {
+                let value = paned.position().max(1);
+                width.set(value);
+                positions.set_width_request(value);
+                orders.set_width_request(value);
+            }
+        });
+    }
+    {
+        let open = right_open.clone();
+        let animating = right_animating.clone();
+        let pane = watch_panel.clone();
+        let width = right_width.clone();
+        inner_paned.connect_position_notify(move |paned| {
+            if open.get() && !animating.get() && pane.is_visible() {
+                let _ = &paned;
+                let pane = pane.clone();
+                let width = width.clone();
+                glib::idle_add_local_once(move || {
+                    if pane.is_visible() {
+                        let actual = pane.width();
+                        if actual > 0 {
+                            width.set(actual);
+                        }
+                    }
+                });
             }
         });
     }
@@ -1324,19 +1409,85 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         }
     });
 
-    let toggle_left: Rc<dyn Fn(TableTab)> = Rc::new({
-        let revealer = left_revealer.clone();
-        let current = table_tab.clone();
+    let close_left: Rc<dyn Fn()> = Rc::new({
+        let paned = outer_paned.clone();
+        let pane = table_panel.clone();
+        let token = left_anim.clone();
+        let open = left_open.clone();
+        let animating = left_animating.clone();
         let positions = positions_tab.clone();
         let orders = orders_tab.clone();
+        move || {
+            if !open.get() {
+                return;
+            }
+            open.set(false);
+            animating.set(true);
+            positions.set_active(false);
+            orders.set_active(false);
+            paned.remove_css_class("left-collapsed");
+            paned.set_shrink_start_child(true);
+            let from = paned.position();
+            let paned_done = paned.clone();
+            let pane = pane.clone();
+            let animating = animating.clone();
+            animate_paned_position(&paned, &token, from, 0, move || {
+                pane.set_visible(false);
+                paned_done.add_css_class("left-collapsed");
+                paned_done.set_shrink_start_child(false);
+                paned_done.set_position(0);
+                animating.set(false);
+            });
+        }
+    });
+
+    let open_left: Rc<dyn Fn(TableTab)> = Rc::new({
+        let paned = outer_paned.clone();
+        let pane = table_panel.clone();
+        let token = left_anim.clone();
+        let open = left_open.clone();
+        let animating = left_animating.clone();
+        let width = left_width.clone();
+        let positions = positions_tab.clone();
+        let orders = orders_tab.clone();
+        let positions_content = positions_content.clone();
+        let orders_content = orders_content.clone();
+        move |tab| {
+            if !open.get() {
+                open.set(true);
+                animating.set(true);
+                pane.set_visible(true);
+                paned.remove_css_class("left-collapsed");
+                paned.set_shrink_start_child(true);
+                paned.set_position(0);
+                let target = width.get().max(1);
+                positions_content.set_width_request(target);
+                orders_content.set_width_request(target);
+                let paned_done = paned.clone();
+                let animating = animating.clone();
+                animate_paned_position(&paned, &token, 0, target, move || {
+                    paned_done.set_shrink_start_child(false);
+                    animating.set(false);
+                });
+            }
+            positions.set_active(tab == TableTab::Positions);
+            orders.set_active(tab == TableTab::Orders);
+        }
+    });
+
+    let toggle_left: Rc<dyn Fn(TableTab)> = Rc::new({
+        let open = left_open.clone();
+        let current = table_tab.clone();
         let set_tab = set_table_tab.clone();
+        let open_left = open_left.clone();
+        let close_left = close_left.clone();
+        let positions = positions_tab.clone();
+        let orders = orders_tab.clone();
         let positions_list = positions_list.clone();
         let orders_list = orders_list.clone();
         move |next| {
-            if revealer.reveals_child() && current.get() == next {
-                revealer.set_reveal_child(false);
-                positions.set_active(false);
-                orders.set_active(false);
+            if open.get() && current.get() == next {
+                close_left();
                 if next == TableTab::Positions {
                     positions.grab_focus();
                 } else {
@@ -1345,10 +1496,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
                 return;
             }
             set_tab(next);
-            revealer.set_visible(true);
-            revealer.set_reveal_child(true);
-            positions.set_active(next == TableTab::Positions);
-            orders.set_active(next == TableTab::Orders);
+            open_left(next);
             let list = if next == TableTab::Positions {
                 positions_list.clone()
             } else {
@@ -1371,8 +1519,18 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     let focus_first_watch: Rc<dyn Fn()> = Rc::new({
         let state = state.clone();
         let watches = watches.clone();
+        let selected = selected_watch_id.clone();
         move || {
-            let id = state.borrow().watchlists.first().map(|list| list.id);
+            let id = {
+                let state = state.borrow();
+                let wanted = selected.get();
+                state
+                    .watchlists
+                    .iter()
+                    .find(|list| list.id == wanted)
+                    .or_else(|| state.watchlists.first())
+                    .map(|list| list.id)
+            };
             if let Some(id) = id {
                 if let Some(ui) = watches.borrow().get(&id) {
                     ui.list_box.grab_focus();
@@ -1380,22 +1538,92 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
             }
         }
     });
-    let toggle_right: Rc<dyn Fn()> = Rc::new({
-        let revealer = right_revealer.clone();
+
+    let close_right: Rc<dyn Fn()> = Rc::new({
+        let paned = inner_paned.clone();
+        let pane = watch_panel.clone();
+        let token = right_anim.clone();
+        let open = right_open.clone();
+        let animating = right_animating.clone();
         let button = watchlists_button.clone();
-        let focus = focus_first_watch.clone();
+        let width = right_width.clone();
         move || {
-            let open = !revealer.reveals_child();
-            if open {
-                revealer.set_visible(true);
+            if !open.get() {
+                return;
             }
-            revealer.set_reveal_child(open);
-            button.set_active(open);
-            if open {
-                let focus = focus.clone();
+            let actual = pane.width().max(width.get()).max(1);
+            width.set(actual);
+            open.set(false);
+            animating.set(true);
+            button.set_active(false);
+            paned.remove_css_class("right-collapsed");
+            paned.set_shrink_end_child(true);
+            let paned_done = paned.clone();
+            let pane = pane.clone();
+            let animating = animating.clone();
+            animate_pane_width(&paned, &token, actual, 0, move || {
+                pane.set_visible(false);
+                paned_done.add_css_class("right-collapsed");
+                paned_done.set_shrink_end_child(false);
+                paned_done.set_position(paned_done.width());
+                animating.set(false);
+            });
+        }
+    });
+
+    let open_right: Rc<dyn Fn()> = Rc::new({
+        let paned = inner_paned.clone();
+        let pane = watch_panel.clone();
+        let token = right_anim.clone();
+        let open = right_open.clone();
+        let animating = right_animating.clone();
+        let button = watchlists_button.clone();
+        let width = right_width.clone();
+        move || {
+            if open.get() {
+                button.set_active(true);
+                let focus = focus_first_watch.clone();
                 glib::idle_add_local_once(move || focus());
-            } else {
+                return;
+            }
+            open.set(true);
+            animating.set(true);
+            button.set_active(true);
+            pane.set_visible(true);
+            paned.remove_css_class("right-collapsed");
+            paned.set_shrink_end_child(true);
+            paned.set_position((paned.width() - PANED_HANDLE_WIDTH).max(0));
+            let target = width.get().max(1);
+            let paned_done = paned.clone();
+            let pane = pane.clone();
+            let animating = animating.clone();
+            let width = width.clone();
+            animate_pane_width(&paned, &token, 0, target, move || {
+                paned_done.set_shrink_end_child(false);
+                let actual = pane.width();
+                if actual > 0 {
+                    width.set(actual);
+                }
+                animating.set(false);
+            });
+            let focus = focus_first_watch.clone();
+            glib::idle_add_local_once(move || focus());
+        }
+    });
+
+    *open_right_slot.borrow_mut() = Some(open_right.clone());
+
+    let toggle_right: Rc<dyn Fn()> = Rc::new({
+        let open = right_open.clone();
+        let open_right = open_right.clone();
+        let close_right = close_right.clone();
+        let button = watchlists_button.clone();
+        move || {
+            if open.get() {
+                close_right();
                 button.grab_focus();
+            } else {
+                open_right();
             }
         }
     });
@@ -1408,22 +1636,32 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     left_rail.set_vexpand(true);
     left_rail.append(&positions_tab);
     left_rail.append(&orders_tab);
+    let new_list = Button::from_icon_name("list-add-symbolic");
+    new_list.add_css_class("flat");
+    new_list.add_css_class("rail-button");
+    new_list.set_tooltip_text(Some("New watchlist"));
+    {
+        let ctx = watch_ctx.clone();
+        new_list.connect_clicked(move |_| ctx.create_list());
+    }
+    let rail_entries_scroll = gtk4::ScrolledWindow::new();
+    rail_entries_scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
+    rail_entries_scroll.set_child(Some(&watch_rail_entries));
+    rail_entries_scroll.set_vexpand(true);
     let right_rail = gtk4::Box::new(Orientation::Vertical, 6);
     right_rail.add_css_class("side-rail");
     right_rail.add_css_class("side-rail-right");
     right_rail.set_width_request(RAIL_WIDTH);
     right_rail.set_vexpand(true);
     right_rail.append(&watchlists_button);
+    right_rail.append(&rail_entries_scroll);
+    right_rail.append(&new_list);
 
-    chart_panel.set_hexpand(true);
-    chart_panel.set_size_request(CHART_MIN_WIDTH, -1);
     let shell = gtk4::Box::new(Orientation::Horizontal, 0);
     shell.add_css_class("main-shell");
     shell.set_vexpand(true);
     shell.append(&left_rail);
-    shell.append(&left_revealer);
-    shell.append(&chart_panel);
-    shell.append(&right_revealer);
+    shell.append(&outer_paned);
     shell.append(&right_rail);
     let clock = Label::new(Some(""));
     clock.add_css_class("dim-label");
@@ -2066,6 +2304,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         let focus_watch = focus_watch.clone();
         glib::idle_add_local_once(move || focus_watch());
     }
+
     if open_login {
         let commands = state.borrow().commands.clone();
         login::open(&window, login_options, commands);
@@ -2698,6 +2937,81 @@ fn reorder_symbols(order: &mut Vec<String>, from: &str, to: &str) -> bool {
     true
 }
 
+fn animate_pane_width(
+    paned: &Paned,
+    token: &Rc<StdCell<u64>>,
+    from_width: i32,
+    to_width: i32,
+    done: impl FnOnce() + 'static,
+) {
+    let id = token.get().wrapping_add(1);
+    token.set(id);
+    let paned = paned.clone();
+    let token = token.clone();
+    let start = std::time::Instant::now();
+    let duration = std::time::Duration::from_millis(170);
+    let mut done = Some(done);
+    glib::timeout_add_local(std::time::Duration::from_millis(16), move || {
+        if token.get() != id {
+            return glib::ControlFlow::Break;
+        }
+        let progress = (start.elapsed().as_secs_f64() / duration.as_secs_f64()).min(1.0);
+        let eased = 1.0 - (1.0 - progress).powi(3);
+        let width = from_width + ((to_width - from_width) as f64 * eased).round() as i32;
+        let base = (paned.width() - PANED_HANDLE_WIDTH).max(0);
+        paned.set_position((base - width).max(0));
+        if progress >= 1.0 {
+            if let Some(done) = done.take() {
+                done();
+            }
+            glib::ControlFlow::Break
+        } else {
+            glib::ControlFlow::Continue
+        }
+    });
+}
+
+fn animate_paned_position(
+    paned: &Paned,
+    token: &Rc<StdCell<u64>>,
+    from: i32,
+    to: i32,
+    done: impl FnOnce() + 'static,
+) {
+    let id = token.get().wrapping_add(1);
+    token.set(id);
+    let paned = paned.clone();
+    let token = token.clone();
+    let start = std::time::Instant::now();
+    let duration = std::time::Duration::from_millis(170);
+    let mut done = Some(done);
+    glib::timeout_add_local(std::time::Duration::from_millis(16), move || {
+        if token.get() != id {
+            return glib::ControlFlow::Break;
+        }
+        let progress = (start.elapsed().as_secs_f64() / duration.as_secs_f64()).min(1.0);
+        let eased = 1.0 - (1.0 - progress).powi(3);
+        let position = from + ((to - from) as f64 * eased).round() as i32;
+        paned.set_position(position);
+        if progress >= 1.0 {
+            if let Some(done) = done.take() {
+                done();
+            }
+            glib::ControlFlow::Break
+        } else {
+            glib::ControlFlow::Continue
+        }
+    });
+}
+
+const WATCHLIST_COLORS: [&str; 8] = [
+    "#2dd4bf", "#60a5fa", "#f59e0b", "#f472b6", "#a78bfa", "#34d399", "#fb7185", "#38bdf8",
+];
+
+fn watchlist_color(id: u64) -> &'static str {
+    WATCHLIST_COLORS[(id as usize) % WATCHLIST_COLORS.len()]
+}
+
 fn rail_button(icon: &str, tooltip: &str) -> ToggleButton {
     let button = ToggleButton::new();
     button.add_css_class("rail-button");
@@ -2707,97 +3021,6 @@ fn rail_button(icon: &str, tooltip: &str) -> ToggleButton {
     button.set_tooltip_text(Some(tooltip));
     button.set_active(false);
     button
-}
-
-fn resized_panel_width(
-    side: PanelSide,
-    start_width: i32,
-    offset_x: f64,
-    content_min: i32,
-    chart_width: i32,
-    chart_min: i32,
-) -> i32 {
-    let start = start_width.max(1);
-    let min = content_min.min(start).max(1);
-    let max = (start + (chart_width - chart_min).max(0)).max(min);
-    let proposed = match side {
-        PanelSide::Left => start + offset_x as i32,
-        PanelSide::Right => start - offset_x as i32,
-    };
-    proposed.clamp(min, max)
-}
-
-fn panel_handle(
-    side: PanelSide,
-    panel: &gtk4::Box,
-    chart: &gtk4::Box,
-    width: &Rc<StdCell<i32>>,
-) -> gtk4::Box {
-    let handle = gtk4::Box::new(Orientation::Vertical, 0);
-    handle.add_css_class("panel-handle");
-    handle.set_size_request(PANEL_HANDLE_WIDTH, -1);
-    handle.set_cursor_from_name(Some("ew-resize"));
-    handle.set_tooltip_text(Some("Drag to resize"));
-    let line = gtk4::Box::new(Orientation::Vertical, 0);
-    line.add_css_class("panel-handle-line");
-    line.set_halign(gtk4::Align::Center);
-    line.set_size_request(1, -1);
-    line.set_vexpand(true);
-    handle.append(&line);
-
-    let start_panel = Rc::new(StdCell::new(0));
-    let start_chart = Rc::new(StdCell::new(0));
-    let content_min = Rc::new(StdCell::new(1));
-    let gesture = gtk4::GestureDrag::new();
-    {
-        let panel = panel.clone();
-        let chart = chart.clone();
-        let width = width.clone();
-        let start_panel = start_panel.clone();
-        let start_chart = start_chart.clone();
-        let content_min = content_min.clone();
-        let handle_for_begin = handle.clone();
-        gesture.connect_drag_begin(move |_, _, _| {
-            let current = width.get().max(1);
-            // Measure the content without the live width request so the
-            // minimum is driven by the container's own content.
-            panel.set_width_request(-1);
-            let measured = panel.measure(gtk4::Orientation::Horizontal, -1).0.max(1);
-            panel.set_width_request(current);
-
-            start_panel.set(current);
-            start_chart.set(chart.width());
-            content_min.set(measured);
-            handle_for_begin.add_css_class("dragging");
-        });
-    }
-    {
-        let panel = panel.clone();
-        let width = width.clone();
-        let start_panel = start_panel.clone();
-        let start_chart = start_chart.clone();
-        let content_min = content_min.clone();
-        gesture.connect_drag_update(move |_, offset_x, _| {
-            let next = resized_panel_width(
-                side,
-                start_panel.get(),
-                offset_x,
-                content_min.get(),
-                start_chart.get(),
-                CHART_MIN_WIDTH,
-            );
-            width.set(next);
-            panel.set_width_request(next);
-        });
-    }
-    {
-        let handle_for_end = handle.clone();
-        gesture.connect_drag_end(move |_, _, _| {
-            handle_for_end.remove_css_class("dragging");
-        });
-    }
-    handle.add_controller(gesture);
-    handle
 }
 
 fn add_watch_row(
@@ -2954,13 +3177,19 @@ struct WatchCtx {
     watches: Rc<RefCell<HashMap<u64, WatchListUi>>>,
     rows: WatchRows,
     watch_body: gtk4::Box,
+    rail_entries: gtk4::Box,
     options: ResolveOptions,
     status: Label,
     window: ApplicationWindow,
     next_id: Rc<StdCell<u64>>,
+    selected: Rc<StdCell<u64>>,
+    header_dot: Label,
+    header_label: Label,
+    add_ticker: Button,
     symbol_label: Label,
     chart: DrawingArea,
     ensure_chart: Rc<dyn Fn()>,
+    open_right: Rc<dyn Fn()>,
 }
 
 impl WatchCtx {
@@ -2973,7 +3202,16 @@ impl WatchCtx {
     }
 
     fn focus_first(&self) {
-        let id = self.state.borrow().watchlists.first().map(|list| list.id);
+        let selected = self.selected.get();
+        let id = {
+            let state = self.state.borrow();
+            state
+                .watchlists
+                .iter()
+                .find(|list| list.id == selected)
+                .or_else(|| state.watchlists.first())
+                .map(|list| list.id)
+        };
         if let Some(id) = id {
             if let Some(ui) = self.watches.borrow().get(&id) {
                 ui.list_box.grab_focus();
@@ -3014,69 +3252,6 @@ impl WatchCtx {
         list_box.add_css_class("navigation-sidebar");
         list_box.add_css_class("watch-list");
 
-        let name_label = Label::new(Some(&list.name));
-        name_label.add_css_class("watch-list-name");
-        name_label.set_xalign(0.0);
-        name_label.set_hexpand(true);
-        name_label.set_ellipsize(pango::EllipsizeMode::End);
-
-        let add = Button::from_icon_name("list-add-symbolic");
-        add.add_css_class("flat");
-        add.add_css_class("watch-header-button");
-        add.set_tooltip_text(Some("Add the current chart symbol to this list"));
-        {
-            let ctx = self.clone();
-            let id = list.id;
-            add.connect_clicked(move |_| ctx.add_current(id));
-        }
-
-        let menu = gtk4::MenuButton::new();
-        menu.set_icon_name("view-more-symbolic");
-        menu.add_css_class("flat");
-        menu.add_css_class("watch-header-button");
-        menu.set_tooltip_text(Some("Watchlist options"));
-        let popover = gtk4::Popover::new();
-        popover.add_css_class("context-menu");
-        let menu_box = gtk4::Box::new(Orientation::Vertical, 2);
-        menu_box.set_margin_top(6);
-        menu_box.set_margin_bottom(6);
-        menu_box.set_margin_start(6);
-        menu_box.set_margin_end(6);
-        let rename = Button::with_label("Rename…");
-        rename.add_css_class("flat");
-        rename.set_halign(gtk4::Align::Fill);
-        {
-            let ctx = self.clone();
-            let popover = popover.clone();
-            let id = list.id;
-            rename.connect_clicked(move |_| {
-                popover.popdown();
-                ctx.rename_dialog(id);
-            });
-        }
-        let delete = Button::with_label("Delete list");
-        delete.add_css_class("flat");
-        delete.set_halign(gtk4::Align::Fill);
-        {
-            let ctx = self.clone();
-            let popover = popover.clone();
-            let id = list.id;
-            delete.connect_clicked(move |_| {
-                popover.popdown();
-                ctx.delete_dialog(id);
-            });
-        }
-        menu_box.append(&rename);
-        menu_box.append(&delete);
-        popover.set_child(Some(&menu_box));
-        menu.set_popover(Some(&popover));
-
-        let header = gtk4::Box::new(Orientation::Horizontal, 2);
-        header.add_css_class("watch-list-header");
-        header.append(&name_label);
-        header.append(&add);
-        header.append(&menu);
-
         let empty_label = Label::new(Some("No symbols"));
         empty_label.add_css_class("watch-empty");
         empty_label.set_xalign(0.0);
@@ -3084,18 +3259,89 @@ impl WatchCtx {
 
         let section = gtk4::Box::new(Orientation::Vertical, 0);
         section.add_css_class("watch-section");
-        section.append(&header);
         section.append(&empty_label);
         section.append(&list_box);
+        let selected = self.selected.get();
+        section.set_visible(list.id == selected);
         self.watch_body.append(&section);
+
+        let color = watchlist_color(list.id);
+        let dot = Label::new(None);
+        dot.set_markup(&format!(
+            "<span foreground=\"{color}\" size=\"large\">●</span>"
+        ));
+        let rail_button = ToggleButton::new();
+        rail_button.add_css_class("rail-button");
+        rail_button.add_css_class("watch-rail-button");
+        rail_button.set_child(Some(&dot));
+        rail_button.set_tooltip_text(Some(&list.name));
+        rail_button.set_active(list.id == selected);
+        {
+            let ctx = self.clone();
+            let id = list.id;
+            rail_button.connect_clicked(move |_| ctx.select_list(id, true));
+        }
+        {
+            let popover = gtk4::Popover::new();
+            popover.set_parent(&rail_button);
+            popover.add_css_class("context-menu");
+            let menu_box = gtk4::Box::new(Orientation::Vertical, 2);
+            menu_box.set_margin_top(6);
+            menu_box.set_margin_bottom(6);
+            menu_box.set_margin_start(6);
+            menu_box.set_margin_end(6);
+            let rename = Button::with_label("Rename…");
+            rename.add_css_class("flat");
+            rename.set_halign(gtk4::Align::Fill);
+            {
+                let ctx = self.clone();
+                let popover = popover.clone();
+                let id = list.id;
+                rename.connect_clicked(move |_| {
+                    popover.popdown();
+                    ctx.rename_dialog(id);
+                });
+            }
+            let delete = Button::with_label("Delete list");
+            delete.add_css_class("flat");
+            delete.set_halign(gtk4::Align::Fill);
+            {
+                let ctx = self.clone();
+                let popover = popover.clone();
+                let id = list.id;
+                delete.connect_clicked(move |_| {
+                    popover.popdown();
+                    ctx.delete_dialog(id);
+                });
+            }
+            menu_box.append(&rename);
+            menu_box.append(&delete);
+            popover.set_child(Some(&menu_box));
+            let ctx = self.clone();
+            let id = list.id;
+            let popover_for_menu = popover.clone();
+            let gesture = gtk4::GestureClick::new();
+            gesture.set_button(3);
+            gesture.connect_pressed(move |gesture, _, x, y| {
+                if gesture.current_button() != 3 {
+                    return;
+                }
+                ctx.select_list(id, false);
+                popover_for_menu
+                    .set_pointing_to(Some(&gtk4::gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+                popover_for_menu.popup();
+            });
+            rail_button.add_controller(gesture);
+        }
+        self.rail_entries.append(&rail_button);
 
         self.watches.borrow_mut().insert(
             list.id,
             WatchListUi {
                 list_box: list_box.clone(),
                 section,
-                name_label,
                 empty_label,
+                rail_button,
             },
         );
 
@@ -3152,6 +3398,37 @@ impl WatchCtx {
                 glib::Propagation::Proceed
             });
             list_box.add_controller(keys);
+        }
+    }
+
+    fn select_list(&self, id: u64, open: bool) {
+        let found = {
+            let state = self.state.borrow();
+            state
+                .watchlists
+                .iter()
+                .find(|list| list.id == id)
+                .or_else(|| state.watchlists.first())
+                .map(|list| (list.id, list.name.clone()))
+        };
+        let Some((id, name)) = found else {
+            return;
+        };
+        self.selected.set(id);
+        let color = watchlist_color(id);
+        self.header_dot.set_markup(&format!(
+            "<span foreground=\"{color}\" size=\"large\">●</span>"
+        ));
+        self.header_label.set_text(&format!("Watchlists - {name}"));
+        self.add_ticker
+            .set_tooltip_text(Some(&format!("Add the current chart symbol to {name}")));
+        for (watch_id, ui) in self.watches.borrow().iter() {
+            let active = *watch_id == id;
+            ui.section.set_visible(active);
+            ui.rail_button.set_active(active);
+        }
+        if open {
+            (self.open_right)();
         }
     }
 
@@ -3309,6 +3586,7 @@ impl WatchCtx {
             let list = ui_state::Watchlist::new(id, name.clone(), Vec::new());
             ctx.state.borrow_mut().watchlists.push(list.clone());
             ctx.add_section(&list);
+            ctx.select_list(id, true);
             ctx.save();
             ctx.status.set_text(&format!("Created {name}"));
         });
@@ -3352,7 +3630,10 @@ impl WatchCtx {
                 }
             }
             if let Some(ui) = ctx.watches.borrow().get(&id) {
-                ui.name_label.set_text(&name);
+                ui.rail_button.set_tooltip_text(Some(&name));
+            }
+            if ctx.selected.get() == id {
+                ctx.select_list(id, false);
             }
             ctx.save();
             ctx.status.set_text(&format!("Renamed watchlist to {name}"));
@@ -3399,6 +3680,7 @@ impl WatchCtx {
         }
         if let Some(ui) = self.watches.borrow_mut().remove(&id) {
             self.watch_body.remove(&ui.section);
+            self.rail_entries.remove(&ui.rail_button);
         }
         let mut fresh = None;
         {
@@ -3414,6 +3696,19 @@ impl WatchCtx {
         }
         if let Some(list) = fresh {
             self.add_section(&list);
+        }
+        let next = {
+            let selected = self.selected.get();
+            let state = self.state.borrow();
+            state
+                .watchlists
+                .iter()
+                .find(|list| list.id == selected)
+                .or_else(|| state.watchlists.first())
+                .map(|list| list.id)
+        };
+        if let Some(next) = next {
+            self.select_list(next, false);
         }
         self.sync();
         self.save();
@@ -4751,7 +5046,7 @@ fn order_columns_full() -> Vec<Cell> {
     ]
 }
 
-fn table_page(columns: &[Cell]) -> (gtk4::Box, ListBox) {
+fn table_page(columns: &[Cell]) -> (gtk4::Box, ListBox, gtk4::Box) {
     let header = table_grid(columns, true);
     header.add_css_class("table-header");
     let separator = gtk4::Separator::new(Orientation::Horizontal);
@@ -4779,7 +5074,7 @@ fn table_page(columns: &[Cell]) -> (gtk4::Box, ListBox) {
     page.add_css_class("table-page-scroll");
     page.set_vexpand(true);
     page.append(&horizontal);
-    (page, list)
+    (page, list, container)
 }
 
 fn table_grid(cells: &[Cell], header: bool) -> gtk4::Grid {
@@ -5015,8 +5310,8 @@ fn open_table_reference(parent: &ApplicationWindow, state: &Rc<RefCell<AppState>
     );
     let dialog = frame.window.clone();
 
-    let (positions_page, positions_list) = table_page(&position_columns_full());
-    let (orders_page, orders_list) = table_page(&order_columns_full());
+    let (positions_page, positions_list, _) = table_page(&position_columns_full());
+    let (orders_page, orders_list, _) = table_page(&order_columns_full());
 
     let stack = Stack::new();
     stack.add_named(&positions_page, Some("positions"));
@@ -5108,8 +5403,7 @@ fn set_connection(label: &Label, status: &StreamState) {
 #[cfg(test)]
 mod tests {
     use super::{
-        completion_display, reorder_symbols, resized_panel_width, scaled_theme, search_hits,
-        watchlist_union, Asset, PanelSide,
+        completion_display, reorder_symbols, scaled_theme, search_hits, watchlist_union, Asset,
     };
     use crate::gui::state::Watchlist as StateWatchlist;
 
@@ -5131,58 +5425,6 @@ mod tests {
             name,
             symbols.iter().map(|symbol| symbol.to_string()).collect(),
         )
-    }
-
-    #[test]
-    fn panel_resize_follows_the_pointer_one_to_one() {
-        assert_eq!(
-            resized_panel_width(PanelSide::Left, 348, 80.0, 120, 800, 500),
-            428
-        );
-        assert_eq!(
-            resized_panel_width(PanelSide::Right, 240, -80.0, 120, 800, 500),
-            320
-        );
-        assert_eq!(
-            resized_panel_width(PanelSide::Left, 348, -80.0, 120, 800, 500),
-            268
-        );
-    }
-
-    #[test]
-    fn panel_resize_stops_at_content_minimum_and_chart_minimum() {
-        // Content minimum wins over an inward drag.
-        assert_eq!(
-            resized_panel_width(PanelSide::Left, 348, -500.0, 300, 800, 500),
-            300
-        );
-        // Outward drag stops once the chart reaches its minimum.
-        assert_eq!(
-            resized_panel_width(PanelSide::Left, 348, 500.0, 120, 800, 500),
-            648
-        );
-        // No arbitrary 600px cap.
-        assert_eq!(
-            resized_panel_width(PanelSide::Left, 348, 400.0, 120, 1200, 500),
-            748
-        );
-        // Right pane grows when dragged left.
-        assert_eq!(
-            resized_panel_width(PanelSide::Right, 240, -400.0, 120, 1200, 500),
-            640
-        );
-    }
-
-    #[test]
-    fn panel_resize_keeps_the_start_width_when_window_has_no_spare_chart_space() {
-        assert_eq!(
-            resized_panel_width(PanelSide::Left, 348, 100.0, 120, 500, 500),
-            348
-        );
-        assert_eq!(
-            resized_panel_width(PanelSide::Right, 240, -100.0, 120, 500, 500),
-            240
-        );
     }
 
     #[test]

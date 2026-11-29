@@ -434,17 +434,19 @@ list.navigation-sidebar {
     color: @muted;
 }
 
-.panel-handle {
+paned.content-paned > separator {
+    min-width: 5px;
     background-color: transparent;
 }
 
-.panel-handle-line {
-    background-color: @border;
+paned.content-paned > separator:hover {
+    background-color: alpha(@accent, 0.35);
 }
 
-.panel-handle:hover .panel-handle-line,
-.panel-handle.dragging .panel-handle-line {
-    background-color: @accent;
+paned.content-paned.left-collapsed > separator,
+paned.content-paned.right-collapsed > separator {
+    min-width: 0;
+    background-color: transparent;
 }
 
 .dialog-root {
@@ -473,17 +475,27 @@ list.navigation-sidebar {
 
 .watch-section {
     border-bottom: 1px solid alpha(@border, 0.7);
+    padding-top: 4px;
     padding-bottom: 4px;
 }
 
-.watch-list-header {
-    padding: 2px 8px 2px 12px;
+.watch-header-dot {
+    margin-right: 1px;
 }
 
-.watch-list-name {
+.watch-header-label {
     font-size: 11px;
     font-weight: 700;
+    letter-spacing: 0;
     color: @text;
+}
+
+.watch-rail-entries {
+    background-color: @panel;
+}
+
+.watch-rail-button {
+    min-height: 30px;
 }
 
 .watch-empty {

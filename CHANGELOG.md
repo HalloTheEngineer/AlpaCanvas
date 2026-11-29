@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.14.2 — 2026-11-29
+
+### Fixed
+
+- Side-pane resizing uses native Paned dividers. Pane widths now follow the
+  pointer exactly instead of drifting from the handle coordinate space.
+- Panes use exact allocated widths rather than natural widget widths. The
+  positions/orders tables fill the pane when wide and scroll horizontally when
+  narrow, removing the fixed gap and border margin.
+- Pane minimum widths come from the pane content, and there is no fixed maximum.
+- Opening and closing a pane is one continuous width tween. The revealer
+  two-step animation is gone.
+- The chart uses all remaining width when panes are collapsed.
+
+### Changed
+
+- Watchlist pane header shows `Watchlists - <name>` for the selected list.
+- Color-coded watchlist entries in the right rail select a list. Right-click an
+  entry to rename or delete it.
+- Removed the per-watchlist header row (name, **+**, options menu).
+- The watchlist header **+** appends the current chart symbol to the selected
+  list. The always-visible rail **+** creates a new watchlist.
+
 ## 0.14.1 — 2026-11-29
 
 ### Fixed

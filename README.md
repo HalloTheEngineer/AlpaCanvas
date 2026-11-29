@@ -3,7 +3,7 @@
 A native Alpaca trading dashboard built as a headless core plus thin shells.
 Linux-first, Rust, GTK4, no webview.
 
-**Status: v0.14.1.** Read-only by construction — there is no order-submission code
+**Status: v0.14.2.** Read-only by construction — there is no order-submission code
 in this workspace. Authentication (API keys or paper OAuth), REST reads,
 websocket smoke tests, a native candlestick chart, desktop sign-in, and an
 end-to-end access check are implemented.
@@ -34,8 +34,8 @@ Prebuilt Linux tarballs are published on
 
 ```bash
 # download both files from the release first
-sha256sum -c alpacanvas-0.14.1-x86_64-linux.tar.gz.sha256
-tar -xzf alpacanvas-0.14.1-x86_64-linux.tar.gz
+sha256sum -c alpacanvas-0.14.2-x86_64-linux.tar.gz.sha256
+tar -xzf alpacanvas-0.14.2-x86_64-linux.tar.gz
 cd alpacanvas
 ./install.sh
 alpa
@@ -123,8 +123,11 @@ On a headless machine, bare `alpa` prints the command list instead.
   panels keep their width instead of being clipped (see
   [`docs/layout.md`](docs/layout.md))
 - Sign in from the title bar with API keys or browser OAuth
-- Multiple named watchlists in the right-hand pane; each list has a **+**
-  button that appends the current chart symbol
+- Multiple named watchlists in the right-hand pane. The header shows the
+  selected list as `Watchlists - <name>`; color-coded rail entries switch
+  lists, and right-clicking a rail entry renames or deletes it
+- The header **+** appends the current chart symbol to the selected list; the
+  always-visible rail **+** creates a new watchlist
 - Watchlist rows show last price and daily change
 - Drag watchlist rows to reorder within a list; press Delete or right-click to
   remove (see [`docs/watchlists.md`](docs/watchlists.md))

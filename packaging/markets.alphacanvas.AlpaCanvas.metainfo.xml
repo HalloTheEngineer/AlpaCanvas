@@ -27,6 +27,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.14.2" date="2026-11-29">
+      <description>
+        <p>Use native Paned dividers for exact pane resizing, make pane widths content-driven, remove the fixed table gap, animate pane opening and closing in one continuous tween, and redesign watchlist selection with a named header and color-coded rail entries.</p>
+      </description>
+    </release>
     <release version="0.14.1" date="2026-11-29">
       <description>
         <p>Fix collapsed panes leaving a fixed gap beside the chart, make pane dragging follow the pointer, derive pane minimum widths from their content, and remove the hardcoded pane maximum widths.</p>

@@ -1,28 +1,31 @@
 # Watchlists
 
-Watchlists live in the right-hand pane. Every named list is shown as its own
-section, so several lists can be visible at once. The pane starts collapsed;
-open it with the starred icon in the right rail. See
-[`docs/layout.md`](layout.md) for pane resizing and window chrome.
+Watchlists live in the right-hand pane. The pane starts collapsed; open it
+with the starred icon in the right rail. The header reads
+`Watchlists - <name>` for the selected list, and the pane shows only that
+list's symbols. See [`docs/layout.md`](layout.md) for pane resizing and window
+chrome.
+
+## Selecting and managing lists
+
+- Color-coded watchlist entries in the right rail select a list. Clicking an
+  entry also opens the pane.
+- Right-click a rail entry to **Rename** or **Delete** the list.
+- The **+** at the bottom of the right rail creates a new watchlist. Names must
+  be non-empty, at most 40 characters, and unique ignoring case.
+- Deleting the last remaining list creates a fresh empty list named **Main**.
 
 ## Adding and removing symbols
 
 - Click a row to load that symbol on the chart.
-- Use the **+** button in a list header to append the symbol currently shown on
-  the chart. If the list already contains it, the status bar says so and nothing
-  changes.
+- Use the **+** in the `Watchlists - <name>` header to append the symbol
+  currently shown on the chart to the selected list. If the list already
+  contains it, the status bar says so and nothing changes.
 - Drag rows within a list to reorder them.
 - Press **Delete** while a row is focused, or right-click a row and choose
   **Remove**, to remove it from that list only. A symbol can appear in several
   lists.
 - Symbol search loads the chart and never changes a watchlist.
-
-## Managing lists
-
-- **+** next to the **WATCHLISTS** heading creates a new list. Names must be
-  non-empty, at most 40 characters, and unique ignoring case.
-- The menu on each section header renames or deletes that list.
-- Deleting the last remaining list creates a fresh empty list named **Main**.
 
 ## Live quotes
 
