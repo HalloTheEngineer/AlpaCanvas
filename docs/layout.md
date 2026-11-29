@@ -22,11 +22,19 @@ Each side pane has a narrow divider next to the chart:
 
 - Drag the left divider to resize the positions/orders pane.
 - Drag the right divider to resize the watchlist pane.
+- Dragging follows the pointer one-to-one.
+- A pane can grow until the chart reaches its minimum width; there is no fixed
+  pane maximum.
+- A pane stops shrinking when its own content reaches its minimum width. The
+  table scrolls horizontally and watchlist labels ellipsize so the pane can
+  become quite narrow.
 
-Panes enforce a minimum width. When the window is resized, the chart viewport
-shrinks first. Once the chart reaches its minimum, the window's minimum width
-prevents further shrinking rather than clipping a pane. Side-pane content uses
-internal scrolling so it never forces an unexpected width.
+When a pane is collapsed, it leaves the layout entirely after the slide
+animation. The chart then uses all remaining width.
+
+When the window is resized, the chart viewport shrinks first. Once the chart
+reaches its minimum, the window's minimum width prevents further shrinking
+rather than clipping a pane.
 
 The chart toolbar uses compact timeframe labels and hides or ellipsizes long
 labels at narrow widths so the chart can shrink cleanly.

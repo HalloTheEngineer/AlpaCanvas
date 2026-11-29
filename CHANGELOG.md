@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.14.1 — 2026-11-29
+
+### Fixed
+
+- Collapsed side panes now leave the layout after the slide animation, so the
+  chart uses all remaining width instead of keeping a fixed reserved gap.
+- Pane dragging now follows the pointer one-to-one and uses the stored pane
+  width rather than a stale widget width.
+- Pane minimum widths are measured from their content instead of hardcoded
+  values. The table can scroll horizontally and watchlist labels ellipsize.
+- Removed the hardcoded pane maximum widths. A pane can grow until the chart
+  reaches its minimum width.
+- The chart expands to fill the window when both panes are collapsed and when
+  only one pane is open.
+
 ## 0.14.0 — 2026-11-29
 
 ### Added

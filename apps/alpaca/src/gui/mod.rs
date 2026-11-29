@@ -36,13 +36,10 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 const LEFT_PANEL_DEFAULT: i32 = 348;
-const LEFT_PANEL_MIN: i32 = 310;
-const LEFT_PANEL_MAX: i32 = 600;
 const RIGHT_PANEL_DEFAULT: i32 = 240;
-const RIGHT_PANEL_MIN: i32 = 210;
-const RIGHT_PANEL_MAX: i32 = 420;
 const CHART_MIN_WIDTH: i32 = 500;
 const RAIL_WIDTH: i32 = 44;
+const PANEL_HANDLE_WIDTH: i32 = 6;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum TableTab {
@@ -519,7 +516,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
 
     let watch_scroll = gtk4::ScrolledWindow::new();
     watch_scroll.set_child(Some(&watch_body));
-    watch_scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
+    watch_scroll.set_policy(gtk4::PolicyType::Automatic, gtk4::PolicyType::Automatic);
     watch_scroll.set_vexpand(true);
 
     let watch_panel = gtk4::Box::new(Orientation::Vertical, 0);
@@ -1268,7 +1265,9 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     let orders_tab = rail_button("view-sort-ascending-symbolic", "Orders");
     let watchlists_button = rail_button("starred-symbolic", "Watchlists");
 
-    let left_handle = panel_handle(PanelSide::Left, &table_panel, &chart_panel);
+    let left_width = Rc::new(StdCell::new(LEFT_PANEL_DEFAULT));
+    let right_width = Rc::new(StdCell::new(RIGHT_PANEL_DEFAULT));
+    let left_handle = panel_handle(PanelSide::Left, &table_panel, &chart_panel, &left_width);
     let left_container = gtk4::Box::new(Orientation::Horizontal, 0);
     left_container.append(&table_panel);
     left_container.append(&left_handle);
@@ -1277,8 +1276,17 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     left_revealer.set_transition_duration(160);
     left_revealer.set_child(Some(&left_container));
     left_revealer.set_reveal_child(false);
+    left_revealer.set_visible(false);
+    {
+        let revealer = left_revealer.clone();
+        revealer.connect_child_revealed_notify(move |revealer| {
+            if !revealer.reveals_child() && !revealer.is_child_revealed() {
+                revealer.set_visible(false);
+            }
+        });
+    }
 
-    let right_handle = panel_handle(PanelSide::Right, &watch_panel, &chart_panel);
+    let right_handle = panel_handle(PanelSide::Right, &watch_panel, &chart_panel, &right_width);
     let right_container = gtk4::Box::new(Orientation::Horizontal, 0);
     right_container.append(&right_handle);
     right_container.append(&watch_panel);
@@ -1287,6 +1295,15 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     right_revealer.set_transition_duration(160);
     right_revealer.set_child(Some(&right_container));
     right_revealer.set_reveal_child(false);
+    right_revealer.set_visible(false);
+    {
+        let revealer = right_revealer.clone();
+        revealer.connect_child_revealed_notify(move |revealer| {
+            if !revealer.reveals_child() && !revealer.is_child_revealed() {
+                revealer.set_visible(false);
+            }
+        });
+    }
 
     let set_table_tab: Rc<dyn Fn(TableTab)> = Rc::new({
         let stack = table_stack.clone();
@@ -1328,6 +1345,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
                 return;
             }
             set_tab(next);
+            revealer.set_visible(true);
             revealer.set_reveal_child(true);
             positions.set_active(next == TableTab::Positions);
             orders.set_active(next == TableTab::Orders);
@@ -1368,6 +1386,9 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         let focus = focus_first_watch.clone();
         move || {
             let open = !revealer.reveals_child();
+            if open {
+                revealer.set_visible(true);
+            }
             revealer.set_reveal_child(open);
             button.set_active(open);
             if open {
@@ -2688,10 +2709,33 @@ fn rail_button(icon: &str, tooltip: &str) -> ToggleButton {
     button
 }
 
-fn panel_handle(side: PanelSide, panel: &gtk4::Box, chart: &gtk4::Box) -> gtk4::Box {
+fn resized_panel_width(
+    side: PanelSide,
+    start_width: i32,
+    offset_x: f64,
+    content_min: i32,
+    chart_width: i32,
+    chart_min: i32,
+) -> i32 {
+    let start = start_width.max(1);
+    let min = content_min.min(start).max(1);
+    let max = (start + (chart_width - chart_min).max(0)).max(min);
+    let proposed = match side {
+        PanelSide::Left => start + offset_x as i32,
+        PanelSide::Right => start - offset_x as i32,
+    };
+    proposed.clamp(min, max)
+}
+
+fn panel_handle(
+    side: PanelSide,
+    panel: &gtk4::Box,
+    chart: &gtk4::Box,
+    width: &Rc<StdCell<i32>>,
+) -> gtk4::Box {
     let handle = gtk4::Box::new(Orientation::Vertical, 0);
     handle.add_css_class("panel-handle");
-    handle.set_size_request(6, -1);
+    handle.set_size_request(PANEL_HANDLE_WIDTH, -1);
     handle.set_cursor_from_name(Some("ew-resize"));
     handle.set_tooltip_text(Some("Drag to resize"));
     let line = gtk4::Box::new(Orientation::Vertical, 0);
@@ -2703,36 +2747,47 @@ fn panel_handle(side: PanelSide, panel: &gtk4::Box, chart: &gtk4::Box) -> gtk4::
 
     let start_panel = Rc::new(StdCell::new(0));
     let start_chart = Rc::new(StdCell::new(0));
+    let content_min = Rc::new(StdCell::new(1));
     let gesture = gtk4::GestureDrag::new();
     {
         let panel = panel.clone();
         let chart = chart.clone();
+        let width = width.clone();
         let start_panel = start_panel.clone();
         let start_chart = start_chart.clone();
+        let content_min = content_min.clone();
         let handle_for_begin = handle.clone();
         gesture.connect_drag_begin(move |_, _, _| {
-            start_panel.set(panel.width().max(panel.width_request()));
+            let current = width.get().max(1);
+            // Measure the content without the live width request so the
+            // minimum is driven by the container's own content.
+            panel.set_width_request(-1);
+            let measured = panel.measure(gtk4::Orientation::Horizontal, -1).0.max(1);
+            panel.set_width_request(current);
+
+            start_panel.set(current);
             start_chart.set(chart.width());
+            content_min.set(measured);
             handle_for_begin.add_css_class("dragging");
         });
     }
     {
         let panel = panel.clone();
+        let width = width.clone();
         let start_panel = start_panel.clone();
         let start_chart = start_chart.clone();
-        let (min, max) = match side {
-            PanelSide::Left => (LEFT_PANEL_MIN, LEFT_PANEL_MAX),
-            PanelSide::Right => (RIGHT_PANEL_MIN, RIGHT_PANEL_MAX),
-        };
+        let content_min = content_min.clone();
         gesture.connect_drag_update(move |_, offset_x, _| {
-            let base = start_panel.get().max(min);
-            let room = (start_chart.get() - CHART_MIN_WIDTH).max(0);
-            let max_width = max.min(base + room).max(min);
-            let proposed = match side {
-                PanelSide::Left => base + offset_x as i32,
-                PanelSide::Right => base - offset_x as i32,
-            };
-            panel.set_width_request(proposed.clamp(min, max_width));
+            let next = resized_panel_width(
+                side,
+                start_panel.get(),
+                offset_x,
+                content_min.get(),
+                start_chart.get(),
+                CHART_MIN_WIDTH,
+            );
+            width.set(next);
+            panel.set_width_request(next);
         });
     }
     {
@@ -2772,15 +2827,21 @@ fn add_watch_row(
     symbol_label.set_xalign(0.0);
     symbol_label.set_valign(gtk4::Align::Center);
     symbol_label.add_css_class("watch-symbol");
+    symbol_label.set_ellipsize(pango::EllipsizeMode::End);
+    symbol_label.set_max_width_chars(8);
 
     let price = Label::new(Some("—"));
     price.set_xalign(1.0);
     price.set_hexpand(true);
     price.add_css_class("watch-price");
+    price.set_ellipsize(pango::EllipsizeMode::End);
+    price.set_max_width_chars(10);
 
     let change = Label::new(None);
     change.set_xalign(1.0);
     change.add_css_class("watch-change");
+    change.set_ellipsize(pango::EllipsizeMode::End);
+    change.set_max_width_chars(10);
 
     grid.attach(&logo, 0, 0, 1, 2);
     grid.attach(&symbol_label, 1, 0, 1, 2);
@@ -4708,7 +4769,17 @@ fn table_page(columns: &[Cell]) -> (gtk4::Box, ListBox) {
     container.append(&header);
     container.append(&separator);
     container.append(&scroll);
-    (container, list)
+
+    let horizontal = gtk4::ScrolledWindow::new();
+    horizontal.set_policy(gtk4::PolicyType::Automatic, gtk4::PolicyType::Never);
+    horizontal.set_child(Some(&container));
+    horizontal.set_vexpand(true);
+
+    let page = gtk4::Box::new(Orientation::Vertical, 0);
+    page.add_css_class("table-page-scroll");
+    page.set_vexpand(true);
+    page.append(&horizontal);
+    (page, list)
 }
 
 fn table_grid(cells: &[Cell], header: bool) -> gtk4::Grid {
@@ -5037,7 +5108,8 @@ fn set_connection(label: &Label, status: &StreamState) {
 #[cfg(test)]
 mod tests {
     use super::{
-        completion_display, reorder_symbols, scaled_theme, search_hits, watchlist_union, Asset,
+        completion_display, reorder_symbols, resized_panel_width, scaled_theme, search_hits,
+        watchlist_union, Asset, PanelSide,
     };
     use crate::gui::state::Watchlist as StateWatchlist;
 
@@ -5059,6 +5131,58 @@ mod tests {
             name,
             symbols.iter().map(|symbol| symbol.to_string()).collect(),
         )
+    }
+
+    #[test]
+    fn panel_resize_follows_the_pointer_one_to_one() {
+        assert_eq!(
+            resized_panel_width(PanelSide::Left, 348, 80.0, 120, 800, 500),
+            428
+        );
+        assert_eq!(
+            resized_panel_width(PanelSide::Right, 240, -80.0, 120, 800, 500),
+            320
+        );
+        assert_eq!(
+            resized_panel_width(PanelSide::Left, 348, -80.0, 120, 800, 500),
+            268
+        );
+    }
+
+    #[test]
+    fn panel_resize_stops_at_content_minimum_and_chart_minimum() {
+        // Content minimum wins over an inward drag.
+        assert_eq!(
+            resized_panel_width(PanelSide::Left, 348, -500.0, 300, 800, 500),
+            300
+        );
+        // Outward drag stops once the chart reaches its minimum.
+        assert_eq!(
+            resized_panel_width(PanelSide::Left, 348, 500.0, 120, 800, 500),
+            648
+        );
+        // No arbitrary 600px cap.
+        assert_eq!(
+            resized_panel_width(PanelSide::Left, 348, 400.0, 120, 1200, 500),
+            748
+        );
+        // Right pane grows when dragged left.
+        assert_eq!(
+            resized_panel_width(PanelSide::Right, 240, -400.0, 120, 1200, 500),
+            640
+        );
+    }
+
+    #[test]
+    fn panel_resize_keeps_the_start_width_when_window_has_no_spare_chart_space() {
+        assert_eq!(
+            resized_panel_width(PanelSide::Left, 348, 100.0, 120, 500, 500),
+            348
+        );
+        assert_eq!(
+            resized_panel_width(PanelSide::Right, 240, -100.0, 120, 500, 500),
+            240
+        );
     }
 
     #[test]
