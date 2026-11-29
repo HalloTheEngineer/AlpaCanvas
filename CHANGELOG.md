@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.10.0 — 2026-11-29
+
+### Added
+
+- Ticker autocomplete in the symbol search, with watchlist symbols first and
+  a built-in catalog of common stocks, ETFs, and crypto pairs.
+- Per-drawing color, width, and dashed-line styles, applied from the Draw menu.
+- **Test alert** button in the price-alert dialog.
+- Refresh spinner animation on the refresh button and `Ctrl+R` / `F5`.
+- `D` opens the Draw menu; `Esc` returns an active drawing tool to Select.
+- Unified button and dropdown styling, improved login action spacing, and
+  automatic contrast for chart price tags on bright backgrounds.
+
 ## 0.9.0 — 2026-11-29
 
 ### Added

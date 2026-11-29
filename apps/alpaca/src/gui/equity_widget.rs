@@ -1021,7 +1021,24 @@ fn tag(
         },
         background,
     );
-    painter.text(cr, x + width / 2.0, y, text, foreground, 10, Align::Center);
+    painter.text(
+        cr,
+        x + width / 2.0,
+        y,
+        text,
+        contrast_foreground(background, foreground),
+        10,
+        Align::Center,
+    );
+}
+
+fn contrast_foreground(background: (f64, f64, f64), fallback: (f64, f64, f64)) -> (f64, f64, f64) {
+    let luminance = 0.2126 * background.0 + 0.7152 * background.1 + 0.0722 * background.2;
+    if luminance > 0.58 {
+        (0.035, 0.055, 0.075)
+    } else {
+        fallback
+    }
 }
 
 fn fill(cr: &cairo::Context, rect: Rect, color: (f64, f64, f64)) {

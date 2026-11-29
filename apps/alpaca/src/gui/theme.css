@@ -36,8 +36,147 @@ entry:focus {
     border-color: @accent;
 }
 
-button {
-    border-radius: 7px;
+button,
+menubutton > button,
+dropdown > button,
+dropdown button {
+    background-color: @panel2;
+    background-image: none;
+    border: 1px solid @border;
+    border-radius: 8px;
+    box-shadow: none;
+    color: @text;
+    padding: 5px 11px;
+    min-height: 22px;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+button:hover,
+menubutton > button:hover,
+dropdown > button:hover {
+    background-color: #1a2130;
+    border-color: #303a4c;
+}
+
+button:active,
+button:checked,
+menubutton > button:checked,
+dropdown > button:checked {
+    background-color: alpha(@accent, 0.16);
+    border-color: alpha(@accent, 0.65);
+    color: @text;
+}
+
+button:disabled,
+menubutton > button:disabled,
+dropdown > button:disabled {
+    color: @muted;
+    background-color: alpha(@panel2, 0.55);
+    border-color: alpha(@border, 0.55);
+}
+
+button.flat,
+button.tf,
+.toolbar-button,
+.window-control {
+    background-color: transparent;
+    background-image: none;
+    border-color: transparent;
+    box-shadow: none;
+}
+
+button.flat:hover,
+button.tf:hover,
+.toolbar-button:hover {
+    background-color: alpha(white, 0.07);
+    border-color: transparent;
+}
+
+button.drawing-swatch {
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    box-shadow: none;
+    padding: 0 2px;
+    min-width: 24px;
+    min-height: 24px;
+}
+
+button.drawing-swatch:hover {
+    background-color: alpha(white, 0.07);
+    border-radius: 6px;
+}
+
+spinner {
+    color: @accent;
+}
+
+stackswitcher {
+    margin-top: 4px;
+    margin-bottom: 2px;
+}
+
+stackswitcher button {
+    min-height: 28px;
+    padding: 4px 14px;
+}
+
+.auth-actions {
+    margin-top: 8px;
+}
+
+.auth-switcher {
+    margin-top: 6px;
+    margin-bottom: 4px;
+}
+
+.search-popover > contents {
+    background-color: @panel;
+    border: 1px solid @border;
+    border-radius: 8px;
+}
+
+.search-suggestion {
+    font-family: "DejaVu Sans Mono", monospace;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+list.search-suggestions row {
+    border-radius: 6px;
+}
+
+list.search-suggestions row:hover,
+list.search-suggestions row:selected {
+    background-color: alpha(@accent, 0.14);
+}
+
+dropdown popover > contents {
+    background-color: @panel;
+    border: 1px solid @border;
+    border-radius: 8px;
+}
+
+dropdown popover listview row {
+    padding: 4px 8px;
+    border-radius: 6px;
+}
+
+dropdown popover listview row:selected {
+    background-color: alpha(@accent, 0.18);
+}
+
+popover.context-menu button,
+popover.context-menu button.flat {
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    border-radius: 6px;
+    padding: 6px 12px;
+}
+
+popover.context-menu button:hover {
+    background-color: alpha(white, 0.07);
 }
 
 .suggested-action {
@@ -100,6 +239,7 @@ button {
 .toolbar-button {
     min-width: 30px;
     min-height: 30px;
+    padding: 4px;
     border-radius: 7px;
 }
 

@@ -36,7 +36,7 @@ pub fn check(ui: &super::Ui, state: &Rc<RefCell<AppState>>, symbol: &str, price:
         "price alerts triggered"
     );
     for event in &triggered {
-        notify(event);
+        let _ = notify(event);
     }
     let first = &triggered[0];
     let message = if triggered.len() == 1 {
@@ -62,22 +62,44 @@ pub fn check(ui: &super::Ui, state: &Rc<RefCell<AppState>>, symbol: &str, price:
     ));
 }
 
-fn notify(event: &AlertEvent) {
+fn notify(event: &AlertEvent) -> bool {
     let app = gtk4::Application::default();
     if !app.is_registered() {
-        return;
+        return false;
     }
     let title = format!("{} {}", event.symbol, event.condition.label());
     let body = format!(
         "Price {USD}{:.2} crossed {USD}{:.2}",
         event.price, event.target
     );
-    let notification = gtk4::gio::Notification::new(&title);
-    notification.set_body(Some(&body));
-    app.send_notification(
-        Some(&format!("alpacanvas-alert-{}", event.id)),
-        &notification,
+    send_notification(
+        &app,
+        &format!("alpacanvas-alert-{}", event.id),
+        &title,
+        &body,
     );
+    true
+}
+
+fn notify_test(symbol: &str, price: f64) -> bool {
+    let app = gtk4::Application::default();
+    if !app.is_registered() {
+        return false;
+    }
+    let body = format!("{symbol} at {USD}{price:.2}. Notifications are working.");
+    send_notification(
+        &app,
+        "alpacanvas-alert-test",
+        "AlpaCanvas test alert",
+        &body,
+    );
+    true
+}
+
+fn send_notification(app: &gtk4::Application, id: &str, title: &str, body: &str) {
+    let notification = gtk4::gio::Notification::new(title);
+    notification.set_body(Some(body));
+    app.send_notification(Some(id), &notification);
 }
 
 pub fn open(
@@ -163,17 +185,52 @@ pub fn open(
 
     let actions = gtk4::Box::new(Orientation::Horizontal, 8);
     actions.set_halign(gtk4::Align::End);
+    let test = Button::with_label("Test alert");
+    test.add_css_class("flat");
+    test.set_tooltip_text(Some("Send a test desktop notification"));
     let clear = Button::with_label("Clear history");
     clear.add_css_class("flat");
     let close = Button::with_label("Close");
+    actions.append(&test);
     actions.append(&clear);
     actions.append(&close);
     body.append(&actions);
+
+    let test_status = Label::new(None);
+    test_status.add_css_class("settings-row-detail");
+    test_status.set_xalign(0.0);
+    test_status.set_visible(false);
+    body.append(&test_status);
     dialog.set_child(Some(&body));
 
     {
         let dialog = dialog.clone();
         close.connect_clicked(move |_| dialog.close());
+    }
+    {
+        let st = state.clone();
+        let test_status = test_status.clone();
+        test.connect_clicked(move |_| {
+            let (symbol, price) = {
+                let state = st.borrow();
+                let key = (state.selected.clone(), state.timeframe);
+                let price = state
+                    .bars
+                    .get(&key)
+                    .and_then(|bars| bars.last())
+                    .map(|bar| alpa_chart::to_f64(bar.close))
+                    .unwrap_or(0.0);
+                (state.selected.clone(), price)
+            };
+            let delivered = notify_test(&symbol, price);
+            tracing::debug!(delivered, "test alert notification");
+            test_status.set_markup(if delivered {
+                "<span foreground=\"#34d399\">Test notification sent.</span>"
+            } else {
+                "<span foreground=\"#f5b544\">No desktop notification service in this session.</span>"
+            });
+            test_status.set_visible(true);
+        });
     }
     {
         let st = state.clone();

@@ -46,8 +46,11 @@ while the Search field is not focused.
 The price chart supports persistent drawings. Open the **Draw** menu in the
 price toolbar, or use the keyboard:
 
+![Draw menu with selected-drawing style controls](draw-style.png)
+
 | Key | Tool |
 |---|---|
+| `D` | Open the Draw menu |
 | `V` | Select |
 | `H` | Horizontal line |
 | `T` | Trendline |
@@ -63,6 +66,13 @@ price toolbar, or use the keyboard:
 - **Delete** removes the selected drawing.
 - **Ctrl+Z** undoes; **Ctrl+Shift+Z** or **Ctrl+Y** redoes.
 - **Clear all** in the Draw menu removes every drawing for the current chart.
+- Select a drawing, open the Draw menu, and use **Selected style** to set its
+  color, line width, or dashed line. Style changes are undoable.
+- **Esc** cancels a draft or measurement, clears the selection, and returns to
+  the Select tool when a drawing tool is active.
+
+Symbol search suggests watchlist symbols and a built-in catalog as you type.
+Press Enter to add the first suggestion, or click a suggestion directly.
 
 Drawings are stored per symbol and timeframe in
 `~/.config/alpa/drawings.toml` (or under `ALPA_CONFIG_DIR`).

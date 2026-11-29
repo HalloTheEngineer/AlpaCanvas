@@ -16,6 +16,17 @@ pub const MAX_DRAWINGS_PER_CHART: usize = 500;
 pub const MAX_CHARTS: usize = 128;
 pub const MAX_UNDO: usize = 50;
 pub const FIB_LEVELS: [f64; 7] = [0.0, 0.236, 0.382, 0.5, 0.618, 0.786, 1.0];
+pub const PALETTE_HEX: [&str; 6] = [
+    "#f5b544", "#5ea0ff", "#a78bfa", "#2dd4bf", "#f87171", "#e6eaf0",
+];
+pub const PALETTE_RGB: [(f64, f64, f64); 6] = [
+    (0.961, 0.710, 0.267),
+    (0.369, 0.627, 1.000),
+    (0.655, 0.545, 0.980),
+    (0.176, 0.831, 0.749),
+    (0.973, 0.443, 0.443),
+    (0.902, 0.918, 0.941),
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -43,11 +54,51 @@ pub struct DrawingPoint {
     pub price: f64,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct DrawingStyle {
+    #[serde(default)]
+    pub color: Option<u8>,
+    #[serde(default)]
+    pub dashed: bool,
+    #[serde(default = "default_width")]
+    pub width: u8,
+}
+
+impl Default for DrawingStyle {
+    fn default() -> Self {
+        Self {
+            color: None,
+            dashed: false,
+            width: 2,
+        }
+    }
+}
+
+const fn default_width() -> u8 {
+    2
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Drawing {
     pub kind: DrawingKind,
     pub start: DrawingPoint,
     pub end: DrawingPoint,
+    #[serde(default)]
+    pub style: DrawingStyle,
+}
+
+impl Drawing {
+    pub fn apply_style(&mut self, color: Option<u8>, dashed: Option<bool>, width: Option<u8>) {
+        if let Some(color) = color {
+            self.style.color = Some(color);
+        }
+        if let Some(dashed) = dashed {
+            self.style.dashed = dashed;
+        }
+        if let Some(width) = width {
+            self.style.width = width.clamp(1, 4);
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -303,6 +354,17 @@ pub fn load(options: &ResolveOptions) -> DrawingStore {
         let drawings = drawings
             .into_iter()
             .filter(|drawing| drawing.start.price.is_finite() && drawing.end.price.is_finite())
+            .map(|mut drawing| {
+                drawing.style.width = drawing.style.width.clamp(1, 4);
+                if drawing
+                    .style
+                    .color
+                    .is_some_and(|color| usize::from(color) >= PALETTE_HEX.len())
+                {
+                    drawing.style.color = None;
+                }
+                drawing
+            })
             .take(MAX_DRAWINGS_PER_CHART)
             .collect::<Vec<_>>();
         if !drawings.is_empty() {
@@ -376,18 +438,28 @@ mod tests {
     }
 
     fn drawing(kind: DrawingKind, start: DrawingPoint, end: DrawingPoint) -> Drawing {
-        Drawing { kind, start, end }
+        Drawing {
+            kind,
+            start,
+            end,
+            style: DrawingStyle::default(),
+        }
     }
 
     #[test]
     fn round_trips_drawings() {
         let dir = tempfile::tempdir().unwrap();
         let options = options(dir.path());
-        let drawing = drawing(
+        let mut drawing = drawing(
             DrawingKind::Trend,
             point(1_763_704_800, 100.0),
             point(1_763_708_400, 105.0),
         );
+        drawing.style = DrawingStyle {
+            color: Some(2),
+            dashed: true,
+            width: 3,
+        };
         let mut store = DrawingStore::default();
         store.set("SPY", Timeframe::Day1, vec![drawing.clone()]);
         save(&options, &store).unwrap();
@@ -478,6 +550,17 @@ mod tests {
         assert!((levels[0].1 - 10.0).abs() < 1e-9);
         assert!((levels[levels.len() - 1].1 - 110.0).abs() < 1e-9);
         assert!((level_price(100.0, 200.0, 0.618) - 161.8).abs() < 1e-9);
+    }
+
+    #[test]
+    fn drawing_style_changes_are_bounded() {
+        let mut drawing = drawing(DrawingKind::Trend, point(1, 100.0), point(2, 110.0));
+        drawing.apply_style(Some(3), Some(true), Some(9));
+        assert_eq!(drawing.style.color, Some(3));
+        assert!(drawing.style.dashed);
+        assert_eq!(drawing.style.width, 4);
+        drawing.apply_style(None, None, Some(0));
+        assert_eq!(drawing.style.width, 1);
     }
 
     #[test]

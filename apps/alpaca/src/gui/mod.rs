@@ -280,7 +280,30 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     search.set_width_chars(12);
     search.set_max_width_chars(18);
 
-    let refresh = Button::from_icon_name("view-refresh-symbolic");
+    let search_popover = gtk4::Popover::new();
+    search_popover.set_parent(&search);
+    search_popover.set_has_arrow(false);
+    search_popover.set_position(gtk4::PositionType::Bottom);
+    search_popover.add_css_class("search-popover");
+    let search_list = ListBox::new();
+    search_list.set_selection_mode(gtk4::SelectionMode::Single);
+    search_list.add_css_class("search-suggestions");
+    let search_scroll = gtk4::ScrolledWindow::new();
+    search_scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
+    search_scroll.set_max_content_height(260);
+    search_scroll.set_propagate_natural_height(true);
+    search_scroll.set_child(Some(&search_list));
+    search_popover.set_child(Some(&search_scroll));
+
+    let refresh_icon = Image::from_icon_name("view-refresh-symbolic");
+    let refresh_spinner = gtk4::Spinner::new();
+    refresh_spinner.set_size_request(16, 16);
+    let refresh_stack = gtk4::Stack::new();
+    refresh_stack.add_named(&refresh_icon, Some("icon"));
+    refresh_stack.add_named(&refresh_spinner, Some("spin"));
+    refresh_stack.set_visible_child_name("icon");
+    let refresh = Button::new();
+    refresh.set_child(Some(&refresh_stack));
     refresh.add_css_class("toolbar-button");
     refresh.set_tooltip_text(Some("Refresh now"));
 
@@ -391,6 +414,56 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         let order = order.clone();
         alerts_button.connect_clicked(move |_| {
             alerts_ui::open(&parent, &st, &options, &order);
+        });
+    }
+
+    {
+        let popover = search_popover.clone();
+        let list = search_list.clone();
+        let order_for_suggest = order.clone();
+        search.connect_search_changed(move |entry| {
+            let query = entry.text().trim().to_ascii_uppercase();
+            while let Some(child) = list.first_child() {
+                list.remove(&child);
+            }
+            if query.is_empty() {
+                popover.popdown();
+                return;
+            }
+            let suggestions = symbol_suggestions(&order_for_suggest.borrow(), &query);
+            if suggestions.is_empty() {
+                popover.popdown();
+                return;
+            }
+            for symbol in suggestions {
+                let row = gtk4::ListBoxRow::new();
+                row.set_widget_name(&symbol);
+                let label = Label::new(Some(&symbol));
+                label.add_css_class("search-suggestion");
+                label.set_xalign(0.0);
+                label.set_margin_top(5);
+                label.set_margin_bottom(5);
+                label.set_margin_start(9);
+                label.set_margin_end(9);
+                row.set_child(Some(&label));
+                list.append(&row);
+            }
+            if !popover.is_visible() {
+                popover.popup();
+            }
+        });
+    }
+    {
+        let entry = search.clone();
+        let popover = search_popover.clone();
+        search_list.connect_row_activated(move |_, row| {
+            let symbol = row.widget_name().to_string();
+            if symbol.is_empty() {
+                return;
+            }
+            entry.set_text(&symbol);
+            entry.emit_activate();
+            popover.popdown();
         });
     }
 
@@ -918,6 +991,90 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         draw_box.append(&button);
     }
     draw_box.append(&gtk4::Separator::new(Orientation::Horizontal));
+    let style_title = Label::new(Some("SELECTED STYLE"));
+    style_title.add_css_class("settings-section");
+    style_title.set_xalign(0.0);
+    draw_box.append(&style_title);
+    let style_hint = Label::new(Some("Select a drawing, then pick a color or line style."));
+    style_hint.add_css_class("caption");
+    style_hint.add_css_class("dim-label");
+    style_hint.set_xalign(0.0);
+    style_hint.set_wrap(true);
+    style_hint.set_max_width_chars(30);
+    draw_box.append(&style_hint);
+
+    let swatches = gtk4::Box::new(Orientation::Horizontal, 4);
+    for (index, hex) in drawings::PALETTE_HEX.iter().enumerate() {
+        let button = Button::new();
+        button.add_css_class("drawing-swatch");
+        button.set_tooltip_text(Some("Set drawing color"));
+        let dot = Label::new(None);
+        dot.set_markup(&format!(
+            "<span foreground=\"{hex}\" size=\"large\">●</span>"
+        ));
+        button.set_child(Some(&dot));
+        let st = state.clone();
+        let chart = chart.clone();
+        let options = login_options.clone();
+        button.connect_clicked(move |_| {
+            let mut state = st.borrow_mut();
+            if style_selected_drawing(&mut state, Some(index as u8), None, None) {
+                save_drawings_now(&options, &state);
+            }
+            drop(state);
+            chart.queue_draw();
+        });
+        swatches.append(&button);
+    }
+    draw_box.append(&swatches);
+
+    let width_row = gtk4::Box::new(Orientation::Horizontal, 4);
+    for (label, width) in [("Thin", 1_u8), ("Normal", 2), ("Bold", 3)] {
+        let button = Button::with_label(label);
+        button.add_css_class("flat");
+        let st = state.clone();
+        let chart = chart.clone();
+        let options = login_options.clone();
+        button.connect_clicked(move |_| {
+            let mut state = st.borrow_mut();
+            if style_selected_drawing(&mut state, None, None, Some(width)) {
+                save_drawings_now(&options, &state);
+            }
+            drop(state);
+            chart.queue_draw();
+        });
+        width_row.append(&button);
+    }
+    draw_box.append(&width_row);
+
+    let dashed = Button::with_label("Toggle dashed");
+    dashed.add_css_class("flat");
+    dashed.set_halign(gtk4::Align::Fill);
+    {
+        let st = state.clone();
+        let chart = chart.clone();
+        let options = login_options.clone();
+        dashed.connect_clicked(move |_| {
+            let mut state = st.borrow_mut();
+            let current = state
+                .selected_drawing
+                .and_then(|index| {
+                    state
+                        .drawings
+                        .get(&state.selected, state.timeframe)
+                        .get(index)
+                })
+                .map(|drawing| drawing.style.dashed)
+                .unwrap_or(false);
+            if style_selected_drawing(&mut state, None, Some(!current), None) {
+                save_drawings_now(&options, &state);
+            }
+            drop(state);
+            chart.queue_draw();
+        });
+    }
+    draw_box.append(&dashed);
+    draw_box.append(&gtk4::Separator::new(Orientation::Horizontal));
     for (label, action) in [
         ("Undo", 0_u8),
         ("Redo", 1),
@@ -1344,11 +1501,18 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         let move_for_search = move_row.clone();
         let commands_for_search = state.borrow().commands.clone();
         let ensure_chart_for_search = ensure_chart.clone();
+        let list_for_search = search_list.clone();
+        let popover_for_search = search_popover.clone();
         search.connect_activate(move |entry| {
-            let symbol = entry.text().trim().to_ascii_uppercase();
+            let symbol = list_for_search
+                .row_at_index(0)
+                .map(|row| row.widget_name().to_string())
+                .filter(|symbol| !symbol.is_empty())
+                .unwrap_or_else(|| entry.text().trim().to_ascii_uppercase());
             if symbol.is_empty() {
                 return;
             }
+            popover_for_search.popdown();
             ensure_chart_for_search();
             entry.set_text("");
             let existing = rows_for_search
@@ -1376,7 +1540,10 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
 
     {
         let st = state.clone();
+        let stack = refresh_stack.clone();
+        let spinner = refresh_spinner.clone();
         refresh.connect_clicked(move |_| {
+            spin_refresh(&stack, &spinner);
             let mut state = st.borrow_mut();
             state.loading = true;
             let _ = state.commands.try_send(Command::Refresh);
@@ -1493,6 +1660,9 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         let chart_for_keys = key_chart;
         let equity_chart_for_keys = key_equity_chart;
         let draw_toggles_for_keys = draw_toggles.clone();
+        let draw_menu_for_keys = draw_menu.clone();
+        let refresh_stack_for_keys = refresh_stack.clone();
+        let refresh_spinner_for_keys = refresh_spinner.clone();
         let keys = gtk4::EventControllerKey::new();
         keys.connect_key_pressed(move |_, key, _, modifiers| {
             let ctrl = modifiers.contains(gtk4::gdk::ModifierType::CONTROL_MASK);
@@ -1514,6 +1684,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
                 return glib::Propagation::Stop;
             }
             if (ctrl && key == gtk4::gdk::Key::r) || key == gtk4::gdk::Key::F5 {
+                spin_refresh(&refresh_stack_for_keys, &refresh_spinner_for_keys);
                 let mut state = state_for_keys.borrow_mut();
                 state.loading = true;
                 let _ = state.commands.try_send(Command::Refresh);
@@ -1548,6 +1719,12 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
                     &options_for_keys,
                     &order_for_keys,
                 );
+                return glib::Propagation::Stop;
+            }
+            if (key == gtk4::gdk::Key::d || key == gtk4::gdk::Key::D)
+                && state_for_keys.borrow().view == ui_state::ChartView::Chart
+            {
+                draw_menu_for_keys.popup();
                 return glib::Propagation::Stop;
             }
 
@@ -1607,10 +1784,26 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
                 let draft = state.drawing_draft.take().is_some();
                 let measure = state.measure.take().is_some();
                 let selection = state.selected_drawing.take().is_some();
-                let changed = draft || measure || selection;
+                let tool_changed = state.drawing_tool != DrawingTool::Cursor;
+                if tool_changed {
+                    state.drawing_tool = DrawingTool::Cursor;
+                }
                 drop(state);
+                if tool_changed {
+                    if let Some(button) = draw_toggles_for_keys.borrow().get(&DrawingTool::Cursor) {
+                        button.set_active(true);
+                    }
+                    chart_for_keys.set_cursor_from_name(Some("default"));
+                }
+                let changed = draft || measure || selection || tool_changed;
                 if changed {
-                    tracing::debug!(draft, measure, selection, "cleared chart interaction");
+                    tracing::debug!(
+                        draft,
+                        measure,
+                        selection,
+                        tool_changed,
+                        "cleared chart interaction"
+                    );
                     chart_for_keys.queue_draw();
                     equity_chart_for_keys.queue_draw();
                     return glib::Propagation::Stop;
@@ -2469,6 +2662,42 @@ fn add_watch_row(
     row
 }
 
+const SYMBOL_CATALOG: &[&str] = &[
+    "AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "GOOG", "META", "TSLA", "AMD", "NFLX", "AVGO", "ORCL",
+    "CRM", "ADBE", "COST", "JPM", "BAC", "GS", "V", "MA", "XOM", "CVX", "UNH", "LLY", "JNJ", "PFE",
+    "KO", "PEP", "WMT", "DIS", "BA", "CAT", "GE", "F", "GM", "PLTR", "COIN", "MSTR", "SOFI",
+    "HOOD", "RIVN", "LCID", "UBER", "LYFT", "SHOP", "PYPL", "INTC", "MU", "QCOM", "TSM", "ASML",
+    "ARM", "SMCI", "SPY", "QQQ", "DIA", "IWM", "VTI", "VOO", "ARKK", "GLD", "SLV", "TLT", "USO",
+    "XLE", "XLF", "XLK", "BTC-USD", "ETH-USD",
+];
+
+fn symbol_suggestions(watchlist: &[String], query: &str) -> Vec<String> {
+    let mut output = Vec::new();
+    for prefix in [true, false] {
+        for symbol in watchlist
+            .iter()
+            .map(String::as_str)
+            .chain(SYMBOL_CATALOG.iter().copied())
+        {
+            if output.len() >= 8 {
+                return output;
+            }
+            if output.iter().any(|existing| existing == symbol) {
+                continue;
+            }
+            let matches = if prefix {
+                symbol.starts_with(query)
+            } else {
+                !symbol.starts_with(query) && symbol.contains(query)
+            };
+            if matches {
+                output.push(symbol.to_string());
+            }
+        }
+    }
+    output
+}
+
 fn sync_watchlist(order: &Rc<RefCell<Vec<String>>>, commands: &async_channel::Sender<Command>) {
     let symbols = order.borrow().clone();
     let _ = commands.try_send(Command::SetWatchlist { symbols });
@@ -2664,6 +2893,17 @@ fn open_custom_range(
     dialog.present();
 }
 
+fn spin_refresh(stack: &gtk4::Stack, spinner: &gtk4::Spinner) {
+    stack.set_visible_child_name("spin");
+    spinner.start();
+    let stack = stack.clone();
+    let spinner = spinner.clone();
+    glib::timeout_add_local_once(std::time::Duration::from_millis(900), move || {
+        spinner.stop();
+        stack.set_visible_child_name("icon");
+    });
+}
+
 fn persist(
     options: &ResolveOptions,
     order: &Rc<RefCell<Vec<String>>>,
@@ -2749,6 +2989,28 @@ fn delete_selected_drawing(state: &mut AppState) -> bool {
     drawings::remember(&mut state.drawing_undo, &mut state.drawing_redo, before);
     state.drawings.set(&symbol, timeframe, next);
     state.selected_drawing = None;
+    true
+}
+
+fn style_selected_drawing(
+    state: &mut AppState,
+    color: Option<u8>,
+    dashed: Option<bool>,
+    width: Option<u8>,
+) -> bool {
+    let Some(index) = state.selected_drawing else {
+        return false;
+    };
+    let symbol = state.selected.clone();
+    let timeframe = state.timeframe;
+    let before = state.drawings.get(&symbol, timeframe).to_vec();
+    let mut next = before.clone();
+    let Some(drawing) = next.get_mut(index) else {
+        return false;
+    };
+    drawing.apply_style(color, dashed, width);
+    drawings::remember(&mut state.drawing_undo, &mut state.drawing_redo, before);
+    state.drawings.set(&symbol, timeframe, next);
     true
 }
 
@@ -3430,7 +3692,7 @@ fn set_connection(label: &Label, status: &StreamState) {
 
 #[cfg(test)]
 mod tests {
-    use super::reorder_symbols;
+    use super::{reorder_symbols, symbol_suggestions};
 
     #[test]
     fn reorder_moves_symbol_before_target() {
@@ -3449,5 +3711,16 @@ mod tests {
         assert!(!reorder_symbols(&mut order, "SPY", "SPY"));
         assert!(!reorder_symbols(&mut order, "AMD", "SPY"));
         assert_eq!(order, vec!["SPY", "QQQ"]);
+    }
+
+    #[test]
+    fn symbol_suggestions_prefer_prefixes_and_the_watchlist() {
+        let watchlist = vec!["SPY".to_string(), "QQQ".to_string()];
+        assert_eq!(symbol_suggestions(&watchlist, "SP"), vec!["SPY"]);
+        assert_eq!(symbol_suggestions(&watchlist, "QQ"), vec!["QQQ"]);
+        let broad = symbol_suggestions(&watchlist, "A");
+        assert!(broad.contains(&"AAPL".to_string()));
+        assert!(broad.len() <= 8);
+        assert!(symbol_suggestions(&watchlist, "ZZZZ").is_empty());
     }
 }

@@ -28,7 +28,9 @@ When an alert triggers:
 - the status bar shows the trigger and last price
 - the alert moves from **Active** to **Triggered** in the dialog
 
-The dialog refreshes every two seconds while it is open.
+The dialog refreshes every two seconds while it is open. **Test alert** sends
+a test desktop notification using the selected symbol and its latest price; if
+the session has no notification service, the dialog says so.
 
 ## History and persistence
 

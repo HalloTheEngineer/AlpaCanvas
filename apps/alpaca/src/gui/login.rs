@@ -133,12 +133,13 @@ pub fn open(
     oauth_button.add_css_class("suggested-action");
     oauth_button.set_receives_default(true);
     let oauth_cancel = Button::with_label("Cancel");
-    let oauth_actions = GtkBox::new(Orientation::Horizontal, 8);
+    let oauth_actions = GtkBox::new(Orientation::Horizontal, 10);
     oauth_actions.set_halign(gtk4::Align::End);
+    oauth_actions.add_css_class("auth-actions");
     oauth_actions.append(&oauth_cancel);
     oauth_actions.append(&oauth_button);
 
-    let oauth_page = GtkBox::new(Orientation::Vertical, 12);
+    let oauth_page = GtkBox::new(Orientation::Vertical, 14);
     oauth_page.append(&oauth_notice);
     oauth_page.append(&oauth_setup);
     oauth_page.append(&oauth_status);
@@ -195,12 +196,13 @@ pub fn open(
     api_button.add_css_class("suggested-action");
     api_button.set_receives_default(true);
     let api_cancel = Button::with_label("Cancel");
-    let api_actions = GtkBox::new(Orientation::Horizontal, 8);
+    let api_actions = GtkBox::new(Orientation::Horizontal, 10);
     api_actions.set_halign(gtk4::Align::End);
+    api_actions.add_css_class("auth-actions");
     api_actions.append(&api_cancel);
     api_actions.append(&api_button);
 
-    let api_page = GtkBox::new(Orientation::Vertical, 12);
+    let api_page = GtkBox::new(Orientation::Vertical, 14);
     api_page.append(&field("API key", &key_entry, None));
     api_page.append(&field("Secret key", &secret_entry, None));
     api_page.append(&live);
@@ -227,8 +229,9 @@ pub fn open(
 
     let switcher = StackSwitcher::new();
     switcher.set_stack(Some(&stack));
+    switcher.add_css_class("auth-switcher");
 
-    let form = GtkBox::new(Orientation::Vertical, 12);
+    let form = GtkBox::new(Orientation::Vertical, 14);
     form.add_css_class("auth-form");
     form.set_margin_top(18);
     form.set_margin_bottom(18);

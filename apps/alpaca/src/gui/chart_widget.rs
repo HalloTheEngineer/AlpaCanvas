@@ -2,7 +2,7 @@
 
 use super::drawings::{
     self, fibonacci_y, hit_test, level_price, Drawing, DrawingDraft, DrawingDrag, DrawingGeometry,
-    DrawingKind, DrawingPoint, DrawingTool,
+    DrawingKind, DrawingPoint, DrawingStyle, DrawingTool,
 };
 use super::{AppState, MeasureState};
 use alpa_chart::{
@@ -315,6 +315,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                             kind,
                             start: point,
                             end: point,
+                            style: DrawingStyle::default(),
                         },
                     );
                 } else {
@@ -327,6 +328,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                                 kind,
                                 start: draft.start,
                                 end: point,
+                                style: DrawingStyle::default(),
                             },
                         );
                     } else {
@@ -469,13 +471,16 @@ fn add_drawing(state: &mut AppState, options: &ResolveOptions, drawing: Drawing)
     }
 }
 
-fn drawing_color(kind: DrawingKind) -> (f64, f64, f64) {
-    match kind {
-        DrawingKind::Horizontal => DRAW_HORIZONTAL,
-        DrawingKind::Trend => DRAW_TREND,
-        DrawingKind::Rectangle => DRAW_RECTANGLE,
-        DrawingKind::Fibonacci => DRAW_FIBONACCI,
-    }
+fn drawing_color(kind: DrawingKind, style: DrawingStyle) -> (f64, f64, f64) {
+    style
+        .color
+        .and_then(|index| drawings::PALETTE_RGB.get(usize::from(index)).copied())
+        .unwrap_or(match kind {
+            DrawingKind::Horizontal => DRAW_HORIZONTAL,
+            DrawingKind::Trend => DRAW_TREND,
+            DrawingKind::Rectangle => DRAW_RECTANGLE,
+            DrawingKind::Fibonacci => DRAW_FIBONACCI,
+        })
 }
 
 fn drawing_xy(
@@ -786,11 +791,7 @@ fn draw_drawings(
             continue;
         };
         let selected = state.selected_drawing == Some(index);
-        let color = if selected {
-            DRAW_SELECTED
-        } else {
-            drawing_color(drawing.kind)
-        };
+        let color = drawing_color(drawing.kind, drawing.style);
         draw_drawing(cr, painter, layout, drawing, geometry, color, selected, 1.0);
     }
 
@@ -826,6 +827,7 @@ fn draw_drawings(
         kind: draft.kind,
         start: draft.start,
         end: end_point,
+        style: DrawingStyle::default(),
     };
     draw_drawing(
         cr,
@@ -833,7 +835,7 @@ fn draw_drawings(
         layout,
         &drawing,
         geometry,
-        drawing_color(draft.kind),
+        drawing_color(draft.kind, DrawingStyle::default()),
         false,
         0.55,
     );
@@ -850,14 +852,33 @@ fn draw_drawing(
     selected: bool,
     alpha: f64,
 ) {
-    let width = if selected { 2.2 } else { 1.2 };
+    let width = if selected {
+        f64::from(drawing.style.width.max(2)) + 0.6
+    } else {
+        f64::from(drawing.style.width.max(1))
+    };
+    let handle_color = if selected { DRAW_SELECTED } else { color };
     match drawing.kind {
         DrawingKind::Horizontal => {
+            if selected {
+                cr.set_source_rgba(
+                    DRAW_SELECTED.0,
+                    DRAW_SELECTED.1,
+                    DRAW_SELECTED.2,
+                    alpha * 0.75,
+                );
+                cr.set_line_width(width + 1.6);
+                cr.move_to(geometry.start_x, geometry.start_y);
+                cr.line_to(geometry.end_x, geometry.end_y);
+                let _ = cr.stroke();
+            }
+            set_drawing_dash(cr, drawing.style.dashed);
             cr.set_source_rgba(color.0, color.1, color.2, alpha);
             cr.set_line_width(width);
             cr.move_to(geometry.start_x, geometry.start_y);
             cr.line_to(geometry.end_x, geometry.end_y);
             let _ = cr.stroke();
+            cr.set_dash(&[], 0.0);
             if alpha > 0.9 {
                 tag(
                     cr,
@@ -871,14 +892,22 @@ fn draw_drawing(
             }
         }
         DrawingKind::Trend => {
+            set_drawing_dash(cr, drawing.style.dashed);
             cr.set_source_rgba(color.0, color.1, color.2, alpha);
             cr.set_line_width(width);
             cr.move_to(geometry.start_x, geometry.start_y);
             cr.line_to(geometry.end_x, geometry.end_y);
             let _ = cr.stroke();
+            cr.set_dash(&[], 0.0);
             if selected || alpha > 0.9 {
-                draw_handle(cr, geometry.start_x, geometry.start_y, color, selected);
-                draw_handle(cr, geometry.end_x, geometry.end_y, color, selected);
+                draw_handle(
+                    cr,
+                    geometry.start_x,
+                    geometry.start_y,
+                    handle_color,
+                    selected,
+                );
+                draw_handle(cr, geometry.end_x, geometry.end_y, handle_color, selected);
             }
         }
         DrawingKind::Rectangle => {
@@ -889,10 +918,12 @@ fn draw_drawing(
                 h: (geometry.bottom() - geometry.top()).max(1.0),
             };
             fill_alpha(cr, rect, color, if selected { 0.16 } else { 0.08 } * alpha);
+            set_drawing_dash(cr, drawing.style.dashed);
             cr.set_source_rgba(color.0, color.1, color.2, alpha);
             cr.set_line_width(width);
             cr.rectangle(rect.x, rect.y, rect.w, rect.h);
             let _ = cr.stroke();
+            cr.set_dash(&[], 0.0);
             if selected {
                 for (x, y) in [
                     (geometry.start_x, geometry.start_y),
@@ -915,9 +946,10 @@ fn draw_drawing(
             let _ = cr.stroke();
             cr.set_dash(&[], 0.0);
 
+            set_drawing_dash(cr, drawing.style.dashed);
             for (fraction, y) in fibonacci_y(geometry.start_y, geometry.end_y) {
                 cr.set_source_rgba(color.0, color.1, color.2, alpha);
-                cr.set_line_width(if selected { 1.8 } else { 1.0 });
+                cr.set_line_width(width);
                 cr.move_to(left, y);
                 cr.line_to(right, y);
                 let _ = cr.stroke();
@@ -934,6 +966,7 @@ fn draw_drawing(
                     );
                 }
             }
+            cr.set_dash(&[], 0.0);
             if selected {
                 for (x, y) in [
                     (geometry.start_x, geometry.start_y),
@@ -943,6 +976,14 @@ fn draw_drawing(
                 }
             }
         }
+    }
+}
+
+fn set_drawing_dash(cr: &cairo::Context, dashed: bool) {
+    if dashed {
+        cr.set_dash(&[6.0, 4.0], 0.0);
+    } else {
+        cr.set_dash(&[], 0.0);
     }
 }
 
@@ -990,13 +1031,13 @@ fn draw_drawing_badge(
         h: 18.0,
     };
     fill(cr, rect, (0.075, 0.086, 0.110));
-    stroke(cr, rect, drawing_color(kind), 1.0);
+    stroke(cr, rect, drawing_color(kind, DrawingStyle::default()), 1.0);
     painter.text(
         cr,
         x + 8.0,
         y + 9.0,
         &text,
-        drawing_color(kind),
+        drawing_color(kind, DrawingStyle::default()),
         9,
         Align::Left,
     );
@@ -1312,7 +1353,24 @@ fn tag(
         },
         background,
     );
-    painter.text(cr, x + 6.0, y, text, foreground, 10, Align::Left);
+    painter.text(
+        cr,
+        x + 6.0,
+        y,
+        text,
+        contrast_foreground(background, foreground),
+        10,
+        Align::Left,
+    );
+}
+
+fn contrast_foreground(background: (f64, f64, f64), fallback: (f64, f64, f64)) -> (f64, f64, f64) {
+    let luminance = 0.2126 * background.0 + 0.7152 * background.1 + 0.0722 * background.2;
+    if luminance > 0.58 {
+        (0.035, 0.055, 0.075)
+    } else {
+        fallback
+    }
 }
 
 fn set_color(cr: &cairo::Context, color: (f64, f64, f64)) {
@@ -1372,6 +1430,14 @@ mod tests {
         assert_eq!(zoom_window(20, 0.87, 1_000), 20);
         assert_eq!(zoom_window(20, 1.15, 1_000), 23);
         assert_eq!(zoom_window(590, 1.15, 5_000), MAX_VISIBLE);
+    }
+
+    #[test]
+    fn price_tags_use_dark_text_on_bright_backgrounds() {
+        let dark = contrast_foreground((1.0, 1.0, 1.0), (1.0, 1.0, 1.0));
+        assert!(dark.0 < 0.1 && dark.1 < 0.1 && dark.2 < 0.1);
+        let light = contrast_foreground((0.1, 0.1, 0.1), (0.9, 0.9, 0.9));
+        assert!((light.0 - 0.9).abs() < 1e-9);
     }
 
     #[test]
