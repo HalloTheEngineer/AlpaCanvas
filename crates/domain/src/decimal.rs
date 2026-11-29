@@ -38,6 +38,66 @@ where
     opt(deserializer)?.ok_or_else(|| serde::de::Error::custom("missing decimal value"))
 }
 
+/// Deserialize an unsigned integer from a string or number.
+///
+/// Crypto bars report volume as a fractional number (for example `6.891`),
+/// while equity bars use a whole number. Truncate the fraction so one `Bar`
+/// type can represent both markets.
+pub fn unsigned<'de, D>(deserializer: D) -> Result<u64, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = Option::<Value>::deserialize(deserializer)?;
+    match value {
+        None | Some(Value::Null) => Ok(0),
+        Some(value) => parse_unsigned(value).map_err(serde::de::Error::custom),
+    }
+}
+
+/// Deserialize an optional unsigned integer from a string or number.
+pub fn opt_unsigned<'de, D>(deserializer: D) -> Result<Option<u64>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = Option::<Value>::deserialize(deserializer)?;
+    match value {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(raw)) if raw.trim().is_empty() => Ok(None),
+        Some(value) => parse_unsigned(value)
+            .map(Some)
+            .map_err(serde::de::Error::custom),
+    }
+}
+
+fn parse_unsigned(value: Value) -> Result<u64, String> {
+    let parsed = match value {
+        Value::Number(number) => {
+            if let Some(value) = number.as_u64() {
+                return Ok(value);
+            }
+            number
+                .as_f64()
+                .ok_or_else(|| format!("expected an unsigned number, got {number}"))?
+        }
+        Value::String(raw) => {
+            let raw = raw.trim();
+            if raw.is_empty() {
+                return Ok(0);
+            }
+            if let Ok(value) = raw.parse::<u64>() {
+                return Ok(value);
+            }
+            raw.parse::<f64>()
+                .map_err(|_| format!("expected an unsigned number, got {raw:?}"))?
+        }
+        other => return Err(format!("expected an unsigned number, got {other}")),
+    };
+    if !parsed.is_finite() || parsed < 0.0 {
+        return Err(format!("expected an unsigned number, got {parsed}"));
+    }
+    Ok(parsed.trunc() as u64)
+}
+
 /// Deserialize a map of nullable decimal vectors from strings or numbers.
 pub fn opt_vec_map<'de, D>(
     deserializer: D,

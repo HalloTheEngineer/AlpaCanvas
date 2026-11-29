@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.15.1 — 2026-11-29
+
+### Fixed
+
+- Crypto bars no longer fail with `could not decode response: invalid type:
+  floating point`. Alpaca reports crypto volume as a fractional number; volume
+  and trade-count parsing now accepts both fractional and whole values for
+  REST bars and live stream bars.
+
 ## 0.15.0 — 2026-11-29
 
 ### Added

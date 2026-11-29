@@ -385,9 +385,9 @@ pub struct Bar {
     pub low: Decimal,
     #[serde(rename = "c", deserialize_with = "decimal::required")]
     pub close: Decimal,
-    #[serde(rename = "v", default)]
+    #[serde(rename = "v", default, deserialize_with = "decimal::unsigned")]
     pub volume: u64,
-    #[serde(rename = "n", default)]
+    #[serde(rename = "n", default, deserialize_with = "decimal::opt_unsigned")]
     pub trade_count: Option<u64>,
     #[serde(rename = "vw", default, deserialize_with = "decimal::opt")]
     pub vwap: Option<Decimal>,
@@ -453,6 +453,19 @@ mod tests {
         assert_eq!(response.bars[0].close, decimal("208.90"));
         assert_eq!(response.bars[1].volume, 401_220);
         assert_eq!(response.symbol.unwrap().as_str(), "AAPL");
+    }
+
+    #[test]
+    fn parses_fractional_crypto_bar_volume() {
+        let response: BarsResponse = serde_json::from_str(
+            r#"{"bars":[{"t":"2026-11-29T12:00:00Z","o":64000.1,"h":64100.2,"l":63900.3,"c":64050.4,"v":6.891,"n":39,"vw":64025.55}],"symbol":"BTC/USD"}"#,
+        )
+        .unwrap();
+        assert_eq!(response.bars.len(), 1);
+        let bar = &response.bars[0];
+        assert_eq!(bar.volume, 6);
+        assert_eq!(bar.trade_count, Some(39));
+        assert_eq!(bar.close, decimal("64050.4"));
     }
 
     #[test]

@@ -188,6 +188,11 @@ def snapshot_for(symbol):
     }
 
 
+def crypto_bars(symbol, qs):
+    # Alpaca reports crypto volume as a fractional number.
+    return [{**bar, "v": round(bar["v"] / 1_000_000, 3)} for bar in select_bars(symbol, qs)]
+
+
 def select_bars(symbol, qs):
     limit = int(qs.get("limit", ["100"])[0])
     start_raw = qs.get("start", [None])[0]
@@ -319,7 +324,7 @@ class Handler(BaseHTTPRequestHandler):
             qs = parse_qs(parsed.query)
             symbols = [s for s in qs.get("symbols", [""])[0].split(",") if s]
             body = {
-                "bars": {symbol: select_bars(symbol, qs) for symbol in symbols if is_known(symbol)},
+                "bars": {symbol: crypto_bars(symbol, qs) for symbol in symbols if is_known(symbol)},
                 "next_page_token": None,
             }
         elif parsed.path in ("/v2/stocks/snapshots", "/v1beta3/crypto/us/snapshots"):
@@ -359,9 +364,10 @@ async def stream_bars(ws, symbol):
         await asyncio.sleep(2.0)
         now = datetime.datetime.now(datetime.timezone.utc).replace(second=0, microsecond=0)
         base = last_close(symbol)
+        volume = 0.015 if symbol in CRYPTO_NAMES else 1500
         await ws.send(json.dumps([{
             "T": "b", "S": symbol, "o": base, "h": base + 2.0,
-            "l": base - 2.0, "c": base + 1.0, "v": 1500,
+            "l": base - 2.0, "c": base + 1.0, "v": volume,
             "t": now.isoformat().replace("+00:00", "Z"),
         }]))
 

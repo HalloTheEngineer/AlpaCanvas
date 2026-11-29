@@ -340,7 +340,24 @@ fn decimal(value: &Value, key: &str) -> Decimal {
 }
 
 fn unsigned(value: &Value, key: &str) -> u64 {
-    value.get(key).and_then(Value::as_u64).unwrap_or(0)
+    match value.get(key) {
+        Some(Value::Number(number)) => number
+            .as_u64()
+            .or_else(|| number.as_f64().map(|value| value.max(0.0).trunc() as u64))
+            .unwrap_or(0),
+        Some(Value::String(raw)) => raw
+            .trim()
+            .parse::<u64>()
+            .ok()
+            .or_else(|| {
+                raw.trim()
+                    .parse::<f64>()
+                    .ok()
+                    .map(|value| value.max(0.0).trunc() as u64)
+            })
+            .unwrap_or(0),
+        _ => 0,
+    }
 }
 
 fn timestamp(value: &Value, key: &str) -> Option<DateTime<Utc>> {
@@ -382,6 +399,21 @@ mod tests {
                 assert_eq!(symbol, "MSFT");
                 assert_eq!(bar.volume, 1200);
                 assert!(bar.time.is_some());
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+
+    #[test]
+    fn parses_fractional_crypto_bar_volume() {
+        let events = parse_frames(
+            r#"[{"T":"b","S":"BTC/USD","o":64000.1,"h":64100.2,"l":63900.3,"c":64050.4,"v":6.891,"t":"2026-11-29T12:00:00Z"}]"#,
+        );
+        match &events[0] {
+            StreamEvent::Bar { symbol, bar } => {
+                assert_eq!(symbol, "BTC/USD");
+                assert_eq!(bar.volume, 6);
+                assert_eq!(bar.close.to_string(), "64050.4");
             }
             other => panic!("unexpected {other:?}"),
         }
