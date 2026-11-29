@@ -40,3 +40,36 @@ both endpoints are visible again.
 
 The price chart hint shows the current shortcuts. The same shortcuts apply
 while the Search field is not focused.
+
+## Drawings
+
+The price chart supports persistent drawings. Open the **Draw** menu in the
+price toolbar, or use the keyboard:
+
+| Key | Tool |
+|---|---|
+| `V` | Select |
+| `H` | Horizontal line |
+| `T` | Trendline |
+| `R` | Rectangle |
+| `B` | Fibonacci retracement |
+
+- **Horizontal line**: click once to place it.
+- **Trendline, rectangle, Fibonacci**: click once for the start and again for
+  the end.
+- Hold **Shift** while clicking to snap the price to the nearest OHLC value.
+- **Esc** cancels a draft, clears a measurement, or clears the selection.
+- With **Select** active, click a drawing to select it and drag it to move it.
+- **Delete** removes the selected drawing.
+- **Ctrl+Z** undoes; **Ctrl+Shift+Z** or **Ctrl+Y** redoes.
+- **Clear all** in the Draw menu removes every drawing for the current chart.
+
+Drawings are stored per symbol and timeframe in
+`~/.config/alpa/drawings.toml` (or under `ALPA_CONFIG_DIR`).
+The file is owner-only (`0600`) and versioned. At most 500 drawings are kept
+per chart and 128 charts are loaded.
+
+Trendlines, rectangles, and Fibonacci drawings need both endpoints in the
+loaded chart window; horizontal lines render across the plot whenever their
+price is in the visible range. Drawings are currently available on the price
+chart, not the equity chart.

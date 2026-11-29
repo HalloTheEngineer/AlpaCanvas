@@ -1,11 +1,13 @@
 //! GTK4 desktop shell: watchlist, account strip, and candlestick chart.
 
 mod chart_widget;
+mod drawings;
 pub mod engine;
 mod equity_widget;
 mod login;
 mod state;
 
+use self::drawings::{Drawing, DrawingDraft, DrawingDrag, DrawingStore, DrawingTool};
 use self::engine::{Command, Snapshot, StreamState, Update};
 use self::state as ui_state;
 use alpa_chart::MeasurePoint;
@@ -48,6 +50,13 @@ pub struct AppState {
     pub offset: usize,
     pub hover: Option<(f64, f64)>,
     pub measure: Option<MeasureState>,
+    pub drawings: DrawingStore,
+    pub drawing_tool: DrawingTool,
+    pub drawing_draft: Option<DrawingDraft>,
+    pub drawing_drag: Option<DrawingDrag>,
+    pub selected_drawing: Option<usize>,
+    pub drawing_undo: Vec<Vec<Drawing>>,
+    pub drawing_redo: Vec<Vec<Drawing>>,
     pub commands: async_channel::Sender<Command>,
     pub status: String,
     pub loading: bool,
@@ -165,6 +174,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     let initial_range = ui_state.equity_range;
 
     let login_options = resolve.clone();
+    let drawings = drawings::load(&login_options);
     let (updates, commands) = engine::spawn(
         resolve,
         initial_symbol.clone(),
@@ -180,6 +190,13 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         offset: 0,
         hover: None,
         measure: None,
+        drawings,
+        drawing_tool: DrawingTool::Cursor,
+        drawing_draft: None,
+        drawing_drag: None,
+        selected_drawing: None,
+        drawing_undo: Vec::new(),
+        drawing_redo: Vec::new(),
         commands,
         status: "starting…".to_string(),
         loading: true,
@@ -208,7 +225,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         });
     }
 
-    let chart = chart_widget::build(state.clone());
+    let chart = chart_widget::build(state.clone(), login_options.clone());
     let equity_chart = equity_widget::build(state.clone());
 
     let chart_stack = Stack::new();
@@ -432,9 +449,14 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     {
         let watch_for_keys = watch.clone();
         let remove_for_keys = remove_row.clone();
+        let state_for_watch_keys = state.clone();
         let keys = gtk4::EventControllerKey::new();
         keys.connect_key_pressed(move |_, key, _, _| {
             if key == gtk4::gdk::Key::Delete {
+                if state_for_watch_keys.borrow().selected_drawing.is_some() {
+                    tracing::debug!("watchlist delete deferred to drawing");
+                    return glib::Propagation::Proceed;
+                }
                 if let Some(row) = watch_for_keys.selected_row() {
                     let symbol = row.widget_name().to_string();
                     if !symbol.is_empty() {
@@ -519,6 +541,10 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
             state.timeframe = timeframe;
             state.offset = 0;
             state.measure = None;
+            state.drawing_draft = None;
+            state.selected_drawing = None;
+            state.drawing_undo.clear();
+            state.drawing_redo.clear();
             state.loading = true;
             let symbol = state.selected.clone();
             let _ = state.commands.try_send(Command::Select {
@@ -814,9 +840,97 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         chart_view.set_active(true);
     }
 
+    let draw_menu = gtk4::MenuButton::new();
+    draw_menu.set_label("Draw");
+    draw_menu.set_tooltip_text(Some("Drawing tools"));
+    draw_menu.add_css_class("flat");
+    draw_menu.add_css_class("tf");
+    let draw_popover = gtk4::Popover::new();
+    draw_popover.add_css_class("context-menu");
+    let draw_box = gtk4::Box::new(Orientation::Vertical, 4);
+    draw_box.set_margin_top(8);
+    draw_box.set_margin_bottom(8);
+    draw_box.set_margin_start(8);
+    draw_box.set_margin_end(8);
+    let mut draw_group: Option<ToggleButton> = None;
+    let draw_toggles = Rc::new(RefCell::new(HashMap::new()));
+    for tool in DrawingTool::ALL {
+        let button = ToggleButton::with_label(tool.label());
+        button.add_css_class("flat");
+        let shortcut = match tool {
+            DrawingTool::Cursor => "V",
+            DrawingTool::Horizontal => "H",
+            DrawingTool::Trend => "T",
+            DrawingTool::Rectangle => "R",
+            DrawingTool::Fibonacci => "B",
+        };
+        button.set_tooltip_text(Some(&format!("{} ({shortcut})", tool.label())));
+        if let Some(first) = &draw_group {
+            button.set_group(Some(first));
+        } else {
+            draw_group = Some(button.clone());
+        }
+        draw_toggles.borrow_mut().insert(tool, button.clone());
+        if state.borrow().drawing_tool == tool {
+            button.set_active(true);
+        }
+        {
+            let st = state.clone();
+            let chart = chart.clone();
+            let popover = draw_popover.clone();
+            button.connect_toggled(move |button| {
+                if !button.is_active() {
+                    return;
+                }
+                let mut state = st.borrow_mut();
+                state.drawing_tool = tool;
+                state.drawing_draft = None;
+                state.selected_drawing = None;
+                drop(state);
+                tracing::debug!(tool = tool.label(), "drawing tool selected");
+                chart.set_cursor_from_name(Some(tool.cursor_name()));
+                chart.queue_draw();
+                popover.popdown();
+            });
+        }
+        draw_box.append(&button);
+    }
+    draw_box.append(&gtk4::Separator::new(Orientation::Horizontal));
+    for (label, action) in [
+        ("Undo", 0_u8),
+        ("Redo", 1),
+        ("Delete selected", 2),
+        ("Clear all", 3),
+    ] {
+        let button = Button::with_label(label);
+        button.add_css_class("flat");
+        button.set_halign(gtk4::Align::Fill);
+        let st = state.clone();
+        let chart = chart.clone();
+        let options = login_options.clone();
+        button.connect_clicked(move |_| {
+            let mut state = st.borrow_mut();
+            let changed = match action {
+                0 => undo_drawing(&mut state),
+                1 => redo_drawing(&mut state),
+                2 => delete_selected_drawing(&mut state),
+                _ => clear_drawings(&mut state),
+            };
+            if changed {
+                save_drawings_now(&options, &state);
+            }
+            drop(state);
+            chart.queue_draw();
+        });
+        draw_box.append(&button);
+    }
+    draw_popover.set_child(Some(&draw_box));
+    draw_menu.set_popover(Some(&draw_popover));
+
     let price_controls = gtk4::Box::new(Orientation::Horizontal, 10);
     price_controls.append(&symbol_label);
     price_controls.append(&tf_box);
+    price_controls.append(&draw_menu);
 
     let equity_controls = gtk4::Box::new(Orientation::Horizontal, 10);
     equity_controls.append(&equity_label);
@@ -858,6 +972,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
             }
             state.view = ui_state::ChartView::Chart;
             state.measure = None;
+            state.drawing_draft = None;
+            state.selected_drawing = None;
             let range = state.equity_range;
             let reporting = equity_reporting(state.equity_extended_hours);
             let benchmark = state.equity_benchmark;
@@ -897,6 +1013,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
             }
             state.view = ui_state::ChartView::Equity;
             state.measure = None;
+            state.drawing_draft = None;
+            state.selected_drawing = None;
             state.equity_loading = state.equity.is_none();
             state.benchmark_loading = state.equity_benchmark && state.benchmark.is_none();
             let show_stats = state.equity_show_stats;
@@ -1102,6 +1220,10 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
             state.selected = symbol.clone();
             state.offset = 0;
             state.measure = None;
+            state.drawing_draft = None;
+            state.selected_drawing = None;
+            state.drawing_undo.clear();
+            state.drawing_redo.clear();
             state.loading = true;
             let timeframe = state.timeframe;
             let _ = state.commands.try_send(Command::Select {
@@ -1347,9 +1469,11 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         let equity_view_for_keys = equity_view.clone();
         let chart_for_keys = key_chart;
         let equity_chart_for_keys = key_equity_chart;
+        let draw_toggles_for_keys = draw_toggles.clone();
         let keys = gtk4::EventControllerKey::new();
         keys.connect_key_pressed(move |_, key, _, modifiers| {
             let ctrl = modifiers.contains(gtk4::gdk::ModifierType::CONTROL_MASK);
+            let shift = modifiers.contains(gtk4::gdk::ModifierType::SHIFT_MASK);
             let text_focus = gtk4::prelude::GtkWindowExt::focus(&window_for_keys)
                 .is_some_and(|widget| widget.is::<gtk4::Editable>());
 
@@ -1394,11 +1518,66 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
                 return glib::Propagation::Proceed;
             }
 
+            let tool = match key {
+                gtk4::gdk::Key::v | gtk4::gdk::Key::V => Some(DrawingTool::Cursor),
+                gtk4::gdk::Key::h | gtk4::gdk::Key::H => Some(DrawingTool::Horizontal),
+                gtk4::gdk::Key::t | gtk4::gdk::Key::T => Some(DrawingTool::Trend),
+                gtk4::gdk::Key::r | gtk4::gdk::Key::R => Some(DrawingTool::Rectangle),
+                gtk4::gdk::Key::b | gtk4::gdk::Key::B => Some(DrawingTool::Fibonacci),
+                _ => None,
+            };
+            if let Some(tool) = tool {
+                if state_for_keys.borrow().view == ui_state::ChartView::Chart {
+                    if let Some(button) = draw_toggles_for_keys.borrow().get(&tool) {
+                        button.set_active(true);
+                    }
+                    return glib::Propagation::Stop;
+                }
+                return glib::Propagation::Proceed;
+            }
+
+            if ctrl && key == gtk4::gdk::Key::z {
+                let mut state = state_for_keys.borrow_mut();
+                let changed = if shift {
+                    redo_drawing(&mut state)
+                } else {
+                    undo_drawing(&mut state)
+                };
+                if changed {
+                    save_drawings_now(&options_for_keys, &state);
+                }
+                drop(state);
+                chart_for_keys.queue_draw();
+                return glib::Propagation::Stop;
+            }
+            if ctrl && key == gtk4::gdk::Key::y {
+                let mut state = state_for_keys.borrow_mut();
+                if redo_drawing(&mut state) {
+                    save_drawings_now(&options_for_keys, &state);
+                }
+                drop(state);
+                chart_for_keys.queue_draw();
+                return glib::Propagation::Stop;
+            }
+            if key == gtk4::gdk::Key::Delete {
+                tracing::debug!("window delete key");
+                let mut state = state_for_keys.borrow_mut();
+                if delete_selected_drawing(&mut state) {
+                    save_drawings_now(&options_for_keys, &state);
+                    drop(state);
+                    chart_for_keys.queue_draw();
+                    return glib::Propagation::Stop;
+                }
+            }
             if key == gtk4::gdk::Key::Escape {
                 let mut state = state_for_keys.borrow_mut();
-                if state.measure.take().is_some() {
-                    tracing::debug!("measure cleared with escape");
-                    drop(state);
+                let draft = state.drawing_draft.take().is_some();
+                let measure = state.measure.take().is_some();
+                let selection = state.selected_drawing.take().is_some();
+                let changed = draft || measure || selection;
+                drop(state);
+                if changed {
+                    tracing::debug!(draft, measure, selection, "cleared chart interaction");
                     chart_for_keys.queue_draw();
                     equity_chart_for_keys.queue_draw();
                     return glib::Propagation::Stop;
@@ -2478,6 +2657,80 @@ fn persist(
     ) {
         tracing::warn!(%error, "saving desktop state failed");
     }
+}
+
+fn save_drawings_now(options: &ResolveOptions, state: &AppState) {
+    if let Err(error) = drawings::save(options, &state.drawings) {
+        tracing::warn!(%error, "saving drawings failed");
+    }
+}
+
+fn undo_drawing(state: &mut AppState) -> bool {
+    let symbol = state.selected.clone();
+    let timeframe = state.timeframe;
+    let changed = drawings::undo(
+        &mut state.drawings,
+        &symbol,
+        timeframe,
+        &mut state.drawing_undo,
+        &mut state.drawing_redo,
+    );
+    if changed {
+        state.selected_drawing = None;
+        state.drawing_draft = None;
+    }
+    changed
+}
+
+fn redo_drawing(state: &mut AppState) -> bool {
+    let symbol = state.selected.clone();
+    let timeframe = state.timeframe;
+    let changed = drawings::redo(
+        &mut state.drawings,
+        &symbol,
+        timeframe,
+        &mut state.drawing_undo,
+        &mut state.drawing_redo,
+    );
+    if changed {
+        state.selected_drawing = None;
+        state.drawing_draft = None;
+    }
+    changed
+}
+
+fn delete_selected_drawing(state: &mut AppState) -> bool {
+    tracing::debug!(selected = state.selected_drawing, "delete selected drawing");
+    let Some(index) = state.selected_drawing else {
+        return false;
+    };
+    let symbol = state.selected.clone();
+    let timeframe = state.timeframe;
+    let before = state.drawings.get(&symbol, timeframe).to_vec();
+    if index >= before.len() {
+        state.selected_drawing = None;
+        return false;
+    }
+    let mut next = before.clone();
+    next.remove(index);
+    drawings::remember(&mut state.drawing_undo, &mut state.drawing_redo, before);
+    state.drawings.set(&symbol, timeframe, next);
+    state.selected_drawing = None;
+    true
+}
+
+fn clear_drawings(state: &mut AppState) -> bool {
+    let symbol = state.selected.clone();
+    let timeframe = state.timeframe;
+    let before = state.drawings.get(&symbol, timeframe).to_vec();
+    if before.is_empty() {
+        return false;
+    }
+    drawings::remember(&mut state.drawing_undo, &mut state.drawing_redo, before);
+    state.drawings.set(&symbol, timeframe, Vec::new());
+    state.selected_drawing = None;
+    state.drawing_draft = None;
+    true
 }
 
 fn set_watch_quote(

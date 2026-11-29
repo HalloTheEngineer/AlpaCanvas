@@ -27,6 +27,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.8.0" date="2026-11-29">
+      <description>
+        <p>Add persistent price-chart drawings: horizontal lines, trendlines, rectangles, and Fibonacci retracements with selection, move, delete, and undo/redo.</p>
+      </description>
+    </release>
     <release version="0.7.0" date="2026-11-29">
       <description>
         <p>Add a shift-click measure tool to the price and equity charts with dollar, percentage, bar-count, and duration differences, and fit-to-data zoom behavior.</p>

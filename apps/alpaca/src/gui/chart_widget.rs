@@ -1,10 +1,15 @@
 //! Cairo candlestick renderer and pointer interaction.
 
+use super::drawings::{
+    self, fibonacci_y, hit_test, level_price, Drawing, DrawingDraft, DrawingDrag, DrawingGeometry,
+    DrawingKind, DrawingPoint, DrawingTool,
+};
 use super::{AppState, MeasureState};
 use alpa_chart::{
     format_measure_duration, format_price, format_volume, money, percent, signed_money,
     summarize_measure, ChartLayout, MeasurePoint, MeasureSummary, Rect,
 };
+use alpa_client::ResolveOptions;
 use alpa_domain::Timeframe;
 use gtk4::cairo;
 use gtk4::prelude::*;
@@ -22,6 +27,13 @@ const DOWN: (f64, f64, f64) = (0.973, 0.443, 0.443);
 const CROSS: (f64, f64, f64) = (0.780, 0.824, 0.996);
 const MIN_VISIBLE: usize = 20;
 const MAX_VISIBLE: usize = 600;
+
+const DRAW_HORIZONTAL: (f64, f64, f64) = (0.980, 0.750, 0.300);
+const DRAW_TREND: (f64, f64, f64) = (0.550, 0.750, 1.000);
+const DRAW_RECTANGLE: (f64, f64, f64) = (0.750, 0.600, 1.000);
+const DRAW_FIBONACCI: (f64, f64, f64) = (0.400, 0.850, 0.750);
+const DRAW_SELECTED: (f64, f64, f64) = (1.000, 1.000, 1.000);
+const DRAW_TOLERANCE: f64 = 6.0;
 
 #[derive(Clone, Copy)]
 enum Align {
@@ -78,7 +90,7 @@ impl Painter {
     }
 }
 
-pub fn build(state: Rc<RefCell<AppState>>) -> DrawingArea {
+pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingArea {
     let area = DrawingArea::new();
     area.set_hexpand(true);
     area.set_vexpand(true);
@@ -131,27 +143,140 @@ pub fn build(state: Rc<RefCell<AppState>>) -> DrawingArea {
     {
         let state = state.clone();
         let area_drag = area.clone();
+        let options_drag = options.clone();
         let origin = Rc::new(std::cell::Cell::new((0.0_f64, 0_usize)));
         let drag = gtk4::GestureDrag::new();
         let origin_begin = origin.clone();
         let state_begin = state.clone();
-        drag.connect_drag_begin(move |_, x, _| {
-            origin_begin.set((x, state_begin.borrow().offset));
+        let area_begin = area_drag.clone();
+        drag.connect_drag_begin(move |_, x, y| {
+            let mut state = state_begin.borrow_mut();
+            let symbol = state.selected.clone();
+            let timeframe = state.timeframe;
+            if state.drawing_tool == DrawingTool::Cursor && state.measure.is_none() {
+                if let Some(index) = drawing_hit_at(
+                    &state,
+                    area_begin.width() as f64,
+                    area_begin.height() as f64,
+                    x,
+                    y,
+                ) {
+                    tracing::debug!(index, "drawing drag start");
+                    let before = state.drawings.get(&symbol, timeframe).to_vec();
+                    state.selected_drawing = Some(index);
+                    state.drawing_drag = Some(DrawingDrag {
+                        start_y: y,
+                        before,
+                        index,
+                    });
+                    drop(state);
+                    area_begin.queue_draw();
+                    return;
+                }
+            }
+            origin_begin.set((x, state.offset));
         });
-        drag.connect_drag_update(move |_, dx, _| {
+        let state_update = state.clone();
+        let area_update = area_drag.clone();
+        drag.connect_drag_update(move |_, dx, dy| {
+            let mut state = state_update.borrow_mut();
+            let symbol = state.selected.clone();
+            let timeframe = state.timeframe;
+            if let Some(active) = state.drawing_drag.clone() {
+                let key = (symbol.clone(), timeframe);
+                let moved = {
+                    let Some(all) = state.bars.get(&key) else {
+                        return;
+                    };
+                    let visible = state.visible.max(10).min(all.len());
+                    if visible == 0 {
+                        return;
+                    }
+                    let offset = state.offset.min(max_offset(all.len(), visible));
+                    let end = all.len() - offset;
+                    let start = end - visible;
+                    let layout = alpa_chart::layout(
+                        &all[start..end],
+                        area_update.width() as f64,
+                        area_update.height() as f64,
+                        timeframe,
+                    );
+                    let price_delta =
+                        layout.y_to_price(active.start_y + dy) - layout.y_to_price(active.start_y);
+                    let index_delta = (dx / layout.slot.max(1.0)).round() as isize;
+                    let lo = layout.lo;
+                    let hi = layout.hi;
+                    let Some(mut drawing) = state
+                        .drawings
+                        .get(&symbol, timeframe)
+                        .get(active.index)
+                        .cloned()
+                    else {
+                        return;
+                    };
+                    if drawing.kind == DrawingKind::Horizontal {
+                        drawing.start.price = (drawing.start.price + price_delta).clamp(lo, hi);
+                        drawing.end.price = drawing.start.price;
+                    } else {
+                        for point in [&mut drawing.start, &mut drawing.end] {
+                            if let Some(global) = all.iter().position(|bar| bar.time == point.time)
+                            {
+                                let next = (global as isize + index_delta)
+                                    .clamp(0, all.len() as isize - 1);
+                                point.time = all[next as usize].time;
+                                point.price = (point.price + price_delta).clamp(lo, hi);
+                            }
+                        }
+                    }
+                    drawing
+                };
+                if let Some(slot) = state
+                    .drawings
+                    .get_mut(&symbol, timeframe)
+                    .get_mut(active.index)
+                {
+                    *slot = moved;
+                }
+                drop(state);
+                area_update.queue_draw();
+                return;
+            }
             let (_, start_offset) = origin.get();
-            let mut state = state.borrow_mut();
-            let key = (state.selected.clone(), state.timeframe);
+            let key = (symbol, timeframe);
             let len = state.bars.get(&key).map(Vec::len).unwrap_or(0);
             let visible = state.visible.min(len).max(1);
             let slot =
-                ((area_drag.width() as f64 - 86.0).max(40.0) / visible.max(10) as f64).max(1.0);
+                ((area_update.width() as f64 - 86.0).max(40.0) / visible.max(10) as f64).max(1.0);
             let delta = (dx / slot).round() as isize;
             let max_offset = len.saturating_sub(visible);
             let offset = (start_offset as isize + delta).clamp(0, max_offset as isize);
             state.offset = offset as usize;
             drop(state);
-            area_drag.queue_draw();
+            area_update.queue_draw();
+        });
+        let state_end = state.clone();
+        let area_end = area_drag.clone();
+        drag.connect_drag_end(move |_, _, _| {
+            let mut borrowed = state_end.borrow_mut();
+            let state = &mut *borrowed;
+            let Some(active) = state.drawing_drag.take() else {
+                return;
+            };
+            let symbol = state.selected.clone();
+            let timeframe = state.timeframe;
+            let current = state.drawings.get(&symbol, timeframe).to_vec();
+            if current != active.before {
+                tracing::debug!(index = active.index, "drawing moved");
+                drawings::remember(
+                    &mut state.drawing_undo,
+                    &mut state.drawing_redo,
+                    active.before,
+                );
+                if let Err(error) = drawings::save(&options_drag, &state.drawings) {
+                    tracing::warn!(%error, "saving drawings failed");
+                }
+            }
+            area_end.queue_draw();
         });
         area.add_controller(drag);
     }
@@ -161,20 +286,59 @@ pub fn build(state: Rc<RefCell<AppState>>) -> DrawingArea {
         let area_click = area.clone();
         let click = gtk4::GestureClick::new();
         click.set_button(1);
+        let options_click = options.clone();
         click.connect_pressed(move |gesture, _n_press, x, y| {
-            let Some(point) = measure_point_at(
-                &state.borrow(),
-                area_click.width() as f64,
-                area_click.height() as f64,
-                x,
-                y,
-            ) else {
-                return;
-            };
             let shift = gesture
                 .current_event_state()
                 .contains(gtk4::gdk::ModifierType::SHIFT_MASK);
+            let (tool, point) = {
+                let state = state.borrow();
+                let Some(point) = measure_point_at(
+                    &state,
+                    area_click.width() as f64,
+                    area_click.height() as f64,
+                    x,
+                    y,
+                ) else {
+                    return;
+                };
+                (state.drawing_tool, point)
+            };
             let mut state = state.borrow_mut();
+            if let Some(kind) = tool.kind() {
+                let point = snap_drawing_point(&state, point, shift);
+                if kind == DrawingKind::Horizontal {
+                    add_drawing(
+                        &mut state,
+                        &options_click,
+                        Drawing {
+                            kind,
+                            start: point,
+                            end: point,
+                        },
+                    );
+                } else {
+                    let draft = state.drawing_draft.take();
+                    if let Some(draft) = draft.filter(|draft| draft.kind == kind) {
+                        add_drawing(
+                            &mut state,
+                            &options_click,
+                            Drawing {
+                                kind,
+                                start: draft.start,
+                                end: point,
+                            },
+                        );
+                    } else {
+                        state.drawing_draft = Some(DrawingDraft { kind, start: point });
+                        state.selected_drawing = None;
+                    }
+                }
+                drop(state);
+                area_click.queue_draw();
+                return;
+            }
+
             let complete = state.measure.is_some_and(|measure| measure.end.is_some());
             if shift {
                 tracing::debug!(time = ?point.time, value = point.value, "measure start");
@@ -185,9 +349,21 @@ pub fn build(state: Rc<RefCell<AppState>>) -> DrawingArea {
             } else if complete {
                 tracing::debug!("measure cleared");
                 state.measure = None;
+                state.selected_drawing = None;
             } else if let Some(measure) = state.measure.as_mut() {
                 tracing::debug!(time = ?point.time, value = point.value, "measure end");
                 measure.end = Some(point);
+            } else if let Some(index) = drawing_hit_at(
+                &state,
+                area_click.width() as f64,
+                area_click.height() as f64,
+                x,
+                y,
+            ) {
+                tracing::debug!(index, "drawing selected");
+                state.selected_drawing = Some(index);
+            } else {
+                state.selected_drawing = None;
             }
             drop(state);
             area_click.queue_draw();
@@ -241,6 +417,133 @@ fn measure_point_at(
         time: bar.time,
         value: layout.y_to_price(y),
     })
+}
+
+fn snap_drawing_point(state: &AppState, point: MeasurePoint, snap: bool) -> DrawingPoint {
+    let price = if snap {
+        let key = (state.selected.clone(), state.timeframe);
+        state
+            .bars
+            .get(&key)
+            .and_then(|all| all.iter().find(|bar| bar.time == point.time))
+            .map(|bar| {
+                [bar.open, bar.high, bar.low, bar.close]
+                    .into_iter()
+                    .map(alpa_chart::to_f64)
+                    .min_by(|left, right| {
+                        (*left - point.value)
+                            .abs()
+                            .total_cmp(&(*right - point.value).abs())
+                    })
+                    .unwrap_or(point.value)
+            })
+            .unwrap_or(point.value)
+    } else {
+        point.value
+    };
+    DrawingPoint {
+        time: point.time,
+        price,
+    }
+}
+
+fn add_drawing(state: &mut AppState, options: &ResolveOptions, drawing: Drawing) {
+    tracing::debug!(kind = ?drawing.kind, "drawing added");
+    let before = state
+        .drawings
+        .get(&state.selected, state.timeframe)
+        .to_vec();
+    drawings::remember(&mut state.drawing_undo, &mut state.drawing_redo, before);
+    let len = {
+        let list = state.drawings.get_mut(&state.selected, state.timeframe);
+        list.push(drawing);
+        if list.len() > drawings::MAX_DRAWINGS_PER_CHART {
+            list.remove(0);
+        }
+        list.len()
+    };
+    state.selected_drawing = Some(len.saturating_sub(1));
+    state.drawing_draft = None;
+    if let Err(error) = drawings::save(options, &state.drawings) {
+        tracing::warn!(%error, "saving drawings failed");
+    }
+}
+
+fn drawing_color(kind: DrawingKind) -> (f64, f64, f64) {
+    match kind {
+        DrawingKind::Horizontal => DRAW_HORIZONTAL,
+        DrawingKind::Trend => DRAW_TREND,
+        DrawingKind::Rectangle => DRAW_RECTANGLE,
+        DrawingKind::Fibonacci => DRAW_FIBONACCI,
+    }
+}
+
+fn drawing_xy(
+    point: DrawingPoint,
+    bars: &[alpa_domain::Bar],
+    layout: &ChartLayout,
+) -> Option<(f64, f64)> {
+    let index = bars.iter().position(|bar| bar.time == point.time)?;
+    let candle = layout.candles.get(index)?;
+    let y = layout.price_to_y(point.price);
+    layout
+        .plot
+        .contains(candle.center_x, y)
+        .then_some((candle.center_x, y))
+}
+
+fn drawing_geometry(
+    drawing: &Drawing,
+    bars: &[alpa_domain::Bar],
+    layout: &ChartLayout,
+) -> Option<DrawingGeometry> {
+    if drawing.kind == DrawingKind::Horizontal {
+        let y = layout.price_to_y(drawing.start.price);
+        if y < layout.plot.y || y > layout.plot.bottom() {
+            return None;
+        }
+        return Some(DrawingGeometry {
+            start_x: layout.plot.x,
+            start_y: y,
+            end_x: layout.plot.right(),
+            end_y: y,
+        });
+    }
+    let (start_x, start_y) = drawing_xy(drawing.start, bars, layout)?;
+    let (end_x, end_y) = drawing_xy(drawing.end, bars, layout)?;
+    Some(DrawingGeometry {
+        start_x,
+        start_y,
+        end_x,
+        end_y,
+    })
+}
+
+fn drawing_hit_at(state: &AppState, width: f64, height: f64, x: f64, y: f64) -> Option<usize> {
+    let key = (state.selected.clone(), state.timeframe);
+    let all = state.bars.get(&key)?;
+    if all.is_empty() {
+        return None;
+    }
+    let visible = state.visible.max(10).min(all.len());
+    let offset = state.offset.min(max_offset(all.len(), visible));
+    let end = all.len() - offset;
+    let start = end - visible;
+    let bars = &all[start..end];
+    let layout = alpa_chart::layout(bars, width, height, state.timeframe);
+    if !layout.plot.contains(x, y) {
+        return None;
+    }
+    state
+        .drawings
+        .get(&state.selected, state.timeframe)
+        .iter()
+        .enumerate()
+        .rev()
+        .find_map(|(index, drawing)| {
+            let geometry = drawing_geometry(drawing, bars, &layout)?;
+            hit_test(drawing.kind, geometry, x, y, DRAW_TOLERANCE).then_some(index)
+        })
 }
 
 fn draw(area: &DrawingArea, cr: &cairo::Context, width: i32, height: i32, state: &AppState) {
@@ -313,6 +616,8 @@ fn draw(area: &DrawingArea, cr: &cairo::Context, width: i32, height: i32, state:
     draw_grid(cr, &painter, &layout);
     draw_candles(cr, &layout);
     draw_last_price(cr, &painter, &layout, bars, state.timeframe);
+    draw_drawings(cr, &painter, &layout, bars, state);
+    draw_drawing_badge(cr, &painter, &layout, state);
 
     if let Some((mouse_x, mouse_y)) = state.hover {
         if let Some(index) = layout.index_at(mouse_x, mouse_y) {
@@ -461,6 +766,239 @@ fn draw_last_price(
         &format_price(price),
         color,
         (1.0, 1.0, 1.0),
+    );
+}
+
+fn draw_drawings(
+    cr: &cairo::Context,
+    painter: &Painter,
+    layout: &ChartLayout,
+    bars: &[alpa_domain::Bar],
+    state: &AppState,
+) {
+    for (index, drawing) in state
+        .drawings
+        .get(&state.selected, state.timeframe)
+        .iter()
+        .enumerate()
+    {
+        let Some(geometry) = drawing_geometry(drawing, bars, layout) else {
+            continue;
+        };
+        let selected = state.selected_drawing == Some(index);
+        let color = if selected {
+            DRAW_SELECTED
+        } else {
+            drawing_color(drawing.kind)
+        };
+        draw_drawing(cr, painter, layout, drawing, geometry, color, selected, 1.0);
+    }
+
+    let Some(draft) = state.drawing_draft.as_ref() else {
+        return;
+    };
+    let Some((start_x, start_y)) = drawing_xy(draft.start, bars, layout) else {
+        return;
+    };
+    let end = state
+        .hover
+        .filter(|(x, y)| layout.plot.contains(*x, *y))
+        .and_then(|(x, y)| {
+            let index = layout.index_at(x, y)?;
+            let bar = bars.get(index)?;
+            let candle = layout.candles.get(index)?;
+            Some((
+                candle.center_x,
+                DrawingPoint {
+                    time: bar.time,
+                    price: layout.y_to_price(y),
+                },
+            ))
+        });
+    let (end_x, end_point) = end.unwrap_or((start_x, draft.start));
+    let geometry = DrawingGeometry {
+        start_x,
+        start_y,
+        end_x,
+        end_y: layout.price_to_y(end_point.price),
+    };
+    let drawing = Drawing {
+        kind: draft.kind,
+        start: draft.start,
+        end: end_point,
+    };
+    draw_drawing(
+        cr,
+        painter,
+        layout,
+        &drawing,
+        geometry,
+        drawing_color(draft.kind),
+        false,
+        0.55,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_drawing(
+    cr: &cairo::Context,
+    painter: &Painter,
+    layout: &ChartLayout,
+    drawing: &Drawing,
+    geometry: DrawingGeometry,
+    color: (f64, f64, f64),
+    selected: bool,
+    alpha: f64,
+) {
+    let width = if selected { 2.2 } else { 1.2 };
+    match drawing.kind {
+        DrawingKind::Horizontal => {
+            cr.set_source_rgba(color.0, color.1, color.2, alpha);
+            cr.set_line_width(width);
+            cr.move_to(geometry.start_x, geometry.start_y);
+            cr.line_to(geometry.end_x, geometry.end_y);
+            let _ = cr.stroke();
+            if alpha > 0.9 {
+                tag(
+                    cr,
+                    painter,
+                    layout.plot.right() + 2.0,
+                    geometry.start_y,
+                    &format_price(drawing.start.price),
+                    color,
+                    (1.0, 1.0, 1.0),
+                );
+            }
+        }
+        DrawingKind::Trend => {
+            cr.set_source_rgba(color.0, color.1, color.2, alpha);
+            cr.set_line_width(width);
+            cr.move_to(geometry.start_x, geometry.start_y);
+            cr.line_to(geometry.end_x, geometry.end_y);
+            let _ = cr.stroke();
+            if selected || alpha > 0.9 {
+                draw_handle(cr, geometry.start_x, geometry.start_y, color, selected);
+                draw_handle(cr, geometry.end_x, geometry.end_y, color, selected);
+            }
+        }
+        DrawingKind::Rectangle => {
+            let rect = Rect {
+                x: geometry.left(),
+                y: geometry.top(),
+                w: (geometry.right() - geometry.left()).max(1.0),
+                h: (geometry.bottom() - geometry.top()).max(1.0),
+            };
+            fill_alpha(cr, rect, color, if selected { 0.16 } else { 0.08 } * alpha);
+            cr.set_source_rgba(color.0, color.1, color.2, alpha);
+            cr.set_line_width(width);
+            cr.rectangle(rect.x, rect.y, rect.w, rect.h);
+            let _ = cr.stroke();
+            if selected {
+                for (x, y) in [
+                    (geometry.start_x, geometry.start_y),
+                    (geometry.end_x, geometry.end_y),
+                ] {
+                    draw_handle(cr, x, y, DRAW_SELECTED, true);
+                }
+            }
+        }
+        DrawingKind::Fibonacci => {
+            let left = geometry.left();
+            let right = geometry.right();
+            cr.set_dash(&[3.0, 4.0], 0.0);
+            cr.set_source_rgba(color.0, color.1, color.2, alpha);
+            cr.set_line_width(1.0);
+            cr.move_to(left, layout.plot.y);
+            cr.line_to(left, layout.plot.bottom());
+            cr.move_to(right, layout.plot.y);
+            cr.line_to(right, layout.plot.bottom());
+            let _ = cr.stroke();
+            cr.set_dash(&[], 0.0);
+
+            for (fraction, y) in fibonacci_y(geometry.start_y, geometry.end_y) {
+                cr.set_source_rgba(color.0, color.1, color.2, alpha);
+                cr.set_line_width(if selected { 1.8 } else { 1.0 });
+                cr.move_to(left, y);
+                cr.line_to(right, y);
+                let _ = cr.stroke();
+                if alpha > 0.9 {
+                    let price = level_price(drawing.start.price, drawing.end.price, fraction);
+                    painter.text(
+                        cr,
+                        right - 4.0,
+                        y - 5.0,
+                        &format!("{:.1}%  {}", fraction * 100.0, format_price(price)),
+                        color,
+                        9,
+                        Align::Right,
+                    );
+                }
+            }
+            if selected {
+                for (x, y) in [
+                    (geometry.start_x, geometry.start_y),
+                    (geometry.end_x, geometry.end_y),
+                ] {
+                    draw_handle(cr, x, y, DRAW_SELECTED, true);
+                }
+            }
+        }
+    }
+}
+
+fn draw_handle(cr: &cairo::Context, x: f64, y: f64, color: (f64, f64, f64), selected: bool) {
+    cr.arc(
+        x,
+        y,
+        if selected { 4.0 } else { 2.6 },
+        0.0,
+        std::f64::consts::TAU,
+    );
+    set_color(cr, color);
+    let _ = cr.fill();
+    if selected {
+        cr.arc(x, y, 1.8, 0.0, std::f64::consts::TAU);
+        set_color(cr, BG);
+        let _ = cr.fill();
+    }
+}
+
+fn draw_drawing_badge(
+    cr: &cairo::Context,
+    painter: &Painter,
+    layout: &ChartLayout,
+    state: &AppState,
+) {
+    let Some(kind) = state.drawing_tool.kind() else {
+        return;
+    };
+    let text = if state.drawing_draft.is_some() {
+        format!("{} · click end · Esc", kind.label())
+    } else if kind == DrawingKind::Horizontal {
+        format!("{} · click to place", kind.label())
+    } else {
+        format!("{} · click start", kind.label())
+    };
+    let (width, _) = painter.measure(&text, 9);
+    let box_width = f64::from(width) + 16.0;
+    let x = (layout.plot.right() - box_width - 6.0).max(layout.plot.x + 6.0);
+    let y = layout.plot.y + 6.0;
+    let rect = Rect {
+        x,
+        y,
+        w: box_width,
+        h: 18.0,
+    };
+    fill(cr, rect, (0.075, 0.086, 0.110));
+    stroke(cr, rect, drawing_color(kind), 1.0);
+    painter.text(
+        cr,
+        x + 8.0,
+        y + 9.0,
+        &text,
+        drawing_color(kind),
+        9,
+        Align::Left,
     );
 }
 

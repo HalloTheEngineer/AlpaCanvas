@@ -3,7 +3,7 @@
 A native Alpaca trading dashboard built as a headless core plus thin shells.
 Linux-first, Rust, GTK4, no webview.
 
-**Status: v0.7.0.** Read-only by construction — there is no order-submission code
+**Status: v0.8.0.** Read-only by construction — there is no order-submission code
 in this workspace. Authentication (API keys or paper OAuth), REST reads,
 websocket smoke tests, a native candlestick chart, desktop sign-in, and an
 end-to-end access check are implemented.
@@ -34,8 +34,8 @@ Prebuilt Linux tarballs are published on
 
 ```bash
 # download both files from the release first
-sha256sum -c alpacanvas-0.7.0-x86_64-linux.tar.gz.sha256
-tar -xzf alpacanvas-0.7.0-x86_64-linux.tar.gz
+sha256sum -c alpacanvas-0.8.0-x86_64-linux.tar.gz.sha256
+tar -xzf alpacanvas-0.8.0-x86_64-linux.tar.gz
 cd alpacanvas
 ./install.sh
 alpa
@@ -141,6 +141,8 @@ On a headless machine, bare `alpa` prints the command list instead.
 - Shift-click measure tool on the price and equity charts with dollar,
   percentage, bar-count, and duration differences (see
   [`docs/chart.md`](docs/chart.md))
+- Persistent price-chart drawings: horizontal lines, trendlines, rectangles,
+  and Fibonacci retracements, with move, delete, and undo/redo
 - Account strip: equity, day P&L, buying power, positions, market clock
 - Positions and open-orders tables with live P&L; click a position (or
   double-click an order) to load its chart

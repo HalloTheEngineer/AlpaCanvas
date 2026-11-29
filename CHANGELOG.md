@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.8.0 — 2026-11-29
+
+### Added
+
+- Persistent price-chart drawings: horizontal lines, trendlines, rectangles,
+  and Fibonacci retracements.
+- Select, move, delete, clear-all, undo, and redo for drawings.
+- Keyboard tools: `V` select, `H` horizontal, `T` trendline, `R` rectangle,
+  `B` Fibonacci. Shift-click snaps to the nearest OHLC value.
+- Drawings are stored per symbol and timeframe in `drawings.toml`.
+
 ## 0.7.0 — 2026-11-29
 
 ### Added
