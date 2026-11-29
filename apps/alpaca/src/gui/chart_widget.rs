@@ -1,7 +1,10 @@
 //! Cairo candlestick renderer and pointer interaction.
 
-use super::AppState;
-use alpa_chart::{format_price, format_volume, ChartLayout, Rect};
+use super::{AppState, MeasureState};
+use alpa_chart::{
+    format_measure_duration, format_price, format_volume, money, percent, signed_money,
+    summarize_measure, ChartLayout, MeasurePoint, MeasureSummary, Rect,
+};
 use alpa_domain::Timeframe;
 use gtk4::cairo;
 use gtk4::prelude::*;
@@ -17,6 +20,8 @@ const DIM: (f64, f64, f64) = (0.490, 0.529, 0.604);
 const UP: (f64, f64, f64) = (0.204, 0.827, 0.600);
 const DOWN: (f64, f64, f64) = (0.973, 0.443, 0.443);
 const CROSS: (f64, f64, f64) = (0.780, 0.824, 0.996);
+const MIN_VISIBLE: usize = 20;
+const MAX_VISIBLE: usize = 600;
 
 #[derive(Clone, Copy)]
 enum Align {
@@ -112,10 +117,10 @@ pub fn build(state: Rc<RefCell<AppState>>) -> DrawingArea {
         scroll.connect_scroll(move |_, _dx, dy| {
             let mut state = state.borrow_mut();
             let factor = if dy < 0.0 { 1.15 } else { 0.87 };
-            state.visible = ((state.visible as f64 * factor).round() as usize).clamp(20, 600);
             let key = (state.selected.clone(), state.timeframe);
             let len = state.bars.get(&key).map(Vec::len).unwrap_or(0);
-            state.offset = state.offset.min(len.saturating_sub(state.visible.min(len)));
+            state.visible = zoom_window(state.visible, factor, len);
+            state.offset = state.offset.min(max_offset(len, state.visible));
             drop(state);
             area_scroll.queue_draw();
             glib::Propagation::Proceed
@@ -138,10 +143,11 @@ pub fn build(state: Rc<RefCell<AppState>>) -> DrawingArea {
             let mut state = state.borrow_mut();
             let key = (state.selected.clone(), state.timeframe);
             let len = state.bars.get(&key).map(Vec::len).unwrap_or(0);
-            let slot = ((area_drag.width() as f64 - 86.0).max(40.0) / state.visible.max(10) as f64)
-                .max(1.0);
+            let visible = state.visible.min(len).max(1);
+            let slot =
+                ((area_drag.width() as f64 - 86.0).max(40.0) / visible.max(10) as f64).max(1.0);
             let delta = (dx / slot).round() as isize;
-            let max_offset = len.saturating_sub(state.visible.min(len));
+            let max_offset = len.saturating_sub(visible);
             let offset = (start_offset as isize + delta).clamp(0, max_offset as isize);
             state.offset = offset as usize;
             drop(state);
@@ -150,7 +156,91 @@ pub fn build(state: Rc<RefCell<AppState>>) -> DrawingArea {
         area.add_controller(drag);
     }
 
+    {
+        let state = state.clone();
+        let area_click = area.clone();
+        let click = gtk4::GestureClick::new();
+        click.set_button(1);
+        click.connect_pressed(move |gesture, _n_press, x, y| {
+            let Some(point) = measure_point_at(
+                &state.borrow(),
+                area_click.width() as f64,
+                area_click.height() as f64,
+                x,
+                y,
+            ) else {
+                return;
+            };
+            let shift = gesture
+                .current_event_state()
+                .contains(gtk4::gdk::ModifierType::SHIFT_MASK);
+            let mut state = state.borrow_mut();
+            let complete = state.measure.is_some_and(|measure| measure.end.is_some());
+            if shift {
+                tracing::debug!(time = ?point.time, value = point.value, "measure start");
+                state.measure = Some(MeasureState {
+                    start: point,
+                    end: None,
+                });
+            } else if complete {
+                tracing::debug!("measure cleared");
+                state.measure = None;
+            } else if let Some(measure) = state.measure.as_mut() {
+                tracing::debug!(time = ?point.time, value = point.value, "measure end");
+                measure.end = Some(point);
+            }
+            drop(state);
+            area_click.queue_draw();
+        });
+        area.add_controller(click);
+    }
+
     area
+}
+
+fn zoom_window(current: usize, factor: f64, len: usize) -> usize {
+    if len == 0 {
+        return current;
+    }
+    let max = len.min(MAX_VISIBLE);
+    let min = MIN_VISIBLE.min(max).max(1);
+    ((current.min(max) as f64 * factor).round() as usize).clamp(min, max)
+}
+
+pub(crate) fn fit_window(len: usize) -> usize {
+    len.clamp(MIN_VISIBLE, MAX_VISIBLE)
+}
+
+fn max_offset(len: usize, visible: usize) -> usize {
+    len.saturating_sub(visible.min(len))
+}
+
+fn measure_point_at(
+    state: &AppState,
+    width: f64,
+    height: f64,
+    x: f64,
+    y: f64,
+) -> Option<MeasurePoint> {
+    let key = (state.selected.clone(), state.timeframe);
+    let all = state.bars.get(&key)?;
+    if all.is_empty() {
+        return None;
+    }
+    let visible = state.visible.max(10).min(all.len());
+    let offset = state.offset.min(max_offset(all.len(), visible));
+    let end = all.len() - offset;
+    let start = end - visible;
+    let layout = alpa_chart::layout(&all[start..end], width, height, state.timeframe);
+    if !layout.plot.contains(x, y) {
+        return None;
+    }
+    let index = layout.index_at(x, y)?;
+    let bar = all.get(start + index)?;
+    Some(MeasurePoint {
+        time: bar.time,
+        value: layout.y_to_price(y),
+    })
 }
 
 fn draw(area: &DrawingArea, cr: &cairo::Context, width: i32, height: i32, state: &AppState) {
@@ -239,6 +329,8 @@ fn draw(area: &DrawingArea, cr: &cairo::Context, width: i32, height: i32, state:
             );
         }
     }
+
+    draw_measure(cr, &painter, &layout, bars, state);
 }
 
 fn draw_grid(cr: &cairo::Context, painter: &Painter, layout: &ChartLayout) {
@@ -369,6 +461,165 @@ fn draw_last_price(
         &format_price(price),
         color,
         (1.0, 1.0, 1.0),
+    );
+}
+
+fn draw_measure(
+    cr: &cairo::Context,
+    painter: &Painter,
+    layout: &ChartLayout,
+    bars: &[alpa_domain::Bar],
+    state: &AppState,
+) {
+    let Some(measure) = state.measure else {
+        return;
+    };
+    let Some(start_index) = bars.iter().position(|bar| bar.time == measure.start.time) else {
+        return;
+    };
+    let (end_index, end_value, preview) = if let Some(end) = measure.end {
+        let Some(index) = bars.iter().position(|bar| bar.time == end.time) else {
+            return;
+        };
+        (index, end.value, false)
+    } else {
+        let Some((mouse_x, mouse_y)) = state.hover else {
+            return;
+        };
+        if !layout.plot.contains(mouse_x, mouse_y) {
+            return;
+        }
+        let Some(index) = layout.index_at(mouse_x, mouse_y) else {
+            return;
+        };
+        (index, layout.y_to_price(mouse_y), true)
+    };
+    let (Some(start_candle), Some(end_candle)) = (
+        layout.candles.get(start_index),
+        layout.candles.get(end_index),
+    ) else {
+        return;
+    };
+
+    let start_value = measure.start.value;
+    let y1 = layout.price_to_y(start_value);
+    let y2 = layout.price_to_y(end_value);
+    let x1 = start_candle.center_x;
+    let x2 = end_candle.center_x;
+    if !layout.plot.contains(x1, y1) || !layout.plot.contains(x2, y2) {
+        return;
+    }
+
+    let summary: MeasureSummary = summarize_measure(
+        measure.start,
+        MeasurePoint {
+            time: bars[end_index].time,
+            value: end_value,
+        },
+        end_index.abs_diff(start_index) + 1,
+    );
+    let color = if summary.up { UP } else { DOWN };
+    let alpha = if preview { 0.05 } else { 0.09 };
+
+    let _ = cr.save();
+    cr.rectangle(layout.plot.x, layout.plot.y, layout.plot.w, layout.plot.h);
+    cr.clip();
+    fill_alpha(
+        cr,
+        Rect {
+            x: x1.min(x2),
+            y: y1.min(y2),
+            w: (x1 - x2).abs().max(1.0),
+            h: (y1 - y2).abs().max(1.0),
+        },
+        color,
+        alpha,
+    );
+
+    cr.set_dash(&[4.0, 4.0], 0.0);
+    line(cr, x1, layout.plot.y, x1, layout.plot.bottom(), color, 1.0);
+    line(cr, x2, layout.plot.y, x2, layout.plot.bottom(), color, 1.0);
+    line(cr, layout.plot.x, y1, layout.plot.right(), y1, color, 1.0);
+    line(cr, layout.plot.x, y2, layout.plot.right(), y2, color, 1.0);
+    cr.set_dash(&[], 0.0);
+    line(cr, x1, y1, x2, y2, color, 1.5);
+
+    for (x, y) in [(x1, y1), (x2, y2)] {
+        cr.arc(x, y, 3.5, 0.0, std::f64::consts::TAU);
+        set_color(cr, color);
+        let _ = cr.fill();
+        cr.arc(x, y, 1.5, 0.0, std::f64::consts::TAU);
+        set_color(cr, BG);
+        let _ = cr.fill();
+    }
+    let _ = cr.restore();
+
+    let line_one = match summary.fraction {
+        Some(fraction) => format!("{}  ({})", signed_money(summary.delta), percent(fraction)),
+        None => signed_money(summary.delta),
+    };
+    let line_two = format!("{}  →  {}", money(start_value), money(end_value));
+    let line_three = format!(
+        "{} bars  ·  {}",
+        summary.bars,
+        format_measure_duration(summary.duration)
+    );
+    let (w1, _) = painter.measure(&line_one, 10);
+    let (w2, _) = painter.measure(&line_two, 10);
+    let (w3, _) = painter.measure(&line_three, 10);
+    let box_width = f64::from(w1.max(w2).max(w3)) + 20.0;
+    let box_height = 52.0;
+
+    let mut box_x = x2 + 12.0;
+    if box_x + box_width > layout.plot.right() {
+        box_x = x2 - 12.0 - box_width;
+    }
+    let box_x = box_x.clamp(
+        layout.plot.x + 4.0,
+        (layout.plot.right() - box_width - 4.0).max(layout.plot.x + 4.0),
+    );
+    let mut box_y = y2 - box_height - 10.0;
+    if box_y < layout.plot.y + 4.0 {
+        box_y = y2 + 12.0;
+    }
+    let box_y = box_y.clamp(
+        layout.plot.y + 4.0,
+        (layout.plot.bottom() - box_height - 4.0).max(layout.plot.y + 4.0),
+    );
+    let label_box = Rect {
+        x: box_x,
+        y: box_y,
+        w: box_width,
+        h: box_height,
+    };
+    fill(cr, label_box, (0.075, 0.086, 0.110));
+    stroke(cr, label_box, color, 1.0);
+    painter.text(
+        cr,
+        box_x + 10.0,
+        box_y + 14.0,
+        &line_one,
+        color,
+        10,
+        Align::Left,
+    );
+    painter.text(
+        cr,
+        box_x + 10.0,
+        box_y + 29.0,
+        &line_two,
+        TEXT,
+        10,
+        Align::Left,
+    );
+    painter.text(
+        cr,
+        box_x + 10.0,
+        box_y + 44.0,
+        &line_three,
+        DIM,
+        10,
+        Align::Left,
     );
 }
 
@@ -536,6 +787,12 @@ fn fill(cr: &cairo::Context, rect: Rect, color: (f64, f64, f64)) {
     let _ = cr.fill();
 }
 
+fn fill_alpha(cr: &cairo::Context, rect: Rect, color: (f64, f64, f64), alpha: f64) {
+    cr.set_source_rgba(color.0, color.1, color.2, alpha);
+    cr.rectangle(rect.x, rect.y, rect.w, rect.h);
+    let _ = cr.fill();
+}
+
 fn stroke(cr: &cairo::Context, rect: Rect, color: (f64, f64, f64), width: f64) {
     set_color(cr, color);
     cr.set_line_width(width);
@@ -557,4 +814,35 @@ fn line(
     cr.move_to(x1, y1);
     cr.line_to(x2, y2);
     let _ = cr.stroke();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zoom_clamps_to_the_loaded_data() {
+        assert_eq!(zoom_window(600, 0.87, 100), 87);
+        assert_eq!(zoom_window(600, 1.15, 100), 100);
+        assert_eq!(zoom_window(140, 0.87, 100), 87);
+        assert_eq!(zoom_window(5, 0.87, 5), 5);
+        assert_eq!(zoom_window(300, 0.87, 0), 300);
+    }
+
+    #[test]
+    fn zoom_keeps_the_normal_floor_and_ceiling() {
+        assert_eq!(zoom_window(20, 0.87, 1_000), 20);
+        assert_eq!(zoom_window(20, 1.15, 1_000), 23);
+        assert_eq!(zoom_window(590, 1.15, 5_000), MAX_VISIBLE);
+    }
+
+    #[test]
+    fn fit_and_offset_helpers_handle_short_series() {
+        assert_eq!(fit_window(260), 260);
+        assert_eq!(fit_window(0), MIN_VISIBLE);
+        assert_eq!(fit_window(5_000), MAX_VISIBLE);
+        assert_eq!(max_offset(260, 260), 0);
+        assert_eq!(max_offset(10, 20), 0);
+        assert_eq!(max_offset(300, 140), 160);
+    }
 }

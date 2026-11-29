@@ -26,6 +26,8 @@ selected view, range, and display options persist in
 The range summary shows the latest equity, the change in dollars and percent
 from the period baseline, the baseline, and a dashed baseline on the chart.
 Hover over the curve for the timestamp, point value, and change from baseline.
+Shift-click and then click again to measure the difference between two points;
+see [`docs/chart.md`](chart.md).
 
 ## Custom ranges
 

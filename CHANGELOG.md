@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.7.0 — 2026-11-29
+
+### Added
+
+- Shift-click measure tool for the price and equity charts. It shows the
+  dollar and percentage difference, start and end values, bar count, and
+  elapsed time, with a live preview before the second click.
+- `F` fits all loaded price bars and returns the view to the latest bars.
+
+### Fixed
+
+- Scroll zoom no longer accumulates a window larger than the loaded series,
+  so zooming back in responds immediately at the maximum zoom-out level.
+
 ## 0.6.0 — 2026-11-29
 
 ### Added

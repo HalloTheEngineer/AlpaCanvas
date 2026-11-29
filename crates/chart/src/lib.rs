@@ -6,11 +6,16 @@
 
 pub mod bars;
 pub mod equity;
+pub mod measure;
 
 pub use bars::{bucket_start, merge_live_bar, merge_trade};
 pub use equity::{
     axis_money, detailed_time_label as equity_detailed_time_label, layout as equity_layout, money,
     percent, signed_money, EquityLayout,
+};
+pub use measure::{
+    format_duration as format_measure_duration, summarize as summarize_measure, MeasurePoint,
+    MeasureSummary,
 };
 
 use alpa_domain::{Bar, Timeframe};

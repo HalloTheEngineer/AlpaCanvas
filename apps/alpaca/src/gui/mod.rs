@@ -8,6 +8,7 @@ mod state;
 
 use self::engine::{Command, Snapshot, StreamState, Update};
 use self::state as ui_state;
+use alpa_chart::MeasurePoint;
 use alpa_client::{Backend, EnvSnapshot, Error, ResolveOptions};
 use alpa_domain::{
     Bar, BenchmarkSeries, EquityRange, Feed, IntradayReporting, MonthlyReturn, Order, OrderStatus,
@@ -33,6 +34,12 @@ pub struct GuiOptions {
     pub open_login: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MeasureState {
+    pub start: MeasurePoint,
+    pub end: Option<MeasurePoint>,
+}
+
 pub struct AppState {
     pub selected: String,
     pub timeframe: Timeframe,
@@ -40,6 +47,7 @@ pub struct AppState {
     pub visible: usize,
     pub offset: usize,
     pub hover: Option<(f64, f64)>,
+    pub measure: Option<MeasureState>,
     pub commands: async_channel::Sender<Command>,
     pub status: String,
     pub loading: bool,
@@ -171,6 +179,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         visible: 140,
         offset: 0,
         hover: None,
+        measure: None,
         commands,
         status: "starting…".to_string(),
         loading: true,
@@ -509,6 +518,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
             }
             state.timeframe = timeframe;
             state.offset = 0;
+            state.measure = None;
             state.loading = true;
             let symbol = state.selected.clone();
             let _ = state.commands.try_send(Command::Select {
@@ -572,6 +582,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
             }
             state.equity_range = next;
             state.equity = None;
+            state.measure = None;
             state.benchmark = None;
             state.benchmark_loading = false;
             state.benchmark_error = None;
@@ -817,9 +828,9 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     price_controls.set_visible(initial_view == ui_state::ChartView::Chart);
 
     let hint = Label::new(Some(if initial_view == ui_state::ChartView::Equity {
-        "hover: inspect"
+        "shift-click: measure   hover: inspect"
     } else {
-        "scroll: zoom   drag: pan"
+        "shift-click: measure · scroll: zoom · F: fit"
     }));
     hint.add_css_class("caption");
     hint.add_css_class("dim-label");
@@ -846,6 +857,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
                 return;
             }
             state.view = ui_state::ChartView::Chart;
+            state.measure = None;
             let range = state.equity_range;
             let reporting = equity_reporting(state.equity_extended_hours);
             let benchmark = state.equity_benchmark;
@@ -860,7 +872,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
             price.set_visible(true);
             equity.set_visible(false);
             performance_for_view.panel.set_visible(false);
-            hint_for_view.set_text("scroll: zoom   drag: pan");
+            hint_for_view.set_text("shift-click: measure · scroll: zoom · F: fit");
             chart_for_view.queue_draw();
             persist(&options, &order, &st);
         });
@@ -884,6 +896,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
                 return;
             }
             state.view = ui_state::ChartView::Equity;
+            state.measure = None;
             state.equity_loading = state.equity.is_none();
             state.benchmark_loading = state.equity_benchmark && state.benchmark.is_none();
             let show_stats = state.equity_show_stats;
@@ -904,7 +917,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
             if show_stats {
                 performance_for_view.populate(&st.borrow());
             }
-            hint_for_view.set_text("hover: inspect");
+            hint_for_view.set_text("shift-click: measure   hover: inspect");
             equity_for_view.queue_draw();
             persist(&options, &order, &st);
         });
@@ -1088,6 +1101,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
             let mut state = st.borrow_mut();
             state.selected = symbol.clone();
             state.offset = 0;
+            state.measure = None;
             state.loading = true;
             let timeframe = state.timeframe;
             let _ = state.commands.try_send(Command::Select {
@@ -1287,6 +1301,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         });
     }
 
+    let key_chart = chart.clone();
+    let key_equity_chart = equity_chart.clone();
     let ui = Ui {
         chart,
         equity_chart,
@@ -1329,6 +1345,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         let ranges_for_keys = range_buttons.clone();
         let chart_view_for_keys = chart_view.clone();
         let equity_view_for_keys = equity_view.clone();
+        let chart_for_keys = key_chart;
+        let equity_chart_for_keys = key_equity_chart;
         let keys = gtk4::EventControllerKey::new();
         keys.connect_key_pressed(move |_, key, _, modifiers| {
             let ctrl = modifiers.contains(gtk4::gdk::ModifierType::CONTROL_MASK);
@@ -1376,7 +1394,31 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
                 return glib::Propagation::Proceed;
             }
 
+            if key == gtk4::gdk::Key::Escape {
+                let mut state = state_for_keys.borrow_mut();
+                if state.measure.take().is_some() {
+                    tracing::debug!("measure cleared with escape");
+                    drop(state);
+                    chart_for_keys.queue_draw();
+                    equity_chart_for_keys.queue_draw();
+                    return glib::Propagation::Stop;
+                }
+                return glib::Propagation::Proceed;
+            }
+
             let equity_view_active = state_for_keys.borrow().view == ui_state::ChartView::Equity;
+            if !equity_view_active && (key == gtk4::gdk::Key::f || key == gtk4::gdk::Key::F) {
+                let mut state = state_for_keys.borrow_mut();
+                let bars_key = (state.selected.clone(), state.timeframe);
+                let len = state.bars.get(&bars_key).map(Vec::len).unwrap_or(0);
+                if len > 0 {
+                    state.visible = chart_widget::fit_window(len);
+                    state.offset = 0;
+                }
+                drop(state);
+                chart_for_keys.queue_draw();
+                return glib::Propagation::Stop;
+            }
             if equity_view_active {
                 let range = match key {
                     gtk4::gdk::Key::_1 => Some(PortfolioRange::Day),
@@ -1492,6 +1534,7 @@ fn open_settings(
             }
             state.feed = next;
             state.loading = true;
+            state.measure = None;
             state.bars.clear();
             let refresh_secs = state.refresh_secs;
             let _ = state.commands.try_send(Command::SetSettings {
@@ -2239,6 +2282,7 @@ fn apply_custom_range(
         let mut state = state.borrow_mut();
         state.equity_range = range;
         state.equity = None;
+        state.measure = None;
         state.benchmark = None;
         state.benchmark_loading = false;
         state.benchmark_error = None;
@@ -2492,6 +2536,7 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
             let (view, range, reporting, benchmark) = {
                 let mut state = state.borrow_mut();
                 state.equity = None;
+                state.measure = None;
                 state.benchmark = None;
                 state.benchmark_loading = false;
                 state.benchmark_error = None;
@@ -2520,6 +2565,7 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
         Update::Settings { feed } => {
             let mut state = state.borrow_mut();
             state.feed = feed;
+            state.measure = None;
             state.bars.clear();
             drop(state);
             ui.chart.queue_draw();

@@ -1,9 +1,9 @@
 //! Cairo account-equity renderer and pointer interaction.
 
-use super::AppState;
+use super::{AppState, MeasureState};
 use alpa_chart::{
-    axis_money, equity_detailed_time_label, equity_layout, money, percent, signed_money,
-    EquityLayout, Rect,
+    axis_money, equity_detailed_time_label, equity_layout, format_measure_duration, money, percent,
+    signed_money, summarize_measure, EquityLayout, MeasurePoint, MeasureSummary, Rect,
 };
 use gtk4::cairo;
 use gtk4::prelude::*;
@@ -139,7 +139,101 @@ pub fn build(state: Rc<RefCell<AppState>>) -> DrawingArea {
         area.add_controller(motion);
     }
 
+    {
+        let state = state.clone();
+        let area_click = area.clone();
+        let click = gtk4::GestureClick::new();
+        click.set_button(1);
+        click.connect_pressed(move |gesture, _n_press, x, y| {
+            let Some(point) = measure_point_at(
+                &state.borrow(),
+                area_click.width() as f64,
+                area_click.height() as f64,
+                x,
+                y,
+            ) else {
+                return;
+            };
+            let shift = gesture
+                .current_event_state()
+                .contains(gtk4::gdk::ModifierType::SHIFT_MASK);
+            let mut state = state.borrow_mut();
+            let complete = state.measure.is_some_and(|measure| measure.end.is_some());
+            if shift {
+                tracing::debug!(time = ?point.time, value = point.value, "measure start");
+                state.measure = Some(MeasureState {
+                    start: point,
+                    end: None,
+                });
+            } else if complete {
+                tracing::debug!("measure cleared");
+                state.measure = None;
+            } else if let Some(measure) = state.measure.as_mut() {
+                tracing::debug!(time = ?point.time, value = point.value, "measure end");
+                measure.end = Some(point);
+            }
+            drop(state);
+            area_click.queue_draw();
+        });
+        area.add_controller(click);
+    }
+
     area
+}
+
+fn measure_point_at(
+    state: &AppState,
+    width: f64,
+    height: f64,
+    x: f64,
+    y: f64,
+) -> Option<MeasurePoint> {
+    let history = state.equity.as_ref()?;
+    let expected_reporting = if state.equity_extended_hours {
+        alpa_domain::IntradayReporting::ExtendedHours
+    } else {
+        alpa_domain::IntradayReporting::MarketHours
+    };
+    if history.range != state.equity_range || history.reporting != expected_reporting {
+        return None;
+    }
+    let adjust = state.equity_adjust_cashflows;
+    let points = history.points_for(adjust);
+    let summary = history.summary(adjust);
+    let base = summary.base.map(alpa_chart::to_f64);
+    let daily = history.timeframe == "1D";
+    let benchmark_values = if state.equity_benchmark {
+        state
+            .benchmark
+            .as_ref()
+            .map(|benchmark| benchmark.normalized_dollars(&points, daily))
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let extra_values = benchmark_values
+        .iter()
+        .flatten()
+        .copied()
+        .collect::<Vec<_>>();
+    let layout = equity_layout(
+        &points,
+        base,
+        &extra_values,
+        width,
+        height,
+        state.equity_range,
+        daily,
+    );
+    if !layout.plot.contains(x, y) {
+        return None;
+    }
+    let index = layout.index_at(x, y)?;
+    let point = points.get(index)?;
+    Some(MeasurePoint {
+        time: point.time,
+        value: layout.y_to_value(y),
+    })
 }
 
 fn draw(area: &DrawingArea, cr: &cairo::Context, width: i32, height: i32, state: &AppState) {
@@ -252,6 +346,8 @@ fn draw(area: &DrawingArea, cr: &cairo::Context, width: i32, height: i32, state:
         }
     }
 
+    draw_measure(cr, &painter, &layout, &points, state);
+
     if let Some(error) = &state.equity_error {
         painter.text(
             cr,
@@ -263,6 +359,167 @@ fn draw(area: &DrawingArea, cr: &cairo::Context, width: i32, height: i32, state:
             Align::Right,
         );
     }
+}
+
+fn draw_measure(
+    cr: &cairo::Context,
+    painter: &Painter,
+    layout: &EquityLayout,
+    points: &[alpa_domain::EquityPoint],
+    state: &AppState,
+) {
+    let Some(measure) = state.measure else {
+        return;
+    };
+    let Some(start_index) = points
+        .iter()
+        .position(|point| point.time == measure.start.time)
+    else {
+        return;
+    };
+    let (end_index, end_value, preview) = if let Some(end) = measure.end {
+        let Some(index) = points.iter().position(|point| point.time == end.time) else {
+            return;
+        };
+        (index, end.value, false)
+    } else {
+        let Some((mouse_x, mouse_y)) = state.equity_hover else {
+            return;
+        };
+        if !layout.plot.contains(mouse_x, mouse_y) {
+            return;
+        }
+        let Some(index) = layout.index_at(mouse_x, mouse_y) else {
+            return;
+        };
+        (index, layout.y_to_value(mouse_y), true)
+    };
+    let (Some(start_plot), Some(end_plot)) =
+        (layout.points.get(start_index), layout.points.get(end_index))
+    else {
+        return;
+    };
+
+    let start_value = measure.start.value;
+    let y1 = layout.value_to_y(start_value);
+    let y2 = layout.value_to_y(end_value);
+    let x1 = start_plot.x;
+    let x2 = end_plot.x;
+    if !layout.plot.contains(x1, y1) || !layout.plot.contains(x2, y2) {
+        return;
+    }
+
+    let summary: MeasureSummary = summarize_measure(
+        measure.start,
+        MeasurePoint {
+            time: points[end_index].time,
+            value: end_value,
+        },
+        end_index.abs_diff(start_index) + 1,
+    );
+    let color = if summary.up { UP } else { DOWN };
+    let alpha = if preview { 0.05 } else { 0.09 };
+
+    let _ = cr.save();
+    cr.rectangle(layout.plot.x, layout.plot.y, layout.plot.w, layout.plot.h);
+    cr.clip();
+    fill_alpha(
+        cr,
+        Rect {
+            x: x1.min(x2),
+            y: y1.min(y2),
+            w: (x1 - x2).abs().max(1.0),
+            h: (y1 - y2).abs().max(1.0),
+        },
+        color,
+        alpha,
+    );
+
+    cr.set_dash(&[4.0, 4.0], 0.0);
+    line(cr, x1, layout.plot.y, x1, layout.plot.bottom(), color, 1.0);
+    line(cr, x2, layout.plot.y, x2, layout.plot.bottom(), color, 1.0);
+    line(cr, layout.plot.x, y1, layout.plot.right(), y1, color, 1.0);
+    line(cr, layout.plot.x, y2, layout.plot.right(), y2, color, 1.0);
+    cr.set_dash(&[], 0.0);
+    line(cr, x1, y1, x2, y2, color, 1.5);
+
+    for (x, y) in [(x1, y1), (x2, y2)] {
+        cr.arc(x, y, 3.5, 0.0, std::f64::consts::TAU);
+        set_color(cr, color);
+        let _ = cr.fill();
+        cr.arc(x, y, 1.5, 0.0, std::f64::consts::TAU);
+        set_color(cr, BG);
+        let _ = cr.fill();
+    }
+    let _ = cr.restore();
+
+    let line_one = match summary.fraction {
+        Some(fraction) => format!("{}  ({})", signed_money(summary.delta), percent(fraction)),
+        None => signed_money(summary.delta),
+    };
+    let line_two = format!("{}  →  {}", money(start_value), money(end_value));
+    let line_three = format!(
+        "{} bars  ·  {}",
+        summary.bars,
+        format_measure_duration(summary.duration)
+    );
+    let (w1, _) = painter.measure(&line_one, 10);
+    let (w2, _) = painter.measure(&line_two, 10);
+    let (w3, _) = painter.measure(&line_three, 10);
+    let box_width = f64::from(w1.max(w2).max(w3)) + 20.0;
+    let box_height = 52.0;
+
+    let mut box_x = x2 + 12.0;
+    if box_x + box_width > layout.plot.right() {
+        box_x = x2 - 12.0 - box_width;
+    }
+    let box_x = box_x.clamp(
+        layout.plot.x + 4.0,
+        (layout.plot.right() - box_width - 4.0).max(layout.plot.x + 4.0),
+    );
+    let mut box_y = y2 - box_height - 10.0;
+    if box_y < layout.plot.y + 4.0 {
+        box_y = y2 + 12.0;
+    }
+    let box_y = box_y.clamp(
+        layout.plot.y + 4.0,
+        (layout.plot.bottom() - box_height - 4.0).max(layout.plot.y + 4.0),
+    );
+    let label_box = Rect {
+        x: box_x,
+        y: box_y,
+        w: box_width,
+        h: box_height,
+    };
+    fill(cr, label_box, (0.075, 0.086, 0.110));
+    stroke(cr, label_box, color, 1.0);
+    painter.text(
+        cr,
+        box_x + 10.0,
+        box_y + 14.0,
+        &line_one,
+        color,
+        10,
+        Align::Left,
+    );
+    painter.text(
+        cr,
+        box_x + 10.0,
+        box_y + 29.0,
+        &line_two,
+        TEXT,
+        10,
+        Align::Left,
+    );
+    painter.text(
+        cr,
+        box_x + 10.0,
+        box_y + 44.0,
+        &line_three,
+        DIM,
+        10,
+        Align::Left,
+    );
 }
 
 fn draw_empty(cr: &cairo::Context, painter: &Painter, width: f64, height: f64, state: &AppState) {
@@ -769,6 +1026,12 @@ fn tag(
 
 fn fill(cr: &cairo::Context, rect: Rect, color: (f64, f64, f64)) {
     set_color(cr, color);
+    cr.rectangle(rect.x, rect.y, rect.w, rect.h);
+    let _ = cr.fill();
+}
+
+fn fill_alpha(cr: &cairo::Context, rect: Rect, color: (f64, f64, f64), alpha: f64) {
+    cr.set_source_rgba(color.0, color.1, color.2, alpha);
     cr.rectangle(rect.x, rect.y, rect.w, rect.h);
     let _ = cr.fill();
 }

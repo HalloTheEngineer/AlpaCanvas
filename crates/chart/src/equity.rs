@@ -55,6 +55,14 @@ impl EquityLayout {
         self.plot.y + (self.hi - value) / (self.hi - self.lo) * self.plot.h
     }
 
+    pub fn y_to_value(&self, y: f64) -> f64 {
+        if self.plot.h <= 0.0 {
+            return self.lo;
+        }
+        let ratio = ((y - self.plot.y) / self.plot.h).clamp(0.0, 1.0);
+        self.hi - ratio * (self.hi - self.lo)
+    }
+
     /// Nearest point under the pointer. Only the plot area is interactive.
     pub fn index_at(&self, x: f64, y: f64) -> Option<usize> {
         if self.points.is_empty() || !self.plot.contains(x, y) || self.slot <= 0.0 {
