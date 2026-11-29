@@ -232,9 +232,9 @@ pub fn save(options: &ResolveOptions, store: &AlertStore) -> Result<(), String> 
 fn valid_alert(symbol: &str, price: f64) -> bool {
     !symbol.is_empty()
         && symbol.len() <= 16
-        && symbol
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '.' | '-'))
+        && symbol.chars().all(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '/')
+        })
         && price.is_finite()
         && price > 0.0
 }

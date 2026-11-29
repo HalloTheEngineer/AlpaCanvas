@@ -4,8 +4,8 @@ use alpa_client::{
     StreamEvent,
 };
 use alpa_domain::{
-    Adjustment, EquityRange, Feed, IntradayReporting, OrderStatusFilter, PortfolioRange, Symbol,
-    Timeframe,
+    Adjustment, EquityRange, Feed, IntradayReporting, Market, OrderStatusFilter, PortfolioRange,
+    Symbol, Timeframe,
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use serde_json::json;
@@ -442,9 +442,47 @@ pub async fn watch(
         count
     );
 
-    let stream = MarketStream::new(auth).with_feed(feed.parse::<Feed>().map_err(Error::Config)?);
+    let feed = feed.parse::<Feed>().map_err(Error::Config)?;
+    let mut groups = Vec::new();
+    for market in [Market::Equity, Market::Crypto] {
+        let group = MarketSubscriptions {
+            trades: subscriptions
+                .trades
+                .iter()
+                .filter(|symbol| Market::from_symbol(symbol) == market)
+                .cloned()
+                .collect(),
+            bars: subscriptions
+                .bars
+                .iter()
+                .filter(|symbol| Market::from_symbol(symbol) == market)
+                .cloned()
+                .collect(),
+            quotes: subscriptions
+                .quotes
+                .iter()
+                .filter(|symbol| Market::from_symbol(symbol) == market)
+                .cloned()
+                .collect(),
+        };
+        if !group.is_empty() {
+            groups.push((market, group));
+        }
+    }
+    if groups.is_empty() {
+        return Err(Error::Config("no symbols to stream".into()));
+    }
     let (tx, mut rx) = tokio::sync::mpsc::channel(512);
-    let handle = tokio::spawn(async move { stream.run(subscriptions, tx).await });
+    let mut handles = Vec::new();
+    for (market, group) in groups {
+        let auth = auth.clone();
+        let tx = tx.clone();
+        handles.push(tokio::spawn(async move {
+            let stream = MarketStream::new(auth).with_market(market).with_feed(feed);
+            stream.run(group, tx).await
+        }));
+    }
+    drop(tx);
 
     let mut seen = 0usize;
     let mut last_error: Option<String> = None;
@@ -467,8 +505,10 @@ pub async fn watch(
         }
     }
 
-    handle.abort();
-    let _ = handle.await;
+    for handle in handles {
+        handle.abort();
+        let _ = handle.await;
+    }
 
     if seen < count {
         if let Some(message) = last_error {
@@ -940,7 +980,9 @@ async fn verify_stream(
         bars: vec![symbol.to_string()],
         quotes: Vec::new(),
     };
-    let stream = MarketStream::new(auth.clone()).with_feed(feed);
+    let stream = MarketStream::new(auth.clone())
+        .with_market(Market::from_symbol(symbol))
+        .with_feed(feed);
     let (tx, mut rx) = tokio::sync::mpsc::channel(128);
     let handle = tokio::spawn(async move { stream.run(subscriptions, tx).await });
 

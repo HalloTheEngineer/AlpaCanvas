@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.15.0 — 2026-11-29
+
+### Added
+
+- Crypto support for Alpaca pairs such as `BTC/USD`. Equity and crypto assets
+  are cached together for search and ticker validation; bars, snapshots, and
+  market streams route to the matching Alpaca endpoint.
+- Legacy `BTC-USD` watchlist entries migrate to the slash form on load.
+- A dedicated `Ticker not found` chart placeholder and status message when a
+  symbol is not tradable. Invalid symbols are remembered briefly so repeated
+  selections do not hit the API.
+- A shared quote store keeps every watchlist row current, including lists that
+  are not currently selected.
+- Batched Alpaca snapshot requests provide initial watchlist prices and
+  coalesced refreshes, with batched bars and per-symbol fallbacks.
+- Separate stock and crypto market streams, each with its own subscription cap.
+- `alpa watch` splits stock and crypto symbols across the correct stream.
+
+### Changed
+
+- The right rail no longer has a separate Watchlists toggle. Color-coded list
+  entries open the pane, and clicking the selected entry closes it.
+- The active asset cache and historical bar cache now include crypto data.
+  Bar cache keys include the market, and both cache versions were bumped.
+- Watchlist quotes use per-market freshness: 5 seconds while that market is
+  open and 30 seconds while closed.
+- Selecting a list requests a quote refresh immediately, so rows are populated
+  before switching back to them.
+
+### Fixed
+
+- Watchlist rows no longer wait for a list switch to show a price.
+- Unknown tickers no longer appear as a disconnected stream.
+
 ## 0.14.2 — 2026-11-29
 
 ### Fixed

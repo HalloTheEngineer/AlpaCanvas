@@ -4,7 +4,7 @@ use crate::{
     auth::Auth,
     error::{Error, Result},
 };
-use alpa_domain::Feed;
+use alpa_domain::{Feed, Market};
 use chrono::{DateTime, Utc};
 use futures_util::{SinkExt, StreamExt};
 use rust_decimal::Decimal;
@@ -101,6 +101,7 @@ impl StreamEvent {
 
 pub struct MarketStream {
     auth: Auth,
+    market: Market,
     feed: Feed,
 }
 
@@ -108,8 +109,14 @@ impl MarketStream {
     pub fn new(auth: Auth) -> Self {
         Self {
             auth,
+            market: Market::Equity,
             feed: Feed::Iex,
         }
+    }
+
+    pub fn with_market(mut self, market: Market) -> Self {
+        self.market = market;
+        self
     }
 
     pub fn with_feed(mut self, feed: Feed) -> Self {
@@ -170,7 +177,7 @@ impl MarketStream {
         subscriptions: &MarketSubscriptions,
         tx: &tokio::sync::mpsc::Sender<StreamEvent>,
     ) -> Result<()> {
-        let url = self.auth.market_data_ws_url(self.feed);
+        let url = self.auth.market_data_ws_url_for(self.market, self.feed);
         let (mut socket, _) = connect_async(&url)
             .await
             .map_err(|e| Error::Ws(format!("connecting to {url}: {e}")))?;

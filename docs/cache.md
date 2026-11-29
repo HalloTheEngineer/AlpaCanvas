@@ -11,7 +11,8 @@ $XDG_CACHE_HOME/alpacanvas/bars/
 # usually ~/.cache/alpacanvas/bars/
 ```
 
-Files are versioned JSON, keyed by symbol, timeframe, feed, and adjustment.
+Files are versioned JSON, keyed by market, symbol, timeframe, feed, and
+adjustment. Equity and crypto series can never collide.
 Writes are atomic: a temporary file is written and renamed into place. Directories
 are owner-only and files are created with `0600`.
 
@@ -32,7 +33,8 @@ market is open and every fifteen minutes while it is closed.
 
 If the network fails, the cached chart remains visible and the status bar reports
 the error. Switching back to a recently viewed symbol/timeframe does not issue a
-request while its series is fresh.
+request while its series is fresh. Crypto pairs use their own endpoint and are
+treated as always open for freshness and refresh scheduling.
 
 ## Limits
 
@@ -83,10 +85,18 @@ alpa cache equity clear   # remove cached equity history
 
 The GUI settings dialog shows both caches and can clear either one.
 
+## Other caches
+
+- The active equity and crypto asset list is cached at
+  `$XDG_CACHE_HOME/alpacanvas/assets.json` for 24 hours and feeds search and
+  ticker validation.
+- Watchlist snapshot quotes are kept in memory for 5 seconds while their market
+  is open and 30 seconds while it is closed. The batch is reused when switching
+  lists or reopening the pane; it is not written to disk.
+
 ## What is not cached
 
 - Account, positions, orders, or clock (live REST)
-- Watchlist quotes
 - Credentials or profile data
 
 Equity history is the one account-data cache, and it is stored separately as

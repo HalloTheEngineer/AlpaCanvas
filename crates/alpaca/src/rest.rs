@@ -5,9 +5,9 @@ use crate::{
     error::{api_error, Error, Result},
 };
 use alpa_domain::{
-    Account, Adjustment, Asset, Bar, BarsResponse, Clock, EquityRange, Feed, IntradayReporting,
-    Order, OrderStatusFilter, PortfolioHistory, PortfolioHistoryResponse, Position, Symbol,
-    Timeframe,
+    decimal, Account, Adjustment, Asset, Bar, BarsResponse, Clock, EquityRange, Feed,
+    IntradayReporting, Order, OrderStatusFilter, PortfolioHistory, PortfolioHistoryResponse,
+    Position, Symbol, Timeframe,
 };
 use chrono::{NaiveDate, TimeZone, Utc};
 use chrono_tz::America::New_York;
@@ -58,11 +58,24 @@ impl AlpacaClient {
         self.get(&self.auth.base_url, "/v2/clock", &[]).await
     }
 
-    /// Fetch the account equity curve for a preset or custom range.
+    /// Fetch every active tradable asset: US equities and crypto pairs.
+    ///
+    /// A crypto failure (for example on an account without crypto data) does
+    /// not discard the equity list.
     pub async fn assets(&self) -> Result<Vec<Asset>> {
+        let equities = self.assets_for("us_equity").await?;
+        let mut assets = equities;
+        match self.assets_for("crypto").await {
+            Ok(mut crypto) => assets.append(&mut crypto),
+            Err(error) => tracing::warn!(%error, "crypto asset list unavailable"),
+        }
+        Ok(assets)
+    }
+
+    async fn assets_for(&self, asset_class: &str) -> Result<Vec<Asset>> {
         let params = [
             ("status", "active".to_string()),
-            ("asset_class", "us_equity".to_string()),
+            ("asset_class", asset_class.to_string()),
         ];
         self.get(&self.auth.base_url, "/v2/assets", &params).await
     }
@@ -110,6 +123,12 @@ impl AlpacaClient {
     }
 
     pub async fn bars(&self, symbol: &Symbol, query: &BarsQuery) -> Result<Vec<Bar>> {
+        if symbol.is_crypto() {
+            let mut bars = self.crypto_bars(&[symbol], query).await?;
+            let mut series = bars.remove(symbol.as_str()).unwrap_or_default();
+            series.reverse();
+            return Ok(series);
+        }
         let params = bars_params(query);
         let path = format!("/v2/stocks/{}/bars", symbol.as_str());
         let response: BarsResponse = self.get(&self.auth.data_url, &path, &params).await?;
@@ -118,8 +137,8 @@ impl AlpacaClient {
         Ok(bars)
     }
 
-    /// Fetch bars for several symbols in one request. Used by the watchlist
-    /// quote refresh to avoid one request per symbol.
+    /// Fetch bars for several symbols in one request per market. Used by the
+    /// watchlist quote refresh to avoid one request per symbol.
     pub async fn bars_multi(
         &self,
         symbols: &[Symbol],
@@ -128,21 +147,134 @@ impl AlpacaClient {
         if symbols.is_empty() {
             return Ok(HashMap::new());
         }
-        let mut params = bars_params(query);
-        let symbols = symbols
+        let equities = symbols
             .iter()
-            .map(Symbol::as_str)
-            .collect::<Vec<_>>()
-            .join(",");
-        params.push(("symbols", symbols));
-        let response: MultiBarsResponse = self
-            .get(&self.auth.data_url, "/v2/stocks/bars", &params)
-            .await?;
-        let mut bars = response.bars;
-        for series in bars.values_mut() {
-            series.reverse();
+            .filter(|symbol| !symbol.is_crypto())
+            .collect::<Vec<_>>();
+        let crypto = symbols
+            .iter()
+            .filter(|symbol| symbol.is_crypto())
+            .collect::<Vec<_>>();
+        let mut output = HashMap::new();
+        let mut error = None;
+        if !equities.is_empty() {
+            let mut params = bars_params(query);
+            let list = equities
+                .iter()
+                .map(|symbol| symbol.as_str())
+                .collect::<Vec<_>>()
+                .join(",");
+            params.push(("symbols", list));
+            match self
+                .get::<MultiBarsResponse>(&self.auth.data_url, "/v2/stocks/bars", &params)
+                .await
+            {
+                Ok(response) => {
+                    for (symbol, mut series) in response.bars {
+                        series.reverse();
+                        output.insert(symbol, series);
+                    }
+                }
+                Err(cause) => {
+                    tracing::warn!(%cause, "equity bars batch failed");
+                    error = Some(cause);
+                }
+            }
         }
-        Ok(bars)
+        if !crypto.is_empty() {
+            match self.crypto_bars(&crypto, query).await {
+                Ok(mut series) => {
+                    for bars in series.values_mut() {
+                        bars.reverse();
+                    }
+                    output.extend(series);
+                }
+                Err(cause) => {
+                    tracing::warn!(%cause, "crypto bars batch failed");
+                    error.get_or_insert(cause);
+                }
+            }
+        }
+        if output.is_empty() {
+            if let Some(error) = error {
+                return Err(error);
+            }
+        }
+        Ok(output)
+    }
+
+    async fn crypto_bars(
+        &self,
+        symbols: &[&Symbol],
+        query: &BarsQuery,
+    ) -> Result<HashMap<String, Vec<Bar>>> {
+        let params = crypto_bars_params(symbols, query);
+        let response: MultiBarsResponse = self
+            .get(&self.auth.data_url, "/v1beta3/crypto/us/bars", &params)
+            .await?;
+        Ok(response.bars)
+    }
+
+    /// Latest price and previous close for a batch of symbols.
+    ///
+    /// One request per market, so opening several watchlists costs two calls
+    /// at most rather than two calls per symbol.
+    pub async fn snapshots(
+        &self,
+        symbols: &[Symbol],
+        feed: Feed,
+    ) -> Result<HashMap<String, QuoteSnapshot>> {
+        let equities = symbols
+            .iter()
+            .filter(|symbol| !symbol.is_crypto())
+            .collect::<Vec<_>>();
+        let crypto = symbols
+            .iter()
+            .filter(|symbol| symbol.is_crypto())
+            .collect::<Vec<_>>();
+        let mut output = HashMap::new();
+        if !equities.is_empty() {
+            let params = [
+                (
+                    "symbols",
+                    equities
+                        .iter()
+                        .map(|symbol| symbol.as_str())
+                        .collect::<Vec<_>>()
+                        .join(","),
+                ),
+                ("feed", feed.as_api().to_string()),
+            ];
+            match self
+                .get::<SnapshotResponse>(&self.auth.data_url, "/v2/stocks/snapshots", &params)
+                .await
+            {
+                Ok(response) => output.extend(response.quotes()),
+                Err(error) => tracing::warn!(%error, "stock snapshot request failed"),
+            }
+        }
+        if !crypto.is_empty() {
+            let params = [(
+                "symbols",
+                crypto
+                    .iter()
+                    .map(|symbol| symbol.as_str())
+                    .collect::<Vec<_>>()
+                    .join(","),
+            )];
+            match self
+                .get::<SnapshotResponse>(
+                    &self.auth.data_url,
+                    "/v1beta3/crypto/us/snapshots",
+                    &params,
+                )
+                .await
+            {
+                Ok(response) => output.extend(response.quotes()),
+                Err(error) => tracing::warn!(%error, "crypto snapshot request failed"),
+            }
+        }
+        Ok(output)
     }
 
     async fn get<T>(&self, base: &Url, path: &str, query: &[(&str, String)]) -> Result<T>
@@ -326,10 +458,86 @@ fn bars_params(query: &BarsQuery) -> Vec<(&'static str, String)> {
     params
 }
 
+fn crypto_bars_params(symbols: &[&Symbol], query: &BarsQuery) -> Vec<(&'static str, String)> {
+    let mut params: Vec<(&'static str, String)> = vec![
+        (
+            "symbols",
+            symbols
+                .iter()
+                .map(|symbol| symbol.as_str())
+                .collect::<Vec<_>>()
+                .join(","),
+        ),
+        ("timeframe", query.timeframe.as_api().to_string()),
+        ("limit", query.limit.to_string()),
+        ("sort", "desc".to_string()),
+    ];
+    if let Some(start) = query.start {
+        params.push(("start", start.to_rfc3339()));
+    }
+    if let Some(end) = query.end {
+        params.push(("end", end.to_rfc3339()));
+    }
+    params
+}
+
 #[derive(Debug, serde::Deserialize)]
 struct MultiBarsResponse {
     #[serde(default)]
     bars: HashMap<String, Vec<Bar>>,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct QuoteSnapshot {
+    pub price: Option<rust_decimal::Decimal>,
+    pub prev_close: Option<rust_decimal::Decimal>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct SnapshotResponse {
+    #[serde(flatten)]
+    symbols: HashMap<String, SnapshotEntry>,
+}
+
+impl SnapshotResponse {
+    fn quotes(self) -> HashMap<String, QuoteSnapshot> {
+        self.symbols
+            .into_iter()
+            .map(|(symbol, entry)| {
+                let price = entry
+                    .latest_trade
+                    .and_then(|trade| trade.p)
+                    .or_else(|| entry.daily_bar.and_then(|bar| bar.c));
+                let prev_close = entry.prev_daily_bar.and_then(|bar| bar.c);
+                (
+                    symbol.to_ascii_uppercase(),
+                    QuoteSnapshot { price, prev_close },
+                )
+            })
+            .collect()
+    }
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct SnapshotEntry {
+    #[serde(default, rename = "latestTrade")]
+    latest_trade: Option<SnapshotTrade>,
+    #[serde(default, rename = "dailyBar")]
+    daily_bar: Option<SnapshotBar>,
+    #[serde(default, rename = "prevDailyBar")]
+    prev_daily_bar: Option<SnapshotBar>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct SnapshotTrade {
+    #[serde(default, deserialize_with = "decimal::opt")]
+    p: Option<rust_decimal::Decimal>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct SnapshotBar {
+    #[serde(default, deserialize_with = "decimal::opt")]
+    c: Option<rust_decimal::Decimal>,
 }
 
 fn is_transient(status: StatusCode) -> bool {
@@ -852,6 +1060,213 @@ mod tests {
             "{request}"
         );
         assert!(!lower.contains("apca-api-key-id"), "{request}");
+    }
+
+    #[tokio::test]
+    async fn crypto_bars_use_the_crypto_endpoint() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut buffer = vec![0u8; 8192];
+            let read = socket.read(&mut buffer).await.unwrap();
+            let request = String::from_utf8_lossy(&buffer[..read]).to_string();
+            let body = r#"{"bars":{"BTC/USD":[{"t":"2026-11-27T04:00:00Z","o":64000,"h":64500,"l":63800,"c":64200,"v":12},{"t":"2026-11-26T04:00:00Z","o":63000,"h":63500,"l":62800,"c":63200,"v":10}]},"next_page_token":null}"#;
+            let response = format!(
+                "HTTP/1.1 200 OK
+content-type: application/json
+content-length: {}
+connection: close
+
+{}",
+                body.len(),
+                body
+            );
+            socket.write_all(response.as_bytes()).await.unwrap();
+            socket.flush().await.ok();
+            request
+        });
+
+        let auth = Auth::from_credentials(
+            "test",
+            false,
+            Credentials::ApiKey {
+                key: SecretString::new("PK"),
+                secret: SecretString::new("SECRET"),
+            },
+            AuthSource::ProfileApiKey,
+            &EnvSnapshot {
+                data_url: Some(format!("http://{address}")),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let client = AlpacaClient::new(auth).unwrap();
+        let bars = client
+            .bars(
+                &Symbol::new("BTC/USD"),
+                &BarsQuery::recent(Timeframe::Day1, 2, Feed::Iex),
+            )
+            .await
+            .unwrap();
+        let request = server.await.unwrap();
+
+        assert!(request.contains("/v1beta3/crypto/us/bars"), "{request}");
+        assert!(request.contains("BTC%2FUSD"), "{request}");
+        assert!(!request.contains("feed="), "{request}");
+        assert!(!request.contains("adjustment="), "{request}");
+        assert_eq!(bars.len(), 2);
+        assert!(bars[0].time < bars[1].time);
+        assert_eq!(bars[1].close.to_string(), "64200");
+    }
+
+    #[tokio::test]
+    async fn snapshots_fetch_each_market_once_and_parse_prices() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let mut requests = Vec::new();
+            for _ in 0..2 {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut buffer = vec![0u8; 8192];
+                let read = socket.read(&mut buffer).await.unwrap();
+                let request = String::from_utf8_lossy(&buffer[..read]).to_string();
+                let body = if request.contains("/v2/stocks/snapshots") {
+                    r#"{"AAPL":{"latestTrade":{"p":191.25},"dailyBar":{"c":190.5},"prevDailyBar":{"c":180.0}}}"#
+                } else {
+                    r#"{"BTC/USD":{"latestTrade":{"p":64000.5},"prevDailyBar":{"c":63000.0}}}"#
+                };
+                let response = format!(
+                    "HTTP/1.1 200 OK
+content-type: application/json
+content-length: {}
+connection: close
+
+{}",
+                    body.len(),
+                    body
+                );
+                socket.write_all(response.as_bytes()).await.unwrap();
+                socket.flush().await.ok();
+                requests.push(request);
+            }
+            requests
+        });
+
+        let auth = Auth::from_credentials(
+            "test",
+            false,
+            Credentials::ApiKey {
+                key: SecretString::new("PK"),
+                secret: SecretString::new("SECRET"),
+            },
+            AuthSource::ProfileApiKey,
+            &EnvSnapshot {
+                data_url: Some(format!("http://{address}")),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let client = AlpacaClient::new(auth).unwrap();
+        let snapshots = client
+            .snapshots(&[Symbol::new("AAPL"), Symbol::new("BTC/USD")], Feed::Iex)
+            .await
+            .unwrap();
+        let requests = server.await.unwrap();
+
+        assert_eq!(requests.len(), 2);
+        assert!(requests[0].contains("/v2/stocks/snapshots"));
+        assert!(requests[0].contains("symbols=AAPL"));
+        assert!(requests[1].contains("/v1beta3/crypto/us/snapshots"));
+        assert!(requests[1].contains("BTC%2FUSD"));
+        assert_eq!(
+            snapshots["AAPL"].price,
+            Some(rust_decimal::Decimal::new(19125, 2))
+        );
+        assert_eq!(
+            snapshots["AAPL"].prev_close,
+            Some(rust_decimal::Decimal::from(180))
+        );
+        assert_eq!(
+            snapshots["BTC/USD"].price,
+            Some(rust_decimal::Decimal::new(640005, 1))
+        );
+        assert_eq!(
+            snapshots["BTC/USD"].prev_close,
+            Some(rust_decimal::Decimal::from(63000))
+        );
+    }
+
+    #[tokio::test]
+    async fn assets_collect_equities_and_crypto() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let mut requests = Vec::new();
+            for _ in 0..2 {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut buffer = vec![0u8; 8192];
+                let read = socket.read(&mut buffer).await.unwrap();
+                let request = String::from_utf8_lossy(&buffer[..read]).to_string();
+                let body = if request.contains("asset_class=us_equity") {
+                    r#"[{"symbol":"AAPL","name":"Apple Inc.","class":"us_equity","exchange":"NASDAQ","status":"active","tradable":true}]"#
+                } else {
+                    r#"[{"symbol":"BTC/USD","name":"Bitcoin / US Dollar","class":"crypto","exchange":"CRYPTO","status":"active","tradable":true}]"#
+                };
+                let response = format!(
+                    "HTTP/1.1 200 OK
+content-type: application/json
+content-length: {}
+connection: close
+
+{}",
+                    body.len(),
+                    body
+                );
+                socket.write_all(response.as_bytes()).await.unwrap();
+                socket.flush().await.ok();
+                requests.push(request);
+            }
+            requests
+        });
+
+        let auth = Auth::from_credentials(
+            "test",
+            false,
+            Credentials::ApiKey {
+                key: SecretString::new("PK"),
+                secret: SecretString::new("SECRET"),
+            },
+            AuthSource::ProfileApiKey,
+            &EnvSnapshot {
+                base_url: Some(format!("http://{address}")),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let client = AlpacaClient::new(auth).unwrap();
+        let assets = client.assets().await.unwrap();
+        let requests = server.await.unwrap();
+
+        assert_eq!(requests.len(), 2);
+        assert!(requests[0].contains("asset_class=us_equity"));
+        assert!(requests[1].contains("asset_class=crypto"));
+        assert_eq!(assets.len(), 2);
+        assert!(assets
+            .iter()
+            .any(|asset| asset.symbol == "AAPL" && asset.asset_class == "us_equity"));
+        assert!(assets
+            .iter()
+            .any(|asset| asset.symbol == "BTC/USD" && asset.asset_class == "crypto"));
     }
 
     #[test]

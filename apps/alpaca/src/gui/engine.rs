@@ -9,12 +9,13 @@ use alpa_client::{
 };
 use alpa_domain::{
     Account, Adjustment, Asset, Bar, BenchmarkSeries, Clock, EquityPoint, EquityRange, Feed,
-    IntradayReporting, Order, OrderStatusFilter, PortfolioHistory, Position, Symbol, Timeframe,
+    IntradayReporting, Market, Order, OrderStatusFilter, PortfolioHistory, Position, Symbol,
+    Timeframe,
 };
 use async_channel::{Receiver, Sender};
 use chrono::{DateTime, TimeDelta, Utc};
 use rust_decimal::Decimal;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 pub const DEFAULT_SYMBOL: &str = "SPY";
@@ -27,6 +28,9 @@ const QUOTE_CLOSED_SECS: u64 = 300;
 const FULL_BARS_SECS: u64 = 300;
 const FULL_BARS_CLOSED_SECS: u64 = 900;
 const DISK_SAVE_SECS: u64 = 60;
+const SNAPSHOT_OPEN_SECS: u64 = 5;
+const SNAPSHOT_CLOSED_SECS: u64 = 30;
+const INVALID_SYMBOL_SECS: u64 = 300;
 
 #[derive(Debug, Clone, Default)]
 pub struct Snapshot {
@@ -101,6 +105,10 @@ pub enum Update {
         range: EquityRange,
         message: String,
     },
+    SymbolNotFound {
+        symbol: String,
+        message: String,
+    },
     StreamStatus(StreamState),
     Error(String),
     AuthError {
@@ -119,6 +127,7 @@ pub enum Command {
     SetWatchlist {
         symbols: Vec<String>,
     },
+    RefreshQuotes,
     SetActive(bool),
     SetSettings {
         feed: Feed,
@@ -172,6 +181,43 @@ struct CachedSeries {
 struct CachedBenchmark {
     series: BenchmarkSeries,
     fetched_at: DateTime<Utc>,
+}
+
+#[derive(Clone, Copy)]
+struct CachedQuote {
+    price: Decimal,
+    change_pct: Option<Decimal>,
+    at: Instant,
+}
+
+#[derive(Default)]
+struct QuoteCache {
+    quotes: HashMap<String, CachedQuote>,
+}
+
+impl QuoteCache {
+    fn is_stale(&self, symbol: &str, ttl: Duration) -> bool {
+        self.quotes
+            .get(symbol)
+            .is_none_or(|quote| quote.at.elapsed() >= ttl)
+    }
+
+    fn get(&self, symbol: &str) -> Option<(Decimal, Option<Decimal>)> {
+        self.quotes
+            .get(symbol)
+            .map(|quote| (quote.price, quote.change_pct))
+    }
+
+    fn insert(&mut self, symbol: &str, price: Decimal, change_pct: Option<Decimal>) {
+        self.quotes.insert(
+            symbol.to_string(),
+            CachedQuote {
+                price,
+                change_pct,
+                at: Instant::now(),
+            },
+        );
+    }
 }
 
 /// Start the engine thread. The returned receiver is consumed on the GTK main
@@ -306,6 +352,10 @@ async fn session(
     let mut refresh_secs = initial_refresh_secs;
     let mut cache: HashMap<(String, Timeframe, Feed), CachedSeries> = HashMap::new();
     let disk_cache = BarsCache::discover();
+    let mut quotes = QuoteCache::default();
+    let mut invalid_symbols: HashMap<String, Instant> = HashMap::new();
+    let mut symbol_ok = true;
+    let mut streams = StreamSet::default();
     let mut market_open = true;
     let mut active = true;
     let mut equity_range = EquityRange::default();
@@ -318,9 +368,29 @@ async fn session(
     let mut benchmark_memory: HashMap<(EquityRange, IntradayReporting), CachedBenchmark> =
         HashMap::new();
 
+    let asset_cache = AssetCache::discover();
+    let known_assets: Option<HashSet<String>> = asset_cache
+        .load()
+        .filter(|cached| {
+            Utc::now().signed_duration_since(cached.fetched_at) <= TimeDelta::hours(24)
+        })
+        .filter(|cached| {
+            cached
+                .assets
+                .iter()
+                .any(|asset| asset.asset_class == "crypto")
+        })
+        .map(|cached| {
+            cached
+                .assets
+                .into_iter()
+                .filter(|asset| asset.tradable || asset.asset_class == "crypto")
+                .map(|asset| asset.symbol.to_ascii_uppercase())
+                .collect::<HashSet<_>>()
+        })
+        .filter(|symbols| !symbols.is_empty());
     {
-        let cache = AssetCache::discover();
-        let stale = cache
+        let stale = asset_cache
             .load()
             .map(|cached| {
                 Utc::now().signed_duration_since(cached.fetched_at) > TimeDelta::hours(24)
@@ -355,9 +425,21 @@ async fn session(
         })
         .await;
 
+    if known_assets
+        .as_ref()
+        .is_some_and(|symbols| !symbols.contains(&symbol))
+    {
+        symbol_ok = false;
+        invalid_symbols.insert(symbol.clone(), Instant::now());
+    }
+
     let mut initial_full = true;
     let initial_key = BarKey::new(&symbol, timeframe, feed, Adjustment::All);
-    if let Some((series, fetched_at, fresh)) = load_disk_series(&disk_cache, &initial_key, true) {
+    if !symbol_ok {
+        // The asset list says this ticker does not exist; skip cached bars.
+    } else if let Some((series, fetched_at, fresh)) =
+        load_disk_series(&disk_cache, &initial_key, true)
+    {
         let bars = series.bars.clone();
         cache.insert((symbol.clone(), timeframe, feed), series);
         let _ = updates
@@ -385,6 +467,8 @@ async fn session(
         &disk_cache,
         &mut account_id,
         &mut market_open,
+        &mut symbol_ok,
+        &mut invalid_symbols,
     )
     .await
         == Step::Retry
@@ -396,24 +480,33 @@ async fn session(
     let mut last_equity = Instant::now();
     let mut last_benchmark = Instant::now();
     if !watchlist.is_empty() {
-        refresh_quotes(client, updates, watchlist.as_slice(), feed).await;
+        refresh_quotes(
+            client,
+            updates,
+            &mut quotes,
+            watchlist.as_slice(),
+            feed,
+            market_open,
+            &invalid_symbols,
+        )
+        .await;
         last_quotes = Instant::now();
     }
 
-    let mut stream = if client.auth().can_stream() {
-        Some(start_stream(
-            client.auth().clone(),
+    if client.auth().can_stream() {
+        streams.restart(
+            client.auth(),
             &symbol,
+            symbol_ok,
             watchlist.as_slice(),
             feed,
             updates,
-        ))
+        );
     } else {
         let _ = updates
             .send(Update::StreamStatus(StreamState::RestOnly))
             .await;
-        None
-    };
+    }
 
     let mut ticker = tokio::time::interval(Duration::from_secs(BASE_TICK_SECS));
     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -422,23 +515,29 @@ async fn session(
     loop {
         tokio::select! {
             _ = ticker.tick() => {
-                if stream
-                    .as_ref()
-                    .is_some_and(|handle| handle.is_finished())
-                {
-                    stream = Some(start_stream(client.auth().clone(), &symbol, watchlist.as_slice(), feed, updates));
+                if streams.is_finished() {
+                    streams.restart(
+                        client.auth(),
+                        &symbol,
+                        symbol_ok,
+                        watchlist.as_slice(),
+                        feed,
+                        updates,
+                    );
                 }
 
                 if !active {
                     continue;
                 }
 
-                if last_refresh.elapsed() >= refresh_interval(market_open, refresh_secs) {
+                let selected_live = market_open || Market::from_symbol(&symbol).is_crypto();
+                if last_refresh.elapsed() >= refresh_interval(selected_live, refresh_secs) {
                     let key = (symbol.clone(), timeframe, feed);
                     let full = cache
                         .get(&key)
-                        .map(|series| series.full_at.elapsed() >= full_bars_interval(market_open))
+                        .map(|series| series.full_at.elapsed() >= full_bars_interval(selected_live))
                         .unwrap_or(true);
+                    let was_ok = symbol_ok;
                     if refresh(
                         client,
                         updates,
@@ -446,17 +545,39 @@ async fn session(
                         &mut cache,
                         full,
                         &disk_cache, &mut account_id, &mut market_open,
+                        &mut symbol_ok,
+                        &mut invalid_symbols,
                     )
                     .await
                         == Step::Retry
                     {
                         return Outcome::Retry;
                     }
+                    if was_ok != symbol_ok {
+                        streams.restart(
+                            client.auth(),
+                            &symbol,
+                            symbol_ok,
+                            watchlist.as_slice(),
+                            feed,
+                            updates,
+                        );
+                    }
                     last_refresh = Instant::now();
                 }
 
-                if last_quotes.elapsed() >= quote_interval(market_open, refresh_secs) {
-                    refresh_quotes(client, updates, watchlist.as_slice(), feed).await;
+                let quotes_live = market_open || any_crypto(&symbol, watchlist);
+                if last_quotes.elapsed() >= quote_interval(quotes_live, refresh_secs) {
+                    refresh_quotes(
+                        client,
+                        updates,
+                        &mut quotes,
+                        watchlist.as_slice(),
+                        feed,
+                        market_open,
+                        &invalid_symbols,
+                    )
+                    .await;
                     last_quotes = Instant::now();
                 }
 
@@ -510,14 +631,7 @@ async fn session(
                 match command {
                     Ok(Command::Select { symbol: next_symbol, timeframe: next_timeframe }) => {
                         if next_symbol != symbol {
-                            if let Some(handle) = stream.as_ref() {
-                                handle.abort();
-                            }
-                            stream = if client.auth().can_stream() {
-                                Some(start_stream(client.auth().clone(), &next_symbol, watchlist.as_slice(), feed, updates))
-                            } else {
-                                None
-                            };
+                            streams.abort();
                         }
                         symbol = next_symbol;
                         timeframe = next_timeframe;
@@ -528,12 +642,38 @@ async fn session(
                             })
                             .await;
 
+                        let known_invalid = invalid_symbols
+                            .get(&symbol)
+                            .is_some_and(|at| at.elapsed() < Duration::from_secs(INVALID_SYMBOL_SECS));
+                        let known_asset = known_assets
+                            .as_ref()
+                            .is_none_or(|symbols| symbols.contains(&symbol));
+                        if known_invalid || !known_asset {
+                            symbol_ok = false;
+                            send_symbol_not_found(updates, &symbol).await;
+                            if client.auth().can_stream() {
+                                streams.restart(
+                                    client.auth(),
+                                    &symbol,
+                                    false,
+                                    watchlist.as_slice(),
+                                    feed,
+                                    updates,
+                                );
+                            }
+                            continue;
+                        }
+                        symbol_ok = true;
+
+                        let selected_live =
+                            market_open || Market::from_symbol(&symbol).is_crypto();
                         let key = (symbol.clone(), timeframe, feed);
                         let mut served = false;
                         let memory = cache
                             .get(&key)
                             .filter(|series| {
-                                series.updated_at.elapsed() <= cache_ttl(timeframe, market_open)
+                                series.updated_at.elapsed()
+                                    <= cache_ttl(timeframe, selected_live)
                             })
                             .map(|series| series.bars.clone());
                         if let Some(bars) = memory {
@@ -551,7 +691,7 @@ async fn session(
                             let bar_key =
                                 BarKey::new(&symbol, timeframe, feed, Adjustment::All);
                             if let Some((series, fetched_at, fresh)) =
-                                load_disk_series(&disk_cache, &bar_key, market_open)
+                                load_disk_series(&disk_cache, &bar_key, selected_live)
                             {
                                 let bars = series.bars.clone();
                                 cache.insert(key.clone(), series);
@@ -576,6 +716,8 @@ async fn session(
                                 &mut cache,
                                 true,
                                 &disk_cache, &mut account_id, &mut market_open,
+                                &mut symbol_ok,
+                                &mut invalid_symbols,
                             )
                             .await
                                 == Step::Retry
@@ -584,8 +726,20 @@ async fn session(
                         } else if !served {
                             last_refresh = Instant::now();
                         }
+
+                        if client.auth().can_stream() {
+                            streams.restart(
+                                client.auth(),
+                                &symbol,
+                                symbol_ok,
+                                watchlist.as_slice(),
+                                feed,
+                                updates,
+                            );
+                        }
                     }
                     Ok(Command::Refresh) => {
+                        let was_ok = symbol_ok;
                         if refresh(
                             client,
                             updates,
@@ -593,13 +747,34 @@ async fn session(
                             &mut cache,
                             true,
                             &disk_cache, &mut account_id, &mut market_open,
+                            &mut symbol_ok,
+                            &mut invalid_symbols,
                         )
                         .await
                             == Step::Retry
                         {
                             return Outcome::Retry;
                         }
-                        refresh_quotes(client, updates, watchlist.as_slice(), feed).await;
+                        if was_ok != symbol_ok && client.auth().can_stream() {
+                            streams.restart(
+                                client.auth(),
+                                &symbol,
+                                symbol_ok,
+                                watchlist.as_slice(),
+                                feed,
+                                updates,
+                            );
+                        }
+                        refresh_quotes(
+                            client,
+                            updates,
+                            &mut quotes,
+                            watchlist.as_slice(),
+                            feed,
+                            market_open,
+                            &invalid_symbols,
+                        )
+                        .await;
                         if equity_visible
                             && serve_equity(
                                 client,
@@ -652,30 +827,54 @@ async fn session(
                         if next != *watchlist {
                             *watchlist = next;
                             if client.auth().can_stream() {
-                                if let Some(handle) = stream.as_ref() {
-                                    handle.abort();
-                                }
-                                stream = Some(start_stream(
-                                    client.auth().clone(),
+                                streams.restart(
+                                    client.auth(),
                                     &symbol,
+                                    symbol_ok,
                                     watchlist.as_slice(),
                                     feed,
                                     updates,
-                                ));
+                                );
                             }
-                            refresh_quotes(client, updates, watchlist.as_slice(), feed).await;
+                            refresh_quotes(
+                                client,
+                                updates,
+                                &mut quotes,
+                                watchlist.as_slice(),
+                                feed,
+                                market_open,
+                                &invalid_symbols,
+                            )
+                            .await;
                             last_quotes = Instant::now();
                         }
                     }
+                    Ok(Command::RefreshQuotes) => {
+                        refresh_quotes(
+                            client,
+                            updates,
+                            &mut quotes,
+                            watchlist.as_slice(),
+                            feed,
+                            market_open,
+                            &invalid_symbols,
+                        )
+                        .await;
+                        last_quotes = Instant::now();
+                    }
                     Ok(Command::SetActive(next)) => {
                         if next && !active {
+                            let selected_live =
+                                market_open || Market::from_symbol(&symbol).is_crypto();
                             let key = (symbol.clone(), timeframe, feed);
                             let full = cache
                                 .get(&key)
                                 .map(|series| {
-                                    series.full_at.elapsed() >= full_bars_interval(market_open)
+                                    series.full_at.elapsed()
+                                        >= full_bars_interval(selected_live)
                                 })
                                 .unwrap_or(true);
+                            let was_ok = symbol_ok;
                             if refresh(
                                 client,
                                 updates,
@@ -683,13 +882,34 @@ async fn session(
                                 &mut cache,
                                 full,
                                 &disk_cache, &mut account_id, &mut market_open,
+                                &mut symbol_ok,
+                                &mut invalid_symbols,
                             )
                             .await
                                 == Step::Retry
                             {
                                 return Outcome::Retry;
                             }
-                            refresh_quotes(client, updates, watchlist.as_slice(), feed).await;
+                            if was_ok != symbol_ok && client.auth().can_stream() {
+                                streams.restart(
+                                    client.auth(),
+                                    &symbol,
+                                    symbol_ok,
+                                    watchlist.as_slice(),
+                                    feed,
+                                    updates,
+                                );
+                            }
+                            refresh_quotes(
+                                client,
+                                updates,
+                                &mut quotes,
+                                watchlist.as_slice(),
+                                feed,
+                                market_open,
+                                &invalid_symbols,
+                            )
+                            .await;
                             if equity_visible
                                 && serve_equity(
                                     client,
@@ -746,20 +966,7 @@ async fn session(
                             feed = next_feed;
                             cache.clear();
                             benchmark_memory.clear();
-                            if let Some(handle) = stream.as_ref() {
-                                handle.abort();
-                            }
-                            stream = if client.auth().can_stream() {
-                                Some(start_stream(
-                                    client.auth().clone(),
-                                    &symbol,
-                                    watchlist.as_slice(),
-                                    feed,
-                                    updates,
-                                ))
-                            } else {
-                                None
-                            };
+                            streams.abort();
                             let _ = updates.send(Update::Settings { feed }).await;
                             let _ = updates
                                 .send(Update::Loading {
@@ -779,13 +986,34 @@ async fn session(
                                 true,
                                 &disk_cache,
                                 &mut account_id, &mut market_open,
+                                &mut symbol_ok,
+                                &mut invalid_symbols,
                             )
                             .await
                                 == Step::Retry
                             {
                                 return Outcome::Retry;
                             }
-                            refresh_quotes(client, updates, watchlist.as_slice(), feed).await;
+                            if client.auth().can_stream() {
+                                streams.restart(
+                                    client.auth(),
+                                    &symbol,
+                                    symbol_ok,
+                                    watchlist.as_slice(),
+                                    feed,
+                                    updates,
+                                );
+                            }
+                            refresh_quotes(
+                                client,
+                                updates,
+                                &mut quotes,
+                                watchlist.as_slice(),
+                                feed,
+                                market_open,
+                                &invalid_symbols,
+                            )
+                            .await;
                             if equity_visible
                                 && benchmark_visible
                                 && serve_benchmark(
@@ -1095,59 +1323,144 @@ fn benchmark_timeframe(raw: &str) -> Timeframe {
     }
 }
 
+/// Refresh watchlist quotes from Alpaca snapshots.
+///
+/// Requests are batched per market and cached for a few seconds so opening a
+/// list, switching lists, and reopening the pane share one round trip.
 async fn refresh_quotes(
     client: &AlpacaClient,
     updates: &Sender<Update>,
+    cache: &mut QuoteCache,
     symbols: &[String],
     feed: Feed,
+    market_open: bool,
+    invalid: &HashMap<String, Instant>,
 ) {
     if symbols.is_empty() {
         return;
     }
-    let query = BarsQuery::recent(Timeframe::Day1, 2, feed);
-    let requested = symbols.iter().map(Symbol::new).collect::<Vec<_>>();
+    let requested = symbols
+        .iter()
+        .filter(|symbol| !invalid.contains_key(*symbol))
+        .cloned()
+        .collect::<Vec<_>>();
+    if requested.is_empty() {
+        return;
+    }
+    let open_ttl = Duration::from_secs(SNAPSHOT_OPEN_SECS);
+    let closed_ttl = Duration::from_secs(SNAPSHOT_CLOSED_SECS);
+    let stale = requested
+        .iter()
+        .filter(|symbol| {
+            let ttl = if market_open || Market::from_symbol(symbol).is_crypto() {
+                open_ttl
+            } else {
+                closed_ttl
+            };
+            cache.is_stale(symbol, ttl)
+        })
+        .cloned()
+        .collect::<Vec<_>>();
+    if stale.is_empty() {
+        emit_cached_quotes(updates, cache, &requested).await;
+        return;
+    }
 
-    match client.bars_multi(&requested, &query).await {
-        Ok(quotes) => {
-            for symbol in symbols {
-                if let Some(bars) = quotes.get(symbol.as_str()) {
-                    send_quote(updates, symbol, bars).await;
+    let wanted = stale.iter().map(Symbol::new).collect::<Vec<_>>();
+    let mut fetched: HashMap<String, (Decimal, Option<Decimal>)> = HashMap::new();
+    match client.snapshots(&wanted, feed).await {
+        Ok(snapshots) => {
+            for (symbol, snapshot) in snapshots {
+                if let Some(price) = snapshot.price {
+                    let change_pct = snapshot
+                        .prev_close
+                        .filter(|previous| !previous.is_zero())
+                        .map(|previous| (price - previous) / previous * Decimal::from(100));
+                    fetched.insert(symbol.to_ascii_uppercase(), (price, change_pct));
                 }
             }
         }
         Err(error) => {
-            tracing::debug!(%error, "multi-symbol quote request failed; falling back");
-            for symbol in symbols {
-                if let Ok(bars) = client.bars(&Symbol::new(symbol), &query).await {
-                    send_quote(updates, symbol, &bars).await;
+            tracing::debug!(%error, "snapshot request failed; falling back to bars");
+        }
+    }
+
+    let missing = wanted
+        .iter()
+        .filter(|symbol| !fetched.contains_key(symbol.as_str()))
+        .cloned()
+        .collect::<Vec<_>>();
+    if !missing.is_empty() {
+        let query = BarsQuery::recent(Timeframe::Day1, 2, feed);
+        match client.bars_multi(&missing, &query).await {
+            Ok(quotes) => {
+                for (symbol, bars) in quotes {
+                    if let Some((price, change_pct)) = quote_from_bars(&bars) {
+                        fetched.insert(symbol.to_ascii_uppercase(), (price, change_pct));
+                    }
+                }
+            }
+            Err(error) => tracing::debug!(%error, "watchlist bars fallback failed"),
+        }
+        // One bad symbol can reject a batch; retry only the leftovers so the
+        // rest of the watchlist still gets a price.
+        let remaining = missing
+            .iter()
+            .filter(|symbol| !fetched.contains_key(symbol.as_str()))
+            .cloned()
+            .collect::<Vec<_>>();
+        for symbol in remaining {
+            if let Ok(bars) = client.bars(&symbol, &query).await {
+                if let Some((price, change_pct)) = quote_from_bars(&bars) {
+                    fetched.insert(symbol.as_str().to_string(), (price, change_pct));
                 }
             }
         }
     }
+
+    for (symbol, (price, change_pct)) in fetched {
+        cache.insert(&symbol, price, change_pct);
+    }
+    emit_cached_quotes(updates, cache, &requested).await;
 }
 
-async fn send_quote(updates: &Sender<Update>, symbol: &str, bars: &[Bar]) {
-    let price = bars.last().map(|bar| bar.close);
+async fn emit_cached_quotes(updates: &Sender<Update>, cache: &QuoteCache, symbols: &[String]) {
+    for symbol in symbols {
+        if let Some((price, change_pct)) = cache.get(symbol) {
+            let _ = updates
+                .send(Update::WatchQuote {
+                    symbol: symbol.clone(),
+                    price: Some(price),
+                    change_pct,
+                })
+                .await;
+        }
+    }
+}
+
+fn quote_from_bars(bars: &[Bar]) -> Option<(Decimal, Option<Decimal>)> {
+    let price = bars.last()?.close;
     let change_pct = if bars.len() >= 2 {
-        let last = bars[bars.len() - 1].close;
         let previous = bars[bars.len() - 2].close;
         if previous.is_zero() {
             None
         } else {
-            Some((last - previous) / previous * Decimal::from(100))
+            Some((price - previous) / previous * Decimal::from(100))
         }
     } else {
         None
     };
-    if price.is_some() {
-        let _ = updates
-            .send(Update::WatchQuote {
-                symbol: symbol.to_string(),
-                price,
-                change_pct,
-            })
-            .await;
-    }
+    Some((price, change_pct))
+}
+
+async fn send_symbol_not_found(updates: &Sender<Update>, symbol: &str) {
+    tracing::debug!(%symbol, "symbol not found");
+    let _ = updates
+        .send(Update::SymbolNotFound {
+            symbol: symbol.to_string(),
+            message: format!("Ticker {symbol} does not exist"),
+        })
+        .await;
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1160,6 +1473,8 @@ async fn refresh(
     disk_cache: &BarsCache,
     account_id: &mut Option<String>,
     market_open: &mut bool,
+    symbol_ok: &mut bool,
+    invalid: &mut HashMap<String, Instant>,
 ) -> Step {
     let symbol = target.symbol;
     let timeframe = target.timeframe;
@@ -1167,9 +1482,24 @@ async fn refresh(
     let limit = bar_limit(timeframe);
     let has_cache = cache.contains_key(&key);
 
-    if full_bars || !has_cache {
+    let mut skip_bars = false;
+    if let Some(at) = invalid.get(symbol) {
+        if at.elapsed() < Duration::from_secs(INVALID_SYMBOL_SECS) {
+            *symbol_ok = false;
+            send_symbol_not_found(updates, symbol).await;
+            skip_bars = true;
+        } else {
+            invalid.remove(symbol);
+        }
+    }
+
+    if skip_bars {
+        // Keep account data fresh even while the selected symbol is invalid.
+    } else if full_bars || !has_cache {
         match load_bars(client, symbol, timeframe, target.feed, limit).await {
             Ok(bars) => {
+                *symbol_ok = true;
+                invalid.remove(symbol);
                 let bar_key = BarKey::new(symbol, timeframe, target.feed, Adjustment::All);
                 if let Err(error) = disk_cache.save(&bar_key, &bars, Utc::now()) {
                     tracing::debug!(%error, "bars cache write failed");
@@ -1198,6 +1528,11 @@ async fn refresh(
                 send_auth(updates, &error).await;
                 return Step::Retry;
             }
+            Err(error) if error.is_symbol_not_found() => {
+                *symbol_ok = false;
+                invalid.insert(symbol.to_string(), Instant::now());
+                send_symbol_not_found(updates, symbol).await;
+            }
             Err(error) => {
                 let _ = updates
                     .send(Update::Error(format!("{symbol} bars: {error}")))
@@ -1207,6 +1542,8 @@ async fn refresh(
     } else {
         match load_bars(client, symbol, timeframe, target.feed, 2).await {
             Ok(latest) => {
+                *symbol_ok = true;
+                invalid.remove(symbol);
                 if let Some(series) = cache.get_mut(&key) {
                     merge_rest_bars(&mut series.bars, latest, limit as usize);
                     series.updated_at = Instant::now();
@@ -1232,6 +1569,11 @@ async fn refresh(
             Err(error) if error.is_auth() => {
                 send_auth(updates, &error).await;
                 return Step::Retry;
+            }
+            Err(error) if error.is_symbol_not_found() => {
+                *symbol_ok = false;
+                invalid.insert(symbol.to_string(), Instant::now());
+                send_symbol_not_found(updates, symbol).await;
             }
             Err(error) => {
                 let _ = updates
@@ -1417,43 +1759,104 @@ impl Drop for StreamHandle {
     }
 }
 
+const MAX_STREAM_SYMBOLS: usize = 30;
+
+#[derive(Default)]
+struct StreamSet {
+    handles: Vec<StreamHandle>,
+}
+
+impl StreamSet {
+    fn abort(&mut self) {
+        for handle in self.handles.drain(..) {
+            handle.abort();
+        }
+    }
+
+    fn is_finished(&self) -> bool {
+        self.handles.iter().any(StreamHandle::is_finished)
+    }
+
+    fn restart(
+        &mut self,
+        auth: &Auth,
+        selected: &str,
+        selected_ok: bool,
+        watchlist: &[String],
+        feed: Feed,
+        updates: &Sender<Update>,
+    ) {
+        self.abort();
+        for market in [Market::Equity, Market::Crypto] {
+            let mut trades = Vec::new();
+            let mut bars = Vec::new();
+            if selected_ok && Market::from_symbol(selected) == market {
+                trades.push(selected.to_string());
+                bars.push(selected.to_string());
+            }
+            for symbol in watchlist {
+                if !selected_ok && symbol.eq_ignore_ascii_case(selected) {
+                    continue;
+                }
+                if Market::from_symbol(symbol) != market {
+                    continue;
+                }
+                if trades
+                    .iter()
+                    .any(|existing| existing.eq_ignore_ascii_case(symbol))
+                {
+                    continue;
+                }
+                trades.push(symbol.clone());
+                if trades.len() >= MAX_STREAM_SYMBOLS {
+                    break;
+                }
+            }
+            if trades.is_empty() {
+                continue;
+            }
+            self.handles.push(start_stream(
+                auth.clone(),
+                market,
+                trades,
+                bars,
+                feed,
+                updates,
+            ));
+        }
+    }
+}
+
+fn any_crypto(symbol: &str, watchlist: &[String]) -> bool {
+    Market::from_symbol(symbol).is_crypto()
+        || watchlist
+            .iter()
+            .any(|next| Market::from_symbol(next).is_crypto())
+}
+
 fn start_stream(
     auth: Auth,
-    symbol: &str,
-    watchlist: &[String],
+    market: Market,
+    trades: Vec<String>,
+    bars: Vec<String>,
     feed: Feed,
     updates: &Sender<Update>,
 ) -> StreamHandle {
-    tracing::debug!(url = %auth.market_data_ws_url(Feed::Iex), %symbol, "starting market stream");
-    let mut trades = vec![symbol.to_string()];
-    for next in watchlist {
-        if trades.iter().any(|existing| existing == next) {
-            continue;
-        }
-        trades.push(next.clone());
-        if trades.len() >= 30 {
-            break;
-        }
-    }
-    if watchlist.len() + 1 > trades.len() {
-        tracing::debug!(
-            subscribed = trades.len(),
-            "watchlist exceeds the stream subscription cap; using REST for the remainder"
-        );
-    }
+    let url = auth.market_data_ws_url_for(market, feed);
+    tracing::debug!(%url, ?market, "starting market stream");
+    let forward_symbol = bars.first().cloned().unwrap_or_default();
     let (tx, mut rx) = tokio::sync::mpsc::channel(512);
     let subscriptions = MarketSubscriptions {
         trades,
-        bars: vec![symbol.to_string()],
+        bars,
         quotes: Vec::new(),
     };
-    let stream = MarketStream::new(auth).with_feed(feed);
+    let stream = MarketStream::new(auth).with_market(market).with_feed(feed);
     let stream_task = tokio::spawn(async move {
         let _ = stream.run(subscriptions, tx).await;
     });
 
     let updates_for_forward = updates.clone();
-    let forward_symbol = symbol.to_string();
     let forward_task = tokio::spawn(async move {
         while let Some(event) = rx.recv().await {
             forward_event(event, &updates_for_forward, &forward_symbol).await;
@@ -1568,6 +1971,27 @@ mod tests {
         assert_eq!(benchmark_timeframe("1H"), Timeframe::Hour1);
         assert_eq!(benchmark_timeframe("1D"), Timeframe::Day1);
         assert_eq!(benchmark_timeframe("unknown"), Timeframe::Day1);
+    }
+
+    #[test]
+    fn quote_from_bars_uses_the_last_two_closes() {
+        let bars = vec![bar(25, 100), bar(26, 105)];
+        let (price, change) = quote_from_bars(&bars).expect("quote");
+        assert_eq!(price, Decimal::from(105));
+        assert_eq!(change, Some(Decimal::from(5)));
+        assert_eq!(quote_from_bars(&[]), None);
+    }
+
+    #[test]
+    fn quote_cache_expires_entries() {
+        let mut cache = QuoteCache::default();
+        cache.insert("BTC/USD", Decimal::from(64000), Some(Decimal::from(2)));
+        assert_eq!(
+            cache.get("BTC/USD"),
+            Some((Decimal::from(64000), Some(Decimal::from(2))))
+        );
+        assert!(!cache.is_stale("BTC/USD", Duration::from_secs(60)));
+        assert!(cache.is_stale("ETH/USD", Duration::from_secs(60)));
     }
 
     #[test]

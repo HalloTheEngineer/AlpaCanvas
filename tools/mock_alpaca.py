@@ -25,6 +25,8 @@ BASE_PRICES = {
     "TSLA": 250.0,
     "AMD": 110.0,
     "META": 500.0,
+    "BTC/USD": 64000.0,
+    "ETH/USD": 3100.0,
 }
 
 
@@ -66,6 +68,11 @@ ASSET_NAMES = {
     "GOOGL": "Alphabet Inc.",
     "NFLX": "Netflix, Inc.",
     "JPM": "JPMorgan Chase & Co.",
+}
+
+CRYPTO_NAMES = {
+    "BTC/USD": "Bitcoin / US Dollar",
+    "ETH/USD": "Ethereum / US Dollar",
 }
 
 ACCOUNT = {
@@ -166,6 +173,21 @@ def select_portfolio_history(qs):
     }
 
 
+def is_known(symbol):
+    return symbol in BARS_BY_SYMBOL or symbol in ASSET_NAMES or symbol in CRYPTO_NAMES
+
+
+def snapshot_for(symbol):
+    bars = BARS_BY_SYMBOL.get(symbol, DEFAULT_BARS)
+    last = bars[-1]
+    previous = bars[-2] if len(bars) > 1 else last
+    return {
+        "latestTrade": {"p": last["c"], "t": last["t"]},
+        "dailyBar": last,
+        "prevDailyBar": previous,
+    }
+
+
 def select_bars(symbol, qs):
     limit = int(qs.get("limit", ["100"])[0])
     start_raw = qs.get("start", [None])[0]
@@ -255,18 +277,34 @@ class Handler(BaseHTTPRequestHandler):
                     "next_open": now.isoformat().replace("+00:00", "Z"),
                     "next_close": (now + datetime.timedelta(hours=6)).isoformat().replace("+00:00", "Z")}
         elif parsed.path == "/v2/assets":
-            body = [
-                {
-                    "symbol": symbol,
-                    "name": name,
-                    "class": "us_equity",
-                    "exchange": "NASDAQ",
-                    "status": "active",
-                    "tradable": True,
-                    "fractionable": True,
-                }
-                for symbol, name in ASSET_NAMES.items()
-            ]
+            qs = parse_qs(parsed.query)
+            asset_class = qs.get("asset_class", ["us_equity"])[0]
+            if asset_class == "crypto":
+                body = [
+                    {
+                        "symbol": symbol,
+                        "name": name,
+                        "class": "crypto",
+                        "exchange": "CRYPTO",
+                        "status": "active",
+                        "tradable": True,
+                        "fractionable": True,
+                    }
+                    for symbol, name in CRYPTO_NAMES.items()
+                ]
+            else:
+                body = [
+                    {
+                        "symbol": symbol,
+                        "name": name,
+                        "class": "us_equity",
+                        "exchange": "NASDAQ",
+                        "status": "active",
+                        "tradable": True,
+                        "fractionable": True,
+                    }
+                    for symbol, name in ASSET_NAMES.items()
+                ]
         elif parsed.path == "/v2/account/portfolio/history":
             qs = parse_qs(parsed.query)
             body = select_portfolio_history(qs)
@@ -274,19 +312,38 @@ class Handler(BaseHTTPRequestHandler):
             qs = parse_qs(parsed.query)
             symbols = [s for s in qs.get("symbols", [""])[0].split(",") if s]
             body = {
-                "bars": {symbol: select_bars(symbol, qs) for symbol in symbols},
+                "bars": {symbol: select_bars(symbol, qs) for symbol in symbols if is_known(symbol)},
                 "next_page_token": None,
             }
+        elif parsed.path == "/v1beta3/crypto/us/bars":
+            qs = parse_qs(parsed.query)
+            symbols = [s for s in qs.get("symbols", [""])[0].split(",") if s]
+            body = {
+                "bars": {symbol: select_bars(symbol, qs) for symbol in symbols if is_known(symbol)},
+                "next_page_token": None,
+            }
+        elif parsed.path in ("/v2/stocks/snapshots", "/v1beta3/crypto/us/snapshots"):
+            qs = parse_qs(parsed.query)
+            symbols = [s for s in qs.get("symbols", [""])[0].split(",") if s]
+            body = {symbol: snapshot_for(symbol) for symbol in symbols if is_known(symbol)}
         elif "/bars" in parsed.path:
             symbol = parsed.path.split("/")[3]
             qs = parse_qs(parsed.query)
+            if not is_known(symbol):
+                self.send_json(404, {"message": f"symbol not found: {symbol}"})
+                return
             body = {"bars": select_bars(symbol, qs), "symbol": symbol, "next_page_token": None}
         else:
             body = {}
         self.send_json(200, body)
 
+def last_close(symbol):
+    bars = BARS_BY_SYMBOL.get(symbol, DEFAULT_BARS)
+    return float(bars[-1]["c"])
+
+
 async def stream_trades(ws, symbol):
-    price = 600.0
+    price = last_close(symbol)
     while True:
         price = max(1.0, price + random.uniform(-0.35, 0.35))
         now = datetime.datetime.now(datetime.timezone.utc)
@@ -301,7 +358,7 @@ async def stream_bars(ws, symbol):
     while True:
         await asyncio.sleep(2.0)
         now = datetime.datetime.now(datetime.timezone.utc).replace(second=0, microsecond=0)
-        base = 600.0
+        base = last_close(symbol)
         await ws.send(json.dumps([{
             "T": "b", "S": symbol, "o": base, "h": base + 2.0,
             "l": base - 2.0, "c": base + 1.0, "v": 1500,

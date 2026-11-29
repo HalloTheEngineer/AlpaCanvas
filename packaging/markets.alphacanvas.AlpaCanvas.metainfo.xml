@@ -27,6 +27,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.15.0" date="2026-11-29">
+      <description>
+        <p>Add crypto market support with slash-form pairs, batched quote snapshots, shared watchlist prices, a dedicated ticker-not-found state, and rail-only watchlist selection that toggles the pane.</p>
+      </description>
+    </release>
     <release version="0.14.2" date="2026-11-29">
       <description>
         <p>Use native Paned dividers for exact pane resizing, make pane widths content-driven, remove the fixed table gap, animate pane opening and closing in one continuous tween, and redesign watchlist selection with a named header and color-coded rail entries.</p>

@@ -69,6 +69,28 @@ impl Error {
             _ => None,
         }
     }
+
+    /// True when the API rejected the instrument itself rather than the
+    /// connection or credentials.
+    pub fn is_symbol_not_found(&self) -> bool {
+        match self {
+            Self::Api {
+                status, message, ..
+            } => {
+                if *status == 404 {
+                    return true;
+                }
+                if *status != 422 {
+                    return false;
+                }
+                let message = message.to_ascii_lowercase();
+                message.contains("symbol")
+                    || message.contains("not found")
+                    || message.contains("no bars")
+            }
+            _ => false,
+        }
+    }
 }
 
 pub(crate) fn api_error(status: u16, body: &[u8], retry_after: Option<Duration>) -> Error {

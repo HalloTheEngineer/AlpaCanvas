@@ -3,7 +3,7 @@
 A native Alpaca trading dashboard built as a headless core plus thin shells.
 Linux-first, Rust, GTK4, no webview.
 
-**Status: v0.14.2.** Read-only by construction — there is no order-submission code
+**Status: v0.15.0.** Read-only by construction — there is no order-submission code
 in this workspace. Authentication (API keys or paper OAuth), REST reads,
 websocket smoke tests, a native candlestick chart, desktop sign-in, and an
 end-to-end access check are implemented.
@@ -34,8 +34,8 @@ Prebuilt Linux tarballs are published on
 
 ```bash
 # download both files from the release first
-sha256sum -c alpacanvas-0.14.2-x86_64-linux.tar.gz.sha256
-tar -xzf alpacanvas-0.14.2-x86_64-linux.tar.gz
+sha256sum -c alpacanvas-0.15.0-x86_64-linux.tar.gz.sha256
+tar -xzf alpacanvas-0.15.0-x86_64-linux.tar.gz
 cd alpacanvas
 ./install.sh
 alpa
@@ -125,10 +125,12 @@ On a headless machine, bare `alpa` prints the command list instead.
 - Sign in from the title bar with API keys or browser OAuth
 - Multiple named watchlists in the right-hand pane. The header shows the
   selected list as `Watchlists - <name>`; color-coded rail entries switch
-  lists, and right-clicking a rail entry renames or deletes it
+  lists, clicking the selected entry again closes the pane, and right-clicking
+  an entry renames or deletes it
 - The header **+** appends the current chart symbol to the selected list; the
   always-visible rail **+** creates a new watchlist
-- Watchlist rows show last price and daily change
+- Watchlist rows show last price and daily change, seeded from a shared quote
+  store so hidden lists are already populated when selected
 - Drag watchlist rows to reorder within a list; press Delete or right-click to
   remove (see [`docs/watchlists.md`](docs/watchlists.md))
 - Keyboard shortcuts: `Ctrl+F` or `/` search, `1`–`5` switch timeframe,
@@ -158,10 +160,16 @@ On a headless machine, bare `alpa` prints the command list instead.
 - Persistent price-chart drawings: horizontal lines, trendlines, rectangles,
   and Fibonacci retracements, with body move and endpoint/corner resizing,
   delete, undo/redo, and per-drawing color, width, and dashed styles
-- Symbol search backed by Alpaca's active US-equity asset list, with full
-  company names and watchlist symbols first
-- Live watchlist quotes over the market stream (up to 30 symbols), with REST
-  fallback
+- Symbol search backed by Alpaca's active US-equity and crypto asset list,
+  with full company names and watchlist symbols first
+- Crypto support for Alpaca pairs written as `BTC/USD` or `ETH/USD`:
+  crypto bars, crypto snapshots, and a dedicated crypto market stream. Legacy
+  `BTC-USD` watchlist entries migrate automatically
+- Live watchlist quotes over separate stock and crypto market streams (up to
+  30 symbols each), backed by batched Alpaca snapshots for initial prices,
+  fallback, and coalesced refreshes
+- Invalid tickers show a dedicated `Ticker not found` chart placeholder and a
+  status message instead of the generic offline state
 - Toggleable position entry and open-order price levels on the chart, including
   stop and limit orders
 - Ticker logos from Elbstream with a local disk cache and visible attribution
@@ -193,6 +201,7 @@ alpa clock
 alpa verify               # 7 checks; OAuth profiles skip the stream
 alpa verify --require-stream
 alpa watch AAPL MSFT --trades --count 5
+alpa watch BTC/USD --trades --bars --count 5
 alpa cache equity stats
 ```
 
@@ -227,8 +236,11 @@ exercises authentication failures.
   The chosen backend is recorded in the profile so later `auto` runs read the
   same store.
 - Historical bars are cached under `~/.cache/alpacanvas/bars` (respects
-  `XDG_CACHE_HOME`), pruned to 256 files / 50 MB. Manage it with
+  `XDG_CACHE_HOME`), keyed by market, symbol, timeframe, feed, and
+  adjustment, and pruned to 256 files / 50 MB. Manage it with
   `alpa cache path|stats|clear|prune`. See [`docs/cache.md`](docs/cache.md).
+- The active equity and crypto asset list is cached for 24 hours under
+  `~/.cache/alpacanvas/assets.json` and used for ticker validation and search.
 - Account equity history is cached separately under
   `~/.cache/alpacanvas/equity` (respects `XDG_CACHE_HOME`). Files are scoped
   to the account and environment and stored `0600`; manage them with
@@ -250,6 +262,8 @@ See [`CHANGELOG.md`](CHANGELOG.md) for user-facing changes and
   websockets; streaming requires API keys. OAuth is also paper-only, matching
   Alpaca's official CLI.
 - Historical charts should use `feed=iex` on the free plan.
+- Crypto pairs use Alpaca's slash form (`BTC/USD`); the feed setting does not
+  apply to crypto requests.
 - `unrealized_plpc` from Alpaca is a fraction; renderers multiply by 100.
 - The screenshot uses a local mock server with synthetic bars; it is not
   investment data.

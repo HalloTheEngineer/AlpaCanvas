@@ -5,14 +5,15 @@
 The main window has two thin vertical rails:
 
 - **Left rail:** Positions and Orders selectors.
-- **Right rail:** Watchlists toggle, color-coded watchlist entries, and a
-  permanent **+** to create a watchlist.
+- **Right rail:** Color-coded watchlist entries and a permanent **+** to
+  create a watchlist.
 
 Both content panes start collapsed. Clicking a rail icon opens its pane.
 Clicking the active Positions or Orders icon again collapses the left pane.
 Clicking the other left icon switches tabs without a horizontal tab header.
 Clicking a color-coded watchlist entry selects that list and opens the right
-pane. Right-click a watchlist entry to rename or delete it.
+pane. Clicking the selected entry again closes the pane. Right-click a
+watchlist entry to rename or delete it.
 
 The right-pane header reads `Watchlists - <name>` for the selected list. Its
 **+** appends the current chart symbol to that list. The watchlist content

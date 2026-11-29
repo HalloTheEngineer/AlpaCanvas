@@ -85,7 +85,10 @@ pub fn widget(symbol: &str, size: i32) -> Stack {
     let stack = Stack::new();
     stack.set_size_request(size, size);
     stack.add_css_class("ticker-logo");
-    let fallback = Label::new(Some(&symbol.chars().next().unwrap_or('?').to_string()));
+    // Crypto pairs such as BTC/USD use the base asset for the logo lookup so
+    // the slash never reaches the image endpoint.
+    let logo_symbol = symbol.split('/').next().unwrap_or(symbol);
+    let fallback = Label::new(Some(&logo_symbol.chars().next().unwrap_or('?').to_string()));
     fallback.add_css_class("ticker-logo-fallback");
     fallback.set_size_request(size, size);
     fallback.set_xalign(0.5);
@@ -94,7 +97,7 @@ pub fn widget(symbol: &str, size: i32) -> Stack {
     stack.add_named(&fallback, Some("fallback"));
     stack.add_named(&image, Some("logo"));
     stack.set_visible_child_name("fallback");
-    attach(symbol, &stack, &image);
+    attach(logo_symbol, &stack, &image);
     stack
 }
 

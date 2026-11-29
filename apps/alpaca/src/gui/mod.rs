@@ -86,6 +86,13 @@ pub struct MeasureState {
     pub end: Option<MeasurePoint>,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct QuoteState {
+    pub price: Decimal,
+    pub change_pct: Option<Decimal>,
+    pub prev_close: Option<Decimal>,
+}
+
 pub struct AppState {
     pub selected: String,
     pub watchlists: Vec<ui_state::Watchlist>,
@@ -95,6 +102,7 @@ pub struct AppState {
     pub orders: Vec<Order>,
     pub positions_visible: bool,
     pub bars: HashMap<(String, Timeframe), Vec<Bar>>,
+    pub quotes: HashMap<String, QuoteState>,
     pub visible: usize,
     pub offset: usize,
     pub hover: Option<(f64, f64)>,
@@ -165,6 +173,8 @@ struct Ui {
     market: Label,
     status: Label,
     stack: Stack,
+    chart_stack: Stack,
+    not_found: Label,
     error_body: Label,
     positions_list: ListBox,
     orders_list: ListBox,
@@ -267,6 +277,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         orders: Vec::new(),
         positions_visible: true,
         bars: HashMap::new(),
+        quotes: HashMap::new(),
         visible: 140,
         offset: 0,
         hover: None,
@@ -314,6 +325,15 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     let chart_stack = Stack::new();
     chart_stack.add_named(&chart, Some("price"));
     chart_stack.add_named(&equity_chart, Some("equity"));
+    let not_found = Label::new(None);
+    not_found.add_css_class("chart-not-found");
+    not_found.set_wrap(true);
+    not_found.set_justify(gtk4::Justification::Center);
+    not_found.set_halign(gtk4::Align::Center);
+    not_found.set_valign(gtk4::Align::Center);
+    not_found.set_hexpand(true);
+    not_found.set_vexpand(true);
+    chart_stack.add_named(&not_found, Some("not-found"));
     chart_stack.set_visible_child_name(if initial_view == ui_state::ChartView::Equity {
         "equity"
     } else {
@@ -524,12 +544,22 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
             .map(|list| list.id)
             .unwrap_or(0),
     ));
+    let right_open = Rc::new(StdCell::new(false));
     let open_right_slot: OpenRightSlot = Rc::new(RefCell::new(None));
     let open_right_for_ctx: Rc<dyn Fn()> = Rc::new({
         let slot = open_right_slot.clone();
         move || {
             if let Some(open) = slot.borrow().as_ref() {
                 open();
+            }
+        }
+    });
+    let close_right_slot: OpenRightSlot = Rc::new(RefCell::new(None));
+    let close_right_for_ctx: Rc<dyn Fn()> = Rc::new({
+        let slot = close_right_slot.clone();
+        move || {
+            if let Some(close) = slot.borrow().as_ref() {
+                close();
             }
         }
     });
@@ -1213,6 +1243,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         chart: chart.clone(),
         ensure_chart: ensure_chart.clone(),
         open_right: open_right_for_ctx.clone(),
+        close_right: close_right_for_ctx,
+        right_open: right_open.clone(),
     };
 
     {
@@ -1293,7 +1325,6 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
 
     let positions_tab = rail_button("view-grid-symbolic", "Positions");
     let orders_tab = rail_button("view-sort-ascending-symbolic", "Orders");
-    let watchlists_button = rail_button("starred-symbolic", "Watchlists");
 
     let left_width = Rc::new(StdCell::new(LEFT_PANEL_DEFAULT));
     let right_width = Rc::new(StdCell::new(RIGHT_PANEL_DEFAULT));
@@ -1302,7 +1333,6 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     let left_animating = Rc::new(StdCell::new(false));
     let right_animating = Rc::new(StdCell::new(false));
     let left_open = Rc::new(StdCell::new(false));
-    let right_open = Rc::new(StdCell::new(false));
 
     chart_panel.set_hexpand(true);
     chart_panel.set_size_request(CHART_MIN_WIDTH, -1);
@@ -1545,7 +1575,6 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         let token = right_anim.clone();
         let open = right_open.clone();
         let animating = right_animating.clone();
-        let button = watchlists_button.clone();
         let width = right_width.clone();
         move || {
             if !open.get() {
@@ -1555,7 +1584,6 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
             width.set(actual);
             open.set(false);
             animating.set(true);
-            button.set_active(false);
             paned.remove_css_class("right-collapsed");
             paned.set_shrink_end_child(true);
             let paned_done = paned.clone();
@@ -1577,18 +1605,15 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         let token = right_anim.clone();
         let open = right_open.clone();
         let animating = right_animating.clone();
-        let button = watchlists_button.clone();
         let width = right_width.clone();
         move || {
             if open.get() {
-                button.set_active(true);
                 let focus = focus_first_watch.clone();
                 glib::idle_add_local_once(move || focus());
                 return;
             }
             open.set(true);
             animating.set(true);
-            button.set_active(true);
             pane.set_visible(true);
             paned.remove_css_class("right-collapsed");
             paned.set_shrink_end_child(true);
@@ -1612,22 +1637,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     });
 
     *open_right_slot.borrow_mut() = Some(open_right.clone());
-
-    let toggle_right: Rc<dyn Fn()> = Rc::new({
-        let open = right_open.clone();
-        let open_right = open_right.clone();
-        let close_right = close_right.clone();
-        let button = watchlists_button.clone();
-        move || {
-            if open.get() {
-                close_right();
-                button.grab_focus();
-            } else {
-                open_right();
-            }
-        }
-    });
-    watchlists_button.connect_clicked(move |_| toggle_right());
+    *close_right_slot.borrow_mut() = Some(close_right.clone());
 
     let left_rail = gtk4::Box::new(Orientation::Vertical, 6);
     left_rail.add_css_class("side-rail");
@@ -1653,7 +1663,6 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     right_rail.add_css_class("side-rail-right");
     right_rail.set_width_request(RAIL_WIDTH);
     right_rail.set_vexpand(true);
-    right_rail.append(&watchlists_button);
     right_rail.append(&rail_entries_scroll);
     right_rail.append(&new_list);
 
@@ -2070,6 +2079,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         market,
         status,
         stack,
+        chart_stack: chart_stack.clone(),
+        not_found,
         error_body,
         positions_list,
         orders_list,
@@ -3159,7 +3170,7 @@ const SYMBOL_CATALOG: &[&str] = &[
     "KO", "PEP", "WMT", "DIS", "BA", "CAT", "GE", "F", "GM", "PLTR", "COIN", "MSTR", "SOFI",
     "HOOD", "RIVN", "LCID", "UBER", "LYFT", "SHOP", "PYPL", "INTC", "MU", "QCOM", "TSM", "ASML",
     "ARM", "SMCI", "SPY", "QQQ", "DIA", "IWM", "VTI", "VOO", "ARKK", "GLD", "SLV", "TLT", "USO",
-    "XLE", "XLF", "XLK", "BTC-USD", "ETH-USD",
+    "XLE", "XLF", "XLK", "BTC/USD", "ETH/USD",
 ];
 
 fn completion_display(symbol: &str, name: &str) -> String {
@@ -3190,6 +3201,8 @@ struct WatchCtx {
     chart: DrawingArea,
     ensure_chart: Rc<dyn Fn()>,
     open_right: Rc<dyn Fn()>,
+    close_right: Rc<dyn Fn()>,
+    right_open: Rc<StdCell<bool>>,
 }
 
 impl WatchCtx {
@@ -3243,6 +3256,9 @@ impl WatchCtx {
         if let Some(ui) = self.watches.borrow().get(&list_id) {
             ui.empty_label.set_visible(false);
         }
+        if let Some(quote) = self.state.borrow().quotes.get(symbol).copied() {
+            set_watch_quote(&self.rows, symbol, Some(quote.price), quote.change_pct);
+        }
     }
 
     fn add_section(&self, list: &ui_state::Watchlist) {
@@ -3279,7 +3295,7 @@ impl WatchCtx {
         {
             let ctx = self.clone();
             let id = list.id;
-            rail_button.connect_clicked(move |_| ctx.select_list(id, true));
+            rail_button.connect_clicked(move |_| ctx.toggle_list(id));
         }
         {
             let popover = gtk4::Popover::new();
@@ -3401,6 +3417,17 @@ impl WatchCtx {
         }
     }
 
+    fn toggle_list(&self, id: u64) {
+        if self.selected.get() == id && self.right_open.get() {
+            (self.close_right)();
+            if let Some(ui) = self.watches.borrow().get(&id) {
+                ui.rail_button.set_active(false);
+            }
+        } else {
+            self.select_list(id, true);
+        }
+    }
+
     fn select_list(&self, id: u64, open: bool) {
         let found = {
             let state = self.state.borrow();
@@ -3430,6 +3457,8 @@ impl WatchCtx {
         if open {
             (self.open_right)();
         }
+        let commands = self.state.borrow().commands.clone();
+        let _ = commands.try_send(Command::RefreshQuotes);
     }
 
     fn add_current(&self, list_id: u64) {
@@ -3913,10 +3942,9 @@ fn apply_symbol(
     ensure_chart: &Rc<dyn Fn()>,
     options: &ResolveOptions,
 ) {
-    let symbol = symbol.trim().to_ascii_uppercase();
-    if symbol.is_empty() {
+    let Some(symbol) = ui_state::clean_symbol(symbol) else {
         return;
-    }
+    };
     ensure_chart();
     let mut st = state.borrow_mut();
     if st.selected == symbol {
@@ -3954,10 +3982,9 @@ fn activate_symbol(
     options: &ResolveOptions,
 ) {
     apply_symbol(symbol, state, symbol_label, chart, ensure_chart, options);
-    let symbol = symbol.trim().to_ascii_uppercase();
-    if symbol.is_empty() {
+    let Some(symbol) = ui_state::clean_symbol(symbol) else {
         return;
-    }
+    };
     select_symbol_rows(&symbol, watches, rows);
 }
 
@@ -4053,10 +4080,9 @@ fn search_hits(
             push((*symbol).to_string(), String::new(), &mut candidates);
         }
     } else {
-        for asset in assets
-            .iter()
-            .filter(|asset| asset.tradable && asset.asset_class == "us_equity")
-        {
+        for asset in assets.iter().filter(|asset| {
+            asset.tradable && matches!(asset.asset_class.as_str(), "us_equity" | "crypto")
+        }) {
             push(asset.symbol.clone(), asset.name.clone(), &mut candidates);
         }
     }
@@ -4509,6 +4535,57 @@ fn clear_drawings(state: &mut AppState) -> bool {
     true
 }
 
+fn apply_watch_quote(
+    state: &Rc<RefCell<AppState>>,
+    rows: &WatchRows,
+    symbol: &str,
+    price: Option<Decimal>,
+    change: Option<Decimal>,
+) {
+    if let Some(price) = price {
+        let prev_close = change.and_then(|change| {
+            let denominator = Decimal::ONE + change / Decimal::from(100);
+            (!denominator.is_zero()).then(|| price / denominator)
+        });
+        state.borrow_mut().quotes.insert(
+            symbol.to_string(),
+            QuoteState {
+                price,
+                change_pct: change,
+                prev_close,
+            },
+        );
+    }
+    set_watch_quote(rows, symbol, price, change);
+}
+
+fn apply_watch_price(
+    state: &Rc<RefCell<AppState>>,
+    rows: &WatchRows,
+    symbol: &str,
+    price: Decimal,
+) {
+    let change = {
+        let mut state = state.borrow_mut();
+        let entry = state
+            .quotes
+            .entry(symbol.to_string())
+            .or_insert(QuoteState {
+                price,
+                change_pct: None,
+                prev_close: None,
+            });
+        entry.price = price;
+        let change = entry
+            .prev_close
+            .filter(|previous| !previous.is_zero())
+            .map(|previous| (price - previous) / previous * Decimal::from(100));
+        entry.change_pct = change;
+        change
+    };
+    set_watch_quote(rows, symbol, Some(price), change);
+}
+
 fn set_watch_quote(
     rows: &WatchRows,
     symbol: &str,
@@ -4530,18 +4607,6 @@ fn set_watch_quote(
                 .unwrap_or_else(|| "—".to_string()),
         );
         set_watch_change(entry, change);
-    }
-}
-
-fn set_watch_price(rows: &WatchRows, symbol: &str, price: Decimal) {
-    tracing::debug!(%symbol, %price, "watch price");
-    let rows = rows.borrow();
-    for entry in rows.values().filter(|entry| entry.symbol == symbol) {
-        entry.price.set_text(&format!("{price:.2}"));
-        if let Some(previous) = entry.prev_close.get().filter(|value| !value.is_zero()) {
-            let change = (price - previous) / previous * Decimal::from(100);
-            set_watch_change(entry, Some(change));
-        }
     }
 }
 
@@ -4752,6 +4817,8 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
             tracing::debug!(count, "asset list updated");
         }
         Update::Loading { symbol, timeframe } => {
+            let view = state.borrow().view;
+            ui.chart_stack.set_visible_child_name(chart_page(view));
             state.borrow_mut().loading = true;
             ui.symbol_label.set_text(&symbol);
             ui.symbol_label.set_tooltip_text(Some(&symbol));
@@ -4818,10 +4885,12 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
                 if chart_view {
                     ui.status.set_text(&status_text);
                 }
+                let view = state.borrow().view;
+                ui.chart_stack.set_visible_child_name(chart_page(view));
                 ui.chart.queue_draw();
             }
             if let Some((price, change)) = quote {
-                set_watch_quote(&ui.rows, &symbol, price, change);
+                apply_watch_quote(state, &ui.rows, &symbol, price, change);
                 if let Some(price) = price {
                     alerts_ui::check(ui, state, &symbol, alpa_chart::to_f64(price));
                 }
@@ -4832,13 +4901,13 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
             price,
             change_pct,
         } => {
-            set_watch_quote(&ui.rows, &symbol, price, change_pct);
+            apply_watch_quote(state, &ui.rows, &symbol, price, change_pct);
             if let Some(price) = price {
                 alerts_ui::check(ui, state, &symbol, alpa_chart::to_f64(price));
             }
         }
         Update::WatchPrice { symbol, price } => {
-            set_watch_price(&ui.rows, &symbol, price);
+            apply_watch_price(state, &ui.rows, &symbol, price);
             alerts_ui::check(ui, state, &symbol, alpa_chart::to_f64(price));
         }
         Update::Snapshot(snapshot) => {
@@ -4893,6 +4962,28 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
             drop(state);
             ui.chart.queue_draw();
         }
+        Update::SymbolNotFound { symbol, message } => {
+            let current = {
+                let mut state = state.borrow_mut();
+                if state.selected != symbol {
+                    return;
+                }
+                state.loading = false;
+                state.status = message.clone();
+                true
+            };
+            if current {
+                ui.status.set_markup(&format!(
+                    "<span foreground=\"#f87171\">{}</span>",
+                    glib::markup_escape_text(&message)
+                ));
+                ui.not_found.set_markup(&format!(
+                    "<span size=\"x-large\" weight=\"bold\">Ticker not found</span>\n\n{}",
+                    glib::markup_escape_text(&message)
+                ));
+                ui.chart_stack.set_visible_child_name("not-found");
+            }
+        }
         Update::StreamStatus(status) => {
             tracing::debug!(?status, "stream status");
             set_connection(&ui.connection, &status);
@@ -4909,6 +5000,13 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
                 .set_text(&format!("{message}\n\n{}", hint.unwrap_or_default()));
             ui.stack.set_visible_child_name("error");
         }
+    }
+}
+
+fn chart_page(view: ui_state::ChartView) -> &'static str {
+    match view {
+        ui_state::ChartView::Chart => "price",
+        ui_state::ChartView::Equity => "equity",
     }
 }
 
@@ -5419,6 +5517,18 @@ mod tests {
         }
     }
 
+    fn crypto_asset(symbol: &str, name: &str) -> Asset {
+        Asset {
+            symbol: symbol.to_string(),
+            name: name.to_string(),
+            asset_class: "crypto".to_string(),
+            exchange: "CRYPTO".to_string(),
+            status: "active".to_string(),
+            tradable: true,
+            fractionable: true,
+        }
+    }
+
     fn watchlist(name: &str, symbols: &[&str]) -> StateWatchlist {
         StateWatchlist::new(
             0,
@@ -5463,6 +5573,22 @@ mod tests {
         assert_eq!(hits.first().map(|hit| hit.symbol.as_str()), Some("AMD"));
 
         assert!(search_hits("zzzz", &assets, &lists).is_empty());
+    }
+
+    #[test]
+    fn search_includes_crypto_pairs_and_company_names() {
+        let assets = vec![
+            asset("AAPL", "Apple Inc."),
+            crypto_asset("BTC/USD", "Bitcoin / US Dollar"),
+            crypto_asset("ETH/USD", "Ethereum / US Dollar"),
+        ];
+        let lists = vec![watchlist("Main", &["AAPL"])];
+
+        let hits = search_hits("btc", &assets, &lists);
+        assert_eq!(hits.first().map(|hit| hit.symbol.as_str()), Some("BTC/USD"));
+
+        let hits = search_hits("ethereum", &assets, &lists);
+        assert_eq!(hits.first().map(|hit| hit.symbol.as_str()), Some("ETH/USD"));
     }
 
     #[test]

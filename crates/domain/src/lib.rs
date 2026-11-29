@@ -8,7 +8,7 @@ pub mod market;
 pub mod models;
 pub mod portfolio;
 
-pub use market::{Adjustment, Feed, Timeframe};
+pub use market::{Adjustment, Feed, Market, Timeframe};
 pub use models::{
     Account, Asset, Bar, BarsResponse, Clock, Order, OrderStatus, OrderStatusFilter, OrderType,
     Position, Side, Symbol,

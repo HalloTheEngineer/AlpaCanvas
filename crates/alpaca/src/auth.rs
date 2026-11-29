@@ -13,7 +13,7 @@ use crate::{
     error::{Error, Result},
     secrets::{make_store, Backend, SecretString},
 };
-use alpa_domain::Feed;
+use alpa_domain::{Feed, Market};
 use reqwest::Url;
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -308,11 +308,19 @@ impl Auth {
     }
 
     pub fn market_data_ws_url(&self, feed: Feed) -> String {
+        self.market_data_ws_url_for(Market::Equity, feed)
+    }
+
+    pub fn market_data_ws_url_for(&self, market: Market, feed: Feed) -> String {
         let base = self
             .ws_url_override
             .as_deref()
             .unwrap_or("wss://stream.data.alpaca.markets");
-        format!("{}/v2/{}", base.trim_end_matches('/'), feed.as_api())
+        let base = base.trim_end_matches('/');
+        match market {
+            Market::Equity => format!("{base}/v2/{}", feed.as_api()),
+            Market::Crypto => format!("{base}/v1beta3/crypto/us"),
+        }
     }
 
     /// Market-data websockets accept API keys only; OAuth is not supported by
@@ -467,6 +475,10 @@ mod tests {
         assert_eq!(
             auth.market_data_ws_url(Feed::Iex),
             "ws://127.0.0.1:9999/v2/iex"
+        );
+        assert_eq!(
+            auth.market_data_ws_url_for(Market::Crypto, Feed::Iex),
+            "ws://127.0.0.1:9999/v1beta3/crypto/us"
         );
     }
 

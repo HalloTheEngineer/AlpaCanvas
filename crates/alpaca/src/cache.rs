@@ -5,7 +5,7 @@
 //! the engine falls back to HTTP.
 
 use crate::config::write_private;
-use alpa_domain::{Adjustment, Bar, Feed, Timeframe};
+use alpa_domain::{Adjustment, Bar, Feed, Market, Timeframe};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -14,13 +14,14 @@ use std::{
     time::SystemTime,
 };
 
-const CACHE_VERSION: u32 = 1;
+const CACHE_VERSION: u32 = 2;
 const MAX_FILES: usize = 256;
 const MAX_BYTES: u64 = 50 * 1024 * 1024;
 
 #[derive(Debug, Clone)]
 pub struct BarKey {
     pub symbol: String,
+    pub market: Market,
     pub timeframe: Timeframe,
     pub feed: Feed,
     pub adjustment: Adjustment,
@@ -33,8 +34,11 @@ impl BarKey {
         feed: Feed,
         adjustment: Adjustment,
     ) -> Self {
+        let symbol = symbol.into().trim().to_ascii_uppercase();
+        let market = Market::from_symbol(&symbol);
         Self {
-            symbol: symbol.into().trim().to_ascii_uppercase(),
+            symbol,
+            market,
             timeframe,
             feed,
             adjustment,
@@ -43,7 +47,8 @@ impl BarKey {
 
     fn file_name(&self) -> String {
         let raw = format!(
-            "{}-{}-{}-{}",
+            "{}-{}-{}-{}-{}",
+            self.market.as_str(),
             sanitize(&self.symbol),
             self.timeframe.as_api(),
             self.feed.as_api(),
@@ -87,6 +92,7 @@ impl BarsCache {
         let file: CachedFile = serde_json::from_str(&raw).ok()?;
         if file.version != CACHE_VERSION
             || file.symbol != key.symbol
+            || file.market != key.market.as_str()
             || file.timeframe != key.timeframe.as_api()
             || file.feed != key.feed.as_api()
             || file.adjustment != key.adjustment.as_api()
@@ -107,6 +113,7 @@ impl BarsCache {
         let file = CachedFile {
             version: CACHE_VERSION,
             symbol: key.symbol.clone(),
+            market: key.market.as_str().to_string(),
             timeframe: key.timeframe.as_api().to_string(),
             feed: key.feed.as_api().to_string(),
             adjustment: key.adjustment.as_api().to_string(),
@@ -199,6 +206,7 @@ impl BarsCache {
 struct CachedFile {
     version: u32,
     symbol: String,
+    market: String,
     timeframe: String,
     feed: String,
     adjustment: String,
@@ -305,6 +313,11 @@ mod tests {
         let key = BarKey::new("BTC/USD", Timeframe::Min5, Feed::Iex, Adjustment::All);
         let name = key.file_name();
         assert!(!name.contains('/'));
+        assert!(name.starts_with("crypto-"));
         assert!(name.ends_with(".json"));
+
+        let equity = BarKey::new("SPY", Timeframe::Min5, Feed::Iex, Adjustment::All);
+        assert!(equity.file_name().starts_with("equity-"));
+        assert_ne!(equity.file_name(), name);
     }
 }

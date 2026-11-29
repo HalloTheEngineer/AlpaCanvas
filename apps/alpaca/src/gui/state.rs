@@ -387,13 +387,29 @@ fn clean_name(name: &str) -> String {
     name.chars().take(MAX_LIST_NAME).collect()
 }
 
-fn clean_symbol(value: &str) -> Option<String> {
-    let symbol = value.trim().to_ascii_uppercase();
+const CRYPTO_BASES: &[&str] = &[
+    "AAVE", "ADA", "APT", "ARB", "ATOM", "AVAX", "BCH", "BNB", "BTC", "DOGE", "DOT", "ETC", "ETH",
+    "FIL", "LINK", "LTC", "MATIC", "NEAR", "OP", "SHIB", "SOL", "SUI", "TON", "TRX", "UNI", "XLM",
+    "XRP",
+];
+
+fn normalize_crypto_dash(symbol: String) -> String {
+    let Some((base, quote)) = symbol.split_once('-') else {
+        return symbol;
+    };
+    if !matches!(quote, "USD" | "USDC" | "USDT") || !CRYPTO_BASES.contains(&base) {
+        return symbol;
+    }
+    format!("{base}/{quote}")
+}
+
+pub(crate) fn clean_symbol(value: &str) -> Option<String> {
+    let symbol = normalize_crypto_dash(value.trim().to_ascii_uppercase());
     if symbol.is_empty()
         || symbol.len() > 16
-        || !symbol
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '.' | '-'))
+        || !symbol.chars().all(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '/')
+        })
     {
         return None;
     }
@@ -633,7 +649,34 @@ selected = "SPY"
         )
         .unwrap();
         let state = load(&options);
-        assert_eq!(state.watchlists[0].symbols, vec!["SPY"]);
+        assert_eq!(state.watchlists[0].symbols, vec!["SPY", "BTC/USD"]);
+    }
+
+    #[test]
+    fn legacy_crypto_dash_symbols_are_normalized() {
+        let dir = tempfile::tempdir().unwrap();
+        let options = options(dir.path());
+        save(
+            &options,
+            &[list("Main", &["BTC-USD", "BRK-B", "ETH-USDT"])],
+            "BTC-USD",
+            Timeframe::Day1,
+            Feed::Iex,
+            30,
+            ChartView::Chart,
+            EquityRange::preset(PortfolioRange::Month),
+            false,
+            false,
+            100,
+            EquityViewPrefs::default(),
+        )
+        .unwrap();
+        let state = load(&options);
+        assert_eq!(
+            state.watchlists[0].symbols,
+            vec!["BTC/USD", "BRK-B", "ETH/USDT"]
+        );
+        assert_eq!(state.selected, "BTC/USD");
     }
 
     #[test]

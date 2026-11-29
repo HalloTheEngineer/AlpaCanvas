@@ -605,6 +605,12 @@ list.navigation-sidebar row.watch-row:selected .watch-change {
     outline: none;
 }
 
+.chart-not-found {
+    padding: 32px;
+    font-size: 13px;
+    color: @muted;
+}
+
 .chart-hint {
     font-size: 10px;
     color: @muted;

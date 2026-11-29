@@ -1,7 +1,7 @@
 # Watchlists
 
-Watchlists live in the right-hand pane. The pane starts collapsed; open it
-with the starred icon in the right rail. The header reads
+Watchlists live in the right-hand pane. The pane starts collapsed; click a
+color-coded watchlist entry in the right rail to open it. The header reads
 `Watchlists - <name>` for the selected list, and the pane shows only that
 list's symbols. See [`docs/layout.md`](layout.md) for pane resizing and window
 chrome.
@@ -9,7 +9,7 @@ chrome.
 ## Selecting and managing lists
 
 - Color-coded watchlist entries in the right rail select a list. Clicking an
-  entry also opens the pane.
+  entry opens the pane; clicking the selected entry again closes it.
 - Right-click a rail entry to **Rename** or **Delete** the list.
 - The **+** at the bottom of the right rail creates a new watchlist. Names must
   be non-empty, at most 40 characters, and unique ignoring case.
@@ -26,12 +26,19 @@ chrome.
   **Remove**, to remove it from that list only. A symbol can appear in several
   lists.
 - Symbol search loads the chart and never changes a watchlist.
+- Crypto pairs use Alpaca's slash form, for example `BTC/USD`. Legacy
+  `BTC-USD` entries are converted when the watchlist is loaded.
 
 ## Live quotes
 
-Every symbol in the union of all lists is subscribed to live quotes. The market
-stream covers up to 30 unique symbols; any remainder refreshes over REST. A
-symbol that appears in several lists updates in every place at once.
+Every symbol in the union of all lists is subscribed to live quotes. Stock and
+crypto symbols use separate market streams, each covering up to 30 symbols.
+Initial prices come from one batched Alpaca snapshot request per market. The
+snapshot cache is reused while switching lists or reopening the pane, and the
+engine falls back to batched bars if snapshots are unavailable. A shared quote
+store seeds each row as it is created, so hidden lists are already populated
+when you select them. Any remainder refreshes over REST. A symbol that
+appears in several lists updates in every place at once.
 
 ## Persistence
 

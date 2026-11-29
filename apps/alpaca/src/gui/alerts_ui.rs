@@ -246,16 +246,10 @@ pub fn open(parent: &ApplicationWindow, state: &Rc<RefCell<AppState>>, options: 
         let error = error.clone();
         let price_entry = price_entry.clone();
         add.connect_clicked(move |_| {
-            let symbol = symbol_entry.text().to_string().trim().to_ascii_uppercase();
-            if symbol.is_empty()
-                || symbol.len() > 16
-                || !symbol.chars().all(|character| {
-                    character.is_ascii_alphanumeric() || matches!(character, '.' | '-')
-                })
-            {
+            let Some(symbol) = super::state::clean_symbol(&symbol_entry.text()) else {
                 show_error(&error, "Enter a valid symbol.");
                 return;
-            }
+            };
             let in_watchlist = st
                 .borrow()
                 .watchlists

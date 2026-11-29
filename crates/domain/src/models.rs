@@ -19,6 +19,14 @@ impl Symbol {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    pub fn market(&self) -> crate::Market {
+        crate::Market::from_symbol(&self.0)
+    }
+
+    pub fn is_crypto(&self) -> bool {
+        self.market().is_crypto()
+    }
 }
 
 impl fmt::Display for Symbol {

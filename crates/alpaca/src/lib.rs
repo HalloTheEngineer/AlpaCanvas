@@ -21,7 +21,7 @@ pub use config::{CredentialKind, GlobalConfig, Paths, ProfileMeta};
 pub use equity_cache::{CachedEquity, EquityCache, EquityScope};
 pub use error::{Error, Result};
 pub use oauth::{CancelToken, OAuthConfig, OAuthLoginOptions, OAuthToken};
-pub use rest::{AlpacaClient, BarsQuery};
+pub use rest::{AlpacaClient, BarsQuery, QuoteSnapshot};
 pub use secrets::{
     make_store, Backend, FileStore, KeyringStore, SecretBundle, SecretStore, SecretString,
 };

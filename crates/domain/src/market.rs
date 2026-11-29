@@ -105,6 +105,44 @@ impl fmt::Display for Timeframe {
     }
 }
 
+/// Which Alpaca market an instrument belongs to.
+///
+/// Crypto pairs use the slash form Alpaca expects (for example `BTC/USD`).
+/// Everything else is treated as a US equity.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Market {
+    Equity,
+    Crypto,
+}
+
+impl Market {
+    pub fn from_symbol(symbol: &str) -> Self {
+        if symbol.contains('/') {
+            Self::Crypto
+        } else {
+            Self::Equity
+        }
+    }
+
+    pub const fn is_crypto(self) -> bool {
+        matches!(self, Self::Crypto)
+    }
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Equity => "equity",
+            Self::Crypto => "crypto",
+        }
+    }
+}
+
+impl fmt::Display for Market {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum Feed {
