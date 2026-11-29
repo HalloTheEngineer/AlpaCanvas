@@ -1,6 +1,7 @@
 //! Sign-in dialog: browser OAuth or API keys, validated before anything is
 //! written. OAuth is paper-only and REST-only; the dialog says so plainly.
 
+use super::chrome;
 use super::engine::Command;
 use crate::login::{
     store_api_key_profile, store_oauth_profile, validate_oauth_token, StoredProfile,
@@ -11,8 +12,8 @@ use alpa_client::{
 };
 use gtk4::prelude::*;
 use gtk4::{
-    glib, pango, ApplicationWindow, Box as GtkBox, Button, CheckButton, Entry, HeaderBar, Label,
-    LinkButton, Orientation, Stack, StackSwitcher, Window,
+    glib, pango, ApplicationWindow, Box as GtkBox, Button, CheckButton, Entry, Label, LinkButton,
+    Orientation, Stack, StackSwitcher,
 };
 use std::{
     cell::{Cell, RefCell},
@@ -35,37 +36,9 @@ pub fn open(
     options: ResolveOptions,
     commands: async_channel::Sender<Command>,
 ) {
-    let window = Window::builder()
-        .title("Sign in to Alpaca")
-        .modal(true)
-        .resizable(false)
-        .destroy_with_parent(true)
-        .default_width(540)
-        .build();
-    window.set_transient_for(Some(parent));
+    let frame = chrome::dialog(parent, "Sign in to Alpaca", 540, 0, false, true, true);
+    let window = frame.window.clone();
     window.add_css_class("auth-window");
-    if let Some(application) = parent.application() {
-        window.set_application(Some(&application));
-    }
-
-    let header = HeaderBar::new();
-    header.add_css_class("auth-header");
-    header.set_show_title_buttons(false);
-    let title = Label::new(Some("Sign in to Alpaca"));
-    title.add_css_class("title-4");
-    header.set_title_widget(Some(&title));
-    let close = Button::from_icon_name("window-close-symbolic");
-    close.add_css_class("toolbar-button");
-    close.add_css_class("auth-close");
-    close.set_margin_top(4);
-    close.set_margin_bottom(4);
-    close.set_tooltip_text(Some("Close"));
-    {
-        let window = window.clone();
-        close.connect_clicked(move |_| window.close());
-    }
-    header.pack_end(&close);
-    window.set_titlebar(Some(&header));
 
     let paths = Paths::discover(options.config_dir.clone(), options.env.config_dir.clone());
     let initial_profile = options
@@ -267,7 +240,7 @@ pub fn open(
         form.append(&note);
     }
 
-    window.set_child(Some(&form));
+    frame.content.append(&form);
     window.set_default_widget(Some(&api_button));
     {
         let window = window.clone();
@@ -468,6 +441,7 @@ pub fn open(
         let switcher = switcher.clone();
         let commands = commands.clone();
         let api_busy = api_busy.clone();
+        let frame = frame.clone();
 
         api_button_for_click.connect_clicked(move |_| {
             let profile = profile_entry.text().trim().to_string();
@@ -491,7 +465,7 @@ pub fn open(
             api_cancel.set_sensitive(false);
             switcher.set_sensitive(false);
             profile_entry.set_sensitive(false);
-            window.set_deletable(false);
+            frame.set_close_enabled(false);
             api_busy.set(true);
             show_info(&api_status, "Checking credentials…");
 
@@ -521,6 +495,7 @@ pub fn open(
             let profile_entry = profile_entry.clone();
             let commands = commands.clone();
             let api_busy = api_busy.clone();
+            let frame = frame.clone();
             glib::spawn_future_local(async move {
                 match results_rx.recv().await {
                     Ok(Ok(stored)) => {
@@ -535,7 +510,7 @@ pub fn open(
                         api_cancel.set_sensitive(true);
                         switcher.set_sensitive(true);
                         profile_entry.set_sensitive(!profile_pinned);
-                        window.set_deletable(true);
+                        frame.set_close_enabled(true);
                         let detail = match error.hint() {
                             Some(hint) => format!("{error}\n\nNothing was saved. {hint}"),
                             None => format!("{error}\n\nNothing was saved."),
@@ -548,7 +523,7 @@ pub fn open(
                         api_cancel.set_sensitive(true);
                         switcher.set_sensitive(true);
                         profile_entry.set_sensitive(!profile_pinned);
-                        window.set_deletable(true);
+                        frame.set_close_enabled(true);
                         show_error(&api_status, "The validator stopped unexpectedly.");
                     }
                 }

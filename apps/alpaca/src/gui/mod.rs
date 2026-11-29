@@ -4,6 +4,7 @@ mod about;
 mod alerts;
 mod alerts_ui;
 mod chart_widget;
+mod chrome;
 mod drawings;
 pub mod engine;
 mod equity_widget;
@@ -22,17 +23,65 @@ use alpa_domain::{
     OrderStatus, PortfolioHistory, PortfolioRange, Position, Timeframe,
 };
 use chrono::{Datelike, NaiveDate};
-use gtk4::gdk::prelude::ToplevelExt;
 use gtk4::prelude::*;
 use gtk4::{
     glib, pango, Application, ApplicationWindow, Button, DrawingArea, DropDown, Image, Label,
-    ListBox, ListBoxRow, Orientation, Paned, Stack, ToggleButton, WindowHandle,
+    ListBox, ListBoxRow, Orientation, Revealer, RevealerTransitionType, Stack, ToggleButton,
+    WindowHandle,
 };
 use rust_decimal::Decimal;
 use std::cell::{Cell as StdCell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
+
+const LEFT_PANEL_DEFAULT: i32 = 348;
+const LEFT_PANEL_MIN: i32 = 310;
+const LEFT_PANEL_MAX: i32 = 600;
+const RIGHT_PANEL_DEFAULT: i32 = 240;
+const RIGHT_PANEL_MIN: i32 = 210;
+const RIGHT_PANEL_MAX: i32 = 420;
+const CHART_MIN_WIDTH: i32 = 500;
+const RAIL_WIDTH: i32 = 44;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TableTab {
+    Positions,
+    Orders,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PanelSide {
+    Left,
+    Right,
+}
+
+const fn short_timeframe(timeframe: Timeframe) -> &'static str {
+    match timeframe {
+        Timeframe::Min1 => "1m",
+        Timeframe::Min5 => "5m",
+        Timeframe::Min15 => "15m",
+        Timeframe::Hour1 => "1h",
+        Timeframe::Day1 => "1D",
+        _ => "1D",
+    }
+}
+
+impl TableTab {
+    const fn title(self) -> &'static str {
+        match self {
+            Self::Positions => "POSITIONS",
+            Self::Orders => "ORDERS",
+        }
+    }
+
+    const fn page(self) -> &'static str {
+        match self {
+            Self::Positions => "positions",
+            Self::Orders => "orders",
+        }
+    }
+}
 
 pub struct GuiOptions {
     pub profile: Option<String>,
@@ -130,6 +179,8 @@ struct Ui {
     orders_list: ListBox,
     positions_tab: ToggleButton,
     orders_tab: ToggleButton,
+    table_title: Label,
+    table_tab: Rc<StdCell<TableTab>>,
     connection: Label,
     warning: Label,
     rows: WatchRows,
@@ -178,16 +229,14 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     }
     gtk4::Window::set_default_icon_name("markets.alphacanvas.AlpaCanvas");
 
-    let borderless = std::env::var("ALPA_NATIVE_DECORATIONS")
-        .map(|value| value != "1")
-        .unwrap_or(true);
+    let borderless = chrome::borderless();
     let window = ApplicationWindow::builder()
         .application(app)
         .title("AlpaCanvas")
         .default_width(1200)
         .default_height(760)
         .build();
-    window.set_size_request(980, 600);
+    window.set_size_request(600, 560);
     window.set_decorated(!borderless);
     window.add_css_class("app-window");
 
@@ -381,9 +430,9 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     }
 
     if borderless {
-        let minimize = window_control("−", "Minimize");
-        let maximize = window_control("□", "Maximize");
-        let close = window_control("×", "Close");
+        let minimize = chrome::window_control("−", "Minimize");
+        let maximize = chrome::window_control("□", "Maximize");
+        let close = chrome::window_control("×", "Close");
         close.add_css_class("window-close");
 
         {
@@ -475,7 +524,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
 
     let watch_panel = gtk4::Box::new(Orientation::Vertical, 0);
     watch_panel.add_css_class("watch-panel");
-    watch_panel.set_width_request(240);
+    watch_panel.set_width_request(RIGHT_PANEL_DEFAULT);
     watch_panel.append(&watch_header);
     watch_panel.append(&watch_scroll);
 
@@ -483,6 +532,9 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     symbol_label.add_css_class("title-3");
     symbol_label.add_css_class("chart-symbol");
     symbol_label.set_xalign(0.0);
+    symbol_label.set_ellipsize(pango::EllipsizeMode::End);
+    symbol_label.set_max_width_chars(8);
+    symbol_label.set_tooltip_text(Some(&initial_symbol));
 
     let tf_box = gtk4::Box::new(Orientation::Horizontal, 0);
     tf_box.add_css_class("linked");
@@ -495,7 +547,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         Timeframe::Hour1,
         Timeframe::Day1,
     ] {
-        let button = ToggleButton::with_label(timeframe.as_api());
+        let button = ToggleButton::with_label(short_timeframe(timeframe));
+        button.set_tooltip_text(Some(timeframe.as_api()));
         button.add_css_class("flat");
         button.add_css_class("tf");
         if let Some(first) = &group {
@@ -551,6 +604,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     let custom_label = Label::new(None);
     custom_label.add_css_class("caption");
     custom_label.add_css_class("dim-label");
+    custom_label.set_ellipsize(pango::EllipsizeMode::End);
+    custom_label.set_max_width_chars(24);
     if initial_range.is_custom() {
         custom_label.set_text(&initial_range.description());
     } else {
@@ -812,8 +867,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     }
 
     let draw_menu = gtk4::MenuButton::new();
-    draw_menu.set_label("Draw");
-    draw_menu.set_tooltip_text(Some("Drawing tools"));
+    draw_menu.set_icon_name("document-edit-symbolic");
+    draw_menu.set_tooltip_text(Some("Drawing tools (D)"));
     draw_menu.add_css_class("flat");
     draw_menu.add_css_class("tf");
     let draw_popover = gtk4::Popover::new();
@@ -982,7 +1037,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     draw_popover.set_child(Some(&draw_box));
     draw_menu.set_popover(Some(&draw_popover));
 
-    let positions_button = ToggleButton::with_label("Positions");
+    let positions_button = ToggleButton::with_label("Levels");
     positions_button.add_css_class("flat");
     positions_button.add_css_class("tf");
     positions_button.set_tooltip_text(Some(
@@ -998,13 +1053,13 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         });
     }
 
-    let price_controls = gtk4::Box::new(Orientation::Horizontal, 10);
+    let price_controls = gtk4::Box::new(Orientation::Horizontal, 6);
     price_controls.append(&symbol_label);
     price_controls.append(&tf_box);
     price_controls.append(&draw_menu);
     price_controls.append(&positions_button);
 
-    let equity_controls = gtk4::Box::new(Orientation::Horizontal, 10);
+    let equity_controls = gtk4::Box::new(Orientation::Horizontal, 6);
     equity_controls.append(&equity_label);
     equity_controls.append(&range_box);
     equity_controls.append(&equity_menu);
@@ -1020,6 +1075,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     }));
     hint.add_css_class("caption");
     hint.add_css_class("dim-label");
+    hint.set_ellipsize(pango::EllipsizeMode::End);
+    hint.set_max_width_chars(48);
 
     let spacer = gtk4::Box::new(Orientation::Horizontal, 0);
     spacer.set_hexpand(true);
@@ -1156,11 +1213,11 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         move || ctx.focus_first()
     });
 
-    let toolbar = gtk4::Box::new(Orientation::Horizontal, 10);
+    let toolbar = gtk4::Box::new(Orientation::Horizontal, 6);
     toolbar.set_margin_top(8);
     toolbar.set_margin_bottom(4);
-    toolbar.set_margin_start(12);
-    toolbar.set_margin_end(12);
+    toolbar.set_margin_start(8);
+    toolbar.set_margin_end(8);
     toolbar.append(&view_box);
     toolbar.append(&price_controls);
     toolbar.append(&equity_controls);
@@ -1175,16 +1232,6 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     chart_panel.append(&chart_stack);
     chart_panel.append(&performance.panel);
 
-    let inner_paned = Paned::new(Orientation::Horizontal);
-    inner_paned.set_start_child(Some(&chart_panel));
-    inner_paned.set_end_child(Some(&watch_panel));
-    inner_paned.set_position(600);
-    inner_paned.set_resize_start_child(true);
-    inner_paned.set_resize_end_child(false);
-    inner_paned.set_shrink_start_child(false);
-    inner_paned.set_shrink_end_child(false);
-    inner_paned.set_vexpand(true);
-
     let (positions_page, positions_list) = table_page(&position_columns_compact());
     let (orders_page, orders_list) = table_page(&order_columns_compact());
 
@@ -1193,30 +1240,11 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     table_stack.add_named(&orders_page, Some("orders"));
     table_stack.set_visible_child_name("positions");
 
-    let positions_tab = ToggleButton::with_label("Positions");
-    positions_tab.add_css_class("data-tab");
-    positions_tab.set_active(true);
-    let orders_tab = ToggleButton::with_label("Orders");
-    orders_tab.add_css_class("data-tab");
-    orders_tab.set_group(Some(&positions_tab));
-    {
-        let stack = table_stack.clone();
-        positions_tab.connect_toggled(move |button| {
-            if button.is_active() {
-                stack.set_visible_child_name("positions");
-            }
-        });
-    }
-    {
-        let stack = table_stack.clone();
-        orders_tab.connect_toggled(move |button| {
-            if button.is_active() {
-                stack.set_visible_child_name("orders");
-            }
-        });
-    }
-    let table_spacer = gtk4::Box::new(Orientation::Horizontal, 0);
-    table_spacer.set_hexpand(true);
+    let table_tab = Rc::new(StdCell::new(TableTab::Positions));
+    let table_title = Label::new(Some("POSITIONS"));
+    table_title.add_css_class("panel-title");
+    table_title.set_xalign(0.0);
+    table_title.set_hexpand(true);
     let detail_button = Button::with_label("Full");
     detail_button.add_css_class("flat");
     detail_button.add_css_class("table-detail-button");
@@ -1226,29 +1254,156 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         let parent = window.clone();
         detail_button.connect_clicked(move |_| open_table_reference(&parent, &st));
     }
-    let table_tabs = gtk4::Box::new(Orientation::Horizontal, 0);
-    table_tabs.add_css_class("table-tabs");
-    table_tabs.append(&positions_tab);
-    table_tabs.append(&orders_tab);
-    table_tabs.append(&table_spacer);
-    table_tabs.append(&detail_button);
+    let table_header = gtk4::Box::new(Orientation::Horizontal, 6);
+    table_header.add_css_class("panel-header");
+    table_header.append(&table_title);
+    table_header.append(&detail_button);
     let table_panel = gtk4::Box::new(Orientation::Vertical, 0);
     table_panel.add_css_class("table-panel");
-    table_panel.set_width_request(360);
-    table_panel.append(&table_tabs);
+    table_panel.set_width_request(LEFT_PANEL_DEFAULT);
+    table_panel.append(&table_header);
     table_panel.append(&table_stack);
 
-    let outer_paned = Paned::new(Orientation::Horizontal);
-    outer_paned.set_start_child(Some(&table_panel));
-    outer_paned.set_end_child(Some(&inner_paned));
-    outer_paned.set_position(370);
-    outer_paned.set_wide_handle(true);
-    outer_paned.set_resize_start_child(false);
-    outer_paned.set_resize_end_child(true);
-    outer_paned.set_shrink_start_child(false);
-    outer_paned.set_shrink_end_child(true);
-    outer_paned.set_vexpand(true);
+    let positions_tab = rail_button("view-grid-symbolic", "Positions");
+    let orders_tab = rail_button("view-sort-ascending-symbolic", "Orders");
+    let watchlists_button = rail_button("starred-symbolic", "Watchlists");
 
+    let left_handle = panel_handle(PanelSide::Left, &table_panel, &chart_panel);
+    let left_container = gtk4::Box::new(Orientation::Horizontal, 0);
+    left_container.append(&table_panel);
+    left_container.append(&left_handle);
+    let left_revealer = Revealer::new();
+    left_revealer.set_transition_type(RevealerTransitionType::SlideRight);
+    left_revealer.set_transition_duration(160);
+    left_revealer.set_child(Some(&left_container));
+    left_revealer.set_reveal_child(false);
+
+    let right_handle = panel_handle(PanelSide::Right, &watch_panel, &chart_panel);
+    let right_container = gtk4::Box::new(Orientation::Horizontal, 0);
+    right_container.append(&right_handle);
+    right_container.append(&watch_panel);
+    let right_revealer = Revealer::new();
+    right_revealer.set_transition_type(RevealerTransitionType::SlideLeft);
+    right_revealer.set_transition_duration(160);
+    right_revealer.set_child(Some(&right_container));
+    right_revealer.set_reveal_child(false);
+
+    let set_table_tab: Rc<dyn Fn(TableTab)> = Rc::new({
+        let stack = table_stack.clone();
+        let tab = table_tab.clone();
+        let title = table_title.clone();
+        let state = state.clone();
+        move |next| {
+            tab.set(next);
+            stack.set_visible_child_name(next.page());
+            let count = {
+                let state = state.borrow();
+                match next {
+                    TableTab::Positions => state.positions.len(),
+                    TableTab::Orders => state.orders.len(),
+                }
+            };
+            title.set_text(&format!("{} ({count})", next.title()));
+        }
+    });
+
+    let toggle_left: Rc<dyn Fn(TableTab)> = Rc::new({
+        let revealer = left_revealer.clone();
+        let current = table_tab.clone();
+        let positions = positions_tab.clone();
+        let orders = orders_tab.clone();
+        let set_tab = set_table_tab.clone();
+        let positions_list = positions_list.clone();
+        let orders_list = orders_list.clone();
+        move |next| {
+            if revealer.reveals_child() && current.get() == next {
+                revealer.set_reveal_child(false);
+                positions.set_active(false);
+                orders.set_active(false);
+                if next == TableTab::Positions {
+                    positions.grab_focus();
+                } else {
+                    orders.grab_focus();
+                }
+                return;
+            }
+            set_tab(next);
+            revealer.set_reveal_child(true);
+            positions.set_active(next == TableTab::Positions);
+            orders.set_active(next == TableTab::Orders);
+            let list = if next == TableTab::Positions {
+                positions_list.clone()
+            } else {
+                orders_list.clone()
+            };
+            glib::idle_add_local_once(move || {
+                list.grab_focus();
+            });
+        }
+    });
+    {
+        let toggle = toggle_left.clone();
+        positions_tab.connect_clicked(move |_| toggle(TableTab::Positions));
+    }
+    {
+        let toggle = toggle_left.clone();
+        orders_tab.connect_clicked(move |_| toggle(TableTab::Orders));
+    }
+
+    let focus_first_watch: Rc<dyn Fn()> = Rc::new({
+        let state = state.clone();
+        let watches = watches.clone();
+        move || {
+            let id = state.borrow().watchlists.first().map(|list| list.id);
+            if let Some(id) = id {
+                if let Some(ui) = watches.borrow().get(&id) {
+                    ui.list_box.grab_focus();
+                }
+            }
+        }
+    });
+    let toggle_right: Rc<dyn Fn()> = Rc::new({
+        let revealer = right_revealer.clone();
+        let button = watchlists_button.clone();
+        let focus = focus_first_watch.clone();
+        move || {
+            let open = !revealer.reveals_child();
+            revealer.set_reveal_child(open);
+            button.set_active(open);
+            if open {
+                let focus = focus.clone();
+                glib::idle_add_local_once(move || focus());
+            } else {
+                button.grab_focus();
+            }
+        }
+    });
+    watchlists_button.connect_clicked(move |_| toggle_right());
+
+    let left_rail = gtk4::Box::new(Orientation::Vertical, 6);
+    left_rail.add_css_class("side-rail");
+    left_rail.add_css_class("side-rail-left");
+    left_rail.set_width_request(RAIL_WIDTH);
+    left_rail.set_vexpand(true);
+    left_rail.append(&positions_tab);
+    left_rail.append(&orders_tab);
+    let right_rail = gtk4::Box::new(Orientation::Vertical, 6);
+    right_rail.add_css_class("side-rail");
+    right_rail.add_css_class("side-rail-right");
+    right_rail.set_width_request(RAIL_WIDTH);
+    right_rail.set_vexpand(true);
+    right_rail.append(&watchlists_button);
+
+    chart_panel.set_hexpand(true);
+    chart_panel.set_size_request(CHART_MIN_WIDTH, -1);
+    let shell = gtk4::Box::new(Orientation::Horizontal, 0);
+    shell.add_css_class("main-shell");
+    shell.set_vexpand(true);
+    shell.append(&left_rail);
+    shell.append(&left_revealer);
+    shell.append(&chart_panel);
+    shell.append(&right_revealer);
+    shell.append(&right_rail);
     let clock = Label::new(Some(""));
     clock.add_css_class("dim-label");
     clock.set_margin_end(14);
@@ -1276,7 +1431,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     content.add_css_class("app-content");
     content.append(&strip);
     content.append(&separator);
-    content.append(&outer_paned);
+    content.append(&shell);
     content.append(&status_bar);
 
     let error_title = Label::new(None);
@@ -1605,7 +1760,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         window.add_controller(click);
     }
     if borderless {
-        install_resize(&window);
+        chrome::install_resize(window.upcast_ref::<gtk4::Window>());
     }
 
     {
@@ -1661,6 +1816,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         orders_list,
         positions_tab,
         orders_tab,
+        table_title: table_title.clone(),
+        table_tab: table_tab.clone(),
         connection,
         warning,
         rows: rows.clone(),
@@ -1899,17 +2056,8 @@ fn open_settings(
     state: &Rc<RefCell<AppState>>,
     options: &ResolveOptions,
 ) {
-    let mut builder = gtk4::Window::builder()
-        .transient_for(parent)
-        .modal(true)
-        .title("Settings")
-        .default_width(480)
-        .default_height(720);
-    if let Some(app) = parent.application() {
-        builder = builder.application(&app);
-    }
-    let dialog = builder.build();
-    dialog.add_css_class("settings-window");
+    let frame = chrome::dialog(parent, "Settings", 480, 760, true, true, false);
+    let dialog = frame.window.clone();
 
     let body = gtk4::Box::new(Orientation::Vertical, 8);
     body.add_css_class("settings-body");
@@ -2151,7 +2299,7 @@ fn open_settings(
     outer.append(&scroll);
     outer.append(&gtk4::Separator::new(Orientation::Horizontal));
     outer.append(&footer);
-    dialog.set_child(Some(&outer));
+    frame.content.append(&outer);
 
     {
         let dialog_for_keys = dialog.clone();
@@ -2244,88 +2392,6 @@ fn app_icon_name() -> &'static str {
         }
     }
     "view-statistics-symbolic"
-}
-
-fn window_control(label: &str, tooltip: &str) -> Button {
-    let button = Button::with_label(label);
-    button.add_css_class("window-control");
-    button.set_tooltip_text(Some(tooltip));
-    button
-}
-
-fn install_resize(window: &ApplicationWindow) {
-    let motion = gtk4::EventControllerMotion::new();
-    let window_motion = window.clone();
-    motion.connect_motion(move |_, x, y| {
-        let edge = edge_at(
-            x,
-            y,
-            f64::from(window_motion.width()),
-            f64::from(window_motion.height()),
-        );
-        window_motion.set_cursor_from_name(edge_cursor(edge));
-    });
-    let window_leave = window.clone();
-    motion.connect_leave(move |_| window_leave.set_cursor_from_name(None));
-    window.add_controller(motion);
-
-    let click = gtk4::GestureClick::new();
-    click.set_button(1);
-    click.set_propagation_phase(gtk4::PropagationPhase::Capture);
-    let window_click = window.clone();
-    click.connect_pressed(move |gesture, _n_press, x, y| {
-        let edge = edge_at(
-            x,
-            y,
-            f64::from(window_click.width()),
-            f64::from(window_click.height()),
-        );
-        let Some(edge) = edge else {
-            return;
-        };
-        let (Some(device), Some(surface)) =
-            (gesture.current_event_device(), window_click.surface())
-        else {
-            return;
-        };
-        let Ok(toplevel) = surface.downcast::<gtk4::gdk::Toplevel>() else {
-            return;
-        };
-        toplevel.begin_resize(edge, Some(&device), 1, x, y, gesture.current_event_time());
-        gesture.set_state(gtk4::EventSequenceState::Claimed);
-    });
-    window.add_controller(click);
-}
-
-fn edge_at(x: f64, y: f64, width: f64, height: f64) -> Option<gtk4::gdk::SurfaceEdge> {
-    const MARGIN: f64 = 6.0;
-    let left = x <= MARGIN;
-    let right = x >= width - MARGIN;
-    let top = y <= MARGIN;
-    let bottom = y >= height - MARGIN;
-    use gtk4::gdk::SurfaceEdge;
-    match (left, right, top, bottom) {
-        (true, _, true, _) => Some(SurfaceEdge::NorthWest),
-        (true, _, _, true) => Some(SurfaceEdge::SouthWest),
-        (_, true, true, _) => Some(SurfaceEdge::NorthEast),
-        (_, true, _, true) => Some(SurfaceEdge::SouthEast),
-        (true, _, _, _) => Some(SurfaceEdge::West),
-        (_, true, _, _) => Some(SurfaceEdge::East),
-        (_, _, true, _) => Some(SurfaceEdge::North),
-        (_, _, _, true) => Some(SurfaceEdge::South),
-        _ => None,
-    }
-}
-
-fn edge_cursor(edge: Option<gtk4::gdk::SurfaceEdge>) -> Option<&'static str> {
-    use gtk4::gdk::SurfaceEdge;
-    match edge {
-        Some(SurfaceEdge::NorthWest | SurfaceEdge::SouthEast) => Some("nwse-resize"),
-        Some(SurfaceEdge::NorthEast | SurfaceEdge::SouthWest) => Some("nesw-resize"),
-        Some(SurfaceEdge::North | SurfaceEdge::South) => Some("ns-resize"),
-        Some(SurfaceEdge::West | SurfaceEdge::East) => Some("ew-resize"),
-        _ => None,
-    }
 }
 
 thread_local! {
@@ -2609,6 +2675,74 @@ fn reorder_symbols(order: &mut Vec<String>, from: &str, to: &str) -> bool {
     };
     order.insert(insert, item);
     true
+}
+
+fn rail_button(icon: &str, tooltip: &str) -> ToggleButton {
+    let button = ToggleButton::new();
+    button.add_css_class("rail-button");
+    let image = Image::from_icon_name(icon);
+    image.set_pixel_size(18);
+    button.set_child(Some(&image));
+    button.set_tooltip_text(Some(tooltip));
+    button.set_active(false);
+    button
+}
+
+fn panel_handle(side: PanelSide, panel: &gtk4::Box, chart: &gtk4::Box) -> gtk4::Box {
+    let handle = gtk4::Box::new(Orientation::Vertical, 0);
+    handle.add_css_class("panel-handle");
+    handle.set_size_request(6, -1);
+    handle.set_cursor_from_name(Some("ew-resize"));
+    handle.set_tooltip_text(Some("Drag to resize"));
+    let line = gtk4::Box::new(Orientation::Vertical, 0);
+    line.add_css_class("panel-handle-line");
+    line.set_halign(gtk4::Align::Center);
+    line.set_size_request(1, -1);
+    line.set_vexpand(true);
+    handle.append(&line);
+
+    let start_panel = Rc::new(StdCell::new(0));
+    let start_chart = Rc::new(StdCell::new(0));
+    let gesture = gtk4::GestureDrag::new();
+    {
+        let panel = panel.clone();
+        let chart = chart.clone();
+        let start_panel = start_panel.clone();
+        let start_chart = start_chart.clone();
+        let handle_for_begin = handle.clone();
+        gesture.connect_drag_begin(move |_, _, _| {
+            start_panel.set(panel.width().max(panel.width_request()));
+            start_chart.set(chart.width());
+            handle_for_begin.add_css_class("dragging");
+        });
+    }
+    {
+        let panel = panel.clone();
+        let start_panel = start_panel.clone();
+        let start_chart = start_chart.clone();
+        let (min, max) = match side {
+            PanelSide::Left => (LEFT_PANEL_MIN, LEFT_PANEL_MAX),
+            PanelSide::Right => (RIGHT_PANEL_MIN, RIGHT_PANEL_MAX),
+        };
+        gesture.connect_drag_update(move |_, offset_x, _| {
+            let base = start_panel.get().max(min);
+            let room = (start_chart.get() - CHART_MIN_WIDTH).max(0);
+            let max_width = max.min(base + room).max(min);
+            let proposed = match side {
+                PanelSide::Left => base + offset_x as i32,
+                PanelSide::Right => base - offset_x as i32,
+            };
+            panel.set_width_request(proposed.clamp(min, max_width));
+        });
+    }
+    {
+        let handle_for_end = handle.clone();
+        gesture.connect_drag_end(move |_, _, _| {
+            handle_for_end.remove_css_class("dragging");
+        });
+    }
+    handle.add_controller(gesture);
+    handle
 }
 
 fn add_watch_row(
@@ -3233,17 +3367,8 @@ fn prompt_watchlist_name(
     validate: NameValidator,
     accept: NameAccept,
 ) {
-    let mut builder = gtk4::Window::builder()
-        .transient_for(parent)
-        .modal(true)
-        .title(title)
-        .default_width(420)
-        .default_height(180);
-    if let Some(app) = parent.application() {
-        builder = builder.application(&app);
-    }
-    let dialog = builder.build();
-    dialog.add_css_class("settings-window");
+    let frame = chrome::dialog(parent, title, 420, 240, true, true, false);
+    let dialog = frame.window.clone();
 
     let body = gtk4::Box::new(Orientation::Vertical, 10);
     body.set_margin_top(18);
@@ -3275,7 +3400,7 @@ fn prompt_watchlist_name(
     actions.append(&cancel);
     actions.append(&save);
     body.append(&actions);
-    dialog.set_child(Some(&body));
+    frame.content.append(&body);
 
     {
         let dialog = dialog.clone();
@@ -3328,17 +3453,8 @@ fn prompt_watchlist_name(
 }
 
 fn confirm_delete_watchlist(parent: &ApplicationWindow, name: &str, on_confirm: Rc<dyn Fn()>) {
-    let mut builder = gtk4::Window::builder()
-        .transient_for(parent)
-        .modal(true)
-        .title("Delete watchlist")
-        .default_width(420)
-        .default_height(180);
-    if let Some(app) = parent.application() {
-        builder = builder.application(&app);
-    }
-    let dialog = builder.build();
-    dialog.add_css_class("settings-window");
+    let frame = chrome::dialog(parent, "Delete watchlist", 420, 240, true, true, false);
+    let dialog = frame.window.clone();
 
     let body = gtk4::Box::new(Orientation::Vertical, 10);
     body.set_margin_top(18);
@@ -3368,7 +3484,7 @@ fn confirm_delete_watchlist(parent: &ApplicationWindow, name: &str, on_confirm: 
     actions.append(&cancel);
     actions.append(&delete);
     body.append(&actions);
-    dialog.set_child(Some(&body));
+    frame.content.append(&body);
 
     {
         let dialog = dialog.clone();
@@ -3465,6 +3581,7 @@ fn apply_symbol(
     });
     drop(st);
     symbol_label.set_text(&symbol);
+    symbol_label.set_tooltip_text(Some(&symbol));
     chart.queue_draw();
     persist(options, state);
 }
@@ -3803,17 +3920,8 @@ fn open_custom_range(
         _ => (today - chrono::Duration::days(30), today),
     };
 
-    let mut builder = gtk4::Window::builder()
-        .transient_for(parent)
-        .modal(true)
-        .title("Custom equity range")
-        .default_width(680)
-        .default_height(380);
-    if let Some(app) = parent.application() {
-        builder = builder.application(&app);
-    }
-    let dialog = builder.build();
-    dialog.add_css_class("settings-window");
+    let frame = chrome::dialog(parent, "Custom equity range", 680, 420, true, true, false);
+    let dialog = frame.window.clone();
 
     let body = gtk4::Box::new(Orientation::Vertical, 12);
     body.set_margin_top(18);
@@ -3857,7 +3965,7 @@ fn open_custom_range(
     actions.append(&cancel);
     actions.append(&apply);
     body.append(&actions);
-    dialog.set_child(Some(&body));
+    frame.content.append(&body);
 
     {
         let dialog = dialog.clone();
@@ -4290,6 +4398,7 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
         Update::Loading { symbol, timeframe } => {
             state.borrow_mut().loading = true;
             ui.symbol_label.set_text(&symbol);
+            ui.symbol_label.set_tooltip_text(Some(&symbol));
             ui.status
                 .set_text(&format!("Loading {symbol} {}…", timeframe.as_api()));
             ui.chart.queue_draw();
@@ -4470,10 +4579,15 @@ fn update_snapshot(ui: &Ui, snapshot: &Snapshot) {
 
     fill_positions(&ui.positions_list, &snapshot.positions);
     ui.positions_tab
-        .set_label(&format!("Positions ({})", snapshot.positions.len()));
+        .set_tooltip_text(Some(&format!("Positions ({})", snapshot.positions.len())));
     fill_orders(&ui.orders_list, &snapshot.orders);
     ui.orders_tab
-        .set_label(&format!("Orders ({})", snapshot.orders.len()));
+        .set_tooltip_text(Some(&format!("Orders ({})", snapshot.orders.len())));
+    let (title, count) = match ui.table_tab.get() {
+        TableTab::Positions => ("POSITIONS", snapshot.positions.len()),
+        TableTab::Orders => ("ORDERS", snapshot.orders.len()),
+    };
+    ui.table_title.set_text(&format!("{title} ({count})"));
 }
 
 fn money(value: Option<Decimal>) -> String {
@@ -4819,16 +4933,16 @@ fn format_qty(value: Decimal) -> String {
 }
 
 fn open_table_reference(parent: &ApplicationWindow, state: &Rc<RefCell<AppState>>) {
-    let mut builder = gtk4::Window::builder()
-        .transient_for(parent)
-        .title("Positions and orders")
-        .default_width(1060)
-        .default_height(580);
-    if let Some(app) = parent.application() {
-        builder = builder.application(&app);
-    }
-    let dialog = builder.build();
-    dialog.add_css_class("settings-window");
+    let frame = chrome::dialog(
+        parent,
+        "Positions and orders",
+        1060,
+        620,
+        true,
+        false,
+        false,
+    );
+    let dialog = frame.window.clone();
 
     let (positions_page, positions_list) = table_page(&position_columns_full());
     let (orders_page, orders_list) = table_page(&order_columns_full());
@@ -4865,29 +4979,8 @@ fn open_table_reference(parent: &ApplicationWindow, state: &Rc<RefCell<AppState>
     tabs.append(&positions_tab);
     tabs.append(&orders_tab);
 
-    let title = Label::new(Some("PORTFOLIO DETAIL"));
-    title.add_css_class("sidebar-heading");
-    title.set_xalign(0.0);
-    title.set_hexpand(true);
-    let close = Button::with_label("Close");
-    {
-        let dialog = dialog.clone();
-        close.connect_clicked(move |_| dialog.close());
-    }
-    let header = gtk4::Box::new(Orientation::Horizontal, 8);
-    header.add_css_class("table-reference-header");
-    header.set_margin_top(10);
-    header.set_margin_bottom(8);
-    header.set_margin_start(14);
-    header.set_margin_end(14);
-    header.append(&title);
-    header.append(&close);
-
-    let body = gtk4::Box::new(Orientation::Vertical, 0);
-    body.append(&header);
-    body.append(&tabs);
-    body.append(&stack);
-    dialog.set_child(Some(&body));
+    frame.content.append(&tabs);
+    frame.content.append(&stack);
 
     {
         let state = state.borrow();

@@ -1,7 +1,9 @@
 # Watchlists
 
-Watchlists live in the right-hand panel. Every named list is shown as its own
-section, so several lists can be visible at once.
+Watchlists live in the right-hand pane. Every named list is shown as its own
+section, so several lists can be visible at once. The pane starts collapsed;
+open it with the starred icon in the right rail. See
+[`docs/layout.md`](layout.md) for pane resizing and window chrome.
 
 ## Adding and removing symbols
 

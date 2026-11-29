@@ -3,7 +3,7 @@
 A native Alpaca trading dashboard built as a headless core plus thin shells.
 Linux-first, Rust, GTK4, no webview.
 
-**Status: v0.13.0.** Read-only by construction — there is no order-submission code
+**Status: v0.14.0.** Read-only by construction — there is no order-submission code
 in this workspace. Authentication (API keys or paper OAuth), REST reads,
 websocket smoke tests, a native candlestick chart, desktop sign-in, and an
 end-to-end access check are implemented.
@@ -34,8 +34,8 @@ Prebuilt Linux tarballs are published on
 
 ```bash
 # download both files from the release first
-sha256sum -c alpacanvas-0.13.0-x86_64-linux.tar.gz.sha256
-tar -xzf alpacanvas-0.13.0-x86_64-linux.tar.gz
+sha256sum -c alpacanvas-0.14.0-x86_64-linux.tar.gz.sha256
+tar -xzf alpacanvas-0.14.0-x86_64-linux.tar.gz
 cd alpacanvas
 ./install.sh
 alpa
@@ -115,9 +115,16 @@ On a headless machine, bare `alpa` prints the command list instead.
 
 - Borderless window with a custom title bar and window controls
 - Set `ALPA_NATIVE_DECORATIONS=1` to use the desktop's native title bar
+- The same borderless custom chrome is used for Settings, About, price alerts,
+  sign-in, prompts, and the full positions/orders window
+- Collapsible positions/orders and watchlist panes with fixed vertical rails.
+  Both start collapsed; click a rail icon to open a pane
+- Drag the pane divider to resize a side pane. The chart shrinks first and the
+  panels keep their width instead of being clipped (see
+  [`docs/layout.md`](docs/layout.md))
 - Sign in from the title bar with API keys or browser OAuth
-- Multiple named watchlists in a right-hand panel of sections; each list has
-  a **+** button that appends the current chart symbol
+- Multiple named watchlists in the right-hand pane; each list has a **+**
+  button that appends the current chart symbol
 - Watchlist rows show last price and daily change
 - Drag watchlist rows to reorder within a list; press Delete or right-click to
   remove (see [`docs/watchlists.md`](docs/watchlists.md))

@@ -27,6 +27,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.14.0" date="2026-11-29">
+      <description>
+        <p>Add collapsible positions/orders and watchlist panes with fixed vertical rail selectors, draggable pane widths, chart-first resizing, a slim table header, and shared borderless chrome for all secondary windows.</p>
+      </description>
+    </release>
     <release version="0.13.0" date="2026-11-29">
       <description>
         <p>Add multiple named watchlists in a right-hand panel, move positions and orders to a compact left-hand table with a full detail window, make symbol search load charts without changing watchlists, and size the autocomplete popup from the visible results.</p>

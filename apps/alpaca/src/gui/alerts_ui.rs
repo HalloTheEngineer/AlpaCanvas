@@ -1,7 +1,7 @@
 //! Price-alert dialog and notification handling.
 
 use super::alerts::{self, AlertCondition, AlertEvent};
-use super::AppState;
+use super::{chrome, AppState};
 use alpa_client::ResolveOptions;
 use chrono::Utc;
 use gtk4::gio::prelude::ApplicationExt as _;
@@ -103,17 +103,8 @@ fn send_notification(app: &gtk4::Application, id: &str, title: &str, body: &str)
 }
 
 pub fn open(parent: &ApplicationWindow, state: &Rc<RefCell<AppState>>, options: &ResolveOptions) {
-    let mut builder = gtk4::Window::builder()
-        .transient_for(parent)
-        .modal(true)
-        .title("Price alerts")
-        .default_width(560)
-        .default_height(640);
-    if let Some(app) = parent.application() {
-        builder = builder.application(&app);
-    }
-    let dialog = builder.build();
-    dialog.add_css_class("settings-window");
+    let frame = chrome::dialog(parent, "Price alerts", 560, 680, true, true, false);
+    let dialog = frame.window.clone();
 
     let body = gtk4::Box::new(Orientation::Vertical, 10);
     body.add_css_class("settings-body");
@@ -196,7 +187,7 @@ pub fn open(parent: &ApplicationWindow, state: &Rc<RefCell<AppState>>, options: 
     test_status.set_xalign(0.0);
     test_status.set_visible(false);
     body.append(&test_status);
-    dialog.set_child(Some(&body));
+    frame.content.append(&body);
 
     {
         let dialog = dialog.clone();

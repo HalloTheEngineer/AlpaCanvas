@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.14.0 — 2026-11-29
+
+### Added
+
+- Collapsible positions/orders and watchlist panes with fixed vertical rails
+  on the left and right window sides. Both panes start collapsed.
+- Vertical rail selectors for Positions, Orders, and Watchlists. The left rail
+  switches tabs without a horizontal tab header.
+- Draggable pane dividers with minimum widths and chart-first shrinking.
+- A slim left-panel header with the active table name, row count, and the
+  **Full** reference button.
+- Shared borderless chrome for every secondary window, including Settings,
+  About, price alerts, sign-in, custom range, the full positions/orders window,
+  and watchlist prompts.
+
+### Changed
+
+- The chart viewport now absorbs window resizing before side panes are
+  affected. Side panes keep their width and the window minimum grows instead
+  of clipping them.
+- The chart toolbar uses shorter timeframe labels and compact controls so the
+  chart can shrink cleanly.
+- Sign-in uses the shared custom titlebar instead of a native header.
+- `ALPA_NATIVE_DECORATIONS=1` now applies to dialogs and secondary windows as
+  well as the main window.
+- Pane widths and open/collapsed state are session-only; every launch starts
+  with both panes collapsed.
+
 ## 0.13.0 — 2026-11-29
 
 ### Added

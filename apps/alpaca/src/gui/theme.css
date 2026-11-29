@@ -121,15 +121,6 @@ stackswitcher button {
     padding: 4px 14px;
 }
 
-.auth-header {
-    min-height: 48px;
-    padding: 4px 8px;
-}
-
-.auth-close {
-    margin: 4px;
-}
-
 .auth-actions {
     margin-top: 8px;
 }
@@ -392,9 +383,88 @@ list.navigation-sidebar {
     background-image: none;
 }
 
+.main-shell {
+    background-color: @bg;
+}
+
+.side-rail {
+    background-color: @panel;
+    padding: 8px 4px;
+}
+
+.side-rail-left {
+    border-right: 1px solid @border;
+}
+
+.side-rail-right {
+    border-left: 1px solid @border;
+}
+
+.rail-button {
+    min-width: 28px;
+    min-height: 32px;
+    padding: 4px;
+    border: none;
+    border-radius: 8px;
+    background-color: transparent;
+    background-image: none;
+    box-shadow: none;
+}
+
+.rail-button:hover {
+    background-color: alpha(white, 0.06);
+}
+
+.rail-button:checked,
+.rail-button:checked:hover {
+    background-color: alpha(@accent, 0.16);
+    color: @accent;
+}
+
+.panel-header {
+    background-color: @panel;
+    border-bottom: 1px solid @border;
+    padding: 6px 8px 6px 12px;
+}
+
+.panel-title {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: @muted;
+}
+
+.panel-handle {
+    background-color: transparent;
+}
+
+.panel-handle-line {
+    background-color: @border;
+}
+
+.panel-handle:hover .panel-handle-line,
+.panel-handle.dragging .panel-handle-line {
+    background-color: @accent;
+}
+
+.dialog-root {
+    background-color: @bg;
+}
+
+.dialog-titlebar {
+    background-color: @bg;
+    border-bottom: 1px solid @border;
+    padding: 6px 8px 6px 10px;
+}
+
+.dialog-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: @text;
+}
+
 .watch-panel {
     background-color: @panel;
-    border-left: 1px solid @border;
 }
 
 .watch-panel-header {
@@ -594,7 +664,7 @@ button.tf {
     background-image: none;
     border: 1px solid transparent;
     min-height: 26px;
-    padding: 2px 9px;
+    padding: 2px 6px;
 }
 
 button.tf:hover {

@@ -1,20 +1,12 @@
 //! About panel and credits.
 
+use super::chrome;
 use gtk4::prelude::*;
-use gtk4::{glib, ApplicationWindow, Button, Image, Label, LinkButton, Orientation};
+use gtk4::{glib, ApplicationWindow, Image, Label, LinkButton, Orientation};
 
 pub fn open(parent: &ApplicationWindow) {
-    let mut builder = gtk4::Window::builder()
-        .transient_for(parent)
-        .modal(true)
-        .title("About AlpaCanvas")
-        .default_width(460)
-        .default_height(560);
-    if let Some(app) = parent.application() {
-        builder = builder.application(&app);
-    }
-    let dialog = builder.build();
-    dialog.add_css_class("settings-window");
+    let frame = chrome::dialog(parent, "About AlpaCanvas", 460, 600, true, true, false);
+    let dialog = frame.window.clone();
 
     let body = gtk4::Box::new(Orientation::Vertical, 12);
     body.add_css_class("settings-body");
@@ -79,16 +71,8 @@ pub fn open(parent: &ApplicationWindow) {
         "MIT License",
     ));
     body.append(&links);
+    frame.content.append(&body);
 
-    let close = Button::with_label("Close");
-    close.set_halign(gtk4::Align::End);
-    body.append(&close);
-    dialog.set_child(Some(&body));
-
-    {
-        let dialog = dialog.clone();
-        close.connect_clicked(move |_| dialog.close());
-    }
     {
         let dialog_for_keys = dialog.clone();
         let keys = gtk4::EventControllerKey::new();
