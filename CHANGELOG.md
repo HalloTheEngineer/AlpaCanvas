@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.0 — 2026-11-29
+
+### Added
+
+- Local one-shot price alerts for watchlist symbols, with above/below
+  conditions.
+- Alert dialog with active and triggered lists, desktop notifications,
+  status-bar feedback, and history clearing.
+- Alerts and the last 50 triggers persist in `alerts.toml`.
+- `A` opens the alert dialog.
+
 ## 0.8.0 — 2026-11-29
 
 ### Added

@@ -1,5 +1,7 @@
 //! GTK4 desktop shell: watchlist, account strip, and candlestick chart.
 
+mod alerts;
+mod alerts_ui;
 mod chart_widget;
 mod drawings;
 pub mod engine;
@@ -7,6 +9,7 @@ mod equity_widget;
 mod login;
 mod state;
 
+use self::alerts::AlertStore;
 use self::drawings::{Drawing, DrawingDraft, DrawingDrag, DrawingStore, DrawingTool};
 use self::engine::{Command, Snapshot, StreamState, Update};
 use self::state as ui_state;
@@ -51,6 +54,7 @@ pub struct AppState {
     pub hover: Option<(f64, f64)>,
     pub measure: Option<MeasureState>,
     pub drawings: DrawingStore,
+    pub alerts: AlertStore,
     pub drawing_tool: DrawingTool,
     pub drawing_draft: Option<DrawingDraft>,
     pub drawing_drag: Option<DrawingDrag>,
@@ -111,6 +115,7 @@ struct Ui {
     rows: Rc<RefCell<HashMap<String, WatchRow>>>,
     order: Rc<RefCell<Vec<String>>>,
     performance: PerformanceWidgets,
+    options: ResolveOptions,
 }
 
 #[derive(Clone)]
@@ -175,6 +180,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
 
     let login_options = resolve.clone();
     let drawings = drawings::load(&login_options);
+    let alerts = alerts::load(&login_options);
     let (updates, commands) = engine::spawn(
         resolve,
         initial_symbol.clone(),
@@ -191,6 +197,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         hover: None,
         measure: None,
         drawings,
+        alerts,
         drawing_tool: DrawingTool::Cursor,
         drawing_draft: None,
         drawing_drag: None,
@@ -277,6 +284,10 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     refresh.add_css_class("toolbar-button");
     refresh.set_tooltip_text(Some("Refresh now"));
 
+    let alerts_button = Button::from_icon_name("alarm-symbolic");
+    alerts_button.add_css_class("toolbar-button");
+    alerts_button.set_tooltip_text(Some("Price alerts"));
+
     let sign_in = Button::from_icon_name("dialog-password-symbolic");
     sign_in.add_css_class("toolbar-button");
     sign_in.set_tooltip_text(Some("Sign in or switch account"));
@@ -307,6 +318,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     topbar.append(&badge);
     topbar.append(&search);
     topbar.append(&refresh);
+    topbar.append(&alerts_button);
     topbar.append(&settings_button);
     topbar.append(&sign_in);
 
@@ -371,6 +383,16 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     watch.add_css_class("navigation-sidebar");
     let rows: Rc<RefCell<HashMap<String, WatchRow>>> = Rc::new(RefCell::new(HashMap::new()));
     let order: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(Vec::new()));
+
+    {
+        let st = state.clone();
+        let parent = window.clone();
+        let options = login_options.clone();
+        let order = order.clone();
+        alerts_button.connect_clicked(move |_| {
+            alerts_ui::open(&parent, &st, &options, &order);
+        });
+    }
 
     let remove_row: RemoveWatch = Rc::new({
         let watch = watch.clone();
@@ -1448,6 +1470,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         rows: rows.clone(),
         order: order.clone(),
         performance,
+        options: login_options.clone(),
     };
 
     let state_for_updates = state.clone();
@@ -1516,6 +1539,16 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
             }
             if text_focus {
                 return glib::Propagation::Proceed;
+            }
+
+            if key == gtk4::gdk::Key::a || key == gtk4::gdk::Key::A {
+                alerts_ui::open(
+                    &window_for_keys,
+                    &state_for_keys,
+                    &options_for_keys,
+                    &order_for_keys,
+                );
+                return glib::Propagation::Stop;
             }
 
             let tool = match key {
@@ -3017,6 +3050,9 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
             }
             if let Some((price, change)) = quote {
                 set_watch_quote(&ui.rows, &symbol, price, change);
+                if let Some(price) = price {
+                    alerts_ui::check(ui, state, &symbol, alpa_chart::to_f64(price));
+                }
             }
         }
         Update::WatchQuote {
@@ -3025,6 +3061,9 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
             change_pct,
         } => {
             set_watch_quote(&ui.rows, &symbol, price, change_pct);
+            if let Some(price) = price {
+                alerts_ui::check(ui, state, &symbol, alpa_chart::to_f64(price));
+            }
         }
         Update::Snapshot(snapshot) => {
             update_snapshot(ui, &snapshot);
@@ -3050,6 +3089,7 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
                 }
             }
             drop(state);
+            alerts_ui::check(ui, &state_rc, &symbol, alpa_chart::to_f64(price));
             ui.chart.queue_draw();
         }
         Update::LiveBar { symbol, bar } => {

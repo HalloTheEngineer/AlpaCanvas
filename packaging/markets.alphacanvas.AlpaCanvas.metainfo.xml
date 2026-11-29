@@ -27,6 +27,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.0" date="2026-11-29">
+      <description>
+        <p>Add local one-shot price alerts for watchlist symbols with desktop notifications, status-bar feedback, persistent history, and an alert manager dialog.</p>
+      </description>
+    </release>
     <release version="0.8.0" date="2026-11-29">
       <description>
         <p>Add persistent price-chart drawings: horizontal lines, trendlines, rectangles, and Fibonacci retracements with selection, move, delete, and undo/redo.</p>
