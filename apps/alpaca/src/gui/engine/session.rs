@@ -11,7 +11,9 @@ use super::types::{
     CachedBenchmark, CachedSeries, Command, Outcome, RefreshTarget, Snapshot, Step, StreamState,
     Update, BASE_TICK_SECS, INVALID_SYMBOL_SECS,
 };
-use alpa_client::{AlpacaClient, AssetCache, BarKey, BarsCache, CachedEquity, EquityCache};
+use alpa_client::{
+    AlpacaClient, AssetCache, BarKey, BarsCache, CachedEquity, EquityCache, NetworkTap,
+};
 use alpa_domain::{Adjustment, EquityRange, Feed, IntradayReporting, Market, Timeframe};
 use async_channel::{Receiver, Sender};
 use chrono::{TimeDelta, Utc};
@@ -30,6 +32,7 @@ pub(super) async fn session(
     initial_refresh_secs: u64,
     initial_account_refresh_secs: u64,
     initial_quote_refresh_secs: u64,
+    network: &NetworkTap,
 ) -> Outcome {
     let mut symbol = initial_symbol;
     let mut timeframe = initial_timeframe;
@@ -43,6 +46,7 @@ pub(super) async fn session(
     let mut invalid_symbols: HashMap<String, Instant> = HashMap::new();
     let mut symbol_ok = true;
     let mut streams = StreamSet::default();
+    streams.set_network(network.clone());
     let mut snapshot = Snapshot::default();
     let mut position_symbols: Vec<String> = Vec::new();
     let mut market_open = true;
@@ -88,8 +92,9 @@ pub(super) async fn session(
         if stale {
             let auth = client.auth().clone();
             let updates = updates.clone();
+            let network = network.clone();
             tokio::spawn(async move {
-                let Ok(worker) = AlpacaClient::new(auth) else {
+                let Ok(worker) = AlpacaClient::with_network(auth, network.clone()) else {
                     return;
                 };
                 match worker.assets().await {

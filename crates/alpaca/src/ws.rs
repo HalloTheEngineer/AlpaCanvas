@@ -3,6 +3,7 @@
 use crate::{
     auth::Auth,
     error::{Error, Result},
+    network::NetworkTap,
 };
 use alpa_domain::{Feed, Market};
 use chrono::{DateTime, Utc};
@@ -89,6 +90,29 @@ pub enum StreamEvent {
 }
 
 impl StreamEvent {
+    pub(crate) fn network_kind(&self) -> &'static str {
+        match self {
+            Self::Connected => "connected",
+            Self::Authenticated => "authenticated",
+            Self::Subscription { .. } => "subscription",
+            Self::Trade { .. } => "trade",
+            Self::Quote { .. } => "quote",
+            Self::Bar { .. } => "bar",
+            Self::Reconnecting { .. } => "reconnecting",
+            Self::Error(_) => "error",
+            Self::Other(_) => "other",
+        }
+    }
+
+    pub(crate) fn network_symbol(&self) -> Option<&str> {
+        match self {
+            Self::Trade { symbol, .. } | Self::Quote { symbol, .. } | Self::Bar { symbol, .. } => {
+                Some(symbol)
+            }
+            _ => None,
+        }
+    }
+
     /// True for frames that carry market data (and therefore count toward
     /// `alpa watch --count`).
     pub fn is_data(&self) -> bool {
@@ -103,6 +127,7 @@ pub struct MarketStream {
     auth: Auth,
     market: Market,
     feed: Feed,
+    network: NetworkTap,
 }
 
 impl MarketStream {
@@ -111,7 +136,13 @@ impl MarketStream {
             auth,
             market: Market::Equity,
             feed: Feed::Iex,
+            network: NetworkTap::default(),
         }
+    }
+
+    pub fn with_network(mut self, network: NetworkTap) -> Self {
+        self.network = network;
+        self
     }
 
     pub fn with_market(mut self, market: Market) -> Self {
@@ -137,6 +168,8 @@ impl MarketStream {
         // Fail before opening a socket if the credential cannot stream, but tell
         // the UI why instead of leaving it stuck on "connecting".
         if let Err(error) = self.auth.market_auth_message() {
+            self.network
+                .ws_error(self.market.as_str(), &error.to_string());
             let _ = tx.send(StreamEvent::Error(error.to_string())).await;
             return Err(error);
         }
@@ -149,6 +182,8 @@ impl MarketStream {
             match self.run_once(&subscriptions, &tx).await {
                 Ok(()) => return Ok(()),
                 Err(error) => {
+                    self.network
+                        .ws_error(self.market.as_str(), &error.to_string());
                     // Auth and permission failures are permanent; retrying just
                     // hides the real problem behind minutes of backoff.
                     if matches!(error, Error::OAuthStream)
@@ -178,11 +213,21 @@ impl MarketStream {
         tx: &tokio::sync::mpsc::Sender<StreamEvent>,
     ) -> Result<()> {
         let url = self.auth.market_data_ws_url_for(self.market, self.feed);
-        let (mut socket, _) = connect_async(&url)
-            .await
-            .map_err(|e| Error::Ws(format!("connecting to {url}: {e}")))?;
+        self.network
+            .ws_connect(self.market.as_str(), self.feed.as_api(), &url);
+        let (mut socket, _) = match connect_async(&url).await {
+            Ok(socket) => socket,
+            Err(error) => {
+                let message = format!("connecting to {url}: {error}");
+                self.network.ws_error(self.market.as_str(), &message);
+                return Err(Error::Ws(message));
+            }
+        };
 
-        send_json(&mut socket, &self.auth.market_auth_message()?).await?;
+        let auth_message = self.auth.market_auth_message()?;
+        self.network
+            .ws_send("auth", None, "{\"action\":\"auth\",\"redacted\":true}");
+        send_json(&mut socket, &auth_message).await?;
 
         let mut subscribed = false;
         loop {
@@ -193,9 +238,20 @@ impl MarketStream {
 
             match frame {
                 Message::Text(text) => {
-                    for event in parse_frames(text.as_str()) {
+                    let parsed = parse_frames(text.as_str());
+                    if let Some(first) = parsed.first() {
+                        self.network.ws_receive(
+                            first.network_kind(),
+                            first.network_symbol(),
+                            text.as_str(),
+                        );
+                    }
+                    for event in parsed {
                         if matches!(&event, StreamEvent::Authenticated) && !subscribed {
-                            send_json(&mut socket, &subscriptions.to_json()).await?;
+                            let subscribe = subscriptions.to_json();
+                            self.network
+                                .ws_send("subscribe", None, &subscribe.to_string());
+                            send_json(&mut socket, &subscribe).await?;
                             subscribed = true;
                         }
                         if let StreamEvent::Error(message) = &event {
@@ -210,13 +266,20 @@ impl MarketStream {
                     }
                 }
                 Message::Ping(payload) => {
+                    self.network.ws_send("pong", None, "");
                     socket
                         .send(Message::Pong(payload))
                         .await
                         .map_err(|e| Error::Ws(e.to_string()))?;
                 }
-                Message::Close(_) => {
-                    return Err(Error::Ws("server closed the connection".into()));
+                Message::Close(frame) => {
+                    let message = frame
+                        .as_ref()
+                        .map(|frame| frame.reason.to_string())
+                        .filter(|reason| !reason.is_empty())
+                        .unwrap_or_else(|| "server closed the connection".to_string());
+                    self.network.ws_error(self.market.as_str(), &message);
+                    return Err(Error::Ws(message));
                 }
                 _ => {}
             }

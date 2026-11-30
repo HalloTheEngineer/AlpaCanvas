@@ -8,6 +8,7 @@ mod chart_controls;
 mod chart_widget;
 mod chrome;
 mod custom_range;
+mod developer;
 mod drawing_actions;
 mod drawings;
 pub mod engine;
@@ -33,7 +34,7 @@ mod watchlist;
 mod watchlist_dialogs;
 mod widgets;
 use self::alerts::AlertStore;
-pub use self::app::{GuiOptions, MeasureState, QuoteState};
+pub use self::app::{AppState, GuiOptions, MeasureState, QuoteState};
 use self::app::{
     MoveWatch, NameAccept, NameValidator, OpenRightSlot, RemoveWatch, WatchRows, CHART_MIN_WIDTH,
     LEFT_PANEL_DEFAULT, PANED_HANDLE_WIDTH, RAIL_WIDTH, RIGHT_PANEL_DEFAULT,
@@ -74,56 +75,6 @@ use std::cell::{Cell as StdCell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
-pub struct AppState {
-    pub selected: String,
-    pub watchlists: Vec<ui_state::Watchlist>,
-    pub timeframe: Timeframe,
-    pub assets: Vec<Asset>,
-    pub positions: Vec<Position>,
-    pub orders: Vec<Order>,
-    pub positions_visible: bool,
-    pub bars: HashMap<(String, Timeframe), Vec<Bar>>,
-    pub quotes: HashMap<String, QuoteState>,
-    pub dirty_quotes: HashSet<String>,
-    pub visible: usize,
-    pub offset: usize,
-    pub hover: Option<(f64, f64)>,
-    pub measure: Option<MeasureState>,
-    pub drawings: DrawingStore,
-    pub alerts: AlertStore,
-    pub drawing_tool: DrawingTool,
-    pub drawing_draft: Option<DrawingDraft>,
-    pub drawing_drag: Option<DrawingDrag>,
-    pub selected_drawing: Option<usize>,
-    pub drawing_undo: Vec<Vec<Drawing>>,
-    pub drawing_redo: Vec<Vec<Drawing>>,
-    pub commands: async_channel::Sender<Command>,
-    pub status: String,
-    pub loading: bool,
-    pub feed: Feed,
-    pub refresh_secs: u64,
-    pub account_refresh_secs: u64,
-    pub quote_refresh_secs: u64,
-    pub auto_scale: bool,
-    pub price_range: Option<(f64, f64)>,
-    pub equity_stream: StreamState,
-    pub crypto_stream: StreamState,
-    pub view: ui_state::ChartView,
-    pub equity_range: EquityRange,
-    pub equity_adjust_cashflows: bool,
-    pub equity_extended_hours: bool,
-    pub text_scale: u16,
-    pub equity_show_stats: bool,
-    pub equity_percent_view: bool,
-    pub equity_benchmark: bool,
-    pub equity: Option<PortfolioHistory>,
-    pub benchmark: Option<BenchmarkSeries>,
-    pub benchmark_loading: bool,
-    pub benchmark_error: Option<String>,
-    pub equity_loading: bool,
-    pub equity_error: Option<String>,
-    pub equity_hover: Option<(f64, f64)>,
-}
 
 #[derive(Clone)]
 struct WatchRow {
@@ -220,6 +171,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         .unwrap_or_default();
     let drawings = drawings::load(&login_options);
     let alerts = alerts::load(&login_options);
+    let network = std::sync::Arc::new(alpa_client::NetworkMonitor::new());
     let (updates, commands) = engine::spawn(
         resolve,
         initial_symbol.clone(),
@@ -228,6 +180,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         ui_state.refresh_secs,
         ui_state.account_refresh_secs,
         ui_state.quote_refresh_secs,
+        network.tap(),
     );
     let next_watch_id = ui_state
         .watchlists
@@ -237,6 +190,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         .unwrap_or(0);
     let state = Rc::new(RefCell::new(AppState {
         selected: initial_symbol.clone(),
+        network: network.clone(),
         watchlists: ui_state.watchlists.clone(),
         timeframe: initial_timeframe,
         assets,
@@ -330,6 +284,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         alerts_button,
         sign_in,
         settings_button,
+        devtools_button,
     } = topbar::build_topbar(
         &window,
         borderless,
@@ -502,6 +457,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         &search,
         &sign_in,
         &settings_button,
+        &devtools_button,
     );
     let key_chart = chart.clone();
     let key_equity_chart = equity_chart.clone();
@@ -626,6 +582,9 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
                 } else {
                     equity_view_for_keys.set_active(true);
                 }
+                return glib::Propagation::Stop;
+            }
+            if developer::shortcut(&window_for_keys, &state_for_keys, key, ctrl, shift) {
                 return glib::Propagation::Stop;
             }
             if text_focus {
@@ -787,6 +746,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     }
 
     window.present();
+    developer::maybe_open_on_startup(&window, &state);
     {
         let focus_watch = focus_watch.clone();
         glib::idle_add_local_once(move || focus_watch());

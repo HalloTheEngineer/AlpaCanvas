@@ -1,7 +1,7 @@
 //! Market-data stream lifecycle and subscription management.
 
 use super::types::{StreamState, Update};
-use alpa_client::{Auth, MarketStream, MarketSubscriptions, StreamEvent};
+use alpa_client::{Auth, MarketStream, MarketSubscriptions, NetworkTap, StreamEvent};
 use alpa_domain::{Bar, Feed, Market};
 use async_channel::Sender;
 use chrono::Utc;
@@ -33,9 +33,14 @@ const MAX_STREAM_SYMBOLS: usize = 30;
 #[derive(Default)]
 pub(super) struct StreamSet {
     handles: Vec<StreamHandle>,
+    network: NetworkTap,
 }
 
 impl StreamSet {
+    pub(super) fn set_network(&mut self, network: NetworkTap) {
+        self.network = network;
+    }
+
     pub(super) fn abort(&mut self) {
         for handle in self.handles.drain(..) {
             handle.abort();
@@ -86,6 +91,7 @@ impl StreamSet {
             }
             self.handles.push(start_stream(
                 auth.clone(),
+                self.network.clone(),
                 market,
                 trades,
                 bars,
@@ -118,6 +124,7 @@ pub(super) fn any_crypto(symbol: &str, watchlist: &[String]) -> bool {
 
 fn start_stream(
     auth: Auth,
+    network: NetworkTap,
     market: Market,
     trades: Vec<String>,
     bars: Vec<String>,
@@ -133,7 +140,10 @@ fn start_stream(
         bars,
         quotes: Vec::new(),
     };
-    let stream = MarketStream::new(auth).with_market(market).with_feed(feed);
+    let stream = MarketStream::new(auth)
+        .with_network(network)
+        .with_market(market)
+        .with_feed(feed);
     let stream_task = tokio::spawn(async move {
         let _ = stream.run(subscriptions, tx).await;
     });

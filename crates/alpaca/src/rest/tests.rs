@@ -705,6 +705,62 @@ connection: close
         .any(|asset| asset.symbol == "BTC/USD" && asset.asset_class == "crypto"));
 }
 
+#[tokio::test]
+async fn network_monitor_captures_http_request_and_response() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let mut buffer = vec![0u8; 8192];
+        let _ = socket.read(&mut buffer).await.unwrap();
+        let body = r#"{"id":"test-account"}"#;
+        let response = format!(
+            "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
+            body.len(),
+            body
+        );
+        socket.write_all(response.as_bytes()).await.unwrap();
+    });
+
+    let monitor = std::sync::Arc::new(crate::network::NetworkMonitor::new());
+    let auth = Auth::from_credentials(
+        "test",
+        false,
+        Credentials::ApiKey {
+            key: SecretString::new("PK"),
+            secret: SecretString::new("SECRET"),
+        },
+        AuthSource::ProfileApiKey,
+        &EnvSnapshot {
+            base_url: Some(format!("http://{address}")),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let client = AlpacaClient::with_network(auth, monitor.tap()).unwrap();
+    client.account().await.unwrap();
+    server.await.unwrap();
+
+    let snapshot = monitor.snapshot();
+    assert_eq!(snapshot.stats.http_requests, 1);
+    assert_eq!(snapshot.events.len(), 2);
+    assert!(snapshot.events.iter().any(|event| {
+        event.kind == "response"
+            && event.status == Some(200)
+            && event
+                .preview
+                .as_deref()
+                .is_some_and(|preview| preview.contains("test-account"))
+    }));
+    assert!(snapshot
+        .events
+        .iter()
+        .all(|event| !event.detail().contains("SECRET")));
+}
+
 #[test]
 fn backoff_honors_retry_after() {
     assert_eq!(

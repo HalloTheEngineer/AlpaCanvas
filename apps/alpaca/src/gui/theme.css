@@ -611,6 +611,23 @@ list.navigation-sidebar row.watch-row:selected .watch-change {
     color: @muted;
 }
 
+.developer-notebook > header {
+    background-color: @panel;
+    border-bottom: 1px solid @border;
+}
+
+.developer-notebook > header tabs > tab {
+    padding: 6px 12px;
+    color: @muted;
+    background-color: transparent;
+}
+
+.developer-notebook > header tabs > tab:checked {
+    color: @text;
+    background-color: alpha(@accent, 0.12);
+    border-bottom: 2px solid @accent;
+}
+
 .chart-hint {
     font-size: 10px;
     color: @muted;

@@ -9,6 +9,7 @@ pub mod cache;
 pub mod config;
 pub mod equity_cache;
 pub mod error;
+pub mod network;
 pub mod oauth;
 pub mod rest;
 pub mod secrets;
@@ -20,6 +21,10 @@ pub use cache::{BarKey, BarsCache, CachedBars};
 pub use config::{CredentialKind, GlobalConfig, Paths, ProfileMeta};
 pub use equity_cache::{CachedEquity, EquityCache, EquityScope};
 pub use error::{Error, Result};
+pub use network::{
+    NetworkDirection, NetworkEvent, NetworkMonitor, NetworkSnapshot, NetworkSource, NetworkStats,
+    NetworkTap,
+};
 pub use oauth::{CancelToken, OAuthConfig, OAuthLoginOptions, OAuthToken};
 pub use rest::{AlpacaClient, BarsQuery, QuoteSnapshot};
 pub use secrets::{

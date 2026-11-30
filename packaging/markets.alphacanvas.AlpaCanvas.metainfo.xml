@@ -27,6 +27,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.18.0" date="2026-11-30">
+      <description>
+        <p>Add an always-on developer network panel with sanitized HTTP and WebSocket traffic, latency and throughput metrics, filters, pause/clear, and JSONL export.</p>
+      </description>
+    </release>
     <release version="0.17.0" date="2026-11-30">
       <description>
         <p>Restructure the largest GUI, engine, chart, REST, portfolio, and CLI files into focused modules; add architecture documentation, local quality scripts, and CI checks for rustdoc and file sizes.</p>

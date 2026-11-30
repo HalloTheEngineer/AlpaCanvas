@@ -20,12 +20,13 @@ pub const DEFAULT_TIMEFRAME: Timeframe = Timeframe::Day1;
 #[cfg(test)]
 mod tests;
 
-use alpa_client::ResolveOptions;
+use alpa_client::{NetworkTap, ResolveOptions};
 use alpa_domain::{Feed, Timeframe};
 use async_channel::{Receiver, Sender};
 
 use run::run;
 
+#[allow(clippy::too_many_arguments)]
 pub fn spawn(
     options: ResolveOptions,
     initial_symbol: String,
@@ -34,6 +35,7 @@ pub fn spawn(
     initial_refresh_secs: u64,
     initial_account_refresh_secs: u64,
     initial_quote_refresh_secs: u64,
+    network: NetworkTap,
 ) -> (Receiver<Update>, Sender<Command>) {
     let (update_tx, update_rx) = async_channel::unbounded();
     let (command_tx, command_rx) = async_channel::unbounded();
@@ -63,6 +65,7 @@ pub fn spawn(
                 initial_refresh_secs,
                 initial_account_refresh_secs,
                 initial_quote_refresh_secs,
+                network,
             ));
         })
         .expect("failed to spawn the engine thread");

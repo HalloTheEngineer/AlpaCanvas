@@ -19,7 +19,7 @@ apps/alpaca
     paint.rs     shared cairo/text primitives
 crates/
   domain/        pure market/account models and calculations
-  alpaca/        auth, REST, websockets, caches
+  alpaca/        auth, REST, websockets, caches, network monitor
   chart/         pure chart geometry and formatting
 ```
 
@@ -32,6 +32,8 @@ crates/
 4. `gui::updates` applies those messages to `AppState` and the widgets.
 5. User actions send `Command` messages back to the engine.
 6. `crates/chart` computes geometry only; `gui/chart_widget` paints it.
+7. `crates/alpaca/network` records bounded, sanitized HTTP/WebSocket events;
+   `gui/developer` renders them in the developer panel.
 
 ## Ownership rules
 

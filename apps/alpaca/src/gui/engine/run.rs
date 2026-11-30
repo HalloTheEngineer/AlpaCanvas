@@ -3,7 +3,7 @@
 use super::helpers::{send_auth, wait_for_retry};
 use super::session::session;
 use super::types::{Command, Outcome, Update};
-use alpa_client::{AlpacaClient, AssetCache, Auth, ResolveOptions};
+use alpa_client::{AlpacaClient, AssetCache, Auth, NetworkTap, ResolveOptions};
 use alpa_domain::{Feed, Timeframe};
 use async_channel::{Receiver, Sender};
 
@@ -18,6 +18,7 @@ pub(super) async fn run(
     initial_refresh_secs: u64,
     initial_account_refresh_secs: u64,
     initial_quote_refresh_secs: u64,
+    network: NetworkTap,
 ) {
     let mut watchlist: Vec<String> = Vec::new();
     let asset_cache = AssetCache::discover();
@@ -50,7 +51,7 @@ pub(super) async fn run(
             })
             .await;
 
-        let client = match AlpacaClient::new(auth) {
+        let client = match AlpacaClient::with_network(auth, network.clone()) {
             Ok(client) => client,
             Err(error) => {
                 let _ = updates
@@ -76,6 +77,7 @@ pub(super) async fn run(
             initial_refresh_secs,
             initial_account_refresh_secs,
             initial_quote_refresh_secs,
+            &network,
         )
         .await
         {

@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.18.0 — 2026-11-30
+
+### Added
+
+- Developer network panel, opened with `Ctrl+Shift+D` or the title-bar
+  terminal button. `ALPA_DEVTOOLS=1` opens it at startup.
+- Always-on bounded capture of HTTP and WebSocket traffic:
+  - REST requests, retries, responses, status, latency, and bytes,
+  - WebSocket connect/auth/subscribe, incoming frames, ping/pong, reconnects,
+    and errors,
+  - sanitized payload previews capped at 32 KB.
+- Live Overview metrics for requests, errors, retries, average/p95 latency,
+  WebSocket traffic, bytes in/out, and dropped events.
+- Requests and WebSocket tabs with text/error filters, detail panes, pause,
+  clear, and JSONL export.
+- Auth headers and auth-frame secrets are redacted; sensitive query values are
+  masked.
+
+### Changed
+
+- `AlpacaClient` and `MarketStream` accept an optional network tap. CLI
+  commands keep the no-op tap.
+- The GUI engine passes the monitor to REST, asset refresh, and stream clients.
+- Added `docs/developer-panel.md`.
+
 ## 0.17.0 — 2026-11-30
 
 ### Changed

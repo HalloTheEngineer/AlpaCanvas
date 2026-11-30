@@ -15,6 +15,7 @@ pub(crate) struct Topbar {
     pub(crate) alerts_button: Button,
     pub(crate) sign_in: Button,
     pub(crate) settings_button: Button,
+    pub(crate) devtools_button: Button,
 }
 
 pub(crate) fn build_topbar(
@@ -91,6 +92,9 @@ pub(crate) fn build_topbar(
     let settings_button = Button::from_icon_name("emblem-system-symbolic");
     settings_button.add_css_class("toolbar-button");
     settings_button.set_tooltip_text(Some("Settings (Ctrl+,)"));
+    let devtools_button = Button::from_icon_name("utilities-terminal-symbolic");
+    devtools_button.add_css_class("toolbar-button");
+    devtools_button.set_tooltip_text(Some("Developer network panel (Ctrl+Shift+D)"));
 
     let about_button = Button::from_icon_name("help-about-symbolic");
     about_button.add_css_class("toolbar-button");
@@ -121,6 +125,7 @@ pub(crate) fn build_topbar(
     topbar.append(&alerts_button);
     topbar.append(&about_button);
     topbar.append(&settings_button);
+    topbar.append(&devtools_button);
     topbar.append(&sign_in);
     {
         let parent = window.clone();
@@ -178,5 +183,6 @@ pub(crate) fn build_topbar(
         alerts_button,
         sign_in,
         settings_button,
+        devtools_button,
     }
 }

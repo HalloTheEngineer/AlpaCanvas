@@ -49,6 +49,7 @@ pub(crate) fn build_layout(
     search: &gtk4::Entry,
     sign_in: &Button,
     settings_button: &Button,
+    devtools_button: &Button,
 ) -> LayoutParts {
     let chart_stack = chart_stack.clone();
     let view_box = view_box.clone();
@@ -69,6 +70,7 @@ pub(crate) fn build_layout(
     let search = search.clone();
     let sign_in = sign_in.clone();
     let settings_button = settings_button.clone();
+    let devtools_button = devtools_button.clone();
 
     let toolbar = gtk4::Box::new(Orientation::Horizontal, 6);
     toolbar.set_margin_top(8);
@@ -658,6 +660,13 @@ pub(crate) fn build_layout(
         let parent = window.clone();
         settings_button.connect_clicked(move |_| {
             open_settings(&parent, &st, &options);
+        });
+    }
+    {
+        let st = state.clone();
+        let parent = window.clone();
+        devtools_button.connect_clicked(move |_| {
+            developer::open(&parent, &st);
         });
     }
 
