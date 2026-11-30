@@ -16,7 +16,9 @@ pub const DEFAULT_SYMBOLS: &[&str] = &["SPY", "QQQ", "AAPL", "MSFT", "NVDA", "TS
 pub const MAX_SYMBOLS_PER_LIST: usize = 64;
 pub const MAX_WATCHLISTS: usize = 32;
 const MAX_LIST_NAME: usize = 40;
-pub const REFRESH_OPTIONS: [u64; 3] = [20, 30, 60];
+pub const REFRESH_OPTIONS: [u64; 4] = [10, 20, 30, 60];
+pub const ACCOUNT_REFRESH_OPTIONS: [u64; 5] = [5, 10, 20, 30, 60];
+pub const QUOTE_REFRESH_OPTIONS: [u64; 5] = [10, 15, 30, 60, 120];
 pub const TEXT_SCALES: [u16; 4] = [100, 110, 125, 150];
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -88,6 +90,9 @@ pub struct UiState {
     pub timeframe: Timeframe,
     pub feed: Feed,
     pub refresh_secs: u64,
+    pub account_refresh_secs: u64,
+    pub quote_refresh_secs: u64,
+    pub chart_auto_scale: bool,
     pub view: ChartView,
     pub equity_range: EquityRange,
     pub equity_adjust_cashflows: bool,
@@ -106,6 +111,9 @@ impl Default for UiState {
             timeframe: DEFAULT_TIMEFRAME,
             feed: Feed::Iex,
             refresh_secs: 30,
+            account_refresh_secs: 10,
+            quote_refresh_secs: 60,
+            chart_auto_scale: true,
             view: ChartView::Chart,
             equity_range: EquityRange::default(),
             equity_adjust_cashflows: false,
@@ -133,6 +141,12 @@ struct UiFile {
     feed: Option<String>,
     #[serde(default)]
     refresh_secs: Option<u64>,
+    #[serde(default)]
+    account_refresh_secs: Option<u64>,
+    #[serde(default)]
+    quote_refresh_secs: Option<u64>,
+    #[serde(default)]
+    chart_auto_scale: Option<bool>,
     #[serde(default)]
     view: Option<String>,
     #[serde(default)]
@@ -210,6 +224,19 @@ pub fn load(options: &ResolveOptions) -> UiState {
             state.refresh_secs = refresh_secs;
         }
     }
+    if let Some(secs) = file.account_refresh_secs {
+        if ACCOUNT_REFRESH_OPTIONS.contains(&secs) {
+            state.account_refresh_secs = secs;
+        }
+    }
+    if let Some(secs) = file.quote_refresh_secs {
+        if QUOTE_REFRESH_OPTIONS.contains(&secs) {
+            state.quote_refresh_secs = secs;
+        }
+    }
+    if let Some(auto) = file.chart_auto_scale {
+        state.chart_auto_scale = auto;
+    }
     if let Some(view) = file.view {
         state.view = match view.trim().to_ascii_lowercase().as_str() {
             "equity" => ChartView::Equity,
@@ -267,6 +294,9 @@ pub fn save(
     timeframe: Timeframe,
     feed: Feed,
     refresh_secs: u64,
+    account_refresh_secs: u64,
+    quote_refresh_secs: u64,
+    chart_auto_scale: bool,
     view: ChartView,
     equity_range: EquityRange,
     equity_adjust_cashflows: bool,
@@ -305,6 +335,16 @@ pub fn save(
     } else {
         30
     };
+    let account_refresh_secs = if ACCOUNT_REFRESH_OPTIONS.contains(&account_refresh_secs) {
+        account_refresh_secs
+    } else {
+        10
+    };
+    let quote_refresh_secs = if QUOTE_REFRESH_OPTIONS.contains(&quote_refresh_secs) {
+        quote_refresh_secs
+    } else {
+        60
+    };
     let (equity_range, equity_start, equity_end) = match equity_range {
         EquityRange::Preset { range } => (range.as_str().to_string(), None, None),
         EquityRange::Custom { start, end } if start <= end => (
@@ -321,6 +361,9 @@ pub fn save(
         timeframe: Some(timeframe.as_api().to_string()),
         feed: Some(feed.as_api().to_string()),
         refresh_secs: Some(refresh_secs),
+        account_refresh_secs: Some(account_refresh_secs),
+        quote_refresh_secs: Some(quote_refresh_secs),
+        chart_auto_scale: Some(chart_auto_scale),
         view: Some(view.as_str().to_string()),
         equity_range: Some(equity_range),
         equity_start,
@@ -497,6 +540,9 @@ mod tests {
             Timeframe::Hour1,
             Feed::Sip,
             60,
+            20,
+            120,
+            false,
             ChartView::Equity,
             EquityRange::Custom {
                 start: NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
@@ -520,6 +566,9 @@ mod tests {
         assert_eq!(state.timeframe, Timeframe::Hour1);
         assert_eq!(state.feed, Feed::Sip);
         assert_eq!(state.refresh_secs, 60);
+        assert_eq!(state.account_refresh_secs, 20);
+        assert_eq!(state.quote_refresh_secs, 120);
+        assert!(!state.chart_auto_scale);
         assert_eq!(state.view, ChartView::Equity);
         assert_eq!(
             state.equity_range,
@@ -550,6 +599,9 @@ mod tests {
             Timeframe::Day1,
             Feed::Iex,
             30,
+            10,
+            60,
+            true,
             ChartView::Chart,
             EquityRange::preset(PortfolioRange::Month),
             false,
@@ -604,6 +656,9 @@ selected = "SPY"
             Timeframe::Day1,
             Feed::Iex,
             30,
+            10,
+            60,
+            true,
             ChartView::Chart,
             EquityRange::preset(PortfolioRange::Month),
             false,
@@ -640,6 +695,9 @@ selected = "SPY"
             Timeframe::Day1,
             Feed::Iex,
             30,
+            10,
+            60,
+            true,
             ChartView::Chart,
             EquityRange::preset(PortfolioRange::Month),
             false,
@@ -663,6 +721,9 @@ selected = "SPY"
             Timeframe::Day1,
             Feed::Iex,
             30,
+            10,
+            60,
+            true,
             ChartView::Chart,
             EquityRange::preset(PortfolioRange::Month),
             false,
@@ -690,6 +751,9 @@ selected = "SPY"
             Timeframe::Day1,
             Feed::Iex,
             30,
+            10,
+            60,
+            true,
             ChartView::Chart,
             EquityRange::preset(PortfolioRange::Month),
             false,
@@ -713,6 +777,9 @@ selected = "SPY"
             Timeframe::Day1,
             Feed::Iex,
             30,
+            10,
+            60,
+            true,
             ChartView::Chart,
             EquityRange::preset(PortfolioRange::Month),
             false,
@@ -736,6 +803,9 @@ selected = "SPY"
             Timeframe::Week1,
             Feed::Iex,
             30,
+            10,
+            60,
+            true,
             ChartView::Chart,
             EquityRange::preset(PortfolioRange::Month),
             false,
@@ -758,6 +828,8 @@ selected = "SPY"
 selected = "SPY"
 feed = "otc"
 refresh_secs = 7
+account_refresh_secs = 7
+quote_refresh_secs = 7
 view = "garbage"
 equity_range = "9Y"
 "#,
@@ -766,6 +838,8 @@ equity_range = "9Y"
         let state = load(&options);
         assert_eq!(state.feed, Feed::Iex);
         assert_eq!(state.refresh_secs, 30);
+        assert_eq!(state.account_refresh_secs, 10);
+        assert_eq!(state.quote_refresh_secs, 60);
         assert_eq!(state.view, ChartView::Chart);
         assert_eq!(state.equity_range, EquityRange::default());
     }
@@ -805,6 +879,9 @@ equity_extended_hours = true
             Timeframe::Day1,
             Feed::Iex,
             30,
+            10,
+            60,
+            true,
             ChartView::Chart,
             EquityRange::preset(PortfolioRange::Month),
             false,

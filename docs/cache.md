@@ -94,6 +94,21 @@ The GUI settings dialog shows both caches and can clear either one.
   is open and 30 seconds while it is closed. The batch is reused when switching
   lists or reopening the pane; it is not written to disk.
 
+## Polling cadence
+
+Settings exposes three independent delays:
+
+- **Chart refresh** — REST reconciliation for bars, used when WebSocket data
+  is unavailable or while catching up. Live WebSocket trades still update the
+  chart continuously.
+- **Account refresh** — account, positions, orders, and clock. Default 10
+  seconds while the market is open.
+- **Quote fallback** — batched watchlist snapshots when WebSocket trades are
+  unavailable. Default 60 seconds while the market is open.
+
+Closed-market intervals back off automatically. Every cadence is clamped to a
+sane minimum so a setting cannot cause a request storm.
+
 ## What is not cached
 
 - Account, positions, orders, or clock (live REST)

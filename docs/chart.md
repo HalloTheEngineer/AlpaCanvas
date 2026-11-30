@@ -12,7 +12,20 @@ chart also supports zooming and panning.
 - The zoom window is clamped to the data that is actually loaded. Zooming out
   never stores a window larger than the series, so zooming back in responds
   immediately.
-- Zoom and pan are session-only; they are not written to `ui.toml`.
+- Zoom and pan are session-only; the X window and manual Y range are not
+  written to `ui.toml`.
+
+## Price scaling
+
+- **Auto** is enabled by default. The Y axis fits the visible candles.
+- Click **Auto** to turn automatic Y scaling off.
+- With Auto off, drag the right-hand price axis vertically to stretch or
+  compress the Y scale around the dragged price.
+- Scroll and drag still control X zoom and pan.
+- `F` fits the loaded series and resets the manual Y range to automatic.
+- Changing symbol or timeframe resets the manual Y range.
+- The Auto preference is stored in `ui.toml`; the manual range itself is
+  session-only.
 
 ## Measure
 

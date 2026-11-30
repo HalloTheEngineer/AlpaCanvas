@@ -98,6 +98,12 @@ POSITIONS = [{
     "market_value": "1912.50", "cost_basis": "1802.50", "unrealized_pl": "110.00",
     "unrealized_plpc": "0.0610", "current_price": "191.25", "lastday_price": "189.00",
     "change_today": "0.0119",
+}, {
+    "asset_id": "mock2", "symbol": "MSFT", "exchange": "NASDAQ", "asset_class": "us_equity",
+    "qty": "5", "qty_available": "5", "avg_entry_price": "400.00", "side": "long",
+    "market_value": "2050.00", "cost_basis": "2000.00", "unrealized_pl": "50.00",
+    "unrealized_plpc": "0.0250", "current_price": "410.00", "lastday_price": "405.00",
+    "change_today": "0.0123",
 }]
 
 def _parse_time(value):
@@ -387,15 +393,17 @@ async def ws_handler(ws):
                     return
                 await ws.send(json.dumps([{"T": "success", "msg": "authenticated"}]))
             elif action == "subscribe":
-                symbol = (message.get("trades") or message.get("bars") or ["SPY"])[0]
+                trades = message.get("trades", [])
+                bars = message.get("bars", [])
                 await ws.send(json.dumps([{
                     "T": "subscription",
-                    "trades": message.get("trades", []),
+                    "trades": trades,
                     "quotes": message.get("quotes", []),
-                    "bars": message.get("bars", []),
+                    "bars": bars,
                 }]))
-                if not tasks:
+                for symbol in dict.fromkeys(trades):
                     tasks.append(asyncio.create_task(stream_trades(ws, symbol)))
+                for symbol in dict.fromkeys(bars):
                     tasks.append(asyncio.create_task(stream_bars(ws, symbol)))
     except websockets.ConnectionClosed:
         pass

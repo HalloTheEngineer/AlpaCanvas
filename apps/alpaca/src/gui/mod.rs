@@ -19,8 +19,8 @@ use self::state as ui_state;
 use alpa_chart::MeasurePoint;
 use alpa_client::{AssetCache, Backend, EnvSnapshot, Error, ResolveOptions};
 use alpa_domain::{
-    Asset, Bar, BenchmarkSeries, EquityRange, Feed, IntradayReporting, MonthlyReturn, Order,
-    OrderStatus, PortfolioHistory, PortfolioRange, Position, Timeframe,
+    Asset, Bar, BenchmarkSeries, EquityRange, Feed, IntradayReporting, Market, MonthlyReturn,
+    Order, OrderStatus, PortfolioHistory, PortfolioRange, Position, Timeframe,
 };
 use chrono::{Datelike, NaiveDate};
 use gtk4::prelude::*;
@@ -103,6 +103,7 @@ pub struct AppState {
     pub positions_visible: bool,
     pub bars: HashMap<(String, Timeframe), Vec<Bar>>,
     pub quotes: HashMap<String, QuoteState>,
+    pub dirty_quotes: HashSet<String>,
     pub visible: usize,
     pub offset: usize,
     pub hover: Option<(f64, f64)>,
@@ -120,6 +121,12 @@ pub struct AppState {
     pub loading: bool,
     pub feed: Feed,
     pub refresh_secs: u64,
+    pub account_refresh_secs: u64,
+    pub quote_refresh_secs: u64,
+    pub auto_scale: bool,
+    pub price_range: Option<(f64, f64)>,
+    pub equity_stream: StreamState,
+    pub crypto_stream: StreamState,
     pub view: ui_state::ChartView,
     pub equity_range: EquityRange,
     pub equity_adjust_cashflows: bool,
@@ -184,7 +191,6 @@ struct Ui {
     table_tab: Rc<StdCell<TableTab>>,
     connection: Label,
     warning: Label,
-    rows: WatchRows,
     performance: PerformanceWidgets,
     refresh_search: Rc<dyn Fn()>,
     options: ResolveOptions,
@@ -261,6 +267,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         initial_timeframe,
         ui_state.feed,
         ui_state.refresh_secs,
+        ui_state.account_refresh_secs,
+        ui_state.quote_refresh_secs,
     );
     let next_watch_id = ui_state
         .watchlists
@@ -278,6 +286,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         positions_visible: true,
         bars: HashMap::new(),
         quotes: HashMap::new(),
+        dirty_quotes: HashSet::new(),
         visible: 140,
         offset: 0,
         hover: None,
@@ -295,6 +304,12 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         loading: true,
         feed: ui_state.feed,
         refresh_secs: ui_state.refresh_secs,
+        account_refresh_secs: ui_state.account_refresh_secs,
+        quote_refresh_secs: ui_state.quote_refresh_secs,
+        auto_scale: ui_state.chart_auto_scale,
+        price_range: None,
+        equity_stream: StreamState::Connecting,
+        crypto_stream: StreamState::Connecting,
         view: initial_view,
         equity_range: initial_range,
         equity_adjust_cashflows: ui_state.equity_adjust_cashflows,
@@ -367,7 +382,13 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
 
     let connection = Label::new(None);
     connection.add_css_class("connection-label");
-    set_connection(&connection, &StreamState::Connecting);
+    set_connection(
+        &connection,
+        &StreamState::Connecting,
+        ui_state.refresh_secs,
+        ui_state.account_refresh_secs,
+        Market::from_symbol(&initial_symbol),
+    );
 
     let search = gtk4::Entry::new();
     search.add_css_class("symbol-search");
@@ -617,6 +638,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
             }
             state.timeframe = timeframe;
             state.offset = 0;
+            state.price_range = None;
             state.measure = None;
             state.drawing_draft = None;
             state.selected_drawing = None;
@@ -1099,11 +1121,40 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         });
     }
 
+    let auto_scale = ToggleButton::with_label("Auto");
+    auto_scale.add_css_class("flat");
+    auto_scale.add_css_class("tf");
+    auto_scale.set_tooltip_text(Some(
+        "Auto-scale the price axis. Turn off, then drag the right-hand price axis to stretch or compress it.",
+    ));
+    auto_scale.set_active(state.borrow().auto_scale);
+    {
+        let st = state.clone();
+        let chart = chart.clone();
+        let options = login_options.clone();
+        auto_scale.connect_toggled(move |button| {
+            let mut state = st.borrow_mut();
+            if state.auto_scale == button.is_active() {
+                return;
+            }
+            state.auto_scale = button.is_active();
+            state.price_range = if state.auto_scale {
+                None
+            } else {
+                chart_widget::current_price_range(&state)
+            };
+            drop(state);
+            chart.queue_draw();
+            persist(&options, &st);
+        });
+    }
+
     let price_controls = gtk4::Box::new(Orientation::Horizontal, 6);
     price_controls.append(&symbol_label);
     price_controls.append(&tf_box);
     price_controls.append(&draw_menu);
     price_controls.append(&positions_button);
+    price_controls.append(&auto_scale);
 
     let equity_controls = gtk4::Box::new(Orientation::Horizontal, 6);
     equity_controls.append(&equity_label);
@@ -1117,12 +1168,12 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     let hint = Label::new(Some(if initial_view == ui_state::ChartView::Equity {
         "shift-click: measure   hover: inspect"
     } else {
-        "shift-click: measure · scroll: zoom · F: fit"
+        "shift-click: measure · scroll: zoom · F: fit · Auto off: drag price axis"
     }));
     hint.add_css_class("caption");
     hint.add_css_class("dim-label");
     hint.set_ellipsize(pango::EllipsizeMode::End);
-    hint.set_max_width_chars(48);
+    hint.set_max_width_chars(60);
 
     let spacer = gtk4::Box::new(Orientation::Horizontal, 0);
     spacer.set_hexpand(true);
@@ -1162,7 +1213,9 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
             price.set_visible(true);
             equity.set_visible(false);
             performance_for_view.panel.set_visible(false);
-            hint_for_view.set_text("shift-click: measure · scroll: zoom · F: fit");
+            hint_for_view.set_text(
+                "shift-click: measure · scroll: zoom · F: fit · Auto off: drag price axis",
+            );
             chart_for_view.queue_draw();
             persist(&options, &st);
         });
@@ -1745,10 +1798,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         let options_for_positions = login_options.clone();
         let watches_for_positions = watches.clone();
         let rows_for_positions = rows.clone();
-        positions_list.connect_row_selected(move |_, row| {
-            let Some(row) = row else {
-                return;
-            };
+        positions_list.connect_row_activated(move |_, row| {
             let symbol = row.widget_name().to_string();
             if symbol.is_empty() {
                 return;
@@ -2066,6 +2116,9 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
 
     let key_chart = chart.clone();
     let key_equity_chart = equity_chart.clone();
+    let positions_list_timer = positions_list.clone();
+    let positions_chart_timer = chart.clone();
+    let connection_timer = connection.clone();
     let ui = Ui {
         chart,
         equity_chart,
@@ -2090,7 +2143,6 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         table_tab: table_tab.clone(),
         connection,
         warning,
-        rows: rows.clone(),
         performance,
         refresh_search,
         options: login_options.clone(),
@@ -2102,6 +2154,40 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
             handle_update(&ui, &state_for_updates, update);
         }
     });
+
+    {
+        let state = state.clone();
+        let rows = rows.clone();
+        glib::timeout_add_local(std::time::Duration::from_millis(150), move || {
+            flush_watch_quotes(&state, &rows);
+            glib::ControlFlow::Continue
+        });
+    }
+
+    {
+        let state = state.clone();
+        let list = positions_list_timer;
+        let chart = positions_chart_timer;
+        let connection = connection_timer;
+        glib::timeout_add_seconds_local(1, move || {
+            if refresh_position_prices(&state) {
+                let positions = state.borrow().positions.clone();
+                update_positions_list(&list, &positions);
+                chart.queue_draw();
+            }
+            let (status, refresh_secs, account_secs, market) = {
+                let state = state.borrow();
+                (
+                    connection_status(&state),
+                    state.refresh_secs,
+                    state.account_refresh_secs,
+                    Market::from_symbol(&state.selected),
+                )
+            };
+            set_connection(&connection, &status, refresh_secs, account_secs, market);
+            glib::ControlFlow::Continue
+        });
+    }
 
     {
         let window_for_keys = window.clone();
@@ -2259,6 +2345,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
                 if len > 0 {
                     state.visible = chart_widget::fit_window(len);
                     state.offset = 0;
+                    state.price_range = None;
                 }
                 drop(state);
                 chart_for_keys.queue_draw();
@@ -2370,9 +2457,13 @@ fn open_settings(
             state.measure = None;
             state.bars.clear();
             let refresh_secs = state.refresh_secs;
+            let account_refresh_secs = state.account_refresh_secs;
+            let quote_refresh_secs = state.quote_refresh_secs;
             let _ = state.commands.try_send(Command::SetSettings {
                 feed: next,
                 refresh_secs,
+                account_refresh_secs,
+                quote_refresh_secs,
             });
             drop(state);
             persist(&options, &st);
@@ -2384,12 +2475,13 @@ fn open_settings(
         &feed_dd,
     ));
 
-    let refresh_dd = DropDown::from_strings(&["20 seconds", "30 seconds", "60 seconds"]);
+    let refresh_dd =
+        DropDown::from_strings(&["10 seconds", "20 seconds", "30 seconds", "60 seconds"]);
     refresh_dd.set_valign(gtk4::Align::Center);
     let refresh_index = ui_state::REFRESH_OPTIONS
         .iter()
         .position(|value| *value == refresh_secs)
-        .unwrap_or(1);
+        .unwrap_or(2);
     refresh_dd.set_selected(refresh_index as u32);
     {
         let st = state.clone();
@@ -2407,18 +2499,122 @@ fn open_settings(
             }
             state.refresh_secs = secs;
             let feed = state.feed;
+            let account_refresh_secs = state.account_refresh_secs;
+            let quote_refresh_secs = state.quote_refresh_secs;
             let _ = state.commands.try_send(Command::SetSettings {
                 feed,
                 refresh_secs: secs,
+                account_refresh_secs,
+                quote_refresh_secs,
             });
             drop(state);
             persist(&options, &st);
         });
     }
     body.append(&settings_row(
-        "Refresh cadence",
-        "Open-market polling interval. Closed-market polling backs off automatically.",
+        "Chart refresh",
+        "REST reconciliation for chart bars. Live WebSocket trades still update the chart continuously.",
         &refresh_dd,
+    ));
+
+    let (account_refresh_secs, quote_refresh_secs) = {
+        let state = state.borrow();
+        (state.account_refresh_secs, state.quote_refresh_secs)
+    };
+    let account_dd = DropDown::from_strings(&[
+        "5 seconds",
+        "10 seconds",
+        "20 seconds",
+        "30 seconds",
+        "60 seconds",
+    ]);
+    account_dd.set_valign(gtk4::Align::Center);
+    account_dd.set_selected(
+        ui_state::ACCOUNT_REFRESH_OPTIONS
+            .iter()
+            .position(|value| *value == account_refresh_secs)
+            .unwrap_or(1) as u32,
+    );
+    {
+        let st = state.clone();
+        let options = options.clone();
+        account_dd.connect_selected_notify(move |dropdown| {
+            let Some(secs) = ui_state::ACCOUNT_REFRESH_OPTIONS
+                .get(dropdown.selected() as usize)
+                .copied()
+            else {
+                return;
+            };
+            let mut state = st.borrow_mut();
+            if state.account_refresh_secs == secs {
+                return;
+            }
+            state.account_refresh_secs = secs;
+            let feed = state.feed;
+            let refresh_secs = state.refresh_secs;
+            let quote_refresh_secs = state.quote_refresh_secs;
+            let _ = state.commands.try_send(Command::SetSettings {
+                feed,
+                refresh_secs,
+                account_refresh_secs: secs,
+                quote_refresh_secs,
+            });
+            drop(state);
+            persist(&options, &st);
+        });
+    }
+    body.append(&settings_row(
+        "Account refresh",
+        "Positions, orders, account, and clock. Held-symbol prices also stream over WebSocket.",
+        &account_dd,
+    ));
+
+    let quote_dd = DropDown::from_strings(&[
+        "10 seconds",
+        "15 seconds",
+        "30 seconds",
+        "60 seconds",
+        "120 seconds",
+    ]);
+    quote_dd.set_valign(gtk4::Align::Center);
+    quote_dd.set_selected(
+        ui_state::QUOTE_REFRESH_OPTIONS
+            .iter()
+            .position(|value| *value == quote_refresh_secs)
+            .unwrap_or(3) as u32,
+    );
+    {
+        let st = state.clone();
+        let options = options.clone();
+        quote_dd.connect_selected_notify(move |dropdown| {
+            let Some(secs) = ui_state::QUOTE_REFRESH_OPTIONS
+                .get(dropdown.selected() as usize)
+                .copied()
+            else {
+                return;
+            };
+            let mut state = st.borrow_mut();
+            if state.quote_refresh_secs == secs {
+                return;
+            }
+            state.quote_refresh_secs = secs;
+            let feed = state.feed;
+            let refresh_secs = state.refresh_secs;
+            let account_refresh_secs = state.account_refresh_secs;
+            let _ = state.commands.try_send(Command::SetSettings {
+                feed,
+                refresh_secs,
+                account_refresh_secs,
+                quote_refresh_secs: secs,
+            });
+            drop(state);
+            persist(&options, &st);
+        });
+    }
+    body.append(&settings_row(
+        "Quote fallback",
+        "Watchlist snapshot cadence when WebSocket trades are unavailable. Cached batches are reused.",
+        &quote_dd,
     ));
 
     let scale_dd = DropDown::from_strings(&["100%", "110%", "125%", "150%"]);
@@ -3952,6 +4148,7 @@ fn apply_symbol(
     }
     st.selected = symbol.clone();
     st.offset = 0;
+    st.price_range = None;
     st.measure = None;
     st.drawing_draft = None;
     st.selected_drawing = None;
@@ -4424,6 +4621,9 @@ fn persist(options: &ResolveOptions, state: &Rc<RefCell<AppState>>) {
         state.timeframe,
         state.feed,
         state.refresh_secs,
+        state.account_refresh_secs,
+        state.quote_refresh_secs,
+        state.auto_scale,
         state.view,
         state.equity_range,
         state.equity_adjust_cashflows,
@@ -4537,7 +4737,6 @@ fn clear_drawings(state: &mut AppState) -> bool {
 
 fn apply_watch_quote(
     state: &Rc<RefCell<AppState>>,
-    rows: &WatchRows,
     symbol: &str,
     price: Option<Decimal>,
     change: Option<Decimal>,
@@ -4547,7 +4746,8 @@ fn apply_watch_quote(
             let denominator = Decimal::ONE + change / Decimal::from(100);
             (!denominator.is_zero()).then(|| price / denominator)
         });
-        state.borrow_mut().quotes.insert(
+        let mut state = state.borrow_mut();
+        state.quotes.insert(
             symbol.to_string(),
             QuoteState {
                 price,
@@ -4555,35 +4755,52 @@ fn apply_watch_quote(
                 prev_close,
             },
         );
+        state.dirty_quotes.insert(symbol.to_string());
     }
-    set_watch_quote(rows, symbol, price, change);
 }
 
-fn apply_watch_price(
-    state: &Rc<RefCell<AppState>>,
-    rows: &WatchRows,
-    symbol: &str,
-    price: Decimal,
-) {
-    let change = {
+fn apply_watch_price(state: &Rc<RefCell<AppState>>, symbol: &str, price: Decimal) {
+    let mut state = state.borrow_mut();
+    let entry = state
+        .quotes
+        .entry(symbol.to_string())
+        .or_insert(QuoteState {
+            price,
+            change_pct: None,
+            prev_close: None,
+        });
+    entry.price = price;
+    entry.change_pct = entry
+        .prev_close
+        .filter(|previous| !previous.is_zero())
+        .map(|previous| (price - previous) / previous * Decimal::from(100));
+    state.dirty_quotes.insert(symbol.to_string());
+}
+
+fn flush_watch_quotes(state: &Rc<RefCell<AppState>>, rows: &WatchRows) {
+    let dirty = {
         let mut state = state.borrow_mut();
-        let entry = state
-            .quotes
-            .entry(symbol.to_string())
-            .or_insert(QuoteState {
-                price,
-                change_pct: None,
-                prev_close: None,
-            });
-        entry.price = price;
-        let change = entry
-            .prev_close
-            .filter(|previous| !previous.is_zero())
-            .map(|previous| (price - previous) / previous * Decimal::from(100));
-        entry.change_pct = change;
-        change
+        if state.dirty_quotes.is_empty() {
+            return;
+        }
+        state.dirty_quotes.drain().collect::<Vec<_>>()
     };
-    set_watch_quote(rows, symbol, Some(price), change);
+    let quotes = {
+        let state = state.borrow();
+        dirty
+            .into_iter()
+            .filter_map(|symbol| {
+                state
+                    .quotes
+                    .get(&symbol)
+                    .copied()
+                    .map(|quote| (symbol, quote))
+            })
+            .collect::<Vec<_>>()
+    };
+    for (symbol, quote) in quotes {
+        set_watch_quote(rows, &symbol, Some(quote.price), quote.change_pct);
+    }
 }
 
 fn set_watch_quote(
@@ -4817,8 +5034,24 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
             tracing::debug!(count, "asset list updated");
         }
         Update::Loading { symbol, timeframe } => {
-            let view = state.borrow().view;
+            let (view, connection, refresh_secs, account_secs, market) = {
+                let state = state.borrow();
+                (
+                    state.view,
+                    connection_status(&state),
+                    state.refresh_secs,
+                    state.account_refresh_secs,
+                    Market::from_symbol(&state.selected),
+                )
+            };
             ui.chart_stack.set_visible_child_name(chart_page(view));
+            set_connection(
+                &ui.connection,
+                &connection,
+                refresh_secs,
+                account_secs,
+                market,
+            );
             state.borrow_mut().loading = true;
             ui.symbol_label.set_text(&symbol);
             ui.symbol_label.set_tooltip_text(Some(&symbol));
@@ -4861,9 +5094,7 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
                 state.bars.insert(key.clone(), bars);
                 if let Some(tail) = live_tail {
                     if let Some(series) = state.bars.get_mut(&key) {
-                        if series.last().map(|bar| bar.time) < Some(tail.time) {
-                            series.push(tail);
-                        }
+                        merge_live_tail(series, tail);
                     }
                 }
                 if current {
@@ -4890,7 +5121,7 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
                 ui.chart.queue_draw();
             }
             if let Some((price, change)) = quote {
-                apply_watch_quote(state, &ui.rows, &symbol, price, change);
+                apply_watch_quote(state, &symbol, price, change);
                 if let Some(price) = price {
                     alerts_ui::check(ui, state, &symbol, alpa_chart::to_f64(price));
                 }
@@ -4901,13 +5132,13 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
             price,
             change_pct,
         } => {
-            apply_watch_quote(state, &ui.rows, &symbol, price, change_pct);
+            apply_watch_quote(state, &symbol, price, change_pct);
             if let Some(price) = price {
                 alerts_ui::check(ui, state, &symbol, alpa_chart::to_f64(price));
             }
         }
         Update::WatchPrice { symbol, price } => {
-            apply_watch_price(state, &ui.rows, &symbol, price);
+            apply_watch_price(state, &symbol, price);
             alerts_ui::check(ui, state, &symbol, alpa_chart::to_f64(price));
         }
         Update::Snapshot(snapshot) => {
@@ -4917,6 +5148,8 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
                 state.orders = snapshot.orders.clone();
             }
             update_snapshot(ui, &snapshot);
+            let selected = state.borrow().selected.clone();
+            select_table_row(&ui.positions_list, &selected);
             ui.chart.queue_draw();
         }
         Update::Trade {
@@ -4984,9 +5217,31 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
                 ui.chart_stack.set_visible_child_name("not-found");
             }
         }
-        Update::StreamStatus(status) => {
-            tracing::debug!(?status, "stream status");
-            set_connection(&ui.connection, &status);
+        Update::StreamStatus {
+            market,
+            state: status,
+        } => {
+            tracing::debug!(?market, ?status, "stream status");
+            let (selected_status, refresh_secs, account_secs, selected_market) = {
+                let mut state = state.borrow_mut();
+                match market {
+                    Market::Equity => state.equity_stream = status,
+                    Market::Crypto => state.crypto_stream = status,
+                }
+                (
+                    connection_status(&state),
+                    state.refresh_secs,
+                    state.account_refresh_secs,
+                    Market::from_symbol(&state.selected),
+                )
+            };
+            set_connection(
+                &ui.connection,
+                &selected_status,
+                refresh_secs,
+                account_secs,
+                selected_market,
+            );
         }
         Update::Error(message) => {
             ui.status.set_markup(&format!(
@@ -5000,6 +5255,26 @@ fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
                 .set_text(&format!("{message}\n\n{}", hint.unwrap_or_default()));
             ui.stack.set_visible_child_name("error");
         }
+    }
+}
+
+fn connection_status(state: &AppState) -> StreamState {
+    if Market::from_symbol(&state.selected).is_crypto() {
+        state.crypto_stream.clone()
+    } else {
+        state.equity_stream.clone()
+    }
+}
+
+fn merge_live_tail(series: &mut Vec<Bar>, tail: Bar) {
+    match series.last_mut() {
+        Some(last) if last.time == tail.time => {
+            last.high = last.high.max(tail.high);
+            last.low = last.low.min(tail.low);
+            last.close = tail.close;
+        }
+        Some(last) if last.time < tail.time => series.push(tail),
+        _ => {}
     }
 }
 
@@ -5150,6 +5425,7 @@ fn table_page(columns: &[Cell]) -> (gtk4::Box, ListBox, gtk4::Box) {
     let separator = gtk4::Separator::new(Orientation::Horizontal);
     let list = ListBox::new();
     list.set_selection_mode(gtk4::SelectionMode::Single);
+    list.set_activate_on_single_click(true);
 
     let scroll = gtk4::ScrolledWindow::new();
     scroll.set_child(Some(&list));
@@ -5236,6 +5512,17 @@ fn clear_list(list: &ListBox) {
     }
 }
 
+fn select_table_row(list: &ListBox, symbol: &str) {
+    let mut index = 0;
+    while let Some(row) = list.row_at_index(index) {
+        if row.widget_name() == symbol {
+            list.select_row(Some(&row));
+            return;
+        }
+        index += 1;
+    }
+}
+
 fn add_empty_row(list: &ListBox, text: &str) {
     let row = ListBoxRow::new();
     row.set_selectable(false);
@@ -5248,6 +5535,113 @@ fn add_empty_row(list: &ListBox, text: &str) {
     label.set_margin_start(12);
     row.set_child(Some(&label));
     list.append(&row);
+}
+
+fn refresh_position_prices(state: &Rc<RefCell<AppState>>) -> bool {
+    let mut state = state.borrow_mut();
+    let quotes = state.quotes.clone();
+    let mut changed = false;
+    for position in &mut state.positions {
+        let Some(quote) = quotes.get(position.symbol.as_str()).copied() else {
+            continue;
+        };
+        if position.current_price == Some(quote.price) {
+            continue;
+        }
+        position.current_price = Some(quote.price);
+        let qty = position.qty;
+        position.market_value = Some(quote.price * qty);
+        if let Some(average) = position.avg_entry_price.filter(|value| !value.is_zero()) {
+            position.unrealized_pl = Some((quote.price - average) * qty);
+            let direction = if qty.is_sign_negative() {
+                Decimal::NEGATIVE_ONE
+            } else {
+                Decimal::ONE
+            };
+            position.unrealized_plpc = Some((quote.price / average - Decimal::ONE) * direction);
+        }
+        if let Some(previous) = quote.prev_close.filter(|value| !value.is_zero()) {
+            position.change_today = Some((quote.price - previous) / previous);
+        }
+        changed = true;
+    }
+    changed
+}
+
+fn update_positions_list(list: &ListBox, positions: &[Position]) {
+    let by_symbol = positions
+        .iter()
+        .map(|position| (position.symbol.as_str(), position))
+        .collect::<HashMap<_, _>>();
+    let mut index = 0;
+    while let Some(row) = list.row_at_index(index) {
+        if let Some(position) = by_symbol.get(row.widget_name().as_str()) {
+            update_position_row(&row, position, false);
+        }
+        index += 1;
+    }
+}
+
+fn update_position_row(row: &ListBoxRow, position: &Position, full: bool) {
+    let Some(grid) = row
+        .child()
+        .and_then(|child| child.downcast::<gtk4::Grid>().ok())
+    else {
+        return;
+    };
+    let mut labels = Vec::new();
+    let mut child = grid.first_child();
+    while let Some(widget) = child {
+        if let Some(label) = find_label(&widget) {
+            labels.push(label);
+        }
+        child = widget.next_sibling();
+    }
+    let pl = position.unrealized_pl.unwrap_or_default();
+    let color = if pl >= Decimal::ZERO {
+        "#34d399"
+    } else {
+        "#f87171"
+    };
+    let plpc = position.unrealized_plpc.unwrap_or_default() * Decimal::from(100);
+    if full {
+        if let Some(label) = labels.get(4) {
+            label.set_text(&money(position.current_price));
+        }
+        if let Some(label) = labels.get(5) {
+            label.set_text(&money(position.market_value));
+        }
+        if let Some(label) = labels.get(6) {
+            label.set_markup(&format!(
+                "<span foreground=\"{color}\">{}</span>",
+                glib::markup_escape_text(&signed(Some(pl)))
+            ));
+        }
+        if let Some(label) = labels.get(7) {
+            label.set_markup(&format!("<span foreground=\"{color}\">{plpc:+.2}%</span>"));
+        }
+    } else {
+        if let Some(label) = labels.get(3) {
+            label.set_text(&money(position.current_price));
+        }
+        if let Some(label) = labels.get(4) {
+            label.set_markup(&format!("<span foreground=\"{color}\">{plpc:+.2}%</span>"));
+        }
+    }
+}
+
+fn find_label(widget: &gtk4::Widget) -> Option<Label> {
+    if let Some(label) = widget.clone().downcast_ref::<Label>() {
+        return Some(label.clone());
+    }
+    let mut child = widget.first_child();
+    while let Some(widget) = child {
+        if let Some(label) = find_label(&widget) {
+            return Some(label);
+        }
+        child = widget.next_sibling();
+    }
+    None
 }
 
 fn fill_positions(list: &ListBox, positions: &[Position]) {
@@ -5470,29 +5864,47 @@ fn open_table_reference(parent: &ApplicationWindow, state: &Rc<RefCell<AppState>
     dialog.present();
 }
 
-fn set_connection(label: &Label, status: &StreamState) {
+fn set_connection(
+    label: &Label,
+    status: &StreamState,
+    refresh_secs: u64,
+    account_secs: u64,
+    market: Market,
+) {
     let (text, color, tooltip) = match status {
         StreamState::Connecting => (
-            "● connecting",
+            "● connecting · WebSocket".to_string(),
             "#e0a030",
-            "Connecting to the market-data stream".to_string(),
+            format!("Connecting to the {market} market-data stream"),
         ),
         StreamState::Live => (
-            "● live",
+            "● live · WebSocket".to_string(),
             "#26a69a",
-            "Streaming live trades and 1-minute bars".to_string(),
+            format!(
+                "{market} data streams over the Alpaca WebSocket. Account and positions poll every {account_secs}s."
+            ),
         ),
         StreamState::RestOnly => (
-            "● REST 20s",
+            format!("● polling · {refresh_secs}s"),
             "#e0a030",
-            "OAuth profiles poll REST every 20 seconds; add API keys for live trades".to_string(),
+            format!(
+                "No WebSocket for {market}. Chart REST polling every {refresh_secs}s; account and positions every {account_secs}s."
+            ),
         ),
         StreamState::Reconnecting { attempt, delay_ms } => (
-            "● reconnecting",
+            "● reconnecting · WebSocket".to_string(),
             "#e0a030",
-            format!("Reconnect attempt {attempt} in {delay_ms}ms"),
+            format!(
+                "Reconnecting the {market} stream (attempt {attempt}) in {delay_ms}ms. REST polling continues."
+            ),
         ),
-        StreamState::Offline(message) => ("● offline", "#f87171", message.clone()),
+        StreamState::Offline(message) => (
+            format!("● polling · {refresh_secs}s"),
+            "#f87171",
+            format!(
+                "WebSocket unavailable for {market}: {message}. Chart REST polling every {refresh_secs}s; account and positions every {account_secs}s."
+            ),
+        ),
     };
     label.set_markup(&format!("<span foreground=\"{color}\">{text}</span>"));
     label.set_tooltip_text(Some(&tooltip));
@@ -5501,9 +5913,12 @@ fn set_connection(label: &Label, status: &StreamState) {
 #[cfg(test)]
 mod tests {
     use super::{
-        completion_display, reorder_symbols, scaled_theme, search_hits, watchlist_union, Asset,
+        completion_display, merge_live_tail, reorder_symbols, scaled_theme, search_hits,
+        watchlist_union, Asset, Bar,
     };
     use crate::gui::state::Watchlist as StateWatchlist;
+    use chrono::Utc;
+    use rust_decimal::Decimal;
 
     fn asset(symbol: &str, name: &str) -> Asset {
         Asset {
@@ -5535,6 +5950,28 @@ mod tests {
             name,
             symbols.iter().map(|symbol| symbol.to_string()).collect(),
         )
+    }
+
+    #[test]
+    fn rest_reconciliation_keeps_the_live_candle_extremes() {
+        let time = Utc::now();
+        let make = |high: i64, low: i64, close: i64, volume: u64| Bar {
+            time,
+            open: Decimal::from(100),
+            high: Decimal::from(high),
+            low: Decimal::from(low),
+            close: Decimal::from(close),
+            volume,
+            trade_count: None,
+            vwap: None,
+        };
+        let mut series = vec![make(110, 90, 100, 500)];
+        merge_live_tail(&mut series, make(115, 85, 105, 0));
+        assert_eq!(series.len(), 1);
+        assert_eq!(series[0].high, Decimal::from(115));
+        assert_eq!(series[0].low, Decimal::from(85));
+        assert_eq!(series[0].close, Decimal::from(105));
+        assert_eq!(series[0].volume, 500);
     }
 
     #[test]

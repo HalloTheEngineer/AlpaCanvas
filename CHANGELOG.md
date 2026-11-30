@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.16.0 — 2026-11-30
+
+### Added
+
+- Manual chart price scaling. The **Auto** button disables automatic Y scaling;
+  drag the right-hand price axis to stretch or compress the Y range. The Auto
+  preference is persisted, while the manual range stays session-only.
+- Separate configurable polling delays for chart bars, account/positions data,
+  and watchlist quote fallback.
+- The header connection indicator now names the transport:
+  `● live · WebSocket` or `● polling · <interval>s`. Its tooltip shows the
+  selected market and account refresh cadence.
+- Held-position symbols join the WebSocket trade subscription. Position rows
+  update current price and P&L from live trades between authoritative REST
+  refreshes.
+
+### Changed
+
+- Account, positions, orders, and clock refresh independently from chart bars
+  and run in parallel. Default cadence is 10 seconds while the market is open.
+- Watchlist label updates are coalesced at roughly 6 Hz instead of updating
+  every row on every trade.
+- Chart bar REST reconciliation and watchlist snapshot fallback are now
+  separate settings.
+- The selected bar subscription reserves a slot under Alpaca's 30-symbol
+  connection cap, so a full watchlist cannot crowd it out.
+
+### Fixed
+
+- Clicking a position row no longer switches the chart and then jumps back when
+  the positions table refreshes. Tables activate on single click via
+  `row-activated`, and the selected row is preserved across rebuilds.
+- REST bar reconciliation no longer overwrites a newer live candle when the
+  timestamps are equal; the live close and intrabar high/low are retained.
+- The polling label no longer hardcodes 20 seconds or says "offline" while
+  REST polling is still active.
+
 ## 0.15.1 — 2026-11-29
 
 ### Fixed

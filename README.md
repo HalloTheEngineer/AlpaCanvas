@@ -3,7 +3,7 @@
 A native Alpaca trading dashboard built as a headless core plus thin shells.
 Linux-first, Rust, GTK4, no webview.
 
-**Status: v0.15.1.** Read-only by construction — there is no order-submission code
+**Status: v0.16.0.** Read-only by construction — there is no order-submission code
 in this workspace. Authentication (API keys or paper OAuth), REST reads,
 websocket smoke tests, a native candlestick chart, desktop sign-in, and an
 end-to-end access check are implemented.
@@ -34,8 +34,8 @@ Prebuilt Linux tarballs are published on
 
 ```bash
 # download both files from the release first
-sha256sum -c alpacanvas-0.15.1-x86_64-linux.tar.gz.sha256
-tar -xzf alpacanvas-0.15.1-x86_64-linux.tar.gz
+sha256sum -c alpacanvas-0.16.0-x86_64-linux.tar.gz.sha256
+tar -xzf alpacanvas-0.16.0-x86_64-linux.tar.gz
 cd alpacanvas
 ./install.sh
 alpa
@@ -136,8 +136,9 @@ On a headless machine, bare `alpa` prints the command list instead.
 - Keyboard shortcuts: `Ctrl+F` or `/` search, `1`–`5` switch timeframe,
   `Ctrl+E` toggle Chart/Equity, `Ctrl+R` or `F5` refresh, `Ctrl+,` or
   `F1` open settings
-- Settings dialog for the market-data feed (IEX/SIP), refresh cadence, and
-  clearing the bar and account-equity caches
+- Settings dialog for the market-data feed (IEX/SIP), chart refresh, account
+  refresh, watchlist quote fallback cadence, and clearing the bar and
+  account-equity caches
 - Account equity view with 1D / 1W / 1M / 3M / 1Y / ALL ranges, custom
   start/end dates, crosshair detail, range P&L, and an account-scoped on-disk
   cache (see [`docs/equity.md`](docs/equity.md))
@@ -148,12 +149,17 @@ On a headless machine, bare `alpa` prints the command list instead.
   daily volatility, win rate, and monthly returns
 - Optional SPY benchmark overlay with SPY and relative returns
 - Percent-return labels for the equity axis, baseline, and crosshair
-- OAuth profiles show `● REST 20s` and refresh every 20 seconds
+- The connection indicator shows the actual transport: `● live · WebSocket`
+  or `● polling · <interval>s`, with the selected market and refresh cadence
+  in its tooltip
+- OAuth profiles show `● polling` with their configured interval
 - Symbol search loads a chart without changing any watchlist; add it with the
   list's **+** button
 - Candlesticks and volume for 1Min / 5Min / 15Min / 1Hour / 1Day
 - Crosshair with OHLCV readout and price/time tags
-- Scroll to zoom, drag to pan, `F` to fit all loaded bars
+- Scroll to zoom, drag to pan, `F` to fit all loaded bars. The **Auto**
+  button turns off automatic Y scaling; drag the right-hand price axis to
+  stretch or compress it
 - Shift-click measure tool on the price and equity charts with dollar,
   percentage, bar-count, and duration differences (see
   [`docs/chart.md`](docs/chart.md))
@@ -180,12 +186,15 @@ On a headless machine, bare `alpa` prints the command list instead.
 - Local one-shot price alerts with desktop notifications and persistent
   history (see [`docs/alerts.md`](docs/alerts.md))
 - Account strip: equity, day P&L, buying power, positions, market clock
-- Positions and open-orders tables with live P&L; click a position or order to
-  load its chart
+- Positions and open-orders tables with live P&L; position symbols join the
+  WebSocket trade subscription, and authoritative account data is reconciled
+  over REST every 10 seconds by default
+- Click a position or order row once to load its chart without table rebuilds
+  switching it back
 - Live trades and 1-minute bars over WebSocket, aggregated client-side into
-  5m / 15m / 1h / 1D candles, with a connection indicator
-- REST reconciliation every 20 seconds (the chart keeps working if the stream
-  drops)
+  5m / 15m / 1h / 1D candles, with a WebSocket/polling connection indicator
+- The chart keeps working from REST if the stream drops; polling intervals are
+  configurable
 
 The chart uses IEX by default (free plan). SIP requires a market-data
 subscription.
@@ -245,10 +254,10 @@ exercises authentication failures.
   `~/.cache/alpacanvas/equity` (respects `XDG_CACHE_HOME`). Files are scoped
   to the account and environment and stored `0600`; manage them with
   `alpa cache equity path|stats|clear` or the settings dialog.
-- Watchlists, the selected symbol, timeframe, feed, refresh cadence, chart
-  view, equity range, custom dates, cashflow-adjustment toggle, and
-  extended-hours toggle are stored in `~/.config/alpa/ui.toml` (non-secret,
-  `0600`).
+- Watchlists, the selected symbol, timeframe, feed, chart/account/quote
+  polling cadences, chart auto-scale preference, chart view, equity range,
+  custom dates, cashflow-adjustment toggle, and extended-hours toggle are
+  stored in `~/.config/alpa/ui.toml` (non-secret, `0600`).
 
 See [`docs/auth.md`](docs/auth.md) for the auth design and
 [`docs/oauth.md`](docs/oauth.md) for OAuth setup, limits, and troubleshooting.

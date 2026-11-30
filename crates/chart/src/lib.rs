@@ -24,6 +24,7 @@ use chrono_tz::America::New_York;
 
 const LEFT: f64 = 10.0;
 const RIGHT: f64 = 76.0;
+pub const PRICE_AXIS_WIDTH: f64 = RIGHT;
 const TOP: f64 = 26.0;
 const BOTTOM: f64 = 26.0;
 const VOLUME_GAP: f64 = 10.0;
@@ -132,6 +133,20 @@ impl ChartLayout {
 /// Lay out a slice of bars into pixel space. The x axis is bar-index based, so
 /// overnight and weekend gaps do not stretch the chart.
 pub fn layout(bars: &[Bar], width: f64, height: f64, timeframe: Timeframe) -> ChartLayout {
+    layout_with_range(bars, width, height, timeframe, None)
+}
+
+/// Lay out bars using an explicit price range when the chart is not auto-scaled.
+///
+/// `price_range` is ignored when it is malformed or inverted, so callers cannot
+/// accidentally collapse the price axis.
+pub fn layout_with_range(
+    bars: &[Bar],
+    width: f64,
+    height: f64,
+    timeframe: Timeframe,
+    price_range: Option<(f64, f64)>,
+) -> ChartLayout {
     let plot_width = (width - LEFT - RIGHT).max(10.0);
     let plot_height = (height - TOP - BOTTOM).max(10.0);
     let volume_height = (plot_height * VOLUME_FRACTION).clamp(VOLUME_MIN, VOLUME_MAX);
@@ -166,23 +181,27 @@ pub fn layout(bars: &[Bar], width: f64, height: f64, timeframe: Timeframe) -> Ch
         };
     }
 
-    let mut lo_raw = f64::INFINITY;
-    let mut hi_raw = f64::NEG_INFINITY;
-    for bar in bars {
-        let low = to_f64(bar.low);
-        let high = to_f64(bar.high);
-        lo_raw = lo_raw.min(low);
-        hi_raw = hi_raw.max(high);
-    }
-    if !lo_raw.is_finite() || !hi_raw.is_finite() {
-        lo_raw = 0.0;
-        hi_raw = 1.0;
-    }
+    let (lo, hi) = match price_range {
+        Some((lo, hi)) if lo.is_finite() && hi.is_finite() && hi > lo => (lo, hi),
+        _ => {
+            let mut lo_raw = f64::INFINITY;
+            let mut hi_raw = f64::NEG_INFINITY;
+            for bar in bars {
+                let low = to_f64(bar.low);
+                let high = to_f64(bar.high);
+                lo_raw = lo_raw.min(low);
+                hi_raw = hi_raw.max(high);
+            }
+            if !lo_raw.is_finite() || !hi_raw.is_finite() {
+                lo_raw = 0.0;
+                hi_raw = 1.0;
+            }
 
-    let span = (hi_raw - lo_raw).abs();
-    let pad = (span * 0.04).max(hi_raw.abs() * 0.002).max(0.01);
-    let lo = lo_raw - pad;
-    let hi = hi_raw + pad;
+            let span = (hi_raw - lo_raw).abs();
+            let pad = (span * 0.04).max(hi_raw.abs() * 0.002).max(0.01);
+            (lo_raw - pad, hi_raw + pad)
+        }
+    };
     let bar_count = bars.len();
     let slot = plot_width / bar_count as f64;
     let candle_width = (slot * 0.62).clamp(1.0, 26.0);
@@ -409,6 +428,31 @@ mod tests {
             bar("2025-05-01T13:31:00Z", 101.0, 103.0, 100.0, 102.5, 2000),
             bar("2025-05-01T13:32:00Z", 102.5, 104.0, 101.5, 102.0, 1500),
         ]
+    }
+
+    #[test]
+    fn manual_price_range_overrides_auto_fit() {
+        let layout = layout_with_range(
+            &sample(),
+            800.0,
+            600.0,
+            Timeframe::Min1,
+            Some((50.0, 150.0)),
+        );
+        assert_eq!(layout.lo, 50.0);
+        assert_eq!(layout.hi, 150.0);
+        assert!(layout.candles.iter().all(|candle| {
+            candle.body.y >= layout.plot.y && candle.body.y <= layout.plot.bottom()
+        }));
+
+        let fallback = layout_with_range(
+            &sample(),
+            800.0,
+            600.0,
+            Timeframe::Min1,
+            Some((150.0, 50.0)),
+        );
+        assert!(fallback.hi > fallback.lo);
     }
 
     #[test]

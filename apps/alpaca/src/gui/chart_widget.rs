@@ -10,7 +10,7 @@ use alpa_chart::{
     summarize_measure, ChartLayout, MeasurePoint, MeasureSummary, Rect,
 };
 use alpa_client::ResolveOptions;
-use alpa_domain::{OrderType, Timeframe};
+use alpa_domain::{Bar, OrderType, Timeframe};
 use gtk4::cairo;
 use gtk4::prelude::*;
 use gtk4::{glib, pango, DrawingArea};
@@ -18,6 +18,13 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 const BG: (f64, f64, f64) = (0.043, 0.055, 0.078);
+
+#[derive(Clone, Copy)]
+struct AxisDrag {
+    lo: f64,
+    hi: f64,
+    anchor: f64,
+}
 const PANEL: (f64, f64, f64) = (0.067, 0.082, 0.110);
 const GRID: (f64, f64, f64) = (0.118, 0.141, 0.180);
 const TEXT: (f64, f64, f64) = (0.851, 0.878, 0.918);
@@ -112,7 +119,17 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
         let state_motion = state.clone();
         let area_motion = area.clone();
         motion.connect_motion(move |_, x, y| {
-            state_motion.borrow_mut().hover = Some((x, y));
+            let mut state = state_motion.borrow_mut();
+            state.hover = Some((x, y));
+            let over_axis =
+                !state.auto_scale && x >= area_motion.width() as f64 - alpa_chart::PRICE_AXIS_WIDTH;
+            let cursor = if over_axis {
+                "ns-resize"
+            } else {
+                state.drawing_tool.cursor_name()
+            };
+            drop(state);
+            area_motion.set_cursor_from_name(Some(cursor));
             area_motion.queue_draw();
         });
         let state_leave = state.clone();
@@ -147,8 +164,10 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
         let area_drag = area.clone();
         let options_drag = options.clone();
         let origin = Rc::new(std::cell::Cell::new((0.0_f64, 0_usize)));
+        let axis_drag = Rc::new(std::cell::Cell::new(None::<AxisDrag>));
         let drag = gtk4::GestureDrag::new();
         let origin_begin = origin.clone();
+        let axis_begin = axis_drag.clone();
         let state_begin = state.clone();
         let area_begin = area_drag.clone();
         drag.connect_drag_begin(move |_, x, y| {
@@ -178,14 +197,68 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                     return;
                 }
             }
+            if !state.auto_scale {
+                let key = (state.selected.clone(), state.timeframe);
+                if let Some(all) = state.bars.get(&key) {
+                    let visible = state.visible.max(10).min(all.len());
+                    if visible > 0 {
+                        let offset = state.offset.min(max_offset(all.len(), visible));
+                        let end = all.len() - offset;
+                        let start = end - visible;
+                        let layout = layout_for(
+                            &state,
+                            &all[start..end],
+                            area_begin.width() as f64,
+                            area_begin.height() as f64,
+                        );
+                        if x >= layout.plot.right()
+                            && y >= layout.plot.y
+                            && y <= layout.plot.bottom()
+                        {
+                            axis_begin.set(Some(AxisDrag {
+                                lo: layout.lo,
+                                hi: layout.hi,
+                                anchor: layout.y_to_price(y).clamp(layout.lo, layout.hi),
+                            }));
+                            drop(state);
+                            area_begin.queue_draw();
+                            return;
+                        }
+                    }
+                }
+            }
             origin_begin.set((x, state.offset));
         });
         let state_update = state.clone();
         let area_update = area_drag.clone();
+        let axis_update = axis_drag.clone();
         drag.connect_drag_update(move |_, dx, dy| {
             let mut state = state_update.borrow_mut();
             let symbol = state.selected.clone();
             let timeframe = state.timeframe;
+            if let Some(active) = axis_update.get() {
+                let key = (symbol, timeframe);
+                if let Some(all) = state.bars.get(&key) {
+                    let visible = state.visible.max(10).min(all.len());
+                    if visible > 0 {
+                        let offset = state.offset.min(max_offset(all.len(), visible));
+                        let end = all.len() - offset;
+                        let start = end - visible;
+                        let layout = layout_for(
+                            &state,
+                            &all[start..end],
+                            area_update.width() as f64,
+                            area_update.height() as f64,
+                        );
+                        if let Some(range) = axis_scale_range(active, dy, layout.plot.h.max(1.0)) {
+                            state.price_range = Some(range);
+                        }
+                    }
+                }
+                drop(state);
+                area_update.queue_draw();
+                return;
+            }
             if let Some(active) = state.drawing_drag.clone() {
                 if dx.abs() < 0.5 && dy.abs() < 0.5 {
                     return;
@@ -202,11 +275,11 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                     let offset = state.offset.min(max_offset(all.len(), visible));
                     let end = all.len() - offset;
                     let start = end - visible;
-                    let layout = alpa_chart::layout(
+                    let layout = layout_for(
+                        &state,
                         &all[start..end],
                         area_update.width() as f64,
                         area_update.height() as f64,
-                        timeframe,
                     );
                     let Some(original) = active.before.get(active.index).cloned() else {
                         return;
@@ -330,7 +403,16 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
         });
         let state_end = state.clone();
         let area_end = area_drag.clone();
+        let axis_end = axis_drag.clone();
         drag.connect_drag_end(move |_, _, _| {
+            if axis_end.take().is_some() {
+                tracing::debug!(
+                    range = ?state_end.borrow().price_range,
+                    "manual price scale"
+                );
+                area_end.queue_draw();
+                return;
+            }
             let mut borrowed = state_end.borrow_mut();
             let state = &mut *borrowed;
             let Some(active) = state.drawing_drag.take() else {
@@ -451,6 +533,35 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
     area
 }
 
+pub(crate) fn current_price_range(state: &AppState) -> Option<(f64, f64)> {
+    let all = state.bars.get(&(state.selected.clone(), state.timeframe))?;
+    if all.is_empty() {
+        return None;
+    }
+    let visible = state.visible.max(10).min(all.len());
+    let offset = state.offset.min(max_offset(all.len(), visible));
+    let end = all.len() - offset;
+    let start = end - visible;
+    let layout = layout_for(state, &all[start..end], 800.0, 600.0);
+    Some((layout.lo, layout.hi))
+}
+
+fn axis_scale_range(active: AxisDrag, dy: f64, plot_height: f64) -> Option<(f64, f64)> {
+    let factor = (dy / plot_height.max(1.0) * 2.5).exp().clamp(0.05, 20.0);
+    let lo = active.anchor - (active.anchor - active.lo) * factor;
+    let hi = active.anchor + (active.hi - active.anchor) * factor;
+    (lo.is_finite() && hi.is_finite() && hi > lo).then_some((lo, hi))
+}
+
+fn layout_for(state: &AppState, bars: &[Bar], width: f64, height: f64) -> ChartLayout {
+    let range = if state.auto_scale {
+        None
+    } else {
+        state.price_range
+    };
+    alpa_chart::layout_with_range(bars, width, height, state.timeframe, range)
+}
+
 fn zoom_window(current: usize, factor: f64, len: usize) -> usize {
     if len == 0 {
         return current;
@@ -484,7 +595,7 @@ fn measure_point_at(
     let offset = state.offset.min(max_offset(all.len(), visible));
     let end = all.len() - offset;
     let start = end - visible;
-    let layout = alpa_chart::layout(&all[start..end], width, height, state.timeframe);
+    let layout = layout_for(state, &all[start..end], width, height);
     if !layout.plot.contains(x, y) {
         return None;
     }
@@ -620,7 +731,7 @@ fn drawing_grab_at(
     let end = all.len() - offset;
     let start = end - visible;
     let bars = &all[start..end];
-    let layout = alpa_chart::layout(bars, width, height, state.timeframe);
+    let layout = layout_for(state, bars, width, height);
     if !layout.plot.contains(x, y) {
         return None;
     }
@@ -710,7 +821,7 @@ fn draw(area: &DrawingArea, cr: &cairo::Context, width: i32, height: i32, state:
     let start = end - visible;
     let bars = &all[start..end];
 
-    let layout = alpa_chart::layout(bars, width, height, state.timeframe);
+    let layout = layout_for(state, bars, width, height);
     let painter = Painter::new(area);
 
     draw_grid(cr, &painter, &layout);
@@ -1624,6 +1735,23 @@ mod tests {
         assert_eq!(zoom_window(20, 0.87, 1_000), 20);
         assert_eq!(zoom_window(20, 1.15, 1_000), 23);
         assert_eq!(zoom_window(590, 1.15, 5_000), MAX_VISIBLE);
+    }
+
+    #[test]
+    fn axis_drag_scales_around_the_pointer_anchor() {
+        let active = AxisDrag {
+            lo: 100.0,
+            hi: 200.0,
+            anchor: 150.0,
+        };
+        let (lo, hi) = axis_scale_range(active, -50.0, 400.0).expect("range");
+        assert!(lo < 150.0 && hi > 150.0);
+        assert!(hi - lo < 100.0);
+
+        let (lo, hi) = axis_scale_range(active, 50.0, 400.0).expect("range");
+        assert!(hi - lo > 100.0);
+
+        assert!(axis_scale_range(active, f64::NAN, 400.0).is_none());
     }
 
     #[test]
