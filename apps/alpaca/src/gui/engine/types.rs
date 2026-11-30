@@ -1,0 +1,174 @@
+//! Engine messages, state, and shared types.
+
+use alpa_domain::{
+    Account, Asset, Bar, BenchmarkSeries, Clock, EquityRange, Feed, IntradayReporting, Market,
+    Order, PortfolioHistory, Position, Timeframe,
+};
+use chrono::{DateTime, Utc};
+use rust_decimal::Decimal;
+use std::time::Instant;
+
+pub(super) const BASE_TICK_SECS: u64 = 1;
+pub(super) const REFRESH_CLOSED_SECS: u64 = 120;
+pub(super) const FULL_BARS_SECS: u64 = 300;
+pub(super) const FULL_BARS_CLOSED_SECS: u64 = 900;
+pub(super) const DISK_SAVE_SECS: u64 = 60;
+pub(super) const SNAPSHOT_OPEN_SECS: u64 = 5;
+pub(super) const SNAPSHOT_CLOSED_SECS: u64 = 30;
+pub(super) const INVALID_SYMBOL_SECS: u64 = 300;
+
+#[derive(Debug, Clone, Default)]
+pub struct Snapshot {
+    pub account: Option<Account>,
+    pub positions: Vec<Position>,
+    pub orders: Vec<Order>,
+    pub clock: Option<Clock>,
+}
+
+#[derive(Debug, Clone)]
+pub enum Update {
+    Session {
+        mode: String,
+        source: String,
+        live: bool,
+        warnings: Vec<String>,
+    },
+    Loading {
+        symbol: String,
+        timeframe: Timeframe,
+    },
+    Assets(Vec<Asset>),
+    Bars {
+        symbol: String,
+        timeframe: Timeframe,
+        bars: Vec<Bar>,
+        at: DateTime<Utc>,
+        cached: bool,
+    },
+    Snapshot(Box<Snapshot>),
+    Trade {
+        symbol: String,
+        price: Decimal,
+        time: DateTime<Utc>,
+    },
+    LiveBar {
+        symbol: String,
+        bar: Bar,
+    },
+    WatchQuote {
+        symbol: String,
+        price: Option<Decimal>,
+        change_pct: Option<Decimal>,
+    },
+    WatchPrice {
+        symbol: String,
+        price: Decimal,
+    },
+    Settings {
+        feed: Feed,
+    },
+    EquityLoading {
+        range: EquityRange,
+    },
+    Equity {
+        range: EquityRange,
+        history: PortfolioHistory,
+        cached: bool,
+    },
+    EquityError {
+        range: EquityRange,
+        message: String,
+    },
+    BenchmarkLoading {
+        range: EquityRange,
+    },
+    Benchmark {
+        range: EquityRange,
+        series: BenchmarkSeries,
+    },
+    BenchmarkError {
+        range: EquityRange,
+        message: String,
+    },
+    SymbolNotFound {
+        symbol: String,
+        message: String,
+    },
+    StreamStatus {
+        market: Market,
+        state: StreamState,
+    },
+    Error(String),
+    AuthError {
+        message: String,
+        hint: Option<String>,
+    },
+}
+
+#[derive(Debug, Clone)]
+pub enum Command {
+    Select {
+        symbol: String,
+        timeframe: Timeframe,
+    },
+    Refresh,
+    SetWatchlist {
+        symbols: Vec<String>,
+    },
+    RefreshQuotes,
+    SetActive(bool),
+    SetSettings {
+        feed: Feed,
+        refresh_secs: u64,
+        account_refresh_secs: u64,
+        quote_refresh_secs: u64,
+    },
+    SetEquityView {
+        visible: bool,
+        range: EquityRange,
+        reporting: IntradayReporting,
+        benchmark: bool,
+    },
+    Retry,
+    Reauthenticate,
+    Stop,
+}
+
+#[derive(Debug, Clone)]
+pub enum StreamState {
+    Connecting,
+    Live,
+    RestOnly,
+    Reconnecting { attempt: u32, delay_ms: u64 },
+    Offline(String),
+}
+
+pub(super) enum Outcome {
+    Retry,
+    Stop,
+}
+
+#[derive(PartialEq, Eq)]
+pub(super) enum Step {
+    Continue,
+    Retry,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct RefreshTarget<'a> {
+    pub symbol: &'a str,
+    pub timeframe: Timeframe,
+    pub feed: Feed,
+}
+
+pub(super) struct CachedSeries {
+    pub bars: Vec<Bar>,
+    pub updated_at: Instant,
+    pub full_at: Instant,
+    pub disk_saved_at: Instant,
+}
+
+pub(super) struct CachedBenchmark {
+    pub series: BenchmarkSeries,
+    pub fetched_at: DateTime<Utc>,
+}

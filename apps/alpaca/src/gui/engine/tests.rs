@@ -1,0 +1,103 @@
+use super::account::benchmark_timeframe;
+use super::bars::{
+    account_interval, cache_ttl, equity_interval, full_bars_interval, merge_rest_bars,
+    quote_interval, refresh_interval,
+};
+use super::quotes::{quote_from_bars, QuoteCache};
+use super::streams::push_unique;
+use alpa_domain::{Bar, Timeframe};
+use chrono::{TimeZone, Utc};
+use rust_decimal::Decimal;
+use std::time::Duration;
+
+fn bar(day: u32, close: i64) -> Bar {
+    Bar {
+        time: Utc
+            .with_ymd_and_hms(2026, 11, day, 4, 0, 0)
+            .single()
+            .expect("valid test date"),
+        open: Decimal::from(close),
+        high: Decimal::from(close),
+        low: Decimal::from(close),
+        close: Decimal::from(close),
+        volume: 1,
+        trade_count: None,
+        vwap: None,
+    }
+}
+
+#[test]
+fn merge_rest_bars_replaces_and_trims() {
+    let mut series = vec![bar(24, 1), bar(25, 2), bar(26, 3)];
+    merge_rest_bars(&mut series, vec![bar(26, 4), bar(27, 5)], 3);
+    assert_eq!(series.len(), 3);
+    assert_eq!(series[1].close, Decimal::from(4));
+    assert_eq!(series[2].close, Decimal::from(5));
+}
+
+#[test]
+fn configured_cadence_drives_open_market_polling() {
+    assert_eq!(refresh_interval(true, 20), Duration::from_secs(20));
+    assert_eq!(refresh_interval(true, 60), Duration::from_secs(60));
+    assert!(quote_interval(true, 60) > quote_interval(true, 20));
+}
+
+#[test]
+fn benchmark_timeframes_follow_the_equity_resolution() {
+    assert_eq!(benchmark_timeframe("1Min"), Timeframe::Min1);
+    assert_eq!(benchmark_timeframe("5Min"), Timeframe::Min5);
+    assert_eq!(benchmark_timeframe("1H"), Timeframe::Hour1);
+    assert_eq!(benchmark_timeframe("1D"), Timeframe::Day1);
+    assert_eq!(benchmark_timeframe("unknown"), Timeframe::Day1);
+}
+
+#[test]
+fn quote_from_bars_uses_the_last_two_closes() {
+    let bars = vec![bar(25, 100), bar(26, 105)];
+    let (price, change) = quote_from_bars(&bars).expect("quote");
+    assert_eq!(price, Decimal::from(105));
+    assert_eq!(change, Some(Decimal::from(5)));
+    assert_eq!(quote_from_bars(&[]), None);
+}
+
+#[test]
+fn quote_cache_expires_entries() {
+    let mut cache = QuoteCache::default();
+    cache.insert("BTC/USD", Decimal::from(64000), Some(Decimal::from(2)));
+    assert_eq!(
+        cache.get("BTC/USD"),
+        Some((Decimal::from(64000), Some(Decimal::from(2))))
+    );
+    assert!(!cache.is_stale("BTC/USD", Duration::from_secs(60)));
+    assert!(cache.is_stale("ETH/USD", Duration::from_secs(60)));
+}
+
+#[test]
+fn polling_slows_when_the_market_is_closed() {
+    assert!(cache_ttl(Timeframe::Day1, true) < cache_ttl(Timeframe::Day1, false));
+    assert!(refresh_interval(false, 30) > refresh_interval(true, 30));
+    assert!(quote_interval(false, 30) > quote_interval(true, 30));
+    assert!(equity_interval(false, 30) > equity_interval(true, 30));
+    assert!(full_bars_interval(false) > full_bars_interval(true));
+}
+
+#[test]
+fn configured_account_and_quote_cadences_are_used() {
+    assert_eq!(account_interval(true, 5), Duration::from_secs(5));
+    assert_eq!(account_interval(true, 10), Duration::from_secs(10));
+    assert_eq!(quote_interval(true, 15), Duration::from_secs(15));
+    assert_eq!(quote_interval(true, 60), Duration::from_secs(60));
+    assert!(account_interval(false, 5) >= Duration::from_secs(60));
+    assert!(quote_interval(false, 15) >= Duration::from_secs(120));
+}
+
+#[test]
+fn stream_symbol_helpers_deduplicate_and_stop_at_the_limit() {
+    let mut symbols = Vec::new();
+    push_unique(&mut symbols, "SPY", 3);
+    push_unique(&mut symbols, "spy", 3);
+    push_unique(&mut symbols, "AAPL", 3);
+    push_unique(&mut symbols, "MSFT", 3);
+    push_unique(&mut symbols, "NVDA", 3);
+    assert_eq!(symbols, vec!["SPY", "AAPL", "MSFT"]);
+}

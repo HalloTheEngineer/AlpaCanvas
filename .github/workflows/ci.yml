@@ -36,10 +36,16 @@ jobs:
         run: cargo fmt --all -- --check
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Headless Clippy
+        run: cargo clippy -p alpa --no-default-features --locked -- -D warnings
       - name: Tests
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --all-targets --locked
       - name: Headless build
         run: cargo check -p alpa --no-default-features --locked
+      - name: Documentation
+        run: RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
+      - name: File sizes
+        run: scripts/check-file-size.sh 800
       - name: Desktop metadata
         run: |
           desktop-file-validate packaging/markets.alphacanvas.AlpaCanvas.desktop

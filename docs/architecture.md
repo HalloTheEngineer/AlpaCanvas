@@ -1,0 +1,54 @@
+# Architecture
+
+AlpaCanvas is a headless data core with a GTK4 shell and a CLI.
+
+```
+apps/alpaca
+  main.rs        CLI entry and subcommand definitions
+  commands/      CLI command implementations
+  gui/
+    app.rs       shared GUI state and widget handles
+    build/       window construction, split by region
+    updates.rs   engine -> widget update handling
+    engine/      background data engine
+    chart*       chart rendering and interaction
+    tables.rs    positions/orders tables
+    watchlist.rs watchlist pane and rail
+    settings.rs  settings dialog
+    search.rs    symbol search
+    paint.rs     shared cairo/text primitives
+crates/
+  domain/        pure market/account models and calculations
+  alpaca/        auth, REST, websockets, caches
+  chart/         pure chart geometry and formatting
+```
+
+## Data flow
+
+1. `main.rs` parses the CLI. The GUI feature builds the GTK window.
+2. `gui::build` creates widgets and a shared `AppState`.
+3. `gui::engine` runs on its own thread, owns the Alpaca client, and sends
+   immutable `Update` messages over an async channel.
+4. `gui::updates` applies those messages to `AppState` and the widgets.
+5. User actions send `Command` messages back to the engine.
+6. `crates/chart` computes geometry only; `gui/chart_widget` paints it.
+
+## Ownership rules
+
+- `crates/domain` performs no I/O and knows nothing about GTK.
+- `crates/alpaca` owns HTTP, WebSocket, auth, and cache-file concerns.
+- `crates/chart` owns scale/layout/hit-testing math.
+- `apps/alpaca` owns terminal and GTK presentation.
+- The engine never touches widgets; the GUI never touches credentials.
+
+## Module size
+
+Production modules target **at most 800 lines**. `scripts/check-file-size.sh`
+enforces the limit and keeps a temporary allowlist while the restructure is in
+progress.
+
+## Verification
+
+Run `scripts/check.sh` before committing. It covers formatting, Clippy for
+both feature sets, all-target tests, the headless build, rustdoc warnings,
+packaging metadata, and file sizes.

@@ -1,0 +1,86 @@
+//! Engine thread entry point and session restart loop.
+
+use super::helpers::{send_auth, wait_for_retry};
+use super::session::session;
+use super::types::{Command, Outcome, Update};
+use alpa_client::{AlpacaClient, AssetCache, Auth, ResolveOptions};
+use alpa_domain::{Feed, Timeframe};
+use async_channel::{Receiver, Sender};
+
+#[allow(clippy::too_many_arguments)]
+pub(super) async fn run(
+    options: ResolveOptions,
+    updates: Sender<Update>,
+    commands: Receiver<Command>,
+    initial_symbol: String,
+    initial_timeframe: Timeframe,
+    initial_feed: Feed,
+    initial_refresh_secs: u64,
+    initial_account_refresh_secs: u64,
+    initial_quote_refresh_secs: u64,
+) {
+    let mut watchlist: Vec<String> = Vec::new();
+    let asset_cache = AssetCache::discover();
+    if let Some(cached) = asset_cache.load() {
+        let _ = updates.send(Update::Assets(cached.assets)).await;
+    }
+    'session: loop {
+        let auth = match Auth::resolve(&options) {
+            Ok(auth) => auth,
+            Err(error) => {
+                send_auth(&updates, &error).await;
+                if !wait_for_retry(&commands).await {
+                    return;
+                }
+                continue 'session;
+            }
+        };
+
+        let mut warnings = auth.warnings.clone();
+        if !auth.can_stream() {
+            warnings
+                .push("OAuth profiles use REST polling; add API keys for live trades.".to_string());
+        }
+        let _ = updates
+            .send(Update::Session {
+                mode: auth.mode_label().to_string(),
+                source: auth.describe_source_short(),
+                live: auth.live,
+                warnings,
+            })
+            .await;
+
+        let client = match AlpacaClient::new(auth) {
+            Ok(client) => client,
+            Err(error) => {
+                let _ = updates
+                    .send(Update::Error(format!(
+                        "could not build the HTTP client: {error}"
+                    )))
+                    .await;
+                if !wait_for_retry(&commands).await {
+                    return;
+                }
+                continue 'session;
+            }
+        };
+
+        match session(
+            &client,
+            &updates,
+            &commands,
+            &mut watchlist,
+            initial_symbol.clone(),
+            initial_timeframe,
+            initial_feed,
+            initial_refresh_secs,
+            initial_account_refresh_secs,
+            initial_quote_refresh_secs,
+        )
+        .await
+        {
+            Outcome::Retry => continue 'session,
+            Outcome::Stop => return,
+        }
+    }
+}

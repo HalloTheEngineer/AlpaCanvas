@@ -1,0 +1,124 @@
+//! Watchlist content pane, header, rail entries, and open/close slots.
+
+use super::*;
+
+pub(crate) struct WatchPanelParts {
+    pub(crate) rows: WatchRows,
+    pub(crate) watches: Rc<RefCell<HashMap<u64, WatchListUi>>>,
+    pub(crate) watch_body: gtk4::Box,
+    pub(crate) next_id: Rc<StdCell<u64>>,
+    pub(crate) status: Label,
+    pub(crate) watch_header_dot: Label,
+    pub(crate) watch_header_label: Label,
+    pub(crate) add_ticker: Button,
+    pub(crate) watch_rail_entries: gtk4::Box,
+    pub(crate) selected_watch_id: Rc<StdCell<u64>>,
+    pub(crate) right_open: Rc<StdCell<bool>>,
+    pub(crate) open_right_slot: OpenRightSlot,
+    pub(crate) close_right_slot: OpenRightSlot,
+    pub(crate) open_right_for_ctx: Rc<dyn Fn()>,
+    pub(crate) close_right_for_ctx: Rc<dyn Fn()>,
+    pub(crate) watch_panel: gtk4::Box,
+}
+
+pub(crate) fn build_watch_panel(
+    state: &Rc<RefCell<AppState>>,
+    next_watch_id: u64,
+) -> WatchPanelParts {
+    let rows: WatchRows = Rc::new(RefCell::new(HashMap::new()));
+    let watches: Rc<RefCell<HashMap<u64, WatchListUi>>> = Rc::new(RefCell::new(HashMap::new()));
+    let watch_body = gtk4::Box::new(Orientation::Vertical, 0);
+    watch_body.add_css_class("watch-list-body");
+    let next_id = Rc::new(StdCell::new(next_watch_id));
+
+    let status = Label::new(Some("starting…"));
+    status.set_xalign(0.0);
+    status.set_hexpand(true);
+    status.set_ellipsize(pango::EllipsizeMode::End);
+    status.set_margin_start(14);
+    status.set_margin_end(8);
+    status.set_margin_top(6);
+    status.set_margin_bottom(6);
+
+    let watch_header_dot = Label::new(None);
+    watch_header_dot.add_css_class("watch-header-dot");
+    watch_header_dot.set_xalign(0.0);
+    let watch_header_label = Label::new(Some("Watchlists"));
+    watch_header_label.add_css_class("panel-title");
+    watch_header_label.add_css_class("watch-header-label");
+    watch_header_label.set_xalign(0.0);
+    watch_header_label.set_hexpand(true);
+    watch_header_label.set_ellipsize(pango::EllipsizeMode::End);
+    let add_ticker = Button::from_icon_name("list-add-symbolic");
+    add_ticker.add_css_class("flat");
+    add_ticker.add_css_class("watch-header-button");
+    add_ticker.set_tooltip_text(Some("Add the current chart symbol"));
+    let watch_header = gtk4::Box::new(Orientation::Horizontal, 6);
+    watch_header.add_css_class("watch-panel-header");
+    watch_header.set_margin_top(10);
+    watch_header.set_margin_bottom(6);
+    watch_header.set_margin_start(12);
+    watch_header.set_margin_end(8);
+    watch_header.append(&watch_header_dot);
+    watch_header.append(&watch_header_label);
+    watch_header.append(&add_ticker);
+
+    let watch_rail_entries = gtk4::Box::new(Orientation::Vertical, 6);
+    watch_rail_entries.add_css_class("watch-rail-entries");
+    let selected_watch_id = Rc::new(StdCell::new(
+        state
+            .borrow()
+            .watchlists
+            .first()
+            .map(|list| list.id)
+            .unwrap_or(0),
+    ));
+    let right_open = Rc::new(StdCell::new(false));
+    let open_right_slot: OpenRightSlot = Rc::new(RefCell::new(None));
+    let open_right_for_ctx: Rc<dyn Fn()> = Rc::new({
+        let slot = open_right_slot.clone();
+        move || {
+            if let Some(open) = slot.borrow().as_ref() {
+                open();
+            }
+        }
+    });
+    let close_right_slot: OpenRightSlot = Rc::new(RefCell::new(None));
+    let close_right_for_ctx: Rc<dyn Fn()> = Rc::new({
+        let slot = close_right_slot.clone();
+        move || {
+            if let Some(close) = slot.borrow().as_ref() {
+                close();
+            }
+        }
+    });
+
+    let watch_scroll = gtk4::ScrolledWindow::new();
+    watch_scroll.set_child(Some(&watch_body));
+    watch_scroll.set_policy(gtk4::PolicyType::Automatic, gtk4::PolicyType::Automatic);
+    watch_scroll.set_vexpand(true);
+
+    let watch_panel = gtk4::Box::new(Orientation::Vertical, 0);
+    watch_panel.add_css_class("watch-panel");
+    watch_panel.append(&watch_header);
+    watch_panel.append(&watch_scroll);
+
+    WatchPanelParts {
+        rows,
+        watches,
+        watch_body,
+        next_id,
+        status,
+        watch_header_dot,
+        watch_header_label,
+        add_ticker,
+        watch_rail_entries,
+        selected_watch_id,
+        right_open,
+        open_right_slot,
+        close_right_slot,
+        open_right_for_ctx,
+        close_right_for_ctx,
+        watch_panel,
+    }
+}

@@ -1,0 +1,411 @@
+//! Candles, grid, axes, and shared paint helpers.
+
+use super::*;
+
+pub(crate) fn draw(
+    area: &DrawingArea,
+    cr: &cairo::Context,
+    width: i32,
+    height: i32,
+    state: &AppState,
+) {
+    let width = f64::from(width);
+    let height = f64::from(height);
+    fill(
+        cr,
+        Rect {
+            x: 0.0,
+            y: 0.0,
+            w: width,
+            h: height,
+        },
+        BG,
+    );
+    fill(
+        cr,
+        Rect {
+            x: 10.0,
+            y: 26.0,
+            w: (width - 86.0).max(10.0),
+            h: (height - 52.0).max(10.0),
+        },
+        PANEL,
+    );
+
+    let key = (state.selected.clone(), state.timeframe);
+    let all = state.bars.get(&key).map(Vec::as_slice).unwrap_or(&[]);
+
+    if all.is_empty() {
+        let painter = Painter::new(area);
+        let message = if state.loading {
+            "Loading…".to_string()
+        } else {
+            "No data".to_string()
+        };
+        painter.text(
+            cr,
+            width / 2.0,
+            height / 2.0 - 8.0,
+            &message,
+            DIM,
+            14,
+            Align::Center,
+        );
+        if !state.selected.is_empty() {
+            painter.text(
+                cr,
+                width / 2.0,
+                height / 2.0 + 14.0,
+                &format!("{} · {}", state.selected, state.timeframe.as_api()),
+                DIM,
+                11,
+                Align::Center,
+            );
+        }
+        return;
+    }
+
+    let visible = state.visible.max(10).min(all.len());
+    let max_offset = all.len() - visible;
+    let offset = state.offset.min(max_offset);
+    let end = all.len() - offset;
+    let start = end - visible;
+    let bars = &all[start..end];
+
+    let layout = layout_for(state, bars, width, height);
+    let painter = Painter::new(area);
+
+    draw_grid(cr, &painter, &layout);
+    draw_candles(cr, &layout);
+    draw_last_price(cr, &painter, &layout, bars, state.timeframe);
+    draw_position_levels(cr, &painter, &layout, state);
+    draw_drawings(cr, &painter, &layout, bars, state);
+    draw_drawing_badge(cr, &painter, &layout, state);
+
+    if let Some((mouse_x, mouse_y)) = state.hover {
+        if let Some(index) = layout.index_at(mouse_x, mouse_y) {
+            draw_crosshair(
+                cr,
+                &painter,
+                &layout,
+                bars,
+                index,
+                start + index,
+                state,
+                mouse_x,
+                mouse_y,
+            );
+        }
+    }
+
+    draw_measure(cr, &painter, &layout, bars, state);
+}
+
+pub(crate) fn draw_grid(cr: &cairo::Context, painter: &Painter, layout: &ChartLayout) {
+    for tick in &layout.price_ticks {
+        line(
+            cr,
+            layout.plot.x,
+            tick.y,
+            layout.plot.right(),
+            tick.y,
+            GRID,
+            1.0,
+        );
+        painter.text(
+            cr,
+            layout.plot.right() + 8.0,
+            tick.y,
+            &format_price(tick.price),
+            DIM,
+            10,
+            Align::Left,
+        );
+    }
+
+    for tick in &layout.time_ticks {
+        line(
+            cr,
+            tick.x,
+            layout.plot.y,
+            tick.x,
+            layout.volume.bottom(),
+            GRID,
+            1.0,
+        );
+        let (label_width, _) = painter.measure(&tick.label, 10);
+        let half = f64::from(label_width) / 2.0;
+        let (label_x, align) = if tick.x - half < layout.plot.x {
+            (layout.plot.x, Align::Left)
+        } else if tick.x + half > layout.plot.right() {
+            (layout.plot.right(), Align::Right)
+        } else {
+            (tick.x, Align::Center)
+        };
+        painter.text(
+            cr,
+            label_x,
+            layout.volume.bottom() + 14.0,
+            &tick.label,
+            DIM,
+            10,
+            align,
+        );
+    }
+
+    line(
+        cr,
+        layout.plot.x,
+        layout.volume.y - 5.0,
+        layout.plot.right(),
+        layout.volume.y - 5.0,
+        GRID,
+        1.0,
+    );
+}
+
+pub(crate) fn draw_candles(cr: &cairo::Context, layout: &ChartLayout) {
+    let _ = cr.save();
+    cr.rectangle(layout.plot.x, layout.plot.y, layout.plot.w, layout.plot.h);
+    cr.clip();
+
+    for candle in &layout.candles {
+        let color = if candle.up { UP } else { DOWN };
+        set_color(cr, color);
+        cr.set_line_width(1.0);
+        cr.move_to(candle.center_x, candle.wick_top);
+        cr.line_to(candle.center_x, candle.wick_bottom);
+        let _ = cr.stroke();
+
+        cr.rectangle(candle.body.x, candle.body.y, candle.body.w, candle.body.h);
+        let _ = cr.fill();
+    }
+    let _ = cr.restore();
+
+    let _ = cr.save();
+    cr.rectangle(
+        layout.volume.x,
+        layout.volume.y,
+        layout.volume.w,
+        layout.volume.h,
+    );
+    cr.clip();
+    for volume in &layout.volume_bars {
+        let (r, g, b) = if volume.up { UP } else { DOWN };
+        cr.set_source_rgba(r, g, b, 0.55);
+        cr.rectangle(volume.rect.x, volume.rect.y, volume.rect.w, volume.rect.h);
+        let _ = cr.fill();
+    }
+    let _ = cr.restore();
+}
+
+pub(crate) fn draw_last_price(
+    cr: &cairo::Context,
+    painter: &Painter,
+    layout: &ChartLayout,
+    bars: &[alpa_domain::Bar],
+    _timeframe: Timeframe,
+) {
+    let Some(last) = bars.last() else {
+        return;
+    };
+    let price = alpa_chart::to_f64(last.close);
+    let y = layout.price_to_y(price);
+    if y < layout.plot.y || y > layout.plot.bottom() {
+        return;
+    }
+    let up = alpa_chart::to_f64(last.close) >= alpa_chart::to_f64(last.open);
+    let color = if up { UP } else { DOWN };
+
+    cr.set_dash(&[4.0, 4.0], 0.0);
+    line(cr, layout.plot.x, y, layout.plot.right(), y, color, 1.0);
+    cr.set_dash(&[], 0.0);
+
+    tag(
+        cr,
+        painter,
+        layout.plot.right() + 2.0,
+        y,
+        &format_price(price),
+        color,
+        (1.0, 1.0, 1.0),
+    );
+}
+
+pub(crate) fn draw_position_levels(
+    cr: &cairo::Context,
+    painter: &Painter,
+    layout: &ChartLayout,
+    state: &AppState,
+) {
+    if !state.positions_visible {
+        return;
+    }
+    let symbol = state.selected.as_str();
+    if let Some(position) = state
+        .positions
+        .iter()
+        .find(|position| position.symbol.as_str() == symbol)
+    {
+        if let Some(entry) = position.avg_entry_price {
+            draw_level(
+                cr,
+                painter,
+                layout,
+                alpa_chart::to_f64(entry),
+                CROSS,
+                &format!(
+                    "{} {} @ {}",
+                    if position.is_short() { "SHORT" } else { "LONG" },
+                    position.qty.normalize(),
+                    money(alpa_chart::to_f64(entry))
+                ),
+            );
+        }
+    }
+    for order in state
+        .orders
+        .iter()
+        .filter(|order| order.symbol.as_str() == symbol)
+    {
+        if let Some(stop) = order.stop_price {
+            draw_level(
+                cr,
+                painter,
+                layout,
+                alpa_chart::to_f64(stop),
+                DOWN,
+                &format!("STOP {}", money(alpa_chart::to_f64(stop))),
+            );
+        }
+        if let Some(limit) = order.limit_price {
+            let color = if order.order_type == OrderType::StopLimit {
+                DOWN
+            } else {
+                UP
+            };
+            draw_level(
+                cr,
+                painter,
+                layout,
+                alpa_chart::to_f64(limit),
+                color,
+                &format!("LIMIT {}", money(alpa_chart::to_f64(limit))),
+            );
+        }
+    }
+}
+
+pub(crate) fn draw_level(
+    cr: &cairo::Context,
+    painter: &Painter,
+    layout: &ChartLayout,
+    price: f64,
+    color: (f64, f64, f64),
+    label: &str,
+) {
+    let y = layout.price_to_y(price);
+    if y < layout.plot.y || y > layout.plot.bottom() {
+        return;
+    }
+    cr.set_dash(&[5.0, 4.0], 0.0);
+    line(cr, layout.plot.x, y, layout.plot.right(), y, color, 1.0);
+    cr.set_dash(&[], 0.0);
+    let (width, _) = painter.measure(label, 9);
+    let box_width = f64::from(width) + 10.0;
+    let x = layout.plot.x + 6.0;
+    let text_y = y.clamp(layout.plot.y + 9.0, layout.plot.bottom() - 9.0);
+    fill(
+        cr,
+        Rect {
+            x: x - 3.0,
+            y: text_y - 8.0,
+            w: box_width,
+            h: 16.0,
+        },
+        (0.075, 0.086, 0.110),
+    );
+    painter.text(cr, x + 2.0, text_y, label, color, 9, Align::Left);
+}
+
+pub(crate) fn tag(
+    cr: &cairo::Context,
+    painter: &Painter,
+    x: f64,
+    y: f64,
+    text: &str,
+    background: (f64, f64, f64),
+    foreground: (f64, f64, f64),
+) {
+    let height = 18.0;
+    fill(
+        cr,
+        Rect {
+            x,
+            y: y - height / 2.0,
+            w: 72.0,
+            h: height,
+        },
+        background,
+    );
+    painter.text(
+        cr,
+        x + 6.0,
+        y,
+        text,
+        contrast_foreground(background, foreground),
+        10,
+        Align::Left,
+    );
+}
+
+pub(crate) fn contrast_foreground(
+    background: (f64, f64, f64),
+    fallback: (f64, f64, f64),
+) -> (f64, f64, f64) {
+    let luminance = 0.2126 * background.0 + 0.7152 * background.1 + 0.0722 * background.2;
+    if luminance > 0.58 {
+        (0.035, 0.055, 0.075)
+    } else {
+        fallback
+    }
+}
+
+pub(crate) fn set_color(cr: &cairo::Context, color: (f64, f64, f64)) {
+    cr.set_source_rgb(color.0, color.1, color.2);
+}
+
+pub(crate) fn fill(cr: &cairo::Context, rect: Rect, color: (f64, f64, f64)) {
+    set_color(cr, color);
+    cr.rectangle(rect.x, rect.y, rect.w, rect.h);
+    let _ = cr.fill();
+}
+
+pub(crate) fn fill_alpha(cr: &cairo::Context, rect: Rect, color: (f64, f64, f64), alpha: f64) {
+    cr.set_source_rgba(color.0, color.1, color.2, alpha);
+    cr.rectangle(rect.x, rect.y, rect.w, rect.h);
+    let _ = cr.fill();
+}
+
+pub(crate) fn stroke(cr: &cairo::Context, rect: Rect, color: (f64, f64, f64), width: f64) {
+    set_color(cr, color);
+    cr.set_line_width(width);
+    cr.rectangle(rect.x, rect.y, rect.w, rect.h);
+    let _ = cr.stroke();
+}
+
+pub(crate) fn line(
+    cr: &cairo::Context,
+    x1: f64,
+    y1: f64,
+    x2: f64,
+    y2: f64,
+    color: (f64, f64, f64),
+    width: f64,
+) {
+    set_color(cr, color);
+    cr.set_line_width(width);
+    cr.move_to(x1, y1);
+    cr.line_to(x2, y2);
+    let _ = cr.stroke();
+}

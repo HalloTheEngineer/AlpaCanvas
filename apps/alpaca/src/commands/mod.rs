@@ -1,0 +1,40 @@
+//! CLI command implementations.
+
+mod read;
+mod verify;
+mod watch;
+
+pub use read::{account, bars, clock, doctor, orders, positions, BarsRequest};
+pub use verify::verify;
+pub use watch::watch;
+
+use alpa_client::{AlpacaClient, Auth, Error, ResolveOptions};
+use chrono::{DateTime, NaiveDate, Utc};
+
+pub(super) fn parse_timestamp(value: &str, name: &str) -> Result<DateTime<Utc>, Error> {
+    if let Ok(timestamp) = DateTime::parse_from_rfc3339(value) {
+        return Ok(timestamp.with_timezone(&Utc));
+    }
+    if let Ok(date) = NaiveDate::parse_from_str(value, "%Y-%m-%d") {
+        let time = if name == "end" {
+            date.and_hms_opt(23, 59, 59)
+        } else {
+            date.and_hms_opt(0, 0, 0)
+        };
+        return Ok(time.expect("valid time of day").and_utc());
+    }
+    Err(Error::Config(format!(
+        "invalid {name} {value:?}; use RFC3339 or YYYY-MM-DD"
+    )))
+}
+
+async fn client(options: &ResolveOptions) -> Result<AlpacaClient, Error> {
+    let auth = Auth::resolve(options)?;
+    for warning in &auth.warnings {
+        eprintln!("warning: {warning}");
+    }
+    if auth.live {
+        eprintln!("! LIVE account ({})", auth.base_url);
+    }
+    AlpacaClient::new(auth)
+}

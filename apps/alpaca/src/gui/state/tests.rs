@@ -1,0 +1,389 @@
+use super::*;
+use alpa_client::{Backend, EnvSnapshot};
+use std::path::PathBuf;
+
+fn options(dir: &std::path::Path) -> ResolveOptions {
+    ResolveOptions {
+        profile: None,
+        config_dir: Some(PathBuf::from(dir)),
+        backend: Backend::File,
+        env: EnvSnapshot::default(),
+    }
+}
+
+fn list(name: &str, symbols: &[&str]) -> Watchlist {
+    Watchlist::new(
+        0,
+        name,
+        symbols.iter().map(|symbol| symbol.to_string()).collect(),
+    )
+}
+
+#[test]
+fn round_trips_watchlist_selection_and_timeframe() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = options(dir.path());
+    save(
+        &options,
+        &[list("Main", &["SPY", "QQQ", "AAPL"])],
+        "QQQ",
+        Timeframe::Hour1,
+        Feed::Sip,
+        60,
+        20,
+        120,
+        false,
+        ChartView::Equity,
+        EquityRange::Custom {
+            start: NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
+            end: NaiveDate::from_ymd_opt(2026, 1, 31).unwrap(),
+        },
+        true,
+        true,
+        125,
+        EquityViewPrefs {
+            show_stats: true,
+            percent: true,
+            benchmark: true,
+        },
+    )
+    .unwrap();
+
+    let state = load(&options);
+    assert_eq!(state.watchlists[0].name, "Main");
+    assert_eq!(state.watchlists[0].symbols, vec!["SPY", "QQQ", "AAPL"]);
+    assert_eq!(state.selected, "QQQ");
+    assert_eq!(state.timeframe, Timeframe::Hour1);
+    assert_eq!(state.feed, Feed::Sip);
+    assert_eq!(state.refresh_secs, 60);
+    assert_eq!(state.account_refresh_secs, 20);
+    assert_eq!(state.quote_refresh_secs, 120);
+    assert!(!state.chart_auto_scale);
+    assert_eq!(state.view, ChartView::Equity);
+    assert_eq!(
+        state.equity_range,
+        EquityRange::Custom {
+            start: NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
+            end: NaiveDate::from_ymd_opt(2026, 1, 31).unwrap(),
+        }
+    );
+    assert!(state.equity_adjust_cashflows);
+    assert!(state.equity_extended_hours);
+    assert_eq!(state.text_scale, 125);
+    assert!(state.equity_show_stats);
+    assert!(state.equity_percent_view);
+    assert!(state.equity_benchmark);
+}
+
+#[test]
+fn round_trips_multiple_named_watchlists() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = options(dir.path());
+    save(
+        &options,
+        &[
+            list("Main", &["SPY", "QQQ"]),
+            list("Growth", &["NVDA", "AMD"]),
+        ],
+        "NVDA",
+        Timeframe::Day1,
+        Feed::Iex,
+        30,
+        10,
+        60,
+        true,
+        ChartView::Chart,
+        EquityRange::preset(PortfolioRange::Month),
+        false,
+        false,
+        100,
+        EquityViewPrefs::default(),
+    )
+    .unwrap();
+    let raw = std::fs::read_to_string(dir.path().join("ui.toml")).unwrap();
+    assert!(raw.contains("[[watchlists]]"));
+    assert!(!raw.contains("watchlist ="));
+
+    let state = load(&options);
+    assert_eq!(state.watchlists.len(), 2);
+    assert_eq!(state.watchlists[0].name, "Main");
+    assert_eq!(state.watchlists[0].symbols, vec!["SPY", "QQQ"]);
+    assert_eq!(state.watchlists[1].name, "Growth");
+    assert_eq!(state.watchlists[1].symbols, vec!["NVDA", "AMD"]);
+    assert_eq!(state.selected, "NVDA");
+}
+
+#[test]
+fn legacy_watchlist_migrates_to_main_list() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = options(dir.path());
+    std::fs::write(
+        dir.path().join("ui.toml"),
+        r#"watchlist = ["spy", "QQQ", "QQQ"]
+selected = "SPY"
+"#,
+    )
+    .unwrap();
+    let state = load(&options);
+    assert_eq!(state.watchlists.len(), 1);
+    assert_eq!(state.watchlists[0].name, "Main");
+    assert_eq!(state.watchlists[0].symbols, vec!["SPY", "QQQ"]);
+}
+
+#[test]
+fn empty_and_duplicate_list_names_are_dropped() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = options(dir.path());
+    save(
+        &options,
+        &[
+            list("Main", &["SPY"]),
+            list("main", &["QQQ"]),
+            list("   ", &["AAPL"]),
+            list("Growth", &["NVDA"]),
+        ],
+        "SPY",
+        Timeframe::Day1,
+        Feed::Iex,
+        30,
+        10,
+        60,
+        true,
+        ChartView::Chart,
+        EquityRange::preset(PortfolioRange::Month),
+        false,
+        false,
+        100,
+        EquityViewPrefs::default(),
+    )
+    .unwrap();
+    let state = load(&options);
+    assert_eq!(state.watchlists.len(), 2);
+    assert_eq!(state.watchlists[0].name, "Main");
+    assert_eq!(state.watchlists[1].name, "Growth");
+}
+
+#[test]
+fn malformed_state_falls_back_to_defaults() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = options(dir.path());
+    std::fs::write(dir.path().join("ui.toml"), "not = [valid").unwrap();
+    let state = load(&options);
+    assert_eq!(state.watchlists, UiState::default().watchlists);
+    assert_eq!(state.selected, DEFAULT_SYMBOL);
+    assert_eq!(state.timeframe, DEFAULT_TIMEFRAME);
+}
+
+#[test]
+fn invalid_and_duplicate_symbols_are_dropped() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = options(dir.path());
+    save(
+        &options,
+        &[list("Main", &[" spy ", "SPY", "BAD SYMBOL", "BTC/USD", ""])],
+        "SPY",
+        Timeframe::Day1,
+        Feed::Iex,
+        30,
+        10,
+        60,
+        true,
+        ChartView::Chart,
+        EquityRange::preset(PortfolioRange::Month),
+        false,
+        false,
+        100,
+        EquityViewPrefs::default(),
+    )
+    .unwrap();
+    let state = load(&options);
+    assert_eq!(state.watchlists[0].symbols, vec!["SPY", "BTC/USD"]);
+}
+
+#[test]
+fn legacy_crypto_dash_symbols_are_normalized() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = options(dir.path());
+    save(
+        &options,
+        &[list("Main", &["BTC-USD", "BRK-B", "ETH-USDT"])],
+        "BTC-USD",
+        Timeframe::Day1,
+        Feed::Iex,
+        30,
+        10,
+        60,
+        true,
+        ChartView::Chart,
+        EquityRange::preset(PortfolioRange::Month),
+        false,
+        false,
+        100,
+        EquityViewPrefs::default(),
+    )
+    .unwrap();
+    let state = load(&options);
+    assert_eq!(
+        state.watchlists[0].symbols,
+        vec!["BTC/USD", "BRK-B", "ETH/USDT"]
+    );
+    assert_eq!(state.selected, "BTC/USD");
+}
+
+#[test]
+fn selection_outside_watchlists_is_preserved() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = options(dir.path());
+    save(
+        &options,
+        &[list("Main", &["SPY", "QQQ"])],
+        "AAPL",
+        Timeframe::Day1,
+        Feed::Iex,
+        30,
+        10,
+        60,
+        true,
+        ChartView::Chart,
+        EquityRange::preset(PortfolioRange::Month),
+        false,
+        false,
+        100,
+        EquityViewPrefs::default(),
+    )
+    .unwrap();
+    let state = load(&options);
+    assert_eq!(state.selected, "AAPL");
+}
+
+#[test]
+fn invalid_selection_falls_back_to_first_symbol() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = options(dir.path());
+    save(
+        &options,
+        &[list("Main", &["SPY", "QQQ"])],
+        "BAD SYMBOL",
+        Timeframe::Day1,
+        Feed::Iex,
+        30,
+        10,
+        60,
+        true,
+        ChartView::Chart,
+        EquityRange::preset(PortfolioRange::Month),
+        false,
+        false,
+        100,
+        EquityViewPrefs::default(),
+    )
+    .unwrap();
+    let state = load(&options);
+    assert_eq!(state.selected, "SPY");
+}
+
+#[test]
+fn unsupported_timeframe_falls_back_to_default() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = options(dir.path());
+    save(
+        &options,
+        &[list("Main", &["SPY"])],
+        "SPY",
+        Timeframe::Week1,
+        Feed::Iex,
+        30,
+        10,
+        60,
+        true,
+        ChartView::Chart,
+        EquityRange::preset(PortfolioRange::Month),
+        false,
+        false,
+        100,
+        EquityViewPrefs::default(),
+    )
+    .unwrap();
+    let state = load(&options);
+    assert_eq!(state.timeframe, DEFAULT_TIMEFRAME);
+}
+
+#[test]
+fn unsupported_feed_and_cadence_fall_back_to_defaults() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = options(dir.path());
+    std::fs::write(
+        dir.path().join("ui.toml"),
+        r#"watchlist = ["SPY"]
+selected = "SPY"
+feed = "otc"
+refresh_secs = 7
+account_refresh_secs = 7
+quote_refresh_secs = 7
+view = "garbage"
+equity_range = "9Y"
+"#,
+    )
+    .unwrap();
+    let state = load(&options);
+    assert_eq!(state.feed, Feed::Iex);
+    assert_eq!(state.refresh_secs, 30);
+    assert_eq!(state.account_refresh_secs, 10);
+    assert_eq!(state.quote_refresh_secs, 60);
+    assert_eq!(state.view, ChartView::Chart);
+    assert_eq!(state.equity_range, EquityRange::default());
+}
+
+#[test]
+fn invalid_custom_range_falls_back_to_default() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = options(dir.path());
+    std::fs::write(
+        dir.path().join("ui.toml"),
+        r#"watchlist = ["SPY"]
+selected = "SPY"
+equity_range = "custom"
+equity_start = "2026-02-01"
+equity_end = "2026-01-01"
+equity_adjust_cashflows = true
+equity_extended_hours = true
+"#,
+    )
+    .unwrap();
+    let state = load(&options);
+    assert_eq!(state.equity_range, EquityRange::default());
+    assert!(state.equity_adjust_cashflows);
+    assert!(state.equity_extended_hours);
+}
+
+#[cfg(unix)]
+#[test]
+fn state_file_is_owner_only() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let options = options(dir.path());
+    save(
+        &options,
+        &[list("Main", &["SPY"])],
+        "SPY",
+        Timeframe::Day1,
+        Feed::Iex,
+        30,
+        10,
+        60,
+        true,
+        ChartView::Chart,
+        EquityRange::preset(PortfolioRange::Month),
+        false,
+        false,
+        100,
+        EquityViewPrefs::default(),
+    )
+    .unwrap();
+    let mode = std::fs::metadata(dir.path().join("ui.toml"))
+        .unwrap()
+        .permissions()
+        .mode()
+        & 0o777;
+    assert_eq!(mode, 0o600);
+}

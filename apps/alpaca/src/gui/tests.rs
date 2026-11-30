@@ -1,0 +1,156 @@
+use super::search::{completion_display, search_hits};
+use super::theme::scaled_theme;
+use super::updates::merge_live_tail;
+use super::watchlist::watchlist_union;
+use super::widgets::reorder_symbols;
+use crate::gui::state::Watchlist as StateWatchlist;
+use alpa_domain::{Asset, Bar};
+use chrono::Utc;
+use rust_decimal::Decimal;
+
+#[allow(dead_code)]
+fn asset(symbol: &str, name: &str) -> Asset {
+    Asset {
+        symbol: symbol.to_string(),
+        name: name.to_string(),
+        asset_class: "us_equity".to_string(),
+        exchange: "NASDAQ".to_string(),
+        status: "active".to_string(),
+        tradable: true,
+        fractionable: true,
+    }
+}
+
+#[allow(dead_code)]
+fn crypto_asset(symbol: &str, name: &str) -> Asset {
+    Asset {
+        symbol: symbol.to_string(),
+        name: name.to_string(),
+        asset_class: "crypto".to_string(),
+        exchange: "CRYPTO".to_string(),
+        status: "active".to_string(),
+        tradable: true,
+        fractionable: true,
+    }
+}
+
+#[allow(dead_code)]
+fn watchlist(name: &str, symbols: &[&str]) -> StateWatchlist {
+    StateWatchlist::new(
+        0,
+        name,
+        symbols.iter().map(|symbol| symbol.to_string()).collect(),
+    )
+}
+
+#[test]
+fn rest_reconciliation_keeps_the_live_candle_extremes() {
+    let time = Utc::now();
+    let make = |high: i64, low: i64, close: i64, volume: u64| Bar {
+        time,
+        open: Decimal::from(100),
+        high: Decimal::from(high),
+        low: Decimal::from(low),
+        close: Decimal::from(close),
+        volume,
+        trade_count: None,
+        vwap: None,
+    };
+    let mut series = vec![make(110, 90, 100, 500)];
+    merge_live_tail(&mut series, make(115, 85, 105, 0));
+    assert_eq!(series.len(), 1);
+    assert_eq!(series[0].high, Decimal::from(115));
+    assert_eq!(series[0].low, Decimal::from(85));
+    assert_eq!(series[0].close, Decimal::from(105));
+    assert_eq!(series[0].volume, 500);
+}
+
+#[test]
+fn watchlist_union_deduplicates_in_order() {
+    let lists = vec![
+        watchlist("Main", &["SPY", "QQQ"]),
+        watchlist("Growth", &["QQQ", "NVDA"]),
+    ];
+    assert_eq!(watchlist_union(&lists), vec!["SPY", "QQQ", "NVDA"]);
+}
+
+#[test]
+fn search_puts_watchlist_matches_first() {
+    let assets = vec![
+        asset("AAPL", "Apple Inc."),
+        asset("AMD", "Advanced Micro Devices"),
+        asset("MSFT", "Microsoft Corporation"),
+    ];
+    let lists = vec![watchlist("Main", &["MSFT"])];
+    let hits = search_hits("a", &assets, &lists);
+    assert_eq!(hits.first().map(|hit| hit.symbol.as_str()), Some("MSFT"));
+    assert!(hits.iter().any(|hit| hit.symbol == "AAPL"));
+
+    let hits = search_hits("app", &assets, &lists);
+    assert_eq!(hits.first().map(|hit| hit.symbol.as_str()), Some("AAPL"));
+
+    let hits = search_hits("micro", &assets, &lists);
+    assert_eq!(
+        hits.iter()
+            .map(|hit| hit.symbol.as_str())
+            .collect::<Vec<_>>(),
+        vec!["MSFT", "AMD"]
+    );
+
+    let hits = search_hits("devices", &assets, &lists);
+    assert_eq!(hits.first().map(|hit| hit.symbol.as_str()), Some("AMD"));
+
+    assert!(search_hits("zzzz", &assets, &lists).is_empty());
+}
+
+#[test]
+fn search_includes_crypto_pairs_and_company_names() {
+    let assets = vec![
+        asset("AAPL", "Apple Inc."),
+        crypto_asset("BTC/USD", "Bitcoin / US Dollar"),
+        crypto_asset("ETH/USD", "Ethereum / US Dollar"),
+    ];
+    let lists = vec![watchlist("Main", &["AAPL"])];
+
+    let hits = search_hits("btc", &assets, &lists);
+    assert_eq!(hits.first().map(|hit| hit.symbol.as_str()), Some("BTC/USD"));
+
+    let hits = search_hits("ethereum", &assets, &lists);
+    assert_eq!(hits.first().map(|hit| hit.symbol.as_str()), Some("ETH/USD"));
+}
+
+#[test]
+fn reorder_moves_symbol_before_target() {
+    let mut order = vec!["SPY".to_string(), "QQQ".to_string(), "AAPL".to_string()];
+    assert!(reorder_symbols(&mut order, "SPY", "AAPL"));
+    assert_eq!(order, vec!["QQQ", "SPY", "AAPL"]);
+
+    let mut order = vec!["SPY".to_string(), "QQQ".to_string(), "AAPL".to_string()];
+    assert!(reorder_symbols(&mut order, "AAPL", "SPY"));
+    assert_eq!(order, vec!["AAPL", "SPY", "QQQ"]);
+}
+
+#[test]
+fn reorder_ignores_unknown_or_same_symbols() {
+    let mut order = vec!["SPY".to_string(), "QQQ".to_string()];
+    assert!(!reorder_symbols(&mut order, "SPY", "SPY"));
+    assert!(!reorder_symbols(&mut order, "AMD", "SPY"));
+    assert_eq!(order, vec!["SPY", "QQQ"]);
+}
+
+#[test]
+fn css_scales_font_sizes_and_inherited_text() {
+    let css = scaled_theme("a { font-size: 10px; color: red; }", 125);
+    assert!(css.contains("font-size: 125%"));
+    assert!(css.contains("font-size: 12.50px"));
+    assert!(css.contains("color: red"));
+}
+
+#[test]
+fn completion_rows_include_company_names() {
+    assert_eq!(
+        completion_display("AAPL", "Apple Inc."),
+        "AAPL  ·  Apple Inc."
+    );
+    assert_eq!(completion_display("SPY", ""), "SPY");
+}

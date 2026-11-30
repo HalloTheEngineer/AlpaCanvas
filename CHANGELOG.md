@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.17.0 — 2026-11-30
+
+### Changed
+
+- Split the largest modules into focused units:
+  - `gui/mod.rs` is now a thin shell around dedicated build, topbar, layout,
+    watchlist, table, update, settings, search, and rendering modules.
+  - `gui/engine` is split into types, session, bars, account, quotes, streams,
+    helpers, and run modules.
+  - `chart_widget` and `equity_widget` are split into geometry, render, and
+    overlay modules with shared paint primitives.
+  - `crates/alpaca/rest` is split into trading, market-data, portfolio, and
+    tests modules.
+  - `crates/domain/portfolio` is split into range, history, and tests modules.
+  - `apps/alpaca/commands` is split into read, watch, and verify modules.
+- Added `docs/architecture.md` with the module map and ownership rules.
+- Added `scripts/check.sh` and `scripts/check-file-size.sh` to run the full
+  local quality gate.
+- CI now checks headless Clippy, all-target tests, rustdoc warnings, and file
+  sizes.
+- Production modules target at most 800 lines. One temporary allowlist entry
+  remains for the engine session orchestrator.
+
 ## 0.16.0 — 2026-11-30
 
 ### Added

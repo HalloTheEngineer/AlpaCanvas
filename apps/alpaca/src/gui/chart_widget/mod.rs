@@ -1,0 +1,545 @@
+//! Cairo candlestick renderer and pointer interaction.
+
+mod geometry;
+mod overlays;
+mod render;
+
+pub(crate) use geometry::*;
+pub(crate) use overlays::*;
+pub(crate) use render::*;
+
+use super::drawings::{
+    self, drawing_handles, fibonacci_y, hit_test, level_price, DragHandle, Drawing, DrawingDraft,
+    DrawingDrag, DrawingGeometry, DrawingKind, DrawingPoint, DrawingStyle, DrawingTool,
+};
+use super::{AppState, MeasureState};
+use alpa_chart::{
+    format_measure_duration, format_price, format_volume, money, percent, signed_money,
+    summarize_measure, ChartLayout, MeasurePoint, MeasureSummary, Rect,
+};
+use alpa_client::ResolveOptions;
+use alpa_domain::{Bar, OrderType, Timeframe};
+use gtk4::cairo;
+use gtk4::prelude::*;
+use gtk4::{glib, pango, DrawingArea};
+use std::cell::RefCell;
+use std::rc::Rc;
+
+pub(crate) const BG: (f64, f64, f64) = (0.043, 0.055, 0.078);
+
+#[derive(Clone, Copy)]
+pub(crate) struct AxisDrag {
+    lo: f64,
+    hi: f64,
+    anchor: f64,
+}
+pub(crate) const PANEL: (f64, f64, f64) = (0.067, 0.082, 0.110);
+pub(crate) const GRID: (f64, f64, f64) = (0.118, 0.141, 0.180);
+pub(crate) const TEXT: (f64, f64, f64) = (0.851, 0.878, 0.918);
+pub(crate) const DIM: (f64, f64, f64) = (0.490, 0.529, 0.604);
+pub(crate) const UP: (f64, f64, f64) = (0.204, 0.827, 0.600);
+pub(crate) const DOWN: (f64, f64, f64) = (0.973, 0.443, 0.443);
+pub(crate) const CROSS: (f64, f64, f64) = (0.780, 0.824, 0.996);
+pub(crate) const MIN_VISIBLE: usize = 20;
+pub(crate) const MAX_VISIBLE: usize = 600;
+
+pub(crate) const DRAW_HORIZONTAL: (f64, f64, f64) = (0.980, 0.750, 0.300);
+pub(crate) const DRAW_TREND: (f64, f64, f64) = (0.550, 0.750, 1.000);
+pub(crate) const DRAW_RECTANGLE: (f64, f64, f64) = (0.750, 0.600, 1.000);
+pub(crate) const DRAW_FIBONACCI: (f64, f64, f64) = (0.400, 0.850, 0.750);
+pub(crate) const DRAW_SELECTED: (f64, f64, f64) = (1.000, 1.000, 1.000);
+pub(crate) const DRAW_TOLERANCE: f64 = 6.0;
+
+#[derive(Clone, Copy)]
+pub(crate) enum Align {
+    Left,
+    Center,
+    Right,
+}
+
+pub(crate) struct Painter {
+    context: pango::Context,
+}
+
+impl Painter {
+    fn new(area: &DrawingArea) -> Self {
+        Self {
+            context: area.create_pango_context(),
+        }
+    }
+
+    fn layout(&self, text: &str, size: i32) -> pango::Layout {
+        let layout = pango::Layout::new(&self.context);
+        let mut font = pango::FontDescription::from_string("DejaVu Sans Mono");
+        font.set_absolute_size(f64::from(size) * f64::from(pango::SCALE));
+        layout.set_font_description(Some(&font));
+        layout.set_text(text);
+        layout
+    }
+
+    fn measure(&self, text: &str, size: i32) -> (i32, i32) {
+        self.layout(text, size).pixel_size()
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn text(
+        &self,
+        cr: &cairo::Context,
+        x: f64,
+        y: f64,
+        text: &str,
+        color: (f64, f64, f64),
+        size: i32,
+        align: Align,
+    ) {
+        let layout = self.layout(text, size);
+        let (width, height) = layout.pixel_size();
+        let px = match align {
+            Align::Left => x,
+            Align::Center => x - f64::from(width) / 2.0,
+            Align::Right => x - f64::from(width),
+        };
+        cr.move_to(px, y - f64::from(height) / 2.0);
+        set_color(cr, color);
+        pangocairo::functions::show_layout(cr, &layout);
+    }
+}
+
+pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingArea {
+    let area = DrawingArea::new();
+    area.set_hexpand(true);
+    area.set_vexpand(true);
+    area.set_height_request(240);
+    area.set_focusable(true);
+    area.add_css_class("chart-canvas");
+
+    {
+        let state = state.clone();
+        let area_for_draw = area.clone();
+        area.set_draw_func(move |_widget, cr, width, height| {
+            let state = state.borrow();
+            draw(&area_for_draw, cr, width, height, &state);
+        });
+    }
+
+    {
+        let motion = gtk4::EventControllerMotion::new();
+        let state_motion = state.clone();
+        let area_motion = area.clone();
+        motion.connect_motion(move |_, x, y| {
+            let mut state = state_motion.borrow_mut();
+            state.hover = Some((x, y));
+            let over_axis =
+                !state.auto_scale && x >= area_motion.width() as f64 - alpa_chart::PRICE_AXIS_WIDTH;
+            let cursor = if over_axis {
+                "ns-resize"
+            } else {
+                state.drawing_tool.cursor_name()
+            };
+            drop(state);
+            area_motion.set_cursor_from_name(Some(cursor));
+            area_motion.queue_draw();
+        });
+        let state_leave = state.clone();
+        let area_leave = area.clone();
+        motion.connect_leave(move |_| {
+            state_leave.borrow_mut().hover = None;
+            area_leave.queue_draw();
+        });
+        area.add_controller(motion);
+    }
+
+    {
+        let state = state.clone();
+        let area_scroll = area.clone();
+        let scroll = gtk4::EventControllerScroll::new(gtk4::EventControllerScrollFlags::VERTICAL);
+        scroll.connect_scroll(move |_, _dx, dy| {
+            let mut state = state.borrow_mut();
+            let factor = if dy < 0.0 { 1.15 } else { 0.87 };
+            let key = (state.selected.clone(), state.timeframe);
+            let len = state.bars.get(&key).map(Vec::len).unwrap_or(0);
+            state.visible = zoom_window(state.visible, factor, len);
+            state.offset = state.offset.min(max_offset(len, state.visible));
+            drop(state);
+            area_scroll.queue_draw();
+            glib::Propagation::Proceed
+        });
+        area.add_controller(scroll);
+    }
+
+    {
+        let state = state.clone();
+        let area_drag = area.clone();
+        let options_drag = options.clone();
+        let origin = Rc::new(std::cell::Cell::new((0.0_f64, 0_usize)));
+        let axis_drag = Rc::new(std::cell::Cell::new(None::<AxisDrag>));
+        let drag = gtk4::GestureDrag::new();
+        let origin_begin = origin.clone();
+        let axis_begin = axis_drag.clone();
+        let state_begin = state.clone();
+        let area_begin = area_drag.clone();
+        drag.connect_drag_begin(move |_, x, y| {
+            let mut state = state_begin.borrow_mut();
+            let symbol = state.selected.clone();
+            let timeframe = state.timeframe;
+            if state.drawing_tool == DrawingTool::Cursor && state.measure.is_none() {
+                if let Some((index, handle)) = drawing_grab_at(
+                    &state,
+                    area_begin.width() as f64,
+                    area_begin.height() as f64,
+                    x,
+                    y,
+                ) {
+                    tracing::debug!(index, ?handle, "drawing drag start");
+                    let before = state.drawings.get(&symbol, timeframe).to_vec();
+                    state.selected_drawing = Some(index);
+                    state.drawing_drag = Some(DrawingDrag {
+                        start_x: x,
+                        start_y: y,
+                        before,
+                        index,
+                        handle,
+                    });
+                    drop(state);
+                    area_begin.queue_draw();
+                    return;
+                }
+            }
+            if !state.auto_scale {
+                let key = (state.selected.clone(), state.timeframe);
+                if let Some(all) = state.bars.get(&key) {
+                    let visible = state.visible.max(10).min(all.len());
+                    if visible > 0 {
+                        let offset = state.offset.min(max_offset(all.len(), visible));
+                        let end = all.len() - offset;
+                        let start = end - visible;
+                        let layout = layout_for(
+                            &state,
+                            &all[start..end],
+                            area_begin.width() as f64,
+                            area_begin.height() as f64,
+                        );
+                        if x >= layout.plot.right()
+                            && y >= layout.plot.y
+                            && y <= layout.plot.bottom()
+                        {
+                            axis_begin.set(Some(AxisDrag {
+                                lo: layout.lo,
+                                hi: layout.hi,
+                                anchor: layout.y_to_price(y).clamp(layout.lo, layout.hi),
+                            }));
+                            drop(state);
+                            area_begin.queue_draw();
+                            return;
+                        }
+                    }
+                }
+            }
+            origin_begin.set((x, state.offset));
+        });
+        let state_update = state.clone();
+        let area_update = area_drag.clone();
+        let axis_update = axis_drag.clone();
+        drag.connect_drag_update(move |_, dx, dy| {
+            let mut state = state_update.borrow_mut();
+            let symbol = state.selected.clone();
+            let timeframe = state.timeframe;
+            if let Some(active) = axis_update.get() {
+                let key = (symbol, timeframe);
+                if let Some(all) = state.bars.get(&key) {
+                    let visible = state.visible.max(10).min(all.len());
+                    if visible > 0 {
+                        let offset = state.offset.min(max_offset(all.len(), visible));
+                        let end = all.len() - offset;
+                        let start = end - visible;
+                        let layout = layout_for(
+                            &state,
+                            &all[start..end],
+                            area_update.width() as f64,
+                            area_update.height() as f64,
+                        );
+                        if let Some(range) = axis_scale_range(active, dy, layout.plot.h.max(1.0)) {
+                            state.price_range = Some(range);
+                        }
+                    }
+                }
+                drop(state);
+                area_update.queue_draw();
+                return;
+            }
+            if let Some(active) = state.drawing_drag.clone() {
+                if dx.abs() < 0.5 && dy.abs() < 0.5 {
+                    return;
+                }
+                let key = (symbol.clone(), timeframe);
+                let moved = {
+                    let Some(all) = state.bars.get(&key) else {
+                        return;
+                    };
+                    let visible = state.visible.max(10).min(all.len());
+                    if visible == 0 {
+                        return;
+                    }
+                    let offset = state.offset.min(max_offset(all.len(), visible));
+                    let end = all.len() - offset;
+                    let start = end - visible;
+                    let layout = layout_for(
+                        &state,
+                        &all[start..end],
+                        area_update.width() as f64,
+                        area_update.height() as f64,
+                    );
+                    let Some(original) = active.before.get(active.index).cloned() else {
+                        return;
+                    };
+                    let pointer_x = (active.start_x + dx).clamp(layout.plot.x, layout.plot.right());
+                    let pointer_y =
+                        (active.start_y + dy).clamp(layout.plot.y, layout.plot.bottom());
+                    let pointer_price = layout.y_to_price(pointer_y);
+                    let lo = layout.lo;
+                    let hi = layout.hi;
+                    let mut drawing = original.clone();
+                    match active.handle {
+                        DragHandle::Body => {
+                            let mut price_delta = pointer_price
+                                - layout.y_to_price(
+                                    active.start_y.clamp(layout.plot.y, layout.plot.bottom()),
+                                );
+                            let index_delta = (dx / layout.slot.max(1.0)).round() as isize;
+                            if drawing.kind == DrawingKind::Horizontal {
+                                drawing.start.price =
+                                    (drawing.start.price + price_delta).clamp(lo, hi);
+                                drawing.end.price = drawing.start.price;
+                            } else {
+                                let min_price = drawing.start.price.min(drawing.end.price);
+                                let max_price = drawing.start.price.max(drawing.end.price);
+                                price_delta = price_delta.clamp(lo - min_price, hi - max_price);
+                                for point in [&mut drawing.start, &mut drawing.end] {
+                                    if let Some(global) =
+                                        all.iter().position(|bar| bar.time == point.time)
+                                    {
+                                        let next = (global as isize + index_delta)
+                                            .clamp(0, all.len() as isize - 1);
+                                        point.time = all[next as usize].time;
+                                        point.price = (point.price + price_delta).clamp(lo, hi);
+                                    }
+                                }
+                            }
+                        }
+                        DragHandle::Start | DragHandle::End => {
+                            let Some(index) = layout.index_at(pointer_x, pointer_y) else {
+                                return;
+                            };
+                            let Some(bar) = all.get(start + index) else {
+                                return;
+                            };
+                            let point = if active.handle == DragHandle::Start {
+                                &mut drawing.start
+                            } else {
+                                &mut drawing.end
+                            };
+                            point.time = bar.time;
+                            point.price = pointer_price.clamp(lo, hi);
+                        }
+                        DragHandle::Corner(corner) => {
+                            let Some(geometry) =
+                                drawing_geometry(&original, &all[start..end], &layout)
+                            else {
+                                return;
+                            };
+                            let (fixed_x, fixed_y) = match corner {
+                                0 => (geometry.right(), geometry.bottom()),
+                                1 => (geometry.left(), geometry.bottom()),
+                                2 => (geometry.right(), geometry.top()),
+                                _ => (geometry.left(), geometry.top()),
+                            };
+                            let Some(index) = layout.index_at(pointer_x, pointer_y) else {
+                                return;
+                            };
+                            let Some(bar) = all.get(start + index) else {
+                                return;
+                            };
+                            let fixed_time = if (geometry.start_x - fixed_x).abs()
+                                <= (geometry.end_x - fixed_x).abs()
+                            {
+                                original.start.time
+                            } else {
+                                original.end.time
+                            };
+                            let fixed_price = if (geometry.start_y - fixed_y).abs()
+                                <= (geometry.end_y - fixed_y).abs()
+                            {
+                                original.start.price
+                            } else {
+                                original.end.price
+                            };
+                            drawing.start = DrawingPoint {
+                                time: fixed_time,
+                                price: fixed_price.clamp(lo, hi),
+                            };
+                            drawing.end = DrawingPoint {
+                                time: bar.time,
+                                price: pointer_price.clamp(lo, hi),
+                            };
+                        }
+                    }
+                    drawing
+                };
+                if let Some(slot) = state
+                    .drawings
+                    .get_mut(&symbol, timeframe)
+                    .get_mut(active.index)
+                {
+                    *slot = moved;
+                }
+                drop(state);
+                area_update.queue_draw();
+                return;
+            }
+            let (_, start_offset) = origin.get();
+            let key = (symbol, timeframe);
+            let len = state.bars.get(&key).map(Vec::len).unwrap_or(0);
+            let visible = state.visible.min(len).max(1);
+            let slot =
+                ((area_update.width() as f64 - 86.0).max(40.0) / visible.max(10) as f64).max(1.0);
+            let delta = (dx / slot).round() as isize;
+            let max_offset = len.saturating_sub(visible);
+            let offset = (start_offset as isize + delta).clamp(0, max_offset as isize);
+            state.offset = offset as usize;
+            drop(state);
+            area_update.queue_draw();
+        });
+        let state_end = state.clone();
+        let area_end = area_drag.clone();
+        let axis_end = axis_drag.clone();
+        drag.connect_drag_end(move |_, _, _| {
+            if axis_end.take().is_some() {
+                tracing::debug!(
+                    range = ?state_end.borrow().price_range,
+                    "manual price scale"
+                );
+                area_end.queue_draw();
+                return;
+            }
+            let mut borrowed = state_end.borrow_mut();
+            let state = &mut *borrowed;
+            let Some(active) = state.drawing_drag.take() else {
+                return;
+            };
+            let symbol = state.selected.clone();
+            let timeframe = state.timeframe;
+            let current = state.drawings.get(&symbol, timeframe).to_vec();
+            if current != active.before {
+                tracing::debug!(index = active.index, "drawing moved");
+                drawings::remember(
+                    &mut state.drawing_undo,
+                    &mut state.drawing_redo,
+                    active.before,
+                );
+                if let Err(error) = drawings::save(&options_drag, &state.drawings) {
+                    tracing::warn!(%error, "saving drawings failed");
+                }
+            }
+            area_end.queue_draw();
+        });
+        area.add_controller(drag);
+    }
+
+    {
+        let state = state.clone();
+        let area_click = area.clone();
+        let click = gtk4::GestureClick::new();
+        click.set_button(1);
+        let options_click = options.clone();
+        click.connect_pressed(move |gesture, _n_press, x, y| {
+            area_click.grab_focus();
+            let shift = gesture
+                .current_event_state()
+                .contains(gtk4::gdk::ModifierType::SHIFT_MASK);
+            let (tool, point) = {
+                let state = state.borrow();
+                let Some(point) = measure_point_at(
+                    &state,
+                    area_click.width() as f64,
+                    area_click.height() as f64,
+                    x,
+                    y,
+                ) else {
+                    return;
+                };
+                (state.drawing_tool, point)
+            };
+            let mut state = state.borrow_mut();
+            if let Some(kind) = tool.kind() {
+                let point = snap_drawing_point(&state, point, shift);
+                if kind == DrawingKind::Horizontal {
+                    add_drawing(
+                        &mut state,
+                        &options_click,
+                        Drawing {
+                            kind,
+                            start: point,
+                            end: point,
+                            style: DrawingStyle::default(),
+                        },
+                    );
+                } else {
+                    let draft = state.drawing_draft.take();
+                    if let Some(draft) = draft.filter(|draft| draft.kind == kind) {
+                        add_drawing(
+                            &mut state,
+                            &options_click,
+                            Drawing {
+                                kind,
+                                start: draft.start,
+                                end: point,
+                                style: DrawingStyle::default(),
+                            },
+                        );
+                    } else {
+                        state.drawing_draft = Some(DrawingDraft { kind, start: point });
+                        state.selected_drawing = None;
+                    }
+                }
+                drop(state);
+                area_click.queue_draw();
+                return;
+            }
+
+            let complete = state.measure.is_some_and(|measure| measure.end.is_some());
+            if shift {
+                tracing::debug!(time = ?point.time, value = point.value, "measure start");
+                state.measure = Some(MeasureState {
+                    start: point,
+                    end: None,
+                });
+            } else if complete {
+                tracing::debug!("measure cleared");
+                state.measure = None;
+                state.selected_drawing = None;
+            } else if let Some(measure) = state.measure.as_mut() {
+                tracing::debug!(time = ?point.time, value = point.value, "measure end");
+                measure.end = Some(point);
+            } else if let Some(index) = drawing_hit_at(
+                &state,
+                area_click.width() as f64,
+                area_click.height() as f64,
+                x,
+                y,
+            ) {
+                tracing::debug!(index, "drawing selected");
+                state.selected_drawing = Some(index);
+            } else {
+                state.selected_drawing = None;
+            }
+            drop(state);
+            area_click.queue_draw();
+        });
+        area.add_controller(click);
+    }
+
+    area
+}
+
+#[cfg(test)]
+mod tests;
