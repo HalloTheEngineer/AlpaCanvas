@@ -27,6 +27,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.21.0" date="2026-12-01">
+      <description>
+        <p>Add remappable keyboard shortcuts with a settings editor, key capture, conflict detection, focus-aware dispatch, per-action reset, and persistent bindings in ui.toml.</p>
+      </description>
+    </release>
     <release version="0.20.0" date="2026-12-01">
       <description>
         <p>Fix watchlist percentage flicker and add bracketed pre-market/after-hours moves, snap the intraday grid to round clock intervals, and allow two-axis chart panning when auto-scale is off.</p>

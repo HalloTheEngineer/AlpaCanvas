@@ -1,6 +1,7 @@
 //! Non-secret desktop state: watchlist, selected symbol, and timeframe.
 
 use super::engine::{DEFAULT_SYMBOL, DEFAULT_TIMEFRAME};
+use super::keybinds::Keybinds;
 use alpa_client::{Paths, ResolveOptions};
 use alpa_domain::{EquityRange, Feed, PortfolioRange, Timeframe};
 use chrono::NaiveDate;
@@ -102,6 +103,7 @@ pub struct UiState {
     pub equity_show_stats: bool,
     pub equity_percent_view: bool,
     pub equity_benchmark: bool,
+    pub keybinds: Keybinds,
 }
 
 impl Default for UiState {
@@ -124,6 +126,7 @@ impl Default for UiState {
             equity_show_stats: false,
             equity_percent_view: false,
             equity_benchmark: false,
+            keybinds: Keybinds::default(),
         }
     }
 }
@@ -171,6 +174,8 @@ struct UiFile {
     equity_percent_view: Option<bool>,
     #[serde(default)]
     equity_benchmark: Option<bool>,
+    #[serde(default)]
+    keybinds: Option<std::collections::BTreeMap<String, Vec<String>>>,
 }
 
 pub fn load(options: &ResolveOptions) -> UiState {
@@ -290,6 +295,9 @@ pub fn load(options: &ResolveOptions) -> UiState {
     if let Some(benchmark) = file.equity_benchmark {
         state.equity_benchmark = benchmark;
     }
+    if let Some(keybinds) = file.keybinds.as_ref() {
+        state.keybinds = Keybinds::from_map(keybinds);
+    }
     state
 }
 
@@ -311,6 +319,7 @@ pub fn save(
     equity_extended_hours: bool,
     text_scale: u16,
     equity_view: EquityViewPrefs,
+    keybinds: &Keybinds,
 ) -> Result<(), String> {
     let paths = Paths::discover(options.config_dir.clone(), options.env.config_dir.clone());
     paths.ensure().map_err(|error| error.to_string())?;
@@ -383,6 +392,7 @@ pub fn save(
         equity_show_stats: Some(equity_view.show_stats),
         equity_percent_view: Some(equity_view.percent),
         equity_benchmark: Some(equity_view.benchmark),
+        keybinds: Some(keybinds.to_map()),
     };
     let body = toml::to_string(&file).map_err(|error| error.to_string())?;
     let path = paths.root().join("ui.toml");

@@ -14,6 +14,7 @@ apps/alpaca
     chart*       chart rendering and interaction
     tables.rs    positions/orders tables
     watchlist.rs watchlist pane and rail
+    keybinds.rs  remappable action registry and key dispatch
     settings.rs  settings dialog
     search.rs    symbol search
     paint.rs     shared cairo/text primitives

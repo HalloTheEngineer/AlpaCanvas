@@ -1,4 +1,5 @@
 use super::*;
+use crate::gui::keybinds::{Action, Binding};
 use alpa_client::{Backend, EnvSnapshot};
 use std::path::PathBuf;
 
@@ -47,6 +48,7 @@ fn round_trips_watchlist_selection_and_timeframe() {
             percent: true,
             benchmark: true,
         },
+        &Keybinds::default(),
     )
     .unwrap();
 
@@ -101,6 +103,7 @@ fn round_trips_multiple_named_watchlists() {
         false,
         100,
         EquityViewPrefs::default(),
+        &Keybinds::default(),
     )
     .unwrap();
     let raw = std::fs::read_to_string(dir.path().join("ui.toml")).unwrap();
@@ -114,6 +117,52 @@ fn round_trips_multiple_named_watchlists() {
     assert_eq!(state.watchlists[1].name, "Growth");
     assert_eq!(state.watchlists[1].symbols, vec!["NVDA", "AMD"]);
     assert_eq!(state.selected, "NVDA");
+}
+
+#[test]
+fn loads_custom_keybinds_and_ignores_unknown_actions() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = options(dir.path());
+    std::fs::write(
+        dir.path().join("ui.toml"),
+        "[keybinds]\n\"chart.fit\" = [\"Ctrl+G\"]\n\"unknown.action\" = [\"X\"]\n",
+    )
+    .unwrap();
+    let state = load(&options);
+    assert_eq!(state.keybinds.display(Action::FitChart), "Ctrl+G");
+    assert_eq!(state.keybinds.display(Action::Search), "Ctrl+F, /");
+}
+
+#[test]
+fn round_trips_custom_keybinds() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = options(dir.path());
+    let mut keybinds = Keybinds::default();
+    keybinds
+        .set_binding(Action::FitChart, Binding::parse("Ctrl+G").unwrap())
+        .unwrap();
+    save(
+        &options,
+        &[list("Main", &["SPY"])],
+        "SPY",
+        Timeframe::Min5,
+        Feed::Iex,
+        30,
+        10,
+        60,
+        true,
+        true,
+        ChartView::Chart,
+        EquityRange::preset(PortfolioRange::Month),
+        false,
+        false,
+        100,
+        EquityViewPrefs::default(),
+        &keybinds,
+    )
+    .unwrap();
+    let state = load(&options);
+    assert_eq!(state.keybinds.display(Action::FitChart), "Ctrl+G");
 }
 
 #[test]
@@ -159,6 +208,7 @@ fn empty_and_duplicate_list_names_are_dropped() {
         false,
         100,
         EquityViewPrefs::default(),
+        &Keybinds::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -199,6 +249,7 @@ fn invalid_and_duplicate_symbols_are_dropped() {
         false,
         100,
         EquityViewPrefs::default(),
+        &Keybinds::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -226,6 +277,7 @@ fn legacy_crypto_dash_symbols_are_normalized() {
         false,
         100,
         EquityViewPrefs::default(),
+        &Keybinds::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -257,6 +309,7 @@ fn selection_outside_watchlists_is_preserved() {
         false,
         100,
         EquityViewPrefs::default(),
+        &Keybinds::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -284,6 +337,7 @@ fn invalid_selection_falls_back_to_first_symbol() {
         false,
         100,
         EquityViewPrefs::default(),
+        &Keybinds::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -311,6 +365,7 @@ fn unsupported_timeframe_falls_back_to_default() {
         false,
         100,
         EquityViewPrefs::default(),
+        &Keybinds::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -389,6 +444,7 @@ fn state_file_is_owner_only() {
         false,
         100,
         EquityViewPrefs::default(),
+        &Keybinds::default(),
     )
     .unwrap();
     let mode = std::fs::metadata(dir.path().join("ui.toml"))

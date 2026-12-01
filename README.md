@@ -3,7 +3,7 @@
 A native Alpaca trading dashboard built as a headless core plus thin shells.
 Linux-first, Rust, GTK4, no webview.
 
-**Status: v0.20.0.** Read-only by construction — there is no order-submission code
+**Status: v0.21.0.** Read-only by construction — there is no order-submission code
 in this workspace. Authentication (API keys or paper OAuth), REST reads,
 websocket smoke tests, a native candlestick chart, desktop sign-in, and an
 end-to-end access check are implemented.
@@ -37,8 +37,8 @@ Prebuilt Linux tarballs are published on
 
 ```bash
 # download both files from the release first
-sha256sum -c alpacanvas-0.20.0-x86_64-linux.tar.gz.sha256
-tar -xzf alpacanvas-0.20.0-x86_64-linux.tar.gz
+sha256sum -c alpacanvas-0.21.0-x86_64-linux.tar.gz.sha256
+tar -xzf alpacanvas-0.21.0-x86_64-linux.tar.gz
 cd alpacanvas
 ./install.sh
 alpa
@@ -136,14 +136,16 @@ On a headless machine, bare `alpa` prints the command list instead.
   store so hidden lists are already populated when selected
 - Drag watchlist rows to reorder within a list; press Delete or right-click to
   remove (see [`docs/watchlists.md`](docs/watchlists.md))
-- Keyboard shortcuts: `Ctrl+F` or `/` search, `1`–`5` switch timeframe,
+- Remappable keyboard shortcuts with conflict detection and per-action
+  reset; defaults include `Ctrl+F` or `/` search, `1`–`5` timeframes,
   `Ctrl+E` toggle Chart/Equity, `Ctrl+R` or `F5` refresh, `Ctrl+,` or
-  `F1` open settings, `Ctrl+Shift+D` open the developer network panel
+  `F1` settings, and `Ctrl+Shift+D` developer panel
+  (see [`docs/keybinds.md`](docs/keybinds.md))
 - Developer network panel with live HTTP and WebSocket events, sanitized
   payload previews, latency/throughput counters, filters, pause/clear, and
   JSONL export (see [`docs/developer-panel.md`](docs/developer-panel.md))
 - Settings dialog for the market-data feed (IEX/SIP), chart refresh, account
-  refresh, watchlist quote fallback cadence, and clearing the bar and
+  refresh, watchlist quote fallback cadence, keybinds, and clearing the bar and
   account-equity caches
 - Account equity view with 1D / 1W / 1M / 3M / 1Y / ALL ranges, custom
   start/end dates, crosshair detail, range P&L, and an account-scoped on-disk

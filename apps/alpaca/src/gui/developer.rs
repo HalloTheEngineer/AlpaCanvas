@@ -15,20 +15,6 @@ pub(crate) fn maybe_open_on_startup(parent: &ApplicationWindow, state: &Rc<RefCe
     });
 }
 
-pub(crate) fn shortcut(
-    parent: &ApplicationWindow,
-    state: &Rc<RefCell<AppState>>,
-    key: gtk4::gdk::Key,
-    ctrl: bool,
-    shift: bool,
-) -> bool {
-    if ctrl && shift && (key == gtk4::gdk::Key::d || key == gtk4::gdk::Key::D) {
-        open(parent, state);
-        return true;
-    }
-    false
-}
-
 pub(crate) fn open(parent: &ApplicationWindow, state: &Rc<RefCell<AppState>>) {
     let monitor = state.borrow().network.clone();
     let frame = chrome::dialog(parent, "Developer", 1100, 720, true, true, false);

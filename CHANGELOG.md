@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.21.0 — 2026-12-01
+
+### Added
+
+- Remappable keyboard shortcuts through a central action registry.
+- **Settings → Keybinds** editor with key capture, conflict detection,
+  per-action reset, and reset-all.
+- Focus-aware dispatch: global actions work while typing, while app, chart,
+  and equity actions stay out of editable widgets.
+- Custom bindings persisted in the `[keybinds]` table in `ui.toml`.
+
+### Changed
+
+- Existing shortcuts now resolve through the registry with their original
+  defaults, including search, settings, refresh, view switching, the developer
+  panel, alerts, drawing tools, undo/redo, fit, timeframes, and equity ranges.
+- Chart and equity shortcuts may share a key because only one view is active.
+- Customizing an action replaces all of its default bindings; reset restores
+  the complete default set.
+- Watchlist row deletion, dialog Escape, and scroll-to-zoom remain fixed
+  local behaviors.
+
 ## 0.20.0 — 2026-12-01
 
 ### Fixed

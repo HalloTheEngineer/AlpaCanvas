@@ -14,6 +14,7 @@ mod drawing_actions;
 mod drawings;
 pub mod engine;
 mod equity_widget;
+mod keybinds;
 mod layout;
 mod login;
 mod logos;
@@ -233,6 +234,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         equity_show_stats: ui_state.equity_show_stats,
         equity_percent_view: ui_state.equity_percent_view,
         equity_benchmark: ui_state.equity_benchmark,
+        keybinds: ui_state.keybinds.clone(),
         equity: None,
         benchmark: None,
         benchmark_loading: false,
@@ -553,198 +555,171 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         let refresh_spinner_for_keys = refresh_spinner.clone();
         let keys = gtk4::EventControllerKey::new();
         keys.connect_key_pressed(move |_, key, _, modifiers| {
-            let ctrl = modifiers.contains(gtk4::gdk::ModifierType::CONTROL_MASK);
-            let shift = modifiers.contains(gtk4::gdk::ModifierType::SHIFT_MASK);
             let text_focus = gtk4::prelude::GtkWindowExt::focus(&window_for_keys)
                 .is_some_and(|widget| widget.is::<gtk4::Editable>());
-
-            if ctrl && (key == gtk4::gdk::Key::f || key == gtk4::gdk::Key::F) {
-                search_for_keys.grab_focus();
-                return glib::Propagation::Stop;
-            }
-            if ctrl && key == gtk4::gdk::Key::comma {
-                open_settings(&window_for_keys, &state_for_keys, &options_for_keys);
-                return glib::Propagation::Stop;
-            }
-            if (ctrl && key == gtk4::gdk::Key::r) || key == gtk4::gdk::Key::F5 {
-                spin_refresh(&refresh_stack_for_keys, &refresh_spinner_for_keys);
-                let mut state = state_for_keys.borrow_mut();
-                state.loading = true;
-                let _ = state.commands.try_send(Command::Refresh);
-                return glib::Propagation::Stop;
-            }
-            if key == gtk4::gdk::Key::F1 {
-                open_settings(&window_for_keys, &state_for_keys, &options_for_keys);
-                return glib::Propagation::Stop;
-            }
-            if ctrl && key == gtk4::gdk::Key::e {
-                let is_equity = state_for_keys.borrow().view == ui_state::ChartView::Equity;
-                if is_equity {
-                    chart_view_for_keys.set_active(true);
-                } else {
-                    equity_view_for_keys.set_active(true);
-                }
-                return glib::Propagation::Stop;
-            }
-            if developer::shortcut(&window_for_keys, &state_for_keys, key, ctrl, shift) {
-                return glib::Propagation::Stop;
-            }
-            if text_focus {
-                return glib::Propagation::Proceed;
-            }
-
-            if key == gtk4::gdk::Key::a || key == gtk4::gdk::Key::A {
-                alerts_ui::open(&window_for_keys, &state_for_keys, &options_for_keys);
-                return glib::Propagation::Stop;
-            }
-            if (key == gtk4::gdk::Key::d || key == gtk4::gdk::Key::D)
-                && state_for_keys.borrow().view == ui_state::ChartView::Chart
-            {
-                draw_menu_for_keys.popup();
-                return glib::Propagation::Stop;
-            }
-
-            let tool = match key {
-                gtk4::gdk::Key::v | gtk4::gdk::Key::V => Some(DrawingTool::Cursor),
-                gtk4::gdk::Key::h | gtk4::gdk::Key::H => Some(DrawingTool::Horizontal),
-                gtk4::gdk::Key::t | gtk4::gdk::Key::T => Some(DrawingTool::Trend),
-                gtk4::gdk::Key::r | gtk4::gdk::Key::R => Some(DrawingTool::Rectangle),
-                gtk4::gdk::Key::b | gtk4::gdk::Key::B => Some(DrawingTool::Fibonacci),
-                _ => None,
+            let action = {
+                let state = state_for_keys.borrow();
+                keybinds::resolve(&state.keybinds, key, modifiers, text_focus, state.view)
             };
-            if let Some(tool) = tool {
-                if state_for_keys.borrow().view == ui_state::ChartView::Chart {
+            let Some(action) = action else {
+                return glib::Propagation::Proceed;
+            };
+            match action {
+                keybinds::Action::Search => {
+                    search_for_keys.grab_focus();
+                    glib::Propagation::Stop
+                }
+                keybinds::Action::Settings => {
+                    open_settings(&window_for_keys, &state_for_keys, &options_for_keys);
+                    glib::Propagation::Stop
+                }
+                keybinds::Action::Refresh => {
+                    spin_refresh(&refresh_stack_for_keys, &refresh_spinner_for_keys);
+                    let mut state = state_for_keys.borrow_mut();
+                    state.loading = true;
+                    let _ = state.commands.try_send(Command::Refresh);
+                    glib::Propagation::Stop
+                }
+                keybinds::Action::ToggleView => {
+                    let is_equity = state_for_keys.borrow().view == ui_state::ChartView::Equity;
+                    if is_equity {
+                        chart_view_for_keys.set_active(true);
+                    } else {
+                        equity_view_for_keys.set_active(true);
+                    }
+                    glib::Propagation::Stop
+                }
+                keybinds::Action::Developer => {
+                    developer::open(&window_for_keys, &state_for_keys);
+                    glib::Propagation::Stop
+                }
+                keybinds::Action::Alerts => {
+                    alerts_ui::open(&window_for_keys, &state_for_keys, &options_for_keys);
+                    glib::Propagation::Stop
+                }
+                keybinds::Action::DrawMenu => {
+                    draw_menu_for_keys.popup();
+                    glib::Propagation::Stop
+                }
+                keybinds::Action::ToolCursor
+                | keybinds::Action::ToolHorizontal
+                | keybinds::Action::ToolTrend
+                | keybinds::Action::ToolRectangle
+                | keybinds::Action::ToolFibonacci => {
+                    let tool = match action {
+                        keybinds::Action::ToolHorizontal => DrawingTool::Horizontal,
+                        keybinds::Action::ToolTrend => DrawingTool::Trend,
+                        keybinds::Action::ToolRectangle => DrawingTool::Rectangle,
+                        keybinds::Action::ToolFibonacci => DrawingTool::Fibonacci,
+                        _ => DrawingTool::Cursor,
+                    };
                     if let Some(button) = draw_toggles_for_keys.borrow().get(&tool) {
                         button.set_active(true);
                     }
-                    return glib::Propagation::Stop;
+                    glib::Propagation::Stop
                 }
-                return glib::Propagation::Proceed;
-            }
-
-            if ctrl && key == gtk4::gdk::Key::z {
-                let mut state = state_for_keys.borrow_mut();
-                let changed = if shift {
-                    redo_drawing(&mut state)
-                } else {
-                    undo_drawing(&mut state)
-                };
-                if changed {
-                    save_drawings_now(&options_for_keys, &state);
-                }
-                drop(state);
-                chart_for_keys.queue_draw();
-                return glib::Propagation::Stop;
-            }
-            if ctrl && key == gtk4::gdk::Key::y {
-                let mut state = state_for_keys.borrow_mut();
-                if redo_drawing(&mut state) {
-                    save_drawings_now(&options_for_keys, &state);
-                }
-                drop(state);
-                chart_for_keys.queue_draw();
-                return glib::Propagation::Stop;
-            }
-            if key == gtk4::gdk::Key::Delete {
-                tracing::debug!("window delete key");
-                let mut state = state_for_keys.borrow_mut();
-                if delete_selected_drawing(&mut state) {
-                    save_drawings_now(&options_for_keys, &state);
+                keybinds::Action::Undo => {
+                    let mut state = state_for_keys.borrow_mut();
+                    if undo_drawing(&mut state) {
+                        save_drawings_now(&options_for_keys, &state);
+                    }
                     drop(state);
                     chart_for_keys.queue_draw();
-                    return glib::Propagation::Stop;
+                    glib::Propagation::Stop
                 }
-            }
-            if key == gtk4::gdk::Key::Escape {
-                let mut state = state_for_keys.borrow_mut();
-                let draft = state.drawing_draft.take().is_some();
-                let measure = state.measure.take().is_some();
-                let selection = state.selected_drawing.take().is_some();
-                let tool_changed = state.drawing_tool != DrawingTool::Cursor;
-                if tool_changed {
-                    state.drawing_tool = DrawingTool::Cursor;
-                }
-                drop(state);
-                if tool_changed {
-                    if let Some(button) = draw_toggles_for_keys.borrow().get(&DrawingTool::Cursor) {
-                        button.set_active(true);
+                keybinds::Action::Redo => {
+                    let mut state = state_for_keys.borrow_mut();
+                    if redo_drawing(&mut state) {
+                        save_drawings_now(&options_for_keys, &state);
                     }
-                    chart_for_keys.set_cursor_from_name(Some("default"));
-                }
-                let changed = draft || measure || selection || tool_changed;
-                if changed {
-                    tracing::debug!(
-                        draft,
-                        measure,
-                        selection,
-                        tool_changed,
-                        "cleared chart interaction"
-                    );
+                    drop(state);
                     chart_for_keys.queue_draw();
-                    equity_chart_for_keys.queue_draw();
-                    return glib::Propagation::Stop;
+                    glib::Propagation::Stop
                 }
-                return glib::Propagation::Proceed;
-            }
-
-            let equity_view_active = state_for_keys.borrow().view == ui_state::ChartView::Equity;
-            if !equity_view_active && (key == gtk4::gdk::Key::f || key == gtk4::gdk::Key::F) {
-                let mut state = state_for_keys.borrow_mut();
-                let bars_key = (state.selected.clone(), state.timeframe);
-                let len = chart_series::series(&state, &bars_key)
-                    .map(|bars| bars.len())
-                    .unwrap_or(0);
-                if len > 0 {
-                    state.visible = chart_widget::fit_window(len);
-                    state.offset = 0;
-                    state.price_range = None;
-                }
-                drop(state);
-                chart_for_keys.queue_draw();
-                return glib::Propagation::Stop;
-            }
-            if equity_view_active {
-                let range = match key {
-                    gtk4::gdk::Key::_1 => Some(PortfolioRange::Day),
-                    gtk4::gdk::Key::_2 => Some(PortfolioRange::Week),
-                    gtk4::gdk::Key::_3 => Some(PortfolioRange::Month),
-                    gtk4::gdk::Key::_4 => Some(PortfolioRange::Quarter),
-                    gtk4::gdk::Key::_5 => Some(PortfolioRange::Year),
-                    gtk4::gdk::Key::_6 => Some(PortfolioRange::All),
-                    _ => None,
-                };
-                if let Some(range) = range {
-                    if let Some((_, button)) =
-                        ranges_for_keys.iter().find(|(value, _)| *value == range)
-                    {
-                        button.set_active(true);
+                keybinds::Action::DeleteDrawing => {
+                    tracing::debug!("window delete key");
+                    let mut state = state_for_keys.borrow_mut();
+                    if delete_selected_drawing(&mut state) {
+                        save_drawings_now(&options_for_keys, &state);
+                        drop(state);
+                        chart_for_keys.queue_draw();
+                        glib::Propagation::Stop
+                    } else {
+                        glib::Propagation::Proceed
                     }
-                    return glib::Propagation::Stop;
                 }
-            } else {
-                let timeframe = match key {
-                    gtk4::gdk::Key::_1 => Some(Timeframe::Min1),
-                    gtk4::gdk::Key::_2 => Some(Timeframe::Min5),
-                    gtk4::gdk::Key::_3 => Some(Timeframe::Min15),
-                    gtk4::gdk::Key::_4 => Some(Timeframe::Hour1),
-                    gtk4::gdk::Key::_5 => Some(Timeframe::Day1),
-                    _ => None,
-                };
-                if let Some(timeframe) = timeframe {
-                    if let Some((_, button)) = buttons_for_keys
-                        .iter()
-                        .find(|(value, _)| *value == timeframe)
-                    {
-                        button.set_active(true);
+                keybinds::Action::ClearInteraction => {
+                    let mut state = state_for_keys.borrow_mut();
+                    let draft = state.drawing_draft.take().is_some();
+                    let measure = state.measure.take().is_some();
+                    let selection = state.selected_drawing.take().is_some();
+                    let tool_changed = state.drawing_tool != DrawingTool::Cursor;
+                    if tool_changed {
+                        state.drawing_tool = DrawingTool::Cursor;
                     }
-                    return glib::Propagation::Stop;
+                    drop(state);
+                    if tool_changed {
+                        if let Some(button) =
+                            draw_toggles_for_keys.borrow().get(&DrawingTool::Cursor)
+                        {
+                            button.set_active(true);
+                        }
+                        chart_for_keys.set_cursor_from_name(Some("default"));
+                    }
+                    let changed = draft || measure || selection || tool_changed;
+                    if changed {
+                        tracing::debug!(
+                            draft,
+                            measure,
+                            selection,
+                            tool_changed,
+                            "cleared chart interaction"
+                        );
+                        chart_for_keys.queue_draw();
+                        equity_chart_for_keys.queue_draw();
+                        glib::Propagation::Stop
+                    } else {
+                        glib::Propagation::Proceed
+                    }
                 }
+                keybinds::Action::FitChart => {
+                    let mut state = state_for_keys.borrow_mut();
+                    let bars_key = (state.selected.clone(), state.timeframe);
+                    let len = chart_series::series(&state, &bars_key)
+                        .map(|bars| bars.len())
+                        .unwrap_or(0);
+                    if len > 0 {
+                        state.visible = chart_widget::fit_window(len);
+                        state.offset = 0;
+                        state.price_range = None;
+                    }
+                    drop(state);
+                    chart_for_keys.queue_draw();
+                    glib::Propagation::Stop
+                }
+                _ if action.timeframe().is_some() => {
+                    if let Some(timeframe) = action.timeframe() {
+                        if let Some((_, button)) = buttons_for_keys
+                            .iter()
+                            .find(|(value, _)| *value == timeframe)
+                        {
+                            button.set_active(true);
+                        }
+                    }
+                    glib::Propagation::Stop
+                }
+                _ if action.portfolio_range().is_some() => {
+                    if let Some(range) = action.portfolio_range() {
+                        if let Some((_, button)) =
+                            ranges_for_keys.iter().find(|(value, _)| *value == range)
+                        {
+                            button.set_active(true);
+                        }
+                    }
+                    glib::Propagation::Stop
+                }
+                _ => glib::Propagation::Proceed,
             }
-            if key == gtk4::gdk::Key::slash {
-                search_for_keys.grab_focus();
-                return glib::Propagation::Stop;
-            }
-            glib::Propagation::Proceed
         });
         window.add_controller(keys);
     }
