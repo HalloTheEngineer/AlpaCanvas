@@ -230,7 +230,7 @@ pub(crate) fn refresh_position_prices(state: &Rc<RefCell<AppState>>) -> bool {
             };
             position.unrealized_plpc = Some((quote.price / average - Decimal::ONE) * direction);
         }
-        if let Some(previous) = quote.prev_close.filter(|value| !value.is_zero()) {
+        if let Some(previous) = quote.last_close.filter(|value| !value.is_zero()) {
             position.change_today = Some((quote.price - previous) / previous);
         }
         changed = true;

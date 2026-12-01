@@ -58,7 +58,9 @@ pub enum Update {
     WatchQuote {
         symbol: String,
         price: Option<Decimal>,
-        change_pct: Option<Decimal>,
+        last_close: Option<Decimal>,
+        prior_close: Option<Decimal>,
+        last_close_date: Option<chrono::NaiveDate>,
     },
     WatchPrice {
         symbol: String,

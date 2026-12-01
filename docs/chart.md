@@ -19,6 +19,8 @@ chart also supports zooming and panning.
 
 - **Auto** is enabled by default. The Y axis fits the visible candles.
 - Click **Auto** to turn automatic Y scaling off.
+- With Auto off, drag the chart in any direction: horizontal movement pans
+  time and vertical movement pans the price range.
 - With Auto off, drag the right-hand price axis vertically to stretch or
   compress the Y scale around the dragged price.
 - Scroll and drag still control X zoom and pan.
@@ -37,6 +39,8 @@ chart also supports zooming and panning.
   (`PRE`, `OPEN`, `POST`, and the date).
 - Bars remain equally spaced by index, so overnight and weekend gaps stay
   compressed. The separation is shown by the session markers instead.
+- Intraday time-grid lines snap to round clock intervals (for example 10:00,
+  11:00, or 10:30) rather than an arbitrary number of bars.
 - Ext is enabled by default and persisted in `ui.toml`.
 - Session classification uses New York local time, weekdays, and DST. Holidays
   and early-close half-days use the same weekday windows for now.

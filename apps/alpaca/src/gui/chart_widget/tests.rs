@@ -34,6 +34,21 @@ fn axis_drag_scales_around_the_pointer_anchor() {
 }
 
 #[test]
+fn vertical_drag_pans_the_manual_price_range() {
+    let (lo, hi) = pan_price_range((100.0, 200.0), 40.0, 400.0).expect("range");
+    assert!((lo - 110.0).abs() < 1e-9);
+    assert!((hi - 210.0).abs() < 1e-9);
+
+    let (lo, hi) = pan_price_range((100.0, 200.0), -40.0, 400.0).expect("range");
+    assert!((lo - 90.0).abs() < 1e-9);
+    assert!((hi - 190.0).abs() < 1e-9);
+
+    assert!(pan_price_range((100.0, 100.0), 10.0, 400.0).is_none());
+    assert!(pan_price_range((100.0, 200.0), f64::NAN, 400.0).is_none());
+    assert!(pan_price_range((100.0, 200.0), 10.0, 0.0).is_none());
+}
+
+#[test]
 fn price_tags_use_dark_text_on_bright_backgrounds() {
     let dark = contrast_foreground((1.0, 1.0, 1.0), (1.0, 1.0, 1.0));
     assert!(dark.0 < 0.1 && dark.1 < 0.1 && dark.2 < 0.1);

@@ -753,6 +753,7 @@ pub(super) async fn session(
                         if next_feed != feed {
                             feed = next_feed;
                             cache.clear();
+                            quotes.reset(feed);
                             benchmark_memory.clear();
                             streams.abort();
                             let _ = updates.send(Update::Settings { feed }).await;

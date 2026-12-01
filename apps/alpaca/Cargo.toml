@@ -21,6 +21,7 @@ async-channel = { workspace = true, optional = true }
 dirs.workspace = true
 reqwest.workspace = true
 chrono.workspace = true
+chrono-tz.workspace = true
 clap.workspace = true
 gtk4 = { workspace = true, optional = true }
 pangocairo = { workspace = true, optional = true }

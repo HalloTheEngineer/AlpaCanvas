@@ -18,8 +18,58 @@ pub struct MeasureState {
 #[derive(Clone, Copy, Debug)]
 pub struct QuoteState {
     pub price: Decimal,
-    pub change_pct: Option<Decimal>,
-    pub prev_close: Option<Decimal>,
+    pub last_close: Option<Decimal>,
+    pub prior_close: Option<Decimal>,
+    pub last_close_date: Option<chrono::NaiveDate>,
+}
+
+impl QuoteState {
+    /// Daily and extended-hours percentage moves for the watchlist.
+    ///
+    /// The daily number is the latest completed regular session, while the
+    /// extended number only appears outside regular trading hours.
+    pub fn percentages(
+        &self,
+        symbol: &str,
+        now: chrono::DateTime<chrono::Utc>,
+    ) -> (Option<Decimal>, Option<Decimal>) {
+        if Market::from_symbol(symbol).is_crypto() {
+            return (percent_change(self.price, self.last_close), None);
+        }
+        let today = now
+            .with_timezone(&chrono_tz::America::New_York)
+            .date_naive();
+        match alpa_chart::session_at(now) {
+            alpa_chart::MarketSession::Regular => {
+                (percent_change(self.price, self.last_close), None)
+            }
+            alpa_chart::MarketSession::PreMarket => (
+                self.last_close
+                    .and_then(|close| percent_change(close, self.prior_close)),
+                percent_change(self.price, self.last_close),
+            ),
+            alpa_chart::MarketSession::AfterHours => {
+                let ready = self.last_close_date == Some(today);
+                (
+                    self.last_close
+                        .and_then(|close| percent_change(close, self.prior_close)),
+                    ready
+                        .then(|| percent_change(self.price, self.last_close))
+                        .flatten(),
+                )
+            }
+            alpa_chart::MarketSession::Closed => (
+                self.last_close
+                    .and_then(|close| percent_change(close, self.prior_close)),
+                None,
+            ),
+        }
+    }
+}
+
+fn percent_change(value: Decimal, base: Option<Decimal>) -> Option<Decimal> {
+    let base = base?;
+    (!base.is_zero()).then(|| (value - base) / base * Decimal::from(100))
 }
 
 pub(crate) const LEFT_PANEL_DEFAULT: i32 = 348;

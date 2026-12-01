@@ -134,6 +134,8 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                 !state.auto_scale && x >= area_motion.width() as f64 - alpa_chart::PRICE_AXIS_WIDTH;
             let cursor = if over_axis {
                 "ns-resize"
+            } else if !state.auto_scale && state.drawing_tool == DrawingTool::Cursor {
+                "grab"
             } else {
                 state.drawing_tool.cursor_name()
             };
@@ -172,7 +174,12 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
         let state = state.clone();
         let area_drag = area.clone();
         let options_drag = options.clone();
-        let origin = Rc::new(std::cell::Cell::new((0.0_f64, 0_usize)));
+        let origin = Rc::new(std::cell::Cell::new((
+            0.0_f64,
+            0_usize,
+            None::<(f64, f64)>,
+            1.0_f64,
+        )));
         let axis_drag = Rc::new(std::cell::Cell::new(None::<AxisDrag>));
         let drag = gtk4::GestureDrag::new();
         let origin_begin = origin.clone();
@@ -206,6 +213,8 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                     return;
                 }
             }
+            let mut start_range = None;
+            let mut plot_height = 1.0;
             if !state.auto_scale {
                 let key = (state.selected.clone(), state.timeframe);
                 if let Some(all) = series(&state, &key) {
@@ -220,6 +229,8 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                             area_begin.width() as f64,
                             area_begin.height() as f64,
                         );
+                        start_range = Some((layout.lo, layout.hi));
+                        plot_height = layout.plot.h;
                         if x >= layout.plot.right()
                             && y >= layout.plot.y
                             && y <= layout.plot.bottom()
@@ -236,7 +247,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                     }
                 }
             }
-            origin_begin.set((x, state.offset));
+            origin_begin.set((x, state.offset, start_range, plot_height));
         });
         let state_update = state.clone();
         let area_update = area_drag.clone();
@@ -397,7 +408,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                 area_update.queue_draw();
                 return;
             }
-            let (_, start_offset) = origin.get();
+            let (_, start_offset, start_range, plot_height) = origin.get();
             let key = (symbol, timeframe);
             let len = series(&state, &key).map(|bars| bars.len()).unwrap_or(0);
             let visible = state.visible.min(len).max(1);
@@ -407,6 +418,11 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
             let max_offset = len.saturating_sub(visible);
             let offset = (start_offset as isize + delta).clamp(0, max_offset as isize);
             state.offset = offset as usize;
+            if let Some(range) = start_range {
+                if let Some(next) = pan_price_range(range, dy, plot_height) {
+                    state.price_range = Some(next);
+                }
+            }
             drop(state);
             area_update.queue_draw();
         });

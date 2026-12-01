@@ -52,7 +52,7 @@ pub(crate) fn add_watch_row(
     change.set_xalign(1.0);
     change.add_css_class("watch-change");
     change.set_ellipsize(pango::EllipsizeMode::End);
-    change.set_max_width_chars(10);
+    change.set_max_width_chars(18);
 
     grid.attach(&logo, 0, 0, 1, 2);
     grid.attach(&symbol_label, 1, 0, 1, 2);
@@ -137,7 +137,6 @@ pub(crate) fn add_watch_row(
         symbol: symbol.to_string(),
         price,
         change,
-        prev_close: StdCell::new(None),
     }
 }
 
@@ -216,7 +215,8 @@ impl WatchCtx {
             ui.empty_label.set_visible(false);
         }
         if let Some(quote) = self.state.borrow().quotes.get(symbol).copied() {
-            set_watch_quote(&self.rows, symbol, Some(quote.price), quote.change_pct);
+            let (daily, extended) = quote.percentages(symbol, chrono::Utc::now());
+            set_watch_quote(&self.rows, symbol, Some(quote.price), daily, extended);
         }
     }
 

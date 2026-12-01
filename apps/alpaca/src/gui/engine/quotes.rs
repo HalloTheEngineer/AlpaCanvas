@@ -1,24 +1,199 @@
-//! Watchlist quote snapshots and cached fallback prices.
+//! Watchlist quote snapshots, regular-session closes, and cached prices.
 
 use super::types::{Update, SNAPSHOT_CLOSED_SECS, SNAPSHOT_OPEN_SECS};
 use alpa_client::{AlpacaClient, BarsQuery};
-use alpa_domain::{Bar, Feed, Market, Symbol, Timeframe};
+use alpa_domain::{Adjustment, Bar, Feed, Market, Symbol, Timeframe};
 use async_channel::Sender;
+use chrono::{DateTime, Datelike, NaiveDate, NaiveTime, TimeZone, Utc, Weekday};
+use chrono_tz::America::New_York;
 use rust_decimal::Decimal;
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     time::{Duration, Instant},
 };
 
 struct CachedQuote {
     price: Decimal,
-    change_pct: Option<Decimal>,
+    last_close: Option<Decimal>,
+    prior_close: Option<Decimal>,
     at: Instant,
 }
 
+/// Regular-session closes used by the watchlist percentages.
+///
+/// Alpaca snapshots expose a live price but not a reliable regular-session
+/// close once extended hours are active. We read the final minute of each
+/// completed session instead and cache it by ET date.
+#[derive(Default)]
+struct SessionCloses {
+    feed: Option<Feed>,
+    closes: HashMap<String, Vec<(NaiveDate, Decimal)>>,
+    attempted: HashMap<(String, NaiveDate), Instant>,
+}
+
+impl SessionCloses {
+    fn reset(&mut self, feed: Feed) {
+        if self.feed != Some(feed) {
+            self.feed = Some(feed);
+            self.closes.clear();
+            self.attempted.clear();
+        }
+    }
+
+    fn latest_two(&self, symbol: &str) -> (Option<Decimal>, Option<Decimal>, Option<NaiveDate>) {
+        let Some(rows) = self.closes.get(symbol) else {
+            return (None, None, None);
+        };
+        let mut rows = rows.clone();
+        rows.sort_by_key(|(date, _)| std::cmp::Reverse(*date));
+        (
+            rows.first().map(|(_, close)| *close),
+            rows.get(1).map(|(_, close)| *close),
+            rows.first().map(|(date, _)| *date),
+        )
+    }
+
+    fn count_since(&self, symbol: &str, date: NaiveDate) -> usize {
+        self.closes
+            .get(symbol)
+            .map(|rows| rows.iter().filter(|(day, _)| *day >= date).count())
+            .unwrap_or(0)
+    }
+
+    fn has_close(&self, symbol: &str, date: NaiveDate) -> bool {
+        self.closes
+            .get(symbol)
+            .is_some_and(|rows| rows.iter().any(|(day, _)| *day == date))
+    }
+
+    fn insert(&mut self, symbol: &str, date: NaiveDate, close: Decimal) {
+        let rows = self.closes.entry(symbol.to_string()).or_default();
+        if let Some(row) = rows.iter_mut().find(|(day, _)| *day == date) {
+            row.1 = close;
+        } else {
+            rows.push((date, close));
+        }
+    }
+
+    fn should_try(&self, symbol: &str, date: NaiveDate, today: NaiveDate) -> bool {
+        if self.has_close(symbol, date) {
+            return false;
+        }
+        match self.attempted.get(&(symbol.to_string(), date)) {
+            None => true,
+            Some(at) => date == today && at.elapsed() >= Duration::from_secs(60),
+        }
+    }
+
+    async fn ensure(&mut self, client: &AlpacaClient, symbols: &[String], feed: Feed) {
+        self.reset(feed);
+        let equities = symbols
+            .iter()
+            .filter(|symbol| !Market::from_symbol(symbol).is_crypto())
+            .cloned()
+            .collect::<Vec<_>>();
+        if equities.is_empty() {
+            return;
+        }
+        let today = Utc::now().with_timezone(&New_York).date_naive();
+        for date in session_dates(Utc::now()) {
+            let missing = equities
+                .iter()
+                .filter(|symbol| {
+                    self.count_since(symbol, date) < 2 && self.should_try(symbol, date, today)
+                })
+                .cloned()
+                .collect::<Vec<_>>();
+            if missing.is_empty() {
+                continue;
+            }
+            self.fetch_date(client, date, &missing, feed).await;
+        }
+    }
+
+    async fn fetch_date(
+        &mut self,
+        client: &AlpacaClient,
+        date: NaiveDate,
+        symbols: &[String],
+        feed: Feed,
+    ) {
+        let mut found = self.fetch_window(client, date, symbols, feed, false).await;
+        let remaining = symbols
+            .iter()
+            .filter(|symbol| !found.contains(*symbol))
+            .cloned()
+            .collect::<Vec<_>>();
+        if !remaining.is_empty() {
+            found.extend(
+                self.fetch_window(client, date, &remaining, feed, true)
+                    .await,
+            );
+        }
+        let attempted_at = Instant::now();
+        for symbol in symbols {
+            self.attempted.insert((symbol.clone(), date), attempted_at);
+        }
+    }
+
+    async fn fetch_window(
+        &mut self,
+        client: &AlpacaClient,
+        date: NaiveDate,
+        symbols: &[String],
+        feed: Feed,
+        early_close: bool,
+    ) -> HashSet<String> {
+        let Some((start, end)) = session_window(date, early_close) else {
+            return HashSet::new();
+        };
+        let mut found = HashSet::new();
+        for chunk in symbols.chunks(50) {
+            let query = BarsQuery {
+                timeframe: Timeframe::Min1,
+                limit: (chunk.len() as u32).saturating_mul(40).clamp(100, 10_000),
+                feed,
+                adjustment: Adjustment::All,
+                start: Some(start),
+                end: Some(end),
+            };
+            let wanted = chunk
+                .iter()
+                .map(|symbol| Symbol::new(symbol.as_str()))
+                .collect::<Vec<_>>();
+            match client.bars_multi(&wanted, &query).await {
+                Ok(quotes) => {
+                    for (symbol, bars) in quotes {
+                        if let Some(close) = close_from_bars(&bars, date) {
+                            let symbol = symbol.to_ascii_uppercase();
+                            self.insert(&symbol, date, close);
+                            found.insert(symbol);
+                        }
+                    }
+                }
+                Err(error) => {
+                    tracing::debug!(%error, "session close batch failed");
+                    for symbol in chunk {
+                        let symbol = Symbol::new(symbol.as_str());
+                        if let Ok(bars) = client.bars(&symbol, &query).await {
+                            if let Some(close) = close_from_bars(&bars, date) {
+                                self.insert(symbol.as_str(), date, close);
+                                found.insert(symbol.as_str().to_string());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        found
+    }
+}
+
+/// Cached watchlist quotes and the regular-session closes they depend on.
 #[derive(Default)]
 pub(super) struct QuoteCache {
     quotes: HashMap<String, CachedQuote>,
+    session_closes: SessionCloses,
 }
 
 impl QuoteCache {
@@ -28,21 +203,53 @@ impl QuoteCache {
             .is_none_or(|quote| quote.at.elapsed() >= ttl)
     }
 
-    pub(super) fn get(&self, symbol: &str) -> Option<(Decimal, Option<Decimal>)> {
+    pub(super) fn get(&self, symbol: &str) -> Option<(Decimal, Option<Decimal>, Option<Decimal>)> {
         self.quotes
             .get(symbol)
-            .map(|quote| (quote.price, quote.change_pct))
+            .map(|quote| (quote.price, quote.last_close, quote.prior_close))
     }
 
-    pub(super) fn insert(&mut self, symbol: &str, price: Decimal, change_pct: Option<Decimal>) {
+    pub(super) fn insert(
+        &mut self,
+        symbol: &str,
+        price: Decimal,
+        last_close: Option<Decimal>,
+        prior_close: Option<Decimal>,
+    ) {
         self.quotes.insert(
             symbol.to_string(),
             CachedQuote {
                 price,
-                change_pct,
+                last_close,
+                prior_close,
                 at: Instant::now(),
             },
         );
+    }
+
+    pub(super) fn reset(&mut self, feed: Feed) {
+        self.quotes.clear();
+        self.session_closes.reset(feed);
+    }
+
+    fn bases(&self, symbol: &str) -> (Option<Decimal>, Option<Decimal>, Option<NaiveDate>) {
+        if Market::from_symbol(symbol).is_crypto() {
+            self.quotes
+                .get(symbol)
+                .map(|quote| (quote.last_close, quote.prior_close, None))
+                .unwrap_or((None, None, None))
+        } else {
+            self.session_closes.latest_two(symbol)
+        }
+    }
+
+    async fn ensure_session_closes(
+        &mut self,
+        client: &AlpacaClient,
+        symbols: &[String],
+        feed: Feed,
+    ) {
+        self.session_closes.ensure(client, symbols, feed).await;
     }
 }
 
@@ -68,6 +275,8 @@ pub(super) async fn refresh_quotes(
     if requested.is_empty() {
         return;
     }
+    cache.ensure_session_closes(client, &requested, feed).await;
+
     let open_ttl = Duration::from_secs(SNAPSHOT_OPEN_SECS);
     let closed_ttl = Duration::from_secs(SNAPSHOT_CLOSED_SECS);
     let stale = requested
@@ -87,17 +296,24 @@ pub(super) async fn refresh_quotes(
         return;
     }
 
-    let wanted = stale.iter().map(Symbol::new).collect::<Vec<_>>();
-    let mut fetched: HashMap<String, (Decimal, Option<Decimal>)> = HashMap::new();
+    let wanted = stale
+        .iter()
+        .map(|s| Symbol::new(s.as_str()))
+        .collect::<Vec<_>>();
+    let mut fetched: HashMap<String, (Decimal, Option<Decimal>, Option<Decimal>)> = HashMap::new();
     match client.snapshots(&wanted, feed).await {
         Ok(snapshots) => {
             for (symbol, snapshot) in snapshots {
                 if let Some(price) = snapshot.price {
-                    let change_pct = snapshot
-                        .prev_close
-                        .filter(|previous| !previous.is_zero())
-                        .map(|previous| (price - previous) / previous * Decimal::from(100));
-                    fetched.insert(symbol.to_ascii_uppercase(), (price, change_pct));
+                    let (last_close, prior_close) = if Market::from_symbol(&symbol).is_crypto() {
+                        (snapshot.prev_close, None)
+                    } else {
+                        (None, None)
+                    };
+                    fetched.insert(
+                        symbol.to_ascii_uppercase(),
+                        (price, last_close, prior_close),
+                    );
                 }
             }
         }
@@ -116,8 +332,17 @@ pub(super) async fn refresh_quotes(
         match client.bars_multi(&missing, &query).await {
             Ok(quotes) => {
                 for (symbol, bars) in quotes {
-                    if let Some((price, change_pct)) = quote_from_bars(&bars) {
-                        fetched.insert(symbol.to_ascii_uppercase(), (price, change_pct));
+                    if let Some((price, previous)) = quote_from_bars(&bars) {
+                        let (last_close, prior_close) = if Market::from_symbol(&symbol).is_crypto()
+                        {
+                            (previous, None)
+                        } else {
+                            (None, None)
+                        };
+                        fetched.insert(
+                            symbol.to_ascii_uppercase(),
+                            (price, last_close, prior_close),
+                        );
                     }
                 }
             }
@@ -132,46 +357,116 @@ pub(super) async fn refresh_quotes(
             .collect::<Vec<_>>();
         for symbol in remaining {
             if let Ok(bars) = client.bars(&symbol, &query).await {
-                if let Some((price, change_pct)) = quote_from_bars(&bars) {
-                    fetched.insert(symbol.as_str().to_string(), (price, change_pct));
+                if let Some((price, previous)) = quote_from_bars(&bars) {
+                    let (last_close, prior_close) =
+                        if Market::from_symbol(symbol.as_str()).is_crypto() {
+                            (previous, None)
+                        } else {
+                            (None, None)
+                        };
+                    fetched.insert(
+                        symbol.as_str().to_string(),
+                        (price, last_close, prior_close),
+                    );
                 }
             }
         }
     }
 
-    for (symbol, (price, change_pct)) in fetched {
-        cache.insert(&symbol, price, change_pct);
+    for (symbol, (price, last_close, prior_close)) in fetched {
+        cache.insert(&symbol, price, last_close, prior_close);
     }
     emit_cached_quotes(updates, cache, &requested).await;
 }
 
 async fn emit_cached_quotes(updates: &Sender<Update>, cache: &QuoteCache, symbols: &[String]) {
     for symbol in symbols {
-        if let Some((price, change_pct)) = cache.get(symbol) {
+        if let Some((price, _, _)) = cache.get(symbol) {
+            let (last_close, prior_close, last_close_date) = cache.bases(symbol);
             let _ = updates
                 .send(Update::WatchQuote {
                     symbol: symbol.clone(),
                     price: Some(price),
-                    change_pct,
+                    last_close,
+                    prior_close,
+                    last_close_date,
                 })
                 .await;
         }
     }
 }
 
+/// Price and previous close from a daily series, used for crypto and as a
+/// price-only fallback for equities.
 pub(super) fn quote_from_bars(bars: &[Bar]) -> Option<(Decimal, Option<Decimal>)> {
     let price = bars.last()?.close;
-    let change_pct = if bars.len() >= 2 {
-        let previous = bars[bars.len() - 2].close;
-        if previous.is_zero() {
-            None
-        } else {
-            Some((price - previous) / previous * Decimal::from(100))
-        }
+    let previous = bars
+        .len()
+        .checked_sub(2)
+        .map(|index| bars[index].close)
+        .filter(|previous| !previous.is_zero());
+    Some((price, previous))
+}
+
+pub(super) fn close_from_bars(bars: &[Bar], date: NaiveDate) -> Option<Decimal> {
+    let cutoff = New_York
+        .from_local_datetime(&date.and_hms_opt(16, 0, 0)?)
+        .single()?
+        .with_timezone(&Utc);
+    bars.iter()
+        .rev()
+        .find(|bar| bar.time < cutoff)
+        .map(|bar| bar.close)
+}
+
+fn session_window(date: NaiveDate, early_close: bool) -> Option<(DateTime<Utc>, DateTime<Utc>)> {
+    let (start_hour, start_minute, end_hour, end_minute) = if early_close {
+        (12, 45, 13, 10)
     } else {
-        None
+        (15, 45, 16, 1)
     };
-    Some((price, change_pct))
+    let start = New_York
+        .with_ymd_and_hms(
+            date.year(),
+            date.month(),
+            date.day(),
+            start_hour,
+            start_minute,
+            0,
+        )
+        .single()?;
+    let end = New_York
+        .with_ymd_and_hms(
+            date.year(),
+            date.month(),
+            date.day(),
+            end_hour,
+            end_minute,
+            0,
+        )
+        .single()?;
+    Some((start.with_timezone(&Utc), end.with_timezone(&Utc)))
+}
+
+pub(super) fn session_dates(now: DateTime<Utc>) -> Vec<NaiveDate> {
+    let et = now.with_timezone(&New_York);
+    let mut date = et.date_naive();
+    if et.time() < NaiveTime::from_hms_opt(16, 0, 0).expect("valid market close") {
+        if let Some(previous) = date.pred_opt() {
+            date = previous;
+        }
+    }
+    let mut dates = Vec::with_capacity(8);
+    while dates.len() < 8 {
+        if !matches!(date.weekday(), Weekday::Sat | Weekday::Sun) {
+            dates.push(date);
+        }
+        let Some(previous) = date.pred_opt() else {
+            break;
+        };
+        date = previous;
+    }
+    dates
 }
 
 pub(super) async fn send_symbol_not_found(updates: &Sender<Update>, symbol: &str) {

@@ -3,7 +3,7 @@ use super::bars::{
     account_interval, cache_ttl, equity_interval, full_bars_interval, merge_rest_bars,
     quote_interval, refresh_interval,
 };
-use super::quotes::{quote_from_bars, QuoteCache};
+use super::quotes::{close_from_bars, quote_from_bars, session_dates, QuoteCache};
 use super::streams::push_unique;
 use alpa_domain::{Bar, Timeframe};
 use chrono::{TimeZone, Utc};
@@ -54,22 +54,75 @@ fn benchmark_timeframes_follow_the_equity_resolution() {
 #[test]
 fn quote_from_bars_uses_the_last_two_closes() {
     let bars = vec![bar(25, 100), bar(26, 105)];
-    let (price, change) = quote_from_bars(&bars).expect("quote");
+    let (price, previous) = quote_from_bars(&bars).expect("quote");
     assert_eq!(price, Decimal::from(105));
-    assert_eq!(change, Some(Decimal::from(5)));
+    assert_eq!(previous, Some(Decimal::from(100)));
     assert_eq!(quote_from_bars(&[]), None);
 }
 
 #[test]
 fn quote_cache_expires_entries() {
     let mut cache = QuoteCache::default();
-    cache.insert("BTC/USD", Decimal::from(64000), Some(Decimal::from(2)));
+    cache.insert(
+        "BTC/USD",
+        Decimal::from(64000),
+        Some(Decimal::from(63500)),
+        None,
+    );
     assert_eq!(
         cache.get("BTC/USD"),
-        Some((Decimal::from(64000), Some(Decimal::from(2))))
+        Some((Decimal::from(64000), Some(Decimal::from(63500)), None))
     );
     assert!(!cache.is_stale("BTC/USD", Duration::from_secs(60)));
     assert!(cache.is_stale("ETH/USD", Duration::from_secs(60)));
+}
+
+#[test]
+fn session_close_uses_the_last_bar_before_the_close() {
+    let bars = vec![
+        intraday_bar("2026-12-01T20:59:00Z", 101),
+        intraday_bar("2026-12-01T21:00:00Z", 102),
+        intraday_bar("2026-12-01T21:01:00Z", 103),
+    ];
+    assert_eq!(
+        close_from_bars(&bars, chrono::NaiveDate::from_ymd_opt(2026, 12, 1).unwrap()),
+        Some(Decimal::from(101))
+    );
+}
+
+#[test]
+fn session_dates_start_with_the_last_completed_session() {
+    let after_close = Utc
+        .with_ymd_and_hms(2026, 12, 1, 22, 0, 0)
+        .single()
+        .unwrap();
+    let before_close = Utc
+        .with_ymd_and_hms(2026, 12, 1, 15, 0, 0)
+        .single()
+        .unwrap();
+    assert_eq!(
+        session_dates(after_close).first().copied(),
+        chrono::NaiveDate::from_ymd_opt(2026, 12, 1)
+    );
+    assert_eq!(
+        session_dates(before_close).first().copied(),
+        chrono::NaiveDate::from_ymd_opt(2026, 11, 30)
+    );
+}
+
+fn intraday_bar(time: &str, close: i64) -> Bar {
+    Bar {
+        time: chrono::DateTime::parse_from_rfc3339(time)
+            .unwrap()
+            .with_timezone(&Utc),
+        open: Decimal::from(close),
+        high: Decimal::from(close),
+        low: Decimal::from(close),
+        close: Decimal::from(close),
+        volume: 1,
+        trade_count: None,
+        vwap: None,
+    }
 }
 
 #[test]

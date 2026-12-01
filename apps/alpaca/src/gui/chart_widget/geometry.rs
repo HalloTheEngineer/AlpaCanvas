@@ -24,6 +24,22 @@ pub(crate) fn axis_scale_range(active: AxisDrag, dy: f64, plot_height: f64) -> O
     (lo.is_finite() && hi.is_finite() && hi > lo).then_some((lo, hi))
 }
 
+/// Shift a manual price range vertically with the pointer.
+pub(crate) fn pan_price_range(range: (f64, f64), dy: f64, plot_height: f64) -> Option<(f64, f64)> {
+    let (lo, hi) = range;
+    if !(lo.is_finite()
+        && hi.is_finite()
+        && hi > lo
+        && dy.is_finite()
+        && plot_height.is_finite()
+        && plot_height > 0.0)
+    {
+        return None;
+    }
+    let shift = dy / plot_height * (hi - lo);
+    Some((lo + shift, hi + shift))
+}
+
 pub(crate) fn layout_for(state: &AppState, bars: &[Bar], width: f64, height: f64) -> ChartLayout {
     let range = if state.auto_scale {
         None

@@ -3,27 +3,37 @@
 use super::chart_series::{refresh_key, series};
 use super::watchlist::sync_watchlist;
 use super::*;
+use chrono::Utc;
 
 pub(crate) fn apply_watch_quote(
     state: &Rc<RefCell<AppState>>,
     symbol: &str,
     price: Option<Decimal>,
-    change: Option<Decimal>,
+    last_close: Option<Decimal>,
+    prior_close: Option<Decimal>,
+    last_close_date: Option<chrono::NaiveDate>,
 ) {
     if let Some(price) = price {
-        let prev_close = change.and_then(|change| {
-            let denominator = Decimal::ONE + change / Decimal::from(100);
-            (!denominator.is_zero()).then(|| price / denominator)
-        });
         let mut state = state.borrow_mut();
-        state.quotes.insert(
-            symbol.to_string(),
-            QuoteState {
+        let entry = state
+            .quotes
+            .entry(symbol.to_string())
+            .or_insert(QuoteState {
                 price,
-                change_pct: change,
-                prev_close,
-            },
-        );
+                last_close,
+                prior_close,
+                last_close_date,
+            });
+        entry.price = price;
+        // A later poll can arrive before the session-close cache is complete.
+        // Keep the last known good bases instead of blanking the percentages.
+        if last_close.is_some() {
+            entry.last_close = last_close;
+            entry.last_close_date = last_close_date;
+        }
+        if prior_close.is_some() {
+            entry.prior_close = prior_close;
+        }
         state.dirty_quotes.insert(symbol.to_string());
     }
 }
@@ -35,14 +45,11 @@ pub(crate) fn apply_watch_price(state: &Rc<RefCell<AppState>>, symbol: &str, pri
         .entry(symbol.to_string())
         .or_insert(QuoteState {
             price,
-            change_pct: None,
-            prev_close: None,
+            last_close: None,
+            prior_close: None,
+            last_close_date: None,
         });
     entry.price = price;
-    entry.change_pct = entry
-        .prev_close
-        .filter(|previous| !previous.is_zero())
-        .map(|previous| (price - previous) / previous * Decimal::from(100));
     state.dirty_quotes.insert(symbol.to_string());
 }
 
@@ -67,8 +74,10 @@ pub(crate) fn flush_watch_quotes(state: &Rc<RefCell<AppState>>, rows: &WatchRows
             })
             .collect::<Vec<_>>()
     };
+    let now = Utc::now();
     for (symbol, quote) in quotes {
-        set_watch_quote(rows, &symbol, Some(quote.price), quote.change_pct);
+        let (daily, extended) = quote.percentages(&symbol, now);
+        set_watch_quote(rows, &symbol, Some(quote.price), daily, extended);
     }
 }
 
@@ -76,38 +85,56 @@ pub(crate) fn set_watch_quote(
     rows: &WatchRows,
     symbol: &str,
     price: Option<Decimal>,
-    change: Option<Decimal>,
+    daily: Option<Decimal>,
+    extended: Option<Decimal>,
 ) {
-    tracing::debug!(%symbol, ?price, ?change, "watch quote");
+    tracing::debug!(%symbol, ?price, ?daily, ?extended, "watch quote");
     let rows = rows.borrow();
     for entry in rows.values().filter(|entry| entry.symbol == symbol) {
-        if let (Some(price), Some(change)) = (price, change) {
-            let denominator = Decimal::ONE + change / Decimal::from(100);
-            if !denominator.is_zero() {
-                entry.prev_close.set(Some(price / denominator));
-            }
-        }
         entry.price.set_text(
             &price
                 .map(|value| format!("{value:.2}"))
                 .unwrap_or_else(|| "—".to_string()),
         );
-        set_watch_change(entry, change);
+        set_watch_change(entry, daily, extended);
     }
 }
 
-pub(crate) fn set_watch_change(entry: &WatchRow, change: Option<Decimal>) {
-    if let Some(change) = change {
-        let color = if change >= Decimal::ZERO {
-            "#34d399"
-        } else {
-            "#f87171"
-        };
-        entry.change.set_markup(&format!(
-            "<span foreground=\"{color}\">{change:+.2}%</span>"
-        ));
-    } else {
+pub(crate) fn set_watch_change(
+    entry: &WatchRow,
+    daily: Option<Decimal>,
+    extended: Option<Decimal>,
+) {
+    let markup = change_markup(daily, extended);
+    if markup.is_empty() {
         entry.change.set_text("");
+    } else {
+        entry.change.set_markup(&markup);
+    }
+}
+
+pub(crate) fn change_markup(daily: Option<Decimal>, extended: Option<Decimal>) -> String {
+    let mut parts = Vec::new();
+    if let Some(extended) = extended {
+        parts.push(change_span(extended, true));
+    }
+    if let Some(daily) = daily {
+        parts.push(change_span(daily, false));
+    }
+    parts.join(" ")
+}
+
+fn change_span(value: Decimal, brackets: bool) -> String {
+    let color = if value >= Decimal::ZERO {
+        "#34d399"
+    } else {
+        "#f87171"
+    };
+    let sign = if value >= Decimal::ZERO { "+" } else { "" };
+    if brackets {
+        format!("<span foreground=\"{color}\">({sign}{value:.2}%)</span>")
+    } else {
+        format!("<span foreground=\"{color}\">{sign}{value:.2}%</span>")
     }
 }
 
@@ -170,6 +197,8 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
             state.measure = None;
             state.bars.clear();
             state.chart_bars.clear();
+            state.quotes.clear();
+            state.dirty_quotes.clear();
             drop(state);
             ui.chart.queue_draw();
         }
@@ -337,19 +366,7 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
             cached,
         } => {
             let count = bars.len();
-            let quote = bars.last().map(|last| {
-                let change = if bars.len() >= 2 {
-                    let previous = bars[bars.len() - 2].close;
-                    if previous.is_zero() {
-                        None
-                    } else {
-                        Some((last.close - previous) / previous * Decimal::from(100))
-                    }
-                } else {
-                    None
-                };
-                (Some(last.close), change)
-            });
+            let last_price = bars.last().map(|last| last.close);
             let (current, chart_view, status_text) = {
                 let mut state = state.borrow_mut();
                 let current = state.selected == symbol && state.timeframe == timeframe;
@@ -395,19 +412,28 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
                 ui.chart_stack.set_visible_child_name(chart_page(view));
                 ui.chart.queue_draw();
             }
-            if let Some((price, change)) = quote {
-                apply_watch_quote(state, &symbol, price, change);
-                if let Some(price) = price {
-                    alerts_ui::check(ui, state, &symbol, alpa_chart::to_f64(price));
-                }
+            if let Some(price) = last_price {
+                // Chart bars are a price fallback only. They must not drive the
+                // watchlist percentage, which is based on daily sessions.
+                apply_watch_price(state, &symbol, price);
+                alerts_ui::check(ui, state, &symbol, alpa_chart::to_f64(price));
             }
         }
         Update::WatchQuote {
             symbol,
             price,
-            change_pct,
+            last_close,
+            prior_close,
+            last_close_date,
         } => {
-            apply_watch_quote(state, &symbol, price, change_pct);
+            apply_watch_quote(
+                state,
+                &symbol,
+                price,
+                last_close,
+                prior_close,
+                last_close_date,
+            );
             if let Some(price) = price {
                 alerts_ui::check(ui, state, &symbol, alpa_chart::to_f64(price));
             }

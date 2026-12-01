@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.20.0 — 2026-12-01
+
+### Fixed
+
+- Watchlist percentages no longer flip between the daily move and a stale
+  chart-timeframe change. Chart bars now only provide a price fallback; the
+  percentage always uses the daily session basis.
+- Intraday background grid lines snap to round clock intervals such as 10:00,
+  11:00, or 10:30 instead of arbitrary labels like 10:25.
+- With **Auto** off, dragging the chart pans both time and price. Dragging the
+  right-hand price axis still scales the range.
+
+### Changed
+
+- Watchlist rows show `(extended) daily` during pre-market and after-hours,
+  for example `(-2.11%) +4.45%`, with each number colored by its own sign.
+  During regular hours the row shows the live daily change.
+- Daily and extended percentages come from cached regular-session closes read
+  from the final minute of each session. After-hours waits for the current
+  close before showing the bracket; pre-market compares the live price with
+  the previous close.
+- Crypto rows show a 24/7 daily change and never use extended brackets.
+
+### Notes
+
+- Session close data is cached by New York trading date and feed. Switching
+  IEX/SIP clears the cache and reloads it.
+- Holidays and half-days fall back to the last available session close.
+
 ## 0.19.0 — 2026-12-01
 
 ### Added

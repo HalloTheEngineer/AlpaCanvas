@@ -30,13 +30,14 @@ dependencies = [
 
 [[package]]
 name = "alpa"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "alpa-chart",
  "alpa-client",
  "alpa-domain",
  "async-channel",
  "chrono",
+ "chrono-tz",
  "clap",
  "dirs",
  "gtk4",
@@ -55,7 +56,7 @@ dependencies = [
 
 [[package]]
 name = "alpa-chart"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "alpa-domain",
  "chrono",
@@ -65,7 +66,7 @@ dependencies = [
 
 [[package]]
 name = "alpa-client"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "alpa-domain",
  "chrono",
@@ -90,7 +91,7 @@ dependencies = [
 
 [[package]]
 name = "alpa-domain"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "chrono",
  "chrono-tz",

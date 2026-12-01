@@ -23,7 +23,7 @@ pub use session::{
 };
 
 use alpa_domain::{Bar, Timeframe};
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Timelike, Utc};
 use chrono_tz::America::New_York;
 
 const LEFT: f64 = 10.0;
@@ -333,6 +333,79 @@ fn time_ticks(
     plot: &Rect,
     timeframe: Timeframe,
 ) -> Vec<TimeTick> {
+    let Some(step) = intraday_tick_step(timeframe, slot) else {
+        return stride_time_ticks(bars, plot_width, slot, plot, timeframe);
+    };
+    let mut ticks = Vec::new();
+    if step >= 86_400 {
+        let days = step / 86_400;
+        let mut last: Option<chrono::NaiveDate> = None;
+        for (index, bar) in bars.iter().enumerate() {
+            let date = bar.time.with_timezone(&New_York).date_naive();
+            let due =
+                last.is_none_or(|previous| date.signed_duration_since(previous).num_days() >= days);
+            if due {
+                ticks.push(TimeTick {
+                    x: plot.x + (index as f64 + 0.5) * slot,
+                    label: date.format("%b %d").to_string(),
+                });
+                last = Some(date);
+            }
+        }
+    } else {
+        ticks = clock_ticks(bars, step, slot, plot, timeframe, 0);
+        if ticks.is_empty() {
+            // Hourly bars often open at 09:30 and never land on a midnight
+            // multiple. Anchor the step to the first visible bar in that case.
+            let offset = bars
+                .first()
+                .map(|bar| {
+                    let et = bar.time.with_timezone(&New_York);
+                    i64::from(et.hour()) * 3_600
+                        + i64::from(et.minute()) * 60
+                        + i64::from(et.second())
+                })
+                .unwrap_or(0);
+            ticks = clock_ticks(bars, step, slot, plot, timeframe, offset);
+        }
+    }
+    if ticks.is_empty() {
+        stride_time_ticks(bars, plot_width, slot, plot, timeframe)
+    } else {
+        ticks
+    }
+}
+
+fn clock_ticks(
+    bars: &[Bar],
+    step: i64,
+    slot: f64,
+    plot: &Rect,
+    timeframe: Timeframe,
+    offset: i64,
+) -> Vec<TimeTick> {
+    let mut ticks = Vec::new();
+    for (index, bar) in bars.iter().enumerate() {
+        let et = bar.time.with_timezone(&New_York);
+        let seconds =
+            i64::from(et.hour()) * 3_600 + i64::from(et.minute()) * 60 + i64::from(et.second());
+        if (seconds - offset).rem_euclid(step) == 0 {
+            ticks.push(TimeTick {
+                x: plot.x + (index as f64 + 0.5) * slot,
+                label: time_label(bar.time, timeframe),
+            });
+        }
+    }
+    ticks
+}
+
+fn stride_time_ticks(
+    bars: &[Bar],
+    plot_width: f64,
+    slot: f64,
+    plot: &Rect,
+    timeframe: Timeframe,
+) -> Vec<TimeTick> {
     let target = ((plot_width / 110.0).floor() as usize).clamp(2, 8);
     let stride = (bars.len() / target).max(1);
     let mut ticks = Vec::new();
@@ -346,6 +419,40 @@ fn time_ticks(
         });
     }
     ticks
+}
+
+/// Pick a clock-aligned step for intraday charts. Keeping every tick on a
+/// round multiple of the step avoids arbitrary labels such as 10:25.
+fn intraday_tick_step(timeframe: Timeframe, slot: f64) -> Option<i64> {
+    let timeframe_seconds = timeframe.seconds()?;
+    if !matches!(
+        timeframe,
+        Timeframe::Min1
+            | Timeframe::Min5
+            | Timeframe::Min15
+            | Timeframe::Min30
+            | Timeframe::Hour1
+            | Timeframe::Hour4
+    ) {
+        return None;
+    }
+    const STEPS: [i64; 19] = [
+        60, 120, 300, 600, 900, 1_800, 3_600, 5_400, 7_200, 10_800, 14_400, 21_600, 28_800, 43_200,
+        86_400, 172_800, 259_200, 604_800, 1_209_600,
+    ];
+    const MIN_SPACING: f64 = 80.0;
+    let mut fallback = None;
+    for step in STEPS {
+        if step < timeframe_seconds || step % timeframe_seconds != 0 {
+            continue;
+        }
+        fallback = Some(step);
+        let spacing = (step / timeframe_seconds) as f64 * slot;
+        if spacing >= MIN_SPACING {
+            return Some(step);
+        }
+    }
+    fallback
 }
 
 /// Round a raw step up to a human-friendly 1/2/2.5/5 multiple.
@@ -441,6 +548,7 @@ pub fn to_f64(value: rust_decimal::Decimal) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chrono::{TimeDelta, TimeZone};
     use rust_decimal::Decimal;
     use std::str::FromStr;
 
@@ -490,6 +598,65 @@ mod tests {
             Some((150.0, 50.0)),
         );
         assert!(fallback.hi > fallback.lo);
+    }
+
+    #[test]
+    fn intraday_ticks_snap_to_round_clock_steps() {
+        let start = New_York
+            .with_ymd_and_hms(2026, 12, 1, 9, 30, 0)
+            .single()
+            .unwrap()
+            .with_timezone(&Utc);
+        let bars = (0..78)
+            .map(|index| Bar {
+                time: start + TimeDelta::minutes(index * 5),
+                open: Decimal::from(100),
+                high: Decimal::from(101),
+                low: Decimal::from(99),
+                close: Decimal::from(100),
+                volume: 10,
+                trade_count: None,
+                vwap: None,
+            })
+            .collect::<Vec<_>>();
+        let layout = layout(&bars, 1_000.0, 600.0, Timeframe::Min5);
+        let labels = layout
+            .time_ticks
+            .iter()
+            .map(|tick| tick.label.as_str())
+            .collect::<Vec<_>>();
+        assert!(labels.iter().all(|label| label.ends_with(":00")));
+        assert!(labels.contains(&"10:00"));
+        assert!(!labels.contains(&"10:25"));
+    }
+
+    #[test]
+    fn hourly_ticks_anchor_to_half_past_bars() {
+        let start = New_York
+            .with_ymd_and_hms(2026, 12, 1, 9, 30, 0)
+            .single()
+            .unwrap()
+            .with_timezone(&Utc);
+        let bars = (0..20)
+            .map(|index| Bar {
+                time: start + TimeDelta::hours(index),
+                open: Decimal::from(100),
+                high: Decimal::from(101),
+                low: Decimal::from(99),
+                close: Decimal::from(100),
+                volume: 10,
+                trade_count: None,
+                vwap: None,
+            })
+            .collect::<Vec<_>>();
+        let layout = layout(&bars, 1_000.0, 600.0, Timeframe::Hour1);
+        let labels = layout
+            .time_ticks
+            .iter()
+            .map(|tick| tick.label.as_str())
+            .collect::<Vec<_>>();
+        assert!(labels.iter().all(|label| label.ends_with(":30")));
+        assert!(labels.contains(&"10:30") || labels.contains(&"11:30"));
     }
 
     #[test]

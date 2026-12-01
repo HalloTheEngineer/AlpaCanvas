@@ -35,10 +35,31 @@ Every symbol in the union of all lists is subscribed to live quotes. Stock and
 crypto symbols use separate market streams, each covering up to 30 symbols.
 Initial prices come from one batched Alpaca snapshot request per market. The
 snapshot cache is reused while switching lists or reopening the pane, and the
-engine falls back to batched bars if snapshots are unavailable. A shared quote
-store seeds each row as it is created, so hidden lists are already populated
-when you select them. Any remainder refreshes over REST. A symbol that
-appears in several lists updates in every place at once.
+engine falls back to batched bars for a price if snapshots are unavailable. A
+shared quote store seeds each row as it is created, so hidden lists are already
+populated when you select them. Any remainder refreshes over REST. A symbol
+that appears in several lists updates in every place at once.
+
+### Percentage columns
+
+The percentage under each price separates the daily move from extended-hours
+trading:
+
+- During the regular session, the row shows the live daily change against the
+  previous regular-session close.
+- During pre-market and after-hours, the row shows `(extended) daily`, for
+  example `(-2.11%) +4.45%`:
+  - the bracketed number is the live move versus the latest regular-session
+    close,
+  - the unbracketed number is the latest completed regular session versus the
+    session before it.
+- During a closed period only the completed daily change is shown.
+- Crypto shows a 24/7 daily change and never uses extended brackets.
+
+Regular-session closes are read from the final minute of each session and
+cached by New York trading date. Chart bars only provide a price fallback; they
+do not substitute a different change basis, so the percentage does not flicker
+when a snapshot request fails.
 
 ## Persistence
 

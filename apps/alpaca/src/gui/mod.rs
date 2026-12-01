@@ -83,7 +83,6 @@ struct WatchRow {
     symbol: String,
     price: Label,
     change: Label,
-    prev_close: StdCell<Option<Decimal>>,
 }
 
 struct WatchListUi {

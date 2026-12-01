@@ -3,7 +3,7 @@
 A native Alpaca trading dashboard built as a headless core plus thin shells.
 Linux-first, Rust, GTK4, no webview.
 
-**Status: v0.19.0.** Read-only by construction — there is no order-submission code
+**Status: v0.20.0.** Read-only by construction — there is no order-submission code
 in this workspace. Authentication (API keys or paper OAuth), REST reads,
 websocket smoke tests, a native candlestick chart, desktop sign-in, and an
 end-to-end access check are implemented.
@@ -37,8 +37,8 @@ Prebuilt Linux tarballs are published on
 
 ```bash
 # download both files from the release first
-sha256sum -c alpacanvas-0.19.0-x86_64-linux.tar.gz.sha256
-tar -xzf alpacanvas-0.19.0-x86_64-linux.tar.gz
+sha256sum -c alpacanvas-0.20.0-x86_64-linux.tar.gz.sha256
+tar -xzf alpacanvas-0.20.0-x86_64-linux.tar.gz
 cd alpacanvas
 ./install.sh
 alpa
@@ -153,6 +153,8 @@ On a headless machine, bare `alpa` prints the command list instead.
 - Optional extended-hours reporting for intraday equity ranges
 - Price-chart **Ext** toggle with shaded pre-market/after-hours sessions,
   dimmed extended candles and volume, session separators, and day labels
+- Watchlist daily percentages plus bracketed pre-market/after-hours moves
+- Round clock-interval chart grid and two-axis panning with **Auto** off
 - Equity performance panel with period return, max drawdown, best/worst day,
   daily volatility, win rate, and monthly returns
 - Optional SPY benchmark overlay with SPY and relative returns

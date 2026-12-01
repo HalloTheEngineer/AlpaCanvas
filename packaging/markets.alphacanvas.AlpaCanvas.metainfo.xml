@@ -27,6 +27,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.20.0" date="2026-12-01">
+      <description>
+        <p>Fix watchlist percentage flicker and add bracketed pre-market/after-hours moves, snap the intraday grid to round clock intervals, and allow two-axis chart panning when auto-scale is off.</p>
+      </description>
+    </release>
     <release version="0.19.0" date="2026-12-01">
       <description>
         <p>Add extended-hours charting with a toolbar toggle, shaded pre-market and after-hours sessions, dimmed extended candles and volume, and session separators with trading-day labels.</p>

@@ -1,12 +1,14 @@
 use super::search::{completion_display, search_hits};
 use super::theme::scaled_theme;
-use super::updates::merge_live_tail;
+use super::updates::{change_markup, merge_live_tail};
 use super::watchlist::watchlist_union;
 use super::widgets::reorder_symbols;
+use super::QuoteState;
 use crate::gui::state::Watchlist as StateWatchlist;
 use alpa_domain::{Asset, Bar};
-use chrono::Utc;
+use chrono::{TimeZone, Utc};
 use rust_decimal::Decimal;
+use std::str::FromStr;
 
 #[allow(dead_code)]
 fn asset(symbol: &str, name: &str) -> Asset {
@@ -63,6 +65,88 @@ fn rest_reconciliation_keeps_the_live_candle_extremes() {
     assert_eq!(series[0].low, Decimal::from(85));
     assert_eq!(series[0].close, Decimal::from(105));
     assert_eq!(series[0].volume, 500);
+}
+
+fn quote_state(price: i64, last_close: Option<i64>, prior_close: Option<i64>) -> QuoteState {
+    QuoteState {
+        price: Decimal::from(price),
+        last_close: last_close.map(Decimal::from),
+        prior_close: prior_close.map(Decimal::from),
+        last_close_date: Some(chrono::NaiveDate::from_ymd_opt(2026, 12, 1).unwrap()),
+    }
+}
+
+#[test]
+fn watch_quote_percentages_separate_daily_and_extended_sessions() {
+    let premarket = Utc
+        .with_ymd_and_hms(2026, 12, 1, 12, 0, 0)
+        .single()
+        .unwrap();
+    let quote = quote_state(99, Some(100), Some(80));
+    let (daily, extended) = quote.percentages("AAPL", premarket);
+    assert_eq!(daily, Some(Decimal::from(25)));
+    assert_eq!(extended, Some(Decimal::from(-1)));
+
+    let regular = Utc
+        .with_ymd_and_hms(2026, 12, 1, 15, 0, 0)
+        .single()
+        .unwrap();
+    let quote = quote_state(105, Some(100), Some(90));
+    let (daily, extended) = quote.percentages("AAPL", regular);
+    assert_eq!(daily, Some(Decimal::from(5)));
+    assert_eq!(extended, None);
+
+    let after_hours = Utc
+        .with_ymd_and_hms(2026, 12, 1, 22, 0, 0)
+        .single()
+        .unwrap();
+    let quote = quote_state(98, Some(100), Some(80));
+    let (daily, extended) = quote.percentages("AAPL", after_hours);
+    assert_eq!(daily, Some(Decimal::from(25)));
+    assert_eq!(extended, Some(Decimal::from(-2)));
+
+    // Before today's close has been loaded, keep the daily number and hold
+    // back the bracket rather than comparing against yesterday's close.
+    let stale_close = QuoteState {
+        last_close_date: Some(chrono::NaiveDate::from_ymd_opt(2026, 11, 30).unwrap()),
+        ..quote
+    };
+    let (daily, extended) = stale_close.percentages("AAPL", after_hours);
+    assert_eq!(daily, Some(Decimal::from(25)));
+    assert_eq!(extended, None);
+}
+
+#[test]
+fn crypto_quote_percentages_use_the_daily_close_without_a_bracket() {
+    let quote = quote_state(105, Some(100), None);
+    let (daily, extended) = quote.percentages(
+        "BTC/USD",
+        Utc.with_ymd_and_hms(2026, 12, 1, 15, 0, 0)
+            .single()
+            .unwrap(),
+    );
+    assert_eq!(daily, Some(Decimal::from(5)));
+    assert_eq!(extended, None);
+}
+
+#[test]
+fn watch_change_markup_puts_extended_hours_first() {
+    let markup = change_markup(
+        Some(Decimal::from_str("4.45").unwrap()),
+        Some(Decimal::from_str("-2.11").unwrap()),
+    );
+    assert!(markup.find("(-2.11%)").unwrap() < markup.find("+4.45%").unwrap());
+    assert!(markup.contains("#f87171"));
+    assert!(markup.contains("#34d399"));
+
+    assert_eq!(
+        change_markup(Some(Decimal::from_str("4.45").unwrap()), None),
+        "<span foreground=\"#34d399\">+4.45%</span>"
+    );
+    assert_eq!(
+        change_markup(None, Some(Decimal::from_str("-2.11").unwrap())),
+        "<span foreground=\"#f87171\">(-2.11%)</span>"
+    );
 }
 
 #[test]
