@@ -1,5 +1,6 @@
 //! updates.
 
+use super::chart_series::{refresh_key, series};
 use super::watchlist::sync_watchlist;
 use super::*;
 
@@ -168,6 +169,7 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
             state.feed = feed;
             state.measure = None;
             state.bars.clear();
+            state.chart_bars.clear();
             drop(state);
             ui.chart.queue_draw();
         }
@@ -365,16 +367,21 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
                         merge_live_tail(series, tail);
                     }
                 }
+                refresh_key(&mut state, &key);
+                let display_count = series(&state, &key).map(|bars| bars.len()).unwrap_or(count);
                 if current {
                     state.loading = false;
                     if chart_view {
                         state.status = if cached {
                             format!(
-                                "{count} bars · cached · updated {} ET",
+                                "{display_count} bars · cached · updated {} ET",
                                 alpa_chart::et_hms(at)
                             )
                         } else {
-                            format!("{count} bars · updated {} ET", alpa_chart::et_hms(at))
+                            format!(
+                                "{display_count} bars · updated {} ET",
+                                alpa_chart::et_hms(at)
+                            )
                         };
                     }
                 }
@@ -440,6 +447,10 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
                     alpa_chart::merge_trade(bars, time, price, Timeframe::Min1);
                 }
             }
+            refresh_key(&mut state, &(symbol.clone(), timeframe));
+            if timeframe != Timeframe::Min1 {
+                refresh_key(&mut state, &(symbol.clone(), Timeframe::Min1));
+            }
             drop(state);
             alerts_ui::check(ui, &state_rc, &symbol, alpa_chart::to_f64(price));
             ui.chart.queue_draw();
@@ -459,6 +470,10 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
                 if let Some(bars) = state.bars.get_mut(&(symbol.clone(), Timeframe::Min1)) {
                     alpa_chart::merge_live_bar(bars, bar.clone(), Timeframe::Min1);
                 }
+            }
+            refresh_key(&mut state, &(symbol.clone(), timeframe));
+            if timeframe != Timeframe::Min1 {
+                refresh_key(&mut state, &(symbol.clone(), Timeframe::Min1));
             }
             drop(state);
             ui.chart.queue_draw();

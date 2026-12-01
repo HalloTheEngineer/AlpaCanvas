@@ -9,6 +9,7 @@ import threading
 import websockets
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import urlparse, parse_qs
+from zoneinfo import ZoneInfo
 
 EXPECTED_KEY = os.environ.get("MOCK_KEY", "PKMOCK")
 EXPECTED_SECRET = os.environ.get("MOCK_SECRET", "SKMOCK")
@@ -55,6 +56,57 @@ BARS_BY_SYMBOL = {
     for index, (symbol, price) in enumerate(BASE_PRICES.items())
 }
 DEFAULT_BARS = BARS_BY_SYMBOL["SPY"]
+
+NY = ZoneInfo("America/New_York")
+INTRADAY_STEPS = {"1Min": 1, "5Min": 5, "15Min": 15, "30Min": 30, "1Hour": 60, "4Hour": 240}
+
+
+def make_intraday(seed, start_price, step_minutes):
+    """Generate weekday bars from 04:00 to 20:00 ET, including extended hours."""
+    rng = random.Random(seed)
+    series = []
+    price = start_price
+    end_day = BAR_END.date()
+    days = []
+    day = end_day
+    while len(days) < 3:
+        if day.weekday() < 5:
+            days.append(day)
+        day -= datetime.timedelta(days=1)
+    for date in reversed(days):
+        minute = 4 * 60
+        while minute < 20 * 60:
+            local = datetime.datetime.combine(
+                date,
+                datetime.time(minute // 60, minute % 60),
+                tzinfo=NY,
+            )
+            moment = local.astimezone(datetime.timezone.utc)
+            o = price
+            c = max(1.0, o * (1 + rng.gauss(0.0002, 0.0018)))
+            h = max(o, c) * (1 + abs(rng.gauss(0, 0.0008)))
+            l = min(o, c) * (1 - abs(rng.gauss(0, 0.0008)))
+            v = int(abs(rng.gauss(120_000, 40_000)))
+            series.append({
+                "t": moment.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "o": round(o, 2),
+                "h": round(h, 2),
+                "l": round(l, 2),
+                "c": round(c, 2),
+                "v": v,
+            })
+            price = c
+            minute += step_minutes
+    return series
+
+
+INTRADAY_BY_SYMBOL = {
+    symbol: {
+        timeframe: make_intraday(11 + index * 17, price, step)
+        for timeframe, step in INTRADAY_STEPS.items()
+    }
+    for index, (symbol, price) in enumerate(BASE_PRICES.items())
+}
 ASSET_NAMES = {
     "SPY": "SPDR S&P 500 ETF Trust",
     "QQQ": "Invesco QQQ Trust",
@@ -203,7 +255,12 @@ def select_bars(symbol, qs):
     limit = int(qs.get("limit", ["100"])[0])
     start_raw = qs.get("start", [None])[0]
     end_raw = qs.get("end", [None])[0]
-    symbol_bars = BARS_BY_SYMBOL.get(symbol, DEFAULT_BARS)
+    timeframe = qs.get("timeframe", ["1Day"])[0]
+    symbol_bars = INTRADAY_BY_SYMBOL.get(symbol, {}).get(
+        timeframe, BARS_BY_SYMBOL.get(symbol, DEFAULT_BARS)
+    )
+    if timeframe in INTRADAY_STEPS and symbol not in INTRADAY_BY_SYMBOL:
+        symbol_bars = INTRADAY_BY_SYMBOL["SPY"][timeframe]
     if start_raw is None and end_raw is None:
         # Alpaca defaults start to the beginning of the current day, so a
         # range-less request returns only the latest bar.

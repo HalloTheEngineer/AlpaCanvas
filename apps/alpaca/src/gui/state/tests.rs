@@ -33,6 +33,7 @@ fn round_trips_watchlist_selection_and_timeframe() {
         20,
         120,
         false,
+        false,
         ChartView::Equity,
         EquityRange::Custom {
             start: NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
@@ -59,6 +60,7 @@ fn round_trips_watchlist_selection_and_timeframe() {
     assert_eq!(state.account_refresh_secs, 20);
     assert_eq!(state.quote_refresh_secs, 120);
     assert!(!state.chart_auto_scale);
+    assert!(!state.chart_extended_hours);
     assert_eq!(state.view, ChartView::Equity);
     assert_eq!(
         state.equity_range,
@@ -91,6 +93,7 @@ fn round_trips_multiple_named_watchlists() {
         30,
         10,
         60,
+        true,
         true,
         ChartView::Chart,
         EquityRange::preset(PortfolioRange::Month),
@@ -149,6 +152,7 @@ fn empty_and_duplicate_list_names_are_dropped() {
         10,
         60,
         true,
+        true,
         ChartView::Chart,
         EquityRange::preset(PortfolioRange::Month),
         false,
@@ -188,6 +192,7 @@ fn invalid_and_duplicate_symbols_are_dropped() {
         10,
         60,
         true,
+        true,
         ChartView::Chart,
         EquityRange::preset(PortfolioRange::Month),
         false,
@@ -213,6 +218,7 @@ fn legacy_crypto_dash_symbols_are_normalized() {
         30,
         10,
         60,
+        true,
         true,
         ChartView::Chart,
         EquityRange::preset(PortfolioRange::Month),
@@ -244,6 +250,7 @@ fn selection_outside_watchlists_is_preserved() {
         10,
         60,
         true,
+        true,
         ChartView::Chart,
         EquityRange::preset(PortfolioRange::Month),
         false,
@@ -270,6 +277,7 @@ fn invalid_selection_falls_back_to_first_symbol() {
         10,
         60,
         true,
+        true,
         ChartView::Chart,
         EquityRange::preset(PortfolioRange::Month),
         false,
@@ -295,6 +303,7 @@ fn unsupported_timeframe_falls_back_to_default() {
         30,
         10,
         60,
+        true,
         true,
         ChartView::Chart,
         EquityRange::preset(PortfolioRange::Month),
@@ -330,6 +339,7 @@ equity_range = "9Y"
     assert_eq!(state.refresh_secs, 30);
     assert_eq!(state.account_refresh_secs, 10);
     assert_eq!(state.quote_refresh_secs, 60);
+    assert!(state.chart_extended_hours);
     assert_eq!(state.view, ChartView::Chart);
     assert_eq!(state.equity_range, EquityRange::default());
 }
@@ -371,6 +381,7 @@ fn state_file_is_owner_only() {
         30,
         10,
         60,
+        true,
         true,
         ChartView::Chart,
         EquityRange::preset(PortfolioRange::Month),

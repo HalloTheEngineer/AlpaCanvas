@@ -93,6 +93,7 @@ pub struct UiState {
     pub account_refresh_secs: u64,
     pub quote_refresh_secs: u64,
     pub chart_auto_scale: bool,
+    pub chart_extended_hours: bool,
     pub view: ChartView,
     pub equity_range: EquityRange,
     pub equity_adjust_cashflows: bool,
@@ -114,6 +115,7 @@ impl Default for UiState {
             account_refresh_secs: 10,
             quote_refresh_secs: 60,
             chart_auto_scale: true,
+            chart_extended_hours: true,
             view: ChartView::Chart,
             equity_range: EquityRange::default(),
             equity_adjust_cashflows: false,
@@ -147,6 +149,8 @@ struct UiFile {
     quote_refresh_secs: Option<u64>,
     #[serde(default)]
     chart_auto_scale: Option<bool>,
+    #[serde(default)]
+    chart_extended_hours: Option<bool>,
     #[serde(default)]
     view: Option<String>,
     #[serde(default)]
@@ -237,6 +241,9 @@ pub fn load(options: &ResolveOptions) -> UiState {
     if let Some(auto) = file.chart_auto_scale {
         state.chart_auto_scale = auto;
     }
+    if let Some(extended) = file.chart_extended_hours {
+        state.chart_extended_hours = extended;
+    }
     if let Some(view) = file.view {
         state.view = match view.trim().to_ascii_lowercase().as_str() {
             "equity" => ChartView::Equity,
@@ -297,6 +304,7 @@ pub fn save(
     account_refresh_secs: u64,
     quote_refresh_secs: u64,
     chart_auto_scale: bool,
+    chart_extended_hours: bool,
     view: ChartView,
     equity_range: EquityRange,
     equity_adjust_cashflows: bool,
@@ -364,6 +372,7 @@ pub fn save(
         account_refresh_secs: Some(account_refresh_secs),
         quote_refresh_secs: Some(quote_refresh_secs),
         chart_auto_scale: Some(chart_auto_scale),
+        chart_extended_hours: Some(chart_extended_hours),
         view: Some(view.as_str().to_string()),
         equity_range: Some(equity_range),
         equity_start,

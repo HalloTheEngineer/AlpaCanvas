@@ -7,6 +7,7 @@
 pub mod bars;
 pub mod equity;
 pub mod measure;
+pub mod session;
 
 pub use bars::{bucket_start, merge_live_bar, merge_trade};
 pub use equity::{
@@ -16,6 +17,9 @@ pub use equity::{
 pub use measure::{
     format_duration as format_measure_duration, summarize as summarize_measure, MeasurePoint,
     MeasureSummary,
+};
+pub use session::{
+    bands_for, is_intraday, session_at, sessions_for, MarketSession, SessionBand, SessionMarker,
 };
 
 use alpa_domain::{Bar, Timeframe};
@@ -91,6 +95,9 @@ pub struct ChartLayout {
     pub volume_bars: Vec<VolumeBar>,
     pub price_ticks: Vec<PriceTick>,
     pub time_ticks: Vec<TimeTick>,
+    pub sessions: Vec<MarketSession>,
+    pub session_bands: Vec<SessionBand>,
+    pub session_markers: Vec<SessionMarker>,
     pub lo: f64,
     pub hi: f64,
     pub slot: f64,
@@ -147,6 +154,21 @@ pub fn layout_with_range(
     timeframe: Timeframe,
     price_range: Option<(f64, f64)>,
 ) -> ChartLayout {
+    layout_with_range_sessions(bars, width, height, timeframe, price_range, true)
+}
+
+/// Lay out bars and optionally annotate US equity sessions.
+///
+/// Crypto instruments trade around the clock, so callers pass `false` to keep
+/// their intraday charts free of pre-market and after-hours bands.
+pub fn layout_with_range_sessions(
+    bars: &[Bar],
+    width: f64,
+    height: f64,
+    timeframe: Timeframe,
+    price_range: Option<(f64, f64)>,
+    session_aware: bool,
+) -> ChartLayout {
     let plot_width = (width - LEFT - RIGHT).max(10.0);
     let plot_height = (height - TOP - BOTTOM).max(10.0);
     let volume_height = (plot_height * VOLUME_FRACTION).clamp(VOLUME_MIN, VOLUME_MAX);
@@ -173,6 +195,9 @@ pub fn layout_with_range(
             volume_bars: Vec::new(),
             price_ticks: Vec::new(),
             time_ticks: Vec::new(),
+            sessions: Vec::new(),
+            session_bands: Vec::new(),
+            session_markers: Vec::new(),
             lo: 0.0,
             hi: 1.0,
             slot: 0.0,
@@ -249,6 +274,15 @@ pub fn layout_with_range(
         });
     }
 
+    let (sessions, session_bands, session_markers) =
+        if session_aware && session::is_intraday(timeframe) {
+            let sessions = session::sessions_for(bars);
+            let (bands, markers) = session::bands_for(bars, plot.x, slot, plot.y, volume.bottom());
+            (sessions, bands, markers)
+        } else {
+            (Vec::new(), Vec::new(), Vec::new())
+        };
+
     ChartLayout {
         plot,
         volume,
@@ -256,6 +290,9 @@ pub fn layout_with_range(
         volume_bars,
         price_ticks: price_ticks(lo, hi, &plot),
         time_ticks: time_ticks(bars, plot_width, slot, &plot, timeframe),
+        sessions,
+        session_bands,
+        session_markers,
         lo,
         hi,
         slot,
@@ -502,6 +539,30 @@ mod tests {
         }
         assert_eq!(layout.index_at(0.0, 0.0), None);
         assert_eq!(layout.index_at(799.0, 10.0), None);
+    }
+
+    #[test]
+    fn layouts_extended_hour_session_bands() {
+        let bars = vec![
+            bar("2025-05-01T12:00:00Z", 100.0, 101.0, 99.0, 100.5, 10),
+            bar("2025-05-01T13:30:00Z", 100.5, 102.0, 100.0, 101.5, 20),
+            bar("2025-05-01T21:00:00Z", 101.5, 103.0, 101.0, 102.5, 30),
+        ];
+        let layout = layout(&bars, 800.0, 600.0, Timeframe::Min5);
+        assert_eq!(layout.sessions[0], MarketSession::PreMarket);
+        assert_eq!(layout.sessions[1], MarketSession::Regular);
+        assert_eq!(layout.sessions[2], MarketSession::AfterHours);
+        assert_eq!(layout.session_bands.len(), 3);
+        assert!(layout.session_markers.len() >= 2);
+    }
+
+    #[test]
+    fn session_annotation_can_be_disabled_for_crypto() {
+        let bars = vec![bar("2025-05-01T12:00:00Z", 100.0, 101.0, 99.0, 100.5, 10)];
+        let layout = layout_with_range_sessions(&bars, 800.0, 600.0, Timeframe::Min5, None, false);
+        assert!(layout.sessions.is_empty());
+        assert!(layout.session_bands.is_empty());
+        assert!(layout.session_markers.is_empty());
     }
 
     #[test]

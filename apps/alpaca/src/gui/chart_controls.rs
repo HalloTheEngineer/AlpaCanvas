@@ -585,12 +585,38 @@ pub(super) fn build_chart_controls(
         });
     }
 
+    let extended_hours = ToggleButton::with_label("Ext");
+    extended_hours.add_css_class("flat");
+    extended_hours.add_css_class("tf");
+    extended_hours.set_tooltip_text(Some(
+        "Show pre-market and after-hours bars for intraday timeframes",
+    ));
+    extended_hours.set_active(state.borrow().chart_extended_hours);
+    {
+        let st = state.clone();
+        let chart = chart.clone();
+        let options = options.clone();
+        extended_hours.connect_toggled(move |button| {
+            let mut state = st.borrow_mut();
+            if state.chart_extended_hours == button.is_active() {
+                return;
+            }
+            state.chart_extended_hours = button.is_active();
+            state.offset = 0;
+            super::chart_series::rebuild(&mut state);
+            drop(state);
+            chart.queue_draw();
+            persist(&options, &st);
+        });
+    }
+
     let price_controls = gtk4::Box::new(Orientation::Horizontal, 6);
     price_controls.append(&symbol_label);
     price_controls.append(&tf_box);
     price_controls.append(&draw_menu);
     price_controls.append(&positions_button);
     price_controls.append(&auto_scale);
+    price_controls.append(&extended_hours);
 
     let equity_controls = gtk4::Box::new(Orientation::Horizontal, 6);
     equity_controls.append(&equity_label);

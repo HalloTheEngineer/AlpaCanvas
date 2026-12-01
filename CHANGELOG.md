@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.19.0 — 2026-12-01
+
+### Added
+
+- Extended-hours charting for intraday timeframes:
+  - pre-market (04:00–09:30 ET) and after-hours (16:00–20:00 ET) background
+    bands,
+  - dimmed extended-hours candles and volume,
+  - session separators with `PRE`, `OPEN`, `POST`, and trading-day labels.
+- Chart-toolbar **Ext** toggle, enabled by default, with the preference stored
+  in `ui.toml`.
+- Session classification uses New York local time, weekdays, and DST; crypto
+  charts remain session-free and hourly-or-longer timeframes are unchanged.
+
+### Changed
+
+- Turning **Ext** off filters the display series without discarding the loaded
+  bars, so toggling back is instant.
+- Bar spacing stays index-based; overnight and weekend gaps are represented by
+  session markers rather than stretched whitespace.
+
+### Notes
+
+- Holidays and early-close half-days still use the regular weekday windows.
+- The chart preference is independent from the equity-history extended-hours
+  option.
+- The developer panel, mock fixtures, and documentation were updated for
+  extended-hours data.
+
 ## 0.18.0 — 2026-11-30
 
 ### Added

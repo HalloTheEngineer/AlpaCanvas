@@ -1,9 +1,11 @@
 //! Chart geometry, hit testing, and visible-window helpers.
 
 use super::*;
+use crate::gui::chart_series::series;
+use alpa_domain::Market;
 
 pub(crate) fn current_price_range(state: &AppState) -> Option<(f64, f64)> {
-    let all = state.bars.get(&(state.selected.clone(), state.timeframe))?;
+    let all = series(state, &(state.selected.clone(), state.timeframe))?;
     if all.is_empty() {
         return None;
     }
@@ -28,7 +30,14 @@ pub(crate) fn layout_for(state: &AppState, bars: &[Bar], width: f64, height: f64
     } else {
         state.price_range
     };
-    alpa_chart::layout_with_range(bars, width, height, state.timeframe, range)
+    alpa_chart::layout_with_range_sessions(
+        bars,
+        width,
+        height,
+        state.timeframe,
+        range,
+        !Market::from_symbol(&state.selected).is_crypto(),
+    )
 }
 
 pub(crate) fn zoom_window(current: usize, factor: f64, len: usize) -> usize {
@@ -56,7 +65,7 @@ pub(crate) fn measure_point_at(
     y: f64,
 ) -> Option<MeasurePoint> {
     let key = (state.selected.clone(), state.timeframe);
-    let all = state.bars.get(&key)?;
+    let all = series(state, &key)?;
     if all.is_empty() {
         return None;
     }
@@ -201,7 +210,7 @@ pub(crate) fn drawing_grab_at(
     y: f64,
 ) -> Option<(usize, DragHandle)> {
     let key = (state.selected.clone(), state.timeframe);
-    let all = state.bars.get(&key)?;
+    let all = series(state, &key)?;
     if all.is_empty() {
         return None;
     }

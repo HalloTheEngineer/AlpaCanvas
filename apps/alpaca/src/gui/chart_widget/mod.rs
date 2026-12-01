@@ -4,6 +4,7 @@ mod geometry;
 mod overlays;
 mod render;
 
+use crate::gui::chart_series::series;
 pub(crate) use geometry::*;
 pub(crate) use overlays::*;
 pub(crate) use render::*;
@@ -157,7 +158,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
             let mut state = state.borrow_mut();
             let factor = if dy < 0.0 { 1.15 } else { 0.87 };
             let key = (state.selected.clone(), state.timeframe);
-            let len = state.bars.get(&key).map(Vec::len).unwrap_or(0);
+            let len = series(&state, &key).map(|bars| bars.len()).unwrap_or(0);
             state.visible = zoom_window(state.visible, factor, len);
             state.offset = state.offset.min(max_offset(len, state.visible));
             drop(state);
@@ -207,7 +208,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
             }
             if !state.auto_scale {
                 let key = (state.selected.clone(), state.timeframe);
-                if let Some(all) = state.bars.get(&key) {
+                if let Some(all) = series(&state, &key) {
                     let visible = state.visible.max(10).min(all.len());
                     if visible > 0 {
                         let offset = state.offset.min(max_offset(all.len(), visible));
@@ -246,7 +247,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
             let timeframe = state.timeframe;
             if let Some(active) = axis_update.get() {
                 let key = (symbol, timeframe);
-                if let Some(all) = state.bars.get(&key) {
+                if let Some(all) = series(&state, &key) {
                     let visible = state.visible.max(10).min(all.len());
                     if visible > 0 {
                         let offset = state.offset.min(max_offset(all.len(), visible));
@@ -273,7 +274,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                 }
                 let key = (symbol.clone(), timeframe);
                 let moved = {
-                    let Some(all) = state.bars.get(&key) else {
+                    let Some(all) = series(&state, &key) else {
                         return;
                     };
                     let visible = state.visible.max(10).min(all.len());
@@ -398,7 +399,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
             }
             let (_, start_offset) = origin.get();
             let key = (symbol, timeframe);
-            let len = state.bars.get(&key).map(Vec::len).unwrap_or(0);
+            let len = series(&state, &key).map(|bars| bars.len()).unwrap_or(0);
             let visible = state.visible.min(len).max(1);
             let slot =
                 ((area_update.width() as f64 - 86.0).max(40.0) / visible.max(10) as f64).max(1.0);

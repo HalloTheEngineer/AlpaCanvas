@@ -25,6 +25,7 @@ pub(crate) fn persist(options: &ResolveOptions, state: &Rc<RefCell<AppState>>) {
         state.account_refresh_secs,
         state.quote_refresh_secs,
         state.auto_scale,
+        state.chart_extended_hours,
         state.view,
         state.equity_range,
         state.equity_adjust_cashflows,

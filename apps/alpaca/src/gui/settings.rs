@@ -49,6 +49,7 @@ pub(crate) fn open_settings(
             state.loading = true;
             state.measure = None;
             state.bars.clear();
+            state.chart_bars.clear();
             let refresh_secs = state.refresh_secs;
             let account_refresh_secs = state.account_refresh_secs;
             let quote_refresh_secs = state.quote_refresh_secs;

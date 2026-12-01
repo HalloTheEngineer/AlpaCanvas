@@ -67,6 +67,8 @@ pub struct AppState {
     pub account_refresh_secs: u64,
     pub quote_refresh_secs: u64,
     pub auto_scale: bool,
+    pub chart_extended_hours: bool,
+    pub chart_bars: std::collections::HashMap<(String, Timeframe), Vec<Bar>>,
     pub price_range: Option<(f64, f64)>,
     pub equity_stream: StreamState,
     pub crypto_stream: StreamState,

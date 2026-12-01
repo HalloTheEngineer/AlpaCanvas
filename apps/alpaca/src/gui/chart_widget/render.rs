@@ -1,6 +1,7 @@
 //! Candles, grid, axes, and shared paint helpers.
 
 use super::*;
+use crate::gui::chart_series::series;
 
 pub(crate) fn draw(
     area: &DrawingArea,
@@ -33,7 +34,7 @@ pub(crate) fn draw(
     );
 
     let key = (state.selected.clone(), state.timeframe);
-    let all = state.bars.get(&key).map(Vec::as_slice).unwrap_or(&[]);
+    let all = series(state, &key).unwrap_or(&[]);
 
     if all.is_empty() {
         let painter = Painter::new(area);
@@ -75,6 +76,7 @@ pub(crate) fn draw(
     let layout = layout_for(state, bars, width, height);
     let painter = Painter::new(area);
 
+    draw_session_bands(cr, &layout);
     draw_grid(cr, &painter, &layout);
     draw_candles(cr, &layout);
     draw_last_price(cr, &painter, &layout, bars, state.timeframe);
@@ -101,7 +103,40 @@ pub(crate) fn draw(
     draw_measure(cr, &painter, &layout, bars, state);
 }
 
+pub(crate) fn draw_session_bands(cr: &cairo::Context, layout: &ChartLayout) {
+    for band in &layout.session_bands {
+        let color = match band.session {
+            alpa_chart::MarketSession::PreMarket => (0.30, 0.55, 0.90),
+            alpa_chart::MarketSession::AfterHours => (0.95, 0.65, 0.20),
+            _ => continue,
+        };
+        fill_alpha(cr, band.rect, color, 0.055);
+    }
+    for marker in &layout.session_markers {
+        line(
+            cr,
+            marker.x,
+            layout.plot.y,
+            marker.x,
+            layout.volume.bottom(),
+            (0.24, 0.29, 0.38),
+            1.0,
+        );
+    }
+}
+
 pub(crate) fn draw_grid(cr: &cairo::Context, painter: &Painter, layout: &ChartLayout) {
+    for marker in &layout.session_markers {
+        painter.text(
+            cr,
+            marker.x + 3.0,
+            layout.plot.y - 9.0,
+            &marker.label,
+            DIM,
+            9,
+            Align::Left,
+        );
+    }
     for tick in &layout.price_ticks {
         line(
             cr,
@@ -171,7 +206,16 @@ pub(crate) fn draw_candles(cr: &cairo::Context, layout: &ChartLayout) {
 
     for candle in &layout.candles {
         let color = if candle.up { UP } else { DOWN };
-        set_color(cr, color);
+        let alpha = if layout
+            .sessions
+            .get(candle.index)
+            .is_some_and(|session| session.is_extended())
+        {
+            0.45
+        } else {
+            1.0
+        };
+        cr.set_source_rgba(color.0, color.1, color.2, alpha);
         cr.set_line_width(1.0);
         cr.move_to(candle.center_x, candle.wick_top);
         cr.line_to(candle.center_x, candle.wick_bottom);
@@ -192,7 +236,16 @@ pub(crate) fn draw_candles(cr: &cairo::Context, layout: &ChartLayout) {
     cr.clip();
     for volume in &layout.volume_bars {
         let (r, g, b) = if volume.up { UP } else { DOWN };
-        cr.set_source_rgba(r, g, b, 0.55);
+        let alpha = if layout
+            .sessions
+            .get(volume.index)
+            .is_some_and(|session| session.is_extended())
+        {
+            0.30
+        } else {
+            0.55
+        };
+        cr.set_source_rgba(r, g, b, alpha);
         cr.rectangle(volume.rect.x, volume.rect.y, volume.rect.w, volume.rect.h);
         let _ = cr.fill();
     }

@@ -27,6 +27,25 @@ chart also supports zooming and panning.
 - The Auto preference is stored in `ui.toml`; the manual range itself is
   session-only.
 
+## Extended hours
+
+- **Ext** in the chart toolbar shows or hides pre-market and after-hours bars on
+  intraday timeframes.
+- Pre-market (04:00–09:30 ET) and after-hours (16:00–20:00 ET) are shaded and
+  their candles and volume are dimmed.
+- Session boundaries and new trading days get separators and labels
+  (`PRE`, `OPEN`, `POST`, and the date).
+- Bars remain equally spaced by index, so overnight and weekend gaps stay
+  compressed. The separation is shown by the session markers instead.
+- Ext is enabled by default and persisted in `ui.toml`.
+- Session classification uses New York local time, weekdays, and DST. Holidays
+  and early-close half-days use the same weekday windows for now.
+- Alpaca intraday bars include pre-market and after-hours trades for the IEX
+  and SIP feeds, so the toggle filters what is drawn rather than what is
+  fetched.
+- This setting is separate from the equity-history **Extended hours** option,
+  which controls `intraday_reporting=extended_hours` for account equity data.
+
 ## Measure
 
 - **Shift-click** on the price or equity chart to set the start point.

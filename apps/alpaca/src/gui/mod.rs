@@ -5,6 +5,7 @@ mod alerts;
 mod alerts_ui;
 mod app;
 mod chart_controls;
+mod chart_series;
 mod chart_widget;
 mod chrome;
 mod custom_range;
@@ -220,6 +221,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         account_refresh_secs: ui_state.account_refresh_secs,
         quote_refresh_secs: ui_state.quote_refresh_secs,
         auto_scale: ui_state.chart_auto_scale,
+        chart_extended_hours: ui_state.chart_extended_hours,
+        chart_bars: HashMap::new(),
         price_range: None,
         equity_stream: StreamState::Connecting,
         crypto_stream: StreamState::Connecting,
@@ -689,7 +692,9 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
             if !equity_view_active && (key == gtk4::gdk::Key::f || key == gtk4::gdk::Key::F) {
                 let mut state = state_for_keys.borrow_mut();
                 let bars_key = (state.selected.clone(), state.timeframe);
-                let len = state.bars.get(&bars_key).map(Vec::len).unwrap_or(0);
+                let len = chart_series::series(&state, &bars_key)
+                    .map(|bars| bars.len())
+                    .unwrap_or(0);
                 if len > 0 {
                     state.visible = chart_widget::fit_window(len);
                     state.offset = 0;
