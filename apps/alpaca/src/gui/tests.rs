@@ -5,6 +5,7 @@ use super::watchlist::watchlist_union;
 use super::widgets::reorder_symbols;
 use super::QuoteState;
 use crate::gui::state::Watchlist as StateWatchlist;
+use crate::gui::theme;
 use alpa_domain::{Asset, Bar};
 use chrono::{TimeZone, Utc};
 use rust_decimal::Decimal;
@@ -136,8 +137,8 @@ fn watch_change_markup_puts_extended_hours_first() {
         Some(Decimal::from_str("-2.11").unwrap()),
     );
     assert!(markup.find("(-2.11%)").unwrap() < markup.find("+4.45%").unwrap());
-    assert!(markup.contains("#f87171"));
-    assert!(markup.contains("#34d399"));
+    assert!(markup.contains(&theme::down_hex()));
+    assert!(markup.contains(&theme::up_hex()));
 
     assert_eq!(
         change_markup(Some(Decimal::from_str("4.45").unwrap()), None),

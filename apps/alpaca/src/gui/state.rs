@@ -104,6 +104,7 @@ pub struct UiState {
     pub equity_percent_view: bool,
     pub equity_benchmark: bool,
     pub keybinds: Keybinds,
+    pub theme: String,
 }
 
 impl Default for UiState {
@@ -127,6 +128,7 @@ impl Default for UiState {
             equity_percent_view: false,
             equity_benchmark: false,
             keybinds: Keybinds::default(),
+            theme: "dark".to_string(),
         }
     }
 }
@@ -176,6 +178,8 @@ struct UiFile {
     equity_benchmark: Option<bool>,
     #[serde(default)]
     keybinds: Option<std::collections::BTreeMap<String, Vec<String>>>,
+    #[serde(default)]
+    theme: Option<String>,
 }
 
 pub fn load(options: &ResolveOptions) -> UiState {
@@ -298,6 +302,9 @@ pub fn load(options: &ResolveOptions) -> UiState {
     if let Some(keybinds) = file.keybinds.as_ref() {
         state.keybinds = Keybinds::from_map(keybinds);
     }
+    if let Some(theme) = file.theme.filter(|value| !value.trim().is_empty()) {
+        state.theme = theme;
+    }
     state
 }
 
@@ -320,6 +327,7 @@ pub fn save(
     text_scale: u16,
     equity_view: EquityViewPrefs,
     keybinds: &Keybinds,
+    theme: &str,
 ) -> Result<(), String> {
     let paths = Paths::discover(options.config_dir.clone(), options.env.config_dir.clone());
     paths.ensure().map_err(|error| error.to_string())?;
@@ -393,6 +401,7 @@ pub fn save(
         equity_percent_view: Some(equity_view.percent),
         equity_benchmark: Some(equity_view.benchmark),
         keybinds: Some(keybinds.to_map()),
+        theme: Some(theme.to_string()),
     };
     let body = toml::to_string(&file).map_err(|error| error.to_string())?;
     let path = paths.root().join("ui.toml");

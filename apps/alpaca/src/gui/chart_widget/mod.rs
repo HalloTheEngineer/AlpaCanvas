@@ -14,19 +14,23 @@ use super::drawings::{
     DrawingDrag, DrawingGeometry, DrawingKind, DrawingPoint, DrawingStyle, DrawingTool,
 };
 use super::{AppState, MeasureState};
+use crate::gui::theme;
 use alpa_chart::{
     format_measure_duration, format_price, format_volume, money, percent, signed_money,
     summarize_measure, ChartLayout, MeasurePoint, MeasureSummary, Rect,
 };
 use alpa_client::ResolveOptions;
 use alpa_domain::{Bar, OrderType, Timeframe};
+use alpa_theme::Token;
 use gtk4::cairo;
 use gtk4::prelude::*;
 use gtk4::{glib, pango, DrawingArea};
 use std::cell::RefCell;
 use std::rc::Rc;
 
-pub(crate) const BG: (f64, f64, f64) = (0.043, 0.055, 0.078);
+pub(crate) fn bg() -> (f64, f64, f64) {
+    theme::rgb(Token::Bg)
+}
 
 #[derive(Clone, Copy)]
 pub(crate) struct AxisDrag {
@@ -34,21 +38,46 @@ pub(crate) struct AxisDrag {
     hi: f64,
     anchor: f64,
 }
-pub(crate) const PANEL: (f64, f64, f64) = (0.067, 0.082, 0.110);
-pub(crate) const GRID: (f64, f64, f64) = (0.118, 0.141, 0.180);
-pub(crate) const TEXT: (f64, f64, f64) = (0.851, 0.878, 0.918);
-pub(crate) const DIM: (f64, f64, f64) = (0.490, 0.529, 0.604);
-pub(crate) const UP: (f64, f64, f64) = (0.204, 0.827, 0.600);
-pub(crate) const DOWN: (f64, f64, f64) = (0.973, 0.443, 0.443);
-pub(crate) const CROSS: (f64, f64, f64) = (0.780, 0.824, 0.996);
+
+pub(crate) fn panel() -> (f64, f64, f64) {
+    theme::rgb(Token::Panel)
+}
+pub(crate) fn grid() -> (f64, f64, f64) {
+    theme::rgb(Token::ChartGrid)
+}
+pub(crate) fn text() -> (f64, f64, f64) {
+    theme::rgb(Token::Text)
+}
+pub(crate) fn dim() -> (f64, f64, f64) {
+    theme::rgb(Token::Muted)
+}
+pub(crate) fn up() -> (f64, f64, f64) {
+    theme::rgb(Token::Up)
+}
+pub(crate) fn down() -> (f64, f64, f64) {
+    theme::rgb(Token::Down)
+}
+pub(crate) fn cross() -> (f64, f64, f64) {
+    theme::rgb(Token::Crosshair)
+}
 pub(crate) const MIN_VISIBLE: usize = 20;
 pub(crate) const MAX_VISIBLE: usize = 600;
 
-pub(crate) const DRAW_HORIZONTAL: (f64, f64, f64) = (0.980, 0.750, 0.300);
-pub(crate) const DRAW_TREND: (f64, f64, f64) = (0.550, 0.750, 1.000);
-pub(crate) const DRAW_RECTANGLE: (f64, f64, f64) = (0.750, 0.600, 1.000);
-pub(crate) const DRAW_FIBONACCI: (f64, f64, f64) = (0.400, 0.850, 0.750);
-pub(crate) const DRAW_SELECTED: (f64, f64, f64) = (1.000, 1.000, 1.000);
+pub(crate) fn draw_horizontal() -> (f64, f64, f64) {
+    theme::rgb(Token::DrawingHorizontal)
+}
+pub(crate) fn draw_trend() -> (f64, f64, f64) {
+    theme::rgb(Token::DrawingTrend)
+}
+pub(crate) fn draw_rectangle() -> (f64, f64, f64) {
+    theme::rgb(Token::DrawingRectangle)
+}
+pub(crate) fn draw_fibonacci() -> (f64, f64, f64) {
+    theme::rgb(Token::DrawingFibonacci)
+}
+pub(crate) fn draw_selected() -> (f64, f64, f64) {
+    theme::rgb(Token::DrawingSelected)
+}
 pub(crate) const DRAW_TOLERANCE: f64 = 6.0;
 
 #[derive(Clone, Copy)]

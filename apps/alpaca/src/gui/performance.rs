@@ -1,6 +1,7 @@
 //! Account performance panel.
 
 use super::*;
+use crate::gui::theme;
 
 #[derive(Clone)]
 pub(crate) struct PerformanceWidgets {
@@ -84,7 +85,8 @@ impl PerformanceWidgets {
         set_colored_percent(&self.period, performance.period_return);
         if let Some(drawdown) = performance.max_drawdown {
             self.drawdown.set_markup(&format!(
-                "<span foreground=\"#f87171\">-{:.2}%</span>",
+                "<span foreground=\"{}\">-{:.2}%</span>",
+                theme::down_hex(),
                 drawdown.fraction * 100.0
             ));
         } else {
@@ -97,10 +99,16 @@ impl PerformanceWidgets {
             self.win.set_text("—");
         } else {
             let rate = performance.positive_days as f64 / performance.total_days as f64 * 100.0;
-            let color = if rate >= 50.0 { "#34d399" } else { "#f87171" };
+            let color = if rate >= 50.0 {
+                theme::up_hex()
+            } else {
+                theme::down_hex()
+            };
             self.win.set_markup(&format!(
-                "<span foreground=\"{color}\">{rate:.0}%</span> <span foreground=\"#8a94a6\">({}/{})</span>",
-                performance.positive_days, performance.total_days
+                "<span foreground=\"{color}\">{rate:.0}%</span> <span foreground=\"{}\">({}/{})</span>",
+                theme::muted_hex(),
+                performance.positive_days,
+                performance.total_days
             ));
         }
         let points = history.points_for(state.equity_adjust_cashflows);
@@ -109,9 +117,12 @@ impl PerformanceWidgets {
             if let Some(spy) = benchmark.period_return(&points, daily) {
                 let spy_pct = spy * 100.0;
                 let stale = if state.benchmark_error.is_some() {
-                    "  <span foreground=\"#8a94a6\">· stale</span>"
+                    format!(
+                        "  <span foreground=\"{}\">· stale</span>",
+                        theme::muted_hex()
+                    )
                 } else {
-                    ""
+                    String::new()
                 };
                 if let Some(relative) = history
                     .window_return(state.equity_adjust_cashflows)
@@ -119,16 +130,19 @@ impl PerformanceWidgets {
                 {
                     let relative_pct = relative * 100.0;
                     let color = if relative >= 0.0 {
-                        "#34d399"
+                        theme::up_hex()
                     } else {
-                        "#f87171"
+                        theme::down_hex()
                     };
                     self.benchmark.set_markup(&format!(
-                        "<span foreground=\"#8a94a6\">SPY {spy_pct:+.2}%</span>  <span foreground=\"#8a94a6\">·</span>  <span foreground=\"{color}\">relative {relative_pct:+.2}%</span>{stale}"
+                        "<span foreground=\"{}\">SPY {spy_pct:+.2}%</span>  <span foreground=\"{}\">·</span>  <span foreground=\"{color}\">relative {relative_pct:+.2}%</span>{stale}",
+                        theme::muted_hex(),
+                        theme::muted_hex()
                     ));
                 } else {
                     self.benchmark.set_markup(&format!(
-                        "<span foreground=\"#8a94a6\">SPY {spy_pct:+.2}%</span>{stale}"
+                        "<span foreground=\"{}\">SPY {spy_pct:+.2}%</span>{stale}",
+                        theme::muted_hex()
                     ));
                 }
                 self.benchmark.set_visible(true);
@@ -137,13 +151,17 @@ impl PerformanceWidgets {
             }
         } else if let Some(error) = state.benchmark_error.as_ref() {
             self.benchmark.set_markup(&format!(
-                "<span foreground=\"#f87171\">SPY unavailable</span>  <span foreground=\"#8a94a6\">· {}</span>",
+                "<span foreground=\"{}\">SPY unavailable</span>  <span foreground=\"{}\">· {}</span>",
+                theme::down_hex(),
+                theme::muted_hex(),
                 glib::markup_escape_text(error)
             ));
             self.benchmark.set_visible(true);
         } else if state.benchmark_loading {
-            self.benchmark
-                .set_markup("<span foreground=\"#8a94a6\">SPY loading…</span>");
+            self.benchmark.set_markup(&format!(
+                "<span foreground=\"{}\">SPY loading…</span>",
+                theme::muted_hex()
+            ));
             self.benchmark.set_visible(true);
         } else {
             self.benchmark.set_visible(false);
@@ -174,9 +192,9 @@ impl PerformanceWidgets {
             value.add_css_class("month-value");
             value.set_xalign(0.0);
             let color = if monthly.fraction >= 0.0 {
-                "#34d399"
+                theme::up_hex()
             } else {
-                "#f87171"
+                theme::down_hex()
             };
             value.set_markup(&format!(
                 "<span foreground=\"{color}\">{:+.2}%</span>",
@@ -193,11 +211,11 @@ impl PerformanceWidgets {
 fn set_colored_percent(label: &Label, value: Option<f64>) {
     if let Some(value) = value {
         let color = if value > 0.0 {
-            "#34d399"
+            theme::up_hex()
         } else if value < 0.0 {
-            "#f87171"
+            theme::down_hex()
         } else {
-            "#8a94a6"
+            theme::muted_hex()
         };
         label.set_markup(&format!(
             "<span foreground=\"{color}\">{:+0.2}%</span>",

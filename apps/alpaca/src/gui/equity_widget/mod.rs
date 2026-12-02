@@ -9,26 +9,48 @@ pub(crate) use overlay::*;
 pub(crate) use render::*;
 
 use super::{AppState, MeasureState};
+use crate::gui::theme;
 use alpa_chart::{
     axis_money, equity_detailed_time_label, equity_layout, format_measure_duration, money, percent,
     signed_money, summarize_measure, EquityLayout, MeasurePoint, MeasureSummary, Rect,
 };
+use alpa_theme::Token;
 use gtk4::cairo;
 use gtk4::prelude::*;
 use gtk4::{pango, DrawingArea};
 use std::cell::RefCell;
 use std::rc::Rc;
 
-pub(crate) const BG: (f64, f64, f64) = (0.043, 0.055, 0.078);
-pub(crate) const PANEL: (f64, f64, f64) = (0.067, 0.082, 0.110);
-pub(crate) const GRID: (f64, f64, f64) = (0.118, 0.141, 0.180);
-pub(crate) const TEXT: (f64, f64, f64) = (0.851, 0.878, 0.918);
-pub(crate) const DIM: (f64, f64, f64) = (0.490, 0.529, 0.604);
-pub(crate) const UP: (f64, f64, f64) = (0.204, 0.827, 0.600);
-pub(crate) const DOWN: (f64, f64, f64) = (0.973, 0.443, 0.443);
-pub(crate) const ACCENT: (f64, f64, f64) = (0.176, 0.831, 0.749);
-pub(crate) const CROSS: (f64, f64, f64) = (0.780, 0.824, 0.996);
-pub(crate) const BENCHMARK: (f64, f64, f64) = (0.560, 0.650, 0.850);
+pub(crate) fn bg() -> (f64, f64, f64) {
+    theme::rgb(Token::Bg)
+}
+pub(crate) fn panel() -> (f64, f64, f64) {
+    theme::rgb(Token::Panel)
+}
+pub(crate) fn grid() -> (f64, f64, f64) {
+    theme::rgb(Token::ChartGrid)
+}
+pub(crate) fn text() -> (f64, f64, f64) {
+    theme::rgb(Token::Text)
+}
+pub(crate) fn dim() -> (f64, f64, f64) {
+    theme::rgb(Token::Muted)
+}
+pub(crate) fn up() -> (f64, f64, f64) {
+    theme::rgb(Token::Up)
+}
+pub(crate) fn down() -> (f64, f64, f64) {
+    theme::rgb(Token::Down)
+}
+pub(crate) fn accent() -> (f64, f64, f64) {
+    theme::rgb(Token::Accent)
+}
+pub(crate) fn cross() -> (f64, f64, f64) {
+    theme::rgb(Token::Crosshair)
+}
+pub(crate) fn benchmark() -> (f64, f64, f64) {
+    theme::rgb(Token::Benchmark)
+}
 
 #[derive(Clone, Copy)]
 pub(crate) enum Align {

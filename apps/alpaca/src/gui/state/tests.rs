@@ -49,6 +49,7 @@ fn round_trips_watchlist_selection_and_timeframe() {
             benchmark: true,
         },
         &Keybinds::default(),
+        "dark",
     )
     .unwrap();
 
@@ -104,6 +105,7 @@ fn round_trips_multiple_named_watchlists() {
         100,
         EquityViewPrefs::default(),
         &Keybinds::default(),
+        "dark",
     )
     .unwrap();
     let raw = std::fs::read_to_string(dir.path().join("ui.toml")).unwrap();
@@ -159,10 +161,12 @@ fn round_trips_custom_keybinds() {
         100,
         EquityViewPrefs::default(),
         &keybinds,
+        "catppuccin-mocha",
     )
     .unwrap();
     let state = load(&options);
     assert_eq!(state.keybinds.display(Action::FitChart), "Ctrl+G");
+    assert_eq!(state.theme, "catppuccin-mocha");
 }
 
 #[test]
@@ -209,6 +213,7 @@ fn empty_and_duplicate_list_names_are_dropped() {
         100,
         EquityViewPrefs::default(),
         &Keybinds::default(),
+        "dark",
     )
     .unwrap();
     let state = load(&options);
@@ -250,6 +255,7 @@ fn invalid_and_duplicate_symbols_are_dropped() {
         100,
         EquityViewPrefs::default(),
         &Keybinds::default(),
+        "dark",
     )
     .unwrap();
     let state = load(&options);
@@ -278,6 +284,7 @@ fn legacy_crypto_dash_symbols_are_normalized() {
         100,
         EquityViewPrefs::default(),
         &Keybinds::default(),
+        "dark",
     )
     .unwrap();
     let state = load(&options);
@@ -310,6 +317,7 @@ fn selection_outside_watchlists_is_preserved() {
         100,
         EquityViewPrefs::default(),
         &Keybinds::default(),
+        "dark",
     )
     .unwrap();
     let state = load(&options);
@@ -338,6 +346,7 @@ fn invalid_selection_falls_back_to_first_symbol() {
         100,
         EquityViewPrefs::default(),
         &Keybinds::default(),
+        "dark",
     )
     .unwrap();
     let state = load(&options);
@@ -366,6 +375,7 @@ fn unsupported_timeframe_falls_back_to_default() {
         100,
         EquityViewPrefs::default(),
         &Keybinds::default(),
+        "dark",
     )
     .unwrap();
     let state = load(&options);
@@ -445,6 +455,7 @@ fn state_file_is_owner_only() {
         100,
         EquityViewPrefs::default(),
         &Keybinds::default(),
+        "dark",
     )
     .unwrap();
     let mode = std::fs::metadata(dir.path().join("ui.toml"))

@@ -1,12 +1,14 @@
 //! tables.
 
 use super::*;
+use crate::gui::theme;
+use alpa_theme::Token;
 
 pub(crate) struct Cell {
     text: String,
     width: i32,
     right: bool,
-    color: Option<&'static str>,
+    color: Option<String>,
     logo: Option<String>,
 }
 
@@ -32,12 +34,12 @@ impl Cell {
         }
     }
 
-    fn colored(text: impl Into<String>, width: i32, right: bool, color: &'static str) -> Self {
+    fn colored(text: impl Into<String>, width: i32, right: bool, color: impl Into<String>) -> Self {
         Self {
             text: text.into(),
             width,
             right,
-            color: Some(color),
+            color: Some(color.into()),
             logo: None,
         }
     }
@@ -136,7 +138,7 @@ pub(crate) fn table_grid(cells: &[Cell], header: bool) -> gtk4::Grid {
         if header {
             label.set_text(&cell.text);
             label.add_css_class("table-heading");
-        } else if let Some(color) = cell.color {
+        } else if let Some(color) = cell.color.as_deref() {
             label.set_markup(&format!(
                 "<span foreground=\"{color}\">{}</span>",
                 glib::markup_escape_text(&cell.text)
@@ -269,9 +271,9 @@ pub(crate) fn update_position_row(row: &ListBoxRow, position: &Position, full: b
     }
     let pl = position.unrealized_pl.unwrap_or_default();
     let color = if pl >= Decimal::ZERO {
-        "#34d399"
+        theme::up_hex()
     } else {
-        "#f87171"
+        theme::down_hex()
     };
     let plpc = position.unrealized_plpc.unwrap_or_default() * Decimal::from(100);
     if full {
@@ -340,9 +342,9 @@ pub(crate) fn fill_positions_mode(list: &ListBox, positions: &[Position], full: 
     for (index, position) in sorted.into_iter().enumerate() {
         let pl = position.unrealized_pl.unwrap_or_default();
         let color = if pl >= Decimal::ZERO {
-            "#34d399"
+            theme::hex(Token::Up)
         } else {
-            "#f87171"
+            theme::hex(Token::Down)
         };
         let plpc = position.unrealized_plpc.unwrap_or_default() * Decimal::from(100);
         let side = position.side.clone().unwrap_or_else(|| "long".to_string());
@@ -355,7 +357,7 @@ pub(crate) fn fill_positions_mode(list: &ListBox, positions: &[Position], full: 
                 Cell::new(money(position.avg_entry_price), 70, true),
                 Cell::new(money(position.current_price), 70, true),
                 Cell::new(money(position.market_value), 90, true),
-                Cell::colored(signed(Some(pl)), 84, true, color),
+                Cell::colored(signed(Some(pl)), 84, true, color.clone()),
                 Cell::colored(format!("{plpc:+.2}%"), 64, true, color),
             ]
         } else {
@@ -448,9 +450,9 @@ pub(crate) fn fill_orders_mode(list: &ListBox, orders: &[Order], full: bool) {
 pub(crate) fn order_status_cell(status: &OrderStatus, width: i32) -> Cell {
     let text = status.to_string();
     match status {
-        OrderStatus::Filled => Cell::colored(text, width, false, "#26a69a"),
+        OrderStatus::Filled => Cell::colored(text, width, false, theme::hex(Token::OrderFilled)),
         OrderStatus::Rejected | OrderStatus::Canceled | OrderStatus::Expired => {
-            Cell::colored(text, width, false, "#ef5350")
+            Cell::colored(text, width, false, theme::hex(Token::OrderCanceled))
         }
         _ => Cell::new(text, width, false),
     }

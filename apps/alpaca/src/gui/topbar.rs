@@ -1,6 +1,7 @@
 //! Window top bar and its buttons.
 
 use super::*;
+use crate::gui::theme;
 
 pub(crate) struct Topbar {
     pub(crate) topbar: gtk4::Box,
@@ -40,11 +41,17 @@ pub(crate) fn build_topbar(
 
     let badge = Label::new(None);
     badge.add_css_class("mode-badge");
-    badge.set_markup("<span foreground=\"#34d399\" weight=\"bold\">PAPER</span>");
+    badge.set_markup(&format!(
+        "<span foreground=\"{}\" weight=\"bold\">PAPER</span>",
+        theme::up_hex()
+    ));
 
     let warning = Label::new(None);
     warning.add_css_class("warning-label");
-    warning.set_markup("<span foreground=\"#f5b544\" weight=\"bold\">⚠</span>");
+    warning.set_markup(&format!(
+        "<span foreground=\"{}\" weight=\"bold\">⚠</span>",
+        theme::warning_hex()
+    ));
     warning.set_visible(false);
 
     let connection = Label::new(None);

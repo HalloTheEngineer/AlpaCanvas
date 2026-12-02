@@ -2,13 +2,10 @@
 
 use super::watchlist_dialogs::{confirm_delete_watchlist, prompt_watchlist_name};
 use super::*;
+use crate::gui::theme;
 
-pub(crate) const WATCHLIST_COLORS: [&str; 8] = [
-    "#2dd4bf", "#60a5fa", "#f59e0b", "#f472b6", "#a78bfa", "#34d399", "#fb7185", "#38bdf8",
-];
-
-pub(crate) fn watchlist_color(id: u64) -> &'static str {
-    WATCHLIST_COLORS[(id as usize) % WATCHLIST_COLORS.len()]
+pub(crate) fn watchlist_color(id: u64) -> String {
+    theme::series_hex(id as usize)
 }
 
 pub(crate) fn add_watch_row(

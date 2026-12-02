@@ -1,0 +1,238 @@
+//! Developer-only D-Bus actions for driving the UI during verification.
+//!
+//! Enabled with `ALPA_DEV_ACTIONS=1`. The actions are registered on the
+//! `GtkApplication` and are inert when the variable is absent. They exist so
+//! screenshots and end-to-end checks can exercise real handlers without
+//! synthetic pointer input.
+
+use super::*;
+use alpa_theme::{Color, Token};
+use std::path::Path;
+
+thread_local! {
+    static HANDLES: RefCell<Option<Handles>> = const { RefCell::new(None) };
+    static EDITOR: RefCell<Option<EditorHandle>> = const { RefCell::new(None) };
+    static SETTINGS: RefCell<Option<gtk4::Window>> = const { RefCell::new(None) };
+    static SETTINGS_REFRESH: RefCell<Option<Rc<dyn Fn()>>> = const { RefCell::new(None) };
+}
+
+struct Handles {
+    window: ApplicationWindow,
+    state: Rc<RefCell<AppState>>,
+    options: ResolveOptions,
+}
+
+pub(crate) struct EditorHandle {
+    pub window: gtk4::Window,
+    pub set_token: Rc<dyn Fn(Token, Color)>,
+    pub save: Rc<dyn Fn(&str)>,
+    pub cancel: Rc<dyn Fn()>,
+}
+
+pub(crate) fn enabled() -> bool {
+    std::env::var("ALPA_DEV_ACTIONS").as_deref() == Ok("1")
+}
+
+pub(crate) fn install(
+    app: &Application,
+    window: &ApplicationWindow,
+    state: &Rc<RefCell<AppState>>,
+    options: &ResolveOptions,
+) {
+    if !enabled() {
+        return;
+    }
+    eprintln!("AlpaCanvas developer actions enabled (ALPA_DEV_ACTIONS=1)");
+    HANDLES.with(|slot| {
+        *slot.borrow_mut() = Some(Handles {
+            window: window.clone(),
+            state: state.clone(),
+            options: options.clone(),
+        });
+    });
+
+    simple_action(app, "dev-open-settings", || {
+        with_handles(|handles| {
+            settings::open_settings(&handles.window, &handles.state, &handles.options)
+        });
+    });
+    string_action(app, "dev-open-theme-editor", |value| {
+        with_handles(|handles| {
+            let refresh = SETTINGS_REFRESH
+                .with(|slot| slot.borrow().clone())
+                .unwrap_or_else(|| Rc::new(|| {}));
+            let id = value.trim();
+            let edit = if id.is_empty() || id == "new" {
+                None
+            } else {
+                Some(id)
+            };
+            theme_editor::open(
+                &handles.window,
+                &handles.state,
+                &handles.options,
+                edit,
+                refresh,
+            );
+        });
+    });
+    string_action(app, "dev-set-token", |value| {
+        let Some((token, color)) = value.split_once('=') else {
+            tracing::warn!(%value, "dev-set-token expects token=#rrggbb");
+            return;
+        };
+        let Some(token) = Token::from_id(token.trim()) else {
+            tracing::warn!(%value, "unknown theme token");
+            return;
+        };
+        let color = match Color::parse(color.trim()) {
+            Ok(color) => color,
+            Err(error) => {
+                tracing::warn!(%error, "invalid theme color");
+                return;
+            }
+        };
+        let Some(handle) = editor() else {
+            tracing::warn!("dev-set-token needs an open theme editor");
+            return;
+        };
+        (handle.set_token)(token, color);
+    });
+    string_action(app, "dev-save-theme", |value| {
+        if let Some(handle) = editor() {
+            (handle.save)(value.trim());
+        }
+    });
+    simple_action(app, "dev-cancel-editor", || {
+        if let Some(handle) = editor() {
+            (handle.cancel)();
+        }
+    });
+    simple_action(app, "dev-close-editor", || {
+        if let Some(handle) = editor() {
+            handle.window.close();
+        }
+    });
+    string_action(app, "dev-set-theme", |value| {
+        with_handles(|handles| apply_theme(&handles.options, &handles.state, value.trim()));
+    });
+    string_action(app, "dev-import-theme", |value| {
+        with_handles(
+            |handles| match theme::import_file(&handles.options, Path::new(value)) {
+                Ok(id) => apply_theme(&handles.options, &handles.state, &id),
+                Err(error) => tracing::warn!(%error, path = %value, "theme import failed"),
+            },
+        );
+    });
+    string_action(app, "dev-export-theme", |value| {
+        with_handles(|handles| {
+            let id = handles.state.borrow().theme.clone();
+            match theme::export_file(&handles.options, &id, Path::new(value)) {
+                Ok(()) => tracing::info!(path = %value, "theme exported"),
+                Err(error) => tracing::warn!(%error, path = %value, "theme export failed"),
+            }
+        });
+    });
+    string_action(app, "dev-export-active", |value| {
+        match theme::active().to_toml() {
+            Ok(body) => {
+                if let Err(error) = std::fs::write(value, body) {
+                    tracing::warn!(%error, path = %value, "active theme export failed");
+                }
+            }
+            Err(error) => tracing::warn!(%error, "active theme export failed"),
+        }
+    });
+    simple_action(app, "dev-close-settings", || {
+        SETTINGS.with(|slot| {
+            if let Some(window) = slot.borrow().as_ref() {
+                window.close();
+            }
+        });
+    });
+}
+
+fn with_handles(callback: impl FnOnce(&Handles)) {
+    HANDLES.with(|slot| {
+        if let Some(handles) = slot.borrow().as_ref() {
+            callback(handles);
+        }
+    });
+}
+
+fn simple_action(app: &Application, name: &str, callback: impl Fn() + 'static) {
+    let action = gtk4::gio::SimpleAction::new(name, None);
+    action.connect_activate(move |_, _| callback());
+    app.add_action(&action);
+}
+
+fn string_action(app: &Application, name: &str, callback: impl Fn(&str) + 'static) {
+    let action = gtk4::gio::SimpleAction::new(name, Some(gtk4::glib::VariantTy::STRING));
+    action.connect_activate(move |_, parameter| {
+        if let Some(value) = parameter.and_then(|value| value.str()) {
+            callback(value);
+        }
+    });
+    app.add_action(&action);
+}
+
+fn apply_theme(options: &ResolveOptions, state: &Rc<RefCell<AppState>>, id: &str) {
+    if id.is_empty() {
+        return;
+    }
+    let selected = theme::load(options, id);
+    let scale = state.borrow().text_scale;
+    theme::install(&selected, scale);
+    state.borrow_mut().theme = id.to_string();
+    persist(options, state);
+    theme::queue_redraw();
+    refresh_settings();
+}
+
+fn refresh_settings() {
+    SETTINGS_REFRESH.with(|slot| {
+        if let Some(refresh) = slot.borrow().as_ref() {
+            refresh();
+        }
+    });
+}
+
+pub(crate) fn register_settings(window: gtk4::Window) {
+    if !enabled() {
+        return;
+    }
+    SETTINGS.with(|slot| *slot.borrow_mut() = Some(window));
+}
+
+pub(crate) fn clear_settings() {
+    SETTINGS.with(|slot| *slot.borrow_mut() = None);
+}
+
+pub(crate) fn set_settings_refresh(refresh: Rc<dyn Fn()>) {
+    if !enabled() {
+        return;
+    }
+    SETTINGS_REFRESH.with(|slot| *slot.borrow_mut() = Some(refresh));
+}
+
+pub(crate) fn register_editor(handle: EditorHandle) {
+    if !enabled() {
+        return;
+    }
+    EDITOR.with(|slot| *slot.borrow_mut() = Some(handle));
+}
+
+pub(crate) fn clear_editor() {
+    EDITOR.with(|slot| *slot.borrow_mut() = None);
+}
+
+fn editor() -> Option<EditorHandle> {
+    EDITOR.with(|slot| {
+        slot.borrow().as_ref().map(|handle| EditorHandle {
+            window: handle.window.clone(),
+            set_token: handle.set_token.clone(),
+            save: handle.save.clone(),
+            cancel: handle.cancel.clone(),
+        })
+    })
+}

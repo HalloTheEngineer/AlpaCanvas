@@ -1,13 +1,4 @@
 /* AlpaCanvas theme */
-@define-color bg #0b0e14;
-@define-color panel #11151c;
-@define-color panel2 #151a24;
-@define-color border #1e2430;
-@define-color text #e6eaf0;
-@define-color muted #8a94a6;
-@define-color accent #2dd4bf;
-@define-color up #34d399;
-@define-color down #f87171;
 
 window.app-window,
 window.auth-window {
@@ -54,8 +45,8 @@ dropdown button {
 button:hover,
 menubutton > button:hover,
 dropdown > button:hover {
-    background-color: #1a2130;
-    border-color: #303a4c;
+    background-color: @surface_hover;
+    border-color: @border_strong;
 }
 
 button:active,
@@ -88,7 +79,7 @@ button.tf,
 button.flat:hover,
 button.tf:hover,
 .toolbar-button:hover {
-    background-color: alpha(white, 0.07);
+    background-color: alpha(@text, 0.07);
     border-color: transparent;
 }
 
@@ -103,7 +94,7 @@ button.drawing-swatch {
 }
 
 button.drawing-swatch:hover {
-    background-color: alpha(white, 0.07);
+    background-color: alpha(@text, 0.07);
     border-radius: 6px;
 }
 
@@ -177,7 +168,7 @@ dropdown popover listview > row:selected {
 }
 
 dropdown popover listview > row:hover {
-    background-color: alpha(white, 0.05);
+    background-color: alpha(@text, 0.05);
 }
 
 popover.context-menu button,
@@ -190,7 +181,7 @@ popover.context-menu button.flat {
 }
 
 popover.context-menu button:hover {
-    background-color: alpha(white, 0.07);
+    background-color: alpha(@text, 0.07);
 }
 
 .ticker-logo {
@@ -232,7 +223,7 @@ popover.context-menu button:hover {
 }
 
 .data-table row:hover {
-    background-color: alpha(white, 0.045);
+    background-color: alpha(@text, 0.045);
 }
 
 .data-table row:selected {
@@ -240,7 +231,7 @@ popover.context-menu button:hover {
 }
 
 .data-row-even {
-    background-color: alpha(white, 0.015);
+    background-color: alpha(@text, 0.015);
 }
 
 .data-row-odd {
@@ -248,23 +239,23 @@ popover.context-menu button:hover {
 }
 
 .destructive-action {
-    background-color: #7f1d1d;
-    color: #fee2e2;
+    background-color: @danger_bg;
+    color: @danger_text;
     font-weight: 700;
 }
 
 .destructive-action:hover {
-    background-color: #991b1b;
+    background-color: @danger_strong;
 }
 
 .suggested-action {
     background-color: @accent;
-    color: #06110f;
+    color: @on_accent;
     font-weight: 700;
 }
 
 .suggested-action:hover {
-    background-color: #5eead4;
+    background-color: @accent_bright;
 }
 
 .topbar {
@@ -322,7 +313,7 @@ popover.context-menu button:hover {
 }
 
 .toolbar-button:hover {
-    background-color: alpha(white, 0.07);
+    background-color: alpha(@text, 0.07);
 }
 
 .window-controls {
@@ -340,12 +331,12 @@ popover.context-menu button:hover {
 }
 
 .window-control:hover {
-    background-color: alpha(white, 0.08);
+    background-color: alpha(@text, 0.08);
     color: @text;
 }
 
 .window-close:hover {
-    background-color: #d94a4a;
+    background-color: @danger;
     color: white;
 }
 
@@ -412,7 +403,7 @@ list.navigation-sidebar {
 }
 
 .rail-button:hover {
-    background-color: alpha(white, 0.06);
+    background-color: alpha(@text, 0.06);
 }
 
 .rail-button:checked,
@@ -547,13 +538,13 @@ list.navigation-sidebar row.watch-row {
 }
 
 list.navigation-sidebar row.watch-row:hover {
-    background-color: #17202c;
+    background-color: @panel_pressed;
     background-image: none;
 }
 
 list.navigation-sidebar row.watch-row:selected,
 list.navigation-sidebar row.watch-row:selected:hover {
-    background-color: #123a35;
+    background-color: @row_selected;
     background-image: none;
     box-shadow: none;
     color: @text;
@@ -652,7 +643,7 @@ list.navigation-sidebar row.watch-row:selected .watch-change {
 }
 
 .data-tab:hover {
-    background-color: alpha(white, 0.04);
+    background-color: alpha(@text, 0.04);
     color: @text;
 }
 
@@ -670,7 +661,7 @@ list.navigation-sidebar row.watch-row:selected .watch-change {
 }
 
 .data-table row:hover {
-    background-color: alpha(white, 0.035);
+    background-color: alpha(@text, 0.035);
 }
 
 .data-table row:selected {
@@ -703,13 +694,13 @@ button.tf {
 }
 
 button.tf:hover {
-    background-color: alpha(white, 0.07);
+    background-color: alpha(@text, 0.07);
 }
 
 button.tf:checked {
     background-color: @accent;
     background-image: none;
-    color: #06110f;
+    color: @on_accent;
     font-weight: 700;
 }
 
@@ -731,14 +722,14 @@ headerbar {
 }
 
 scrollbar slider {
-    background-color: #2a3140;
+    background-color: @border_strong;
     border-radius: 6px;
     min-width: 6px;
     min-height: 24px;
 }
 
 scrollbar slider:hover {
-    background-color: #3a4354;
+    background-color: @border_hover;
 }
 
 

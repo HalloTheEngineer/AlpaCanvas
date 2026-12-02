@@ -1,6 +1,8 @@
 //! Settings dialog and layout helpers.
 
 use super::*;
+use crate::gui::dev_actions;
+use crate::gui::theme;
 
 pub(crate) fn open_settings(
     parent: &ApplicationWindow,
@@ -235,7 +237,7 @@ pub(crate) fn open_settings(
             }
             state.text_scale = scale;
             drop(state);
-            install_css(scale);
+            theme::install(&theme::active(), scale);
             persist(&options, &st);
         });
     }
@@ -244,6 +246,8 @@ pub(crate) fn open_settings(
         "Scales app text immediately. Icons and chart drawing labels keep their fixed size.",
         &scale_dd,
     ));
+
+    body.append(&theme_settings::appearance(parent, &dialog, state, options));
 
     body.append(&section_label("CACHE"));
     let cache = alpa_client::BarsCache::discover();
@@ -512,6 +516,9 @@ pub(crate) fn open_settings(
         });
         dialog.add_controller(keys);
     }
+
+    dev_actions::register_settings(dialog.clone());
+    dialog.connect_destroy(|_| dev_actions::clear_settings());
 
     dialog.present();
 }

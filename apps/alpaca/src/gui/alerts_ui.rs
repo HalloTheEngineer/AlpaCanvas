@@ -2,6 +2,7 @@
 
 use super::alerts::{self, AlertCondition, AlertEvent};
 use super::{chrome, AppState};
+use crate::gui::theme;
 use alpa_client::ResolveOptions;
 use chrono::Utc;
 use gtk4::gio::prelude::ApplicationExt as _;
@@ -57,7 +58,8 @@ pub fn check(ui: &super::Ui, state: &Rc<RefCell<AppState>>, symbol: &str, price:
         )
     };
     ui.status.set_markup(&format!(
-        "<span foreground=\"#f5b544\">{}</span>",
+        "<span foreground=\"{}\">{}</span>",
+        theme::warning_hex(),
         glib::markup_escape_text(&message)
     ));
 }
@@ -210,10 +212,16 @@ pub fn open(parent: &ApplicationWindow, state: &Rc<RefCell<AppState>>, options: 
             };
             let delivered = notify_test(&symbol, price);
             tracing::debug!(delivered, "test alert notification");
-            test_status.set_markup(if delivered {
-                "<span foreground=\"#34d399\">Test notification sent.</span>"
+            test_status.set_markup(&if delivered {
+                format!(
+                    "<span foreground=\"{}\">Test notification sent.</span>",
+                    theme::up_hex()
+                )
             } else {
-                "<span foreground=\"#f5b544\">No desktop notification service in this session.</span>"
+                format!(
+                    "<span foreground=\"{}\">No desktop notification service in this session.</span>",
+                    theme::warning_hex()
+                )
             });
             test_status.set_visible(true);
         });
@@ -334,7 +342,8 @@ fn seed_price(state: &Rc<RefCell<AppState>>) -> Option<f64> {
 
 fn show_error(label: &Label, message: &str) {
     label.set_markup(&format!(
-        "<span foreground=\"#f87171\">{}</span>",
+        "<span foreground=\"{}\">{}</span>",
+        theme::down_hex(),
         glib::markup_escape_text(message)
     ));
     label.set_visible(true);

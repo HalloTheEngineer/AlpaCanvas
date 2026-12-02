@@ -30,11 +30,12 @@ dependencies = [
 
 [[package]]
 name = "alpa"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "alpa-chart",
  "alpa-client",
  "alpa-domain",
+ "alpa-theme",
  "async-channel",
  "chrono",
  "chrono-tz",
@@ -56,7 +57,7 @@ dependencies = [
 
 [[package]]
 name = "alpa-chart"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "alpa-domain",
  "chrono",
@@ -66,7 +67,7 @@ dependencies = [
 
 [[package]]
 name = "alpa-client"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "alpa-domain",
  "chrono",
@@ -91,13 +92,21 @@ dependencies = [
 
 [[package]]
 name = "alpa-domain"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "chrono",
  "chrono-tz",
  "rust_decimal",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "alpa-theme"
+version = "0.22.0"
+dependencies = [
+ "serde",
+ "toml",
 ]
 
 [[package]]

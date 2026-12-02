@@ -2,6 +2,8 @@
 
 use super::*;
 use crate::gui::chart_series::series;
+use crate::gui::theme;
+use alpa_theme::Token;
 
 pub(crate) fn draw(
     area: &DrawingArea,
@@ -20,7 +22,7 @@ pub(crate) fn draw(
             w: width,
             h: height,
         },
-        BG,
+        bg(),
     );
     fill(
         cr,
@@ -30,7 +32,7 @@ pub(crate) fn draw(
             w: (width - 86.0).max(10.0),
             h: (height - 52.0).max(10.0),
         },
-        PANEL,
+        panel(),
     );
 
     let key = (state.selected.clone(), state.timeframe);
@@ -48,7 +50,7 @@ pub(crate) fn draw(
             width / 2.0,
             height / 2.0 - 8.0,
             &message,
-            DIM,
+            dim(),
             14,
             Align::Center,
         );
@@ -58,7 +60,7 @@ pub(crate) fn draw(
                 width / 2.0,
                 height / 2.0 + 14.0,
                 &format!("{} · {}", state.selected, state.timeframe.as_api()),
-                DIM,
+                dim(),
                 11,
                 Align::Center,
             );
@@ -106,8 +108,8 @@ pub(crate) fn draw(
 pub(crate) fn draw_session_bands(cr: &cairo::Context, layout: &ChartLayout) {
     for band in &layout.session_bands {
         let color = match band.session {
-            alpa_chart::MarketSession::PreMarket => (0.30, 0.55, 0.90),
-            alpa_chart::MarketSession::AfterHours => (0.95, 0.65, 0.20),
+            alpa_chart::MarketSession::PreMarket => theme::rgb(Token::SessionPre),
+            alpa_chart::MarketSession::AfterHours => theme::rgb(Token::SessionPost),
             _ => continue,
         };
         fill_alpha(cr, band.rect, color, 0.055);
@@ -119,7 +121,7 @@ pub(crate) fn draw_session_bands(cr: &cairo::Context, layout: &ChartLayout) {
             layout.plot.y,
             marker.x,
             layout.volume.bottom(),
-            (0.24, 0.29, 0.38),
+            theme::rgb(Token::BorderStrong),
             1.0,
         );
     }
@@ -132,7 +134,7 @@ pub(crate) fn draw_grid(cr: &cairo::Context, painter: &Painter, layout: &ChartLa
             marker.x + 3.0,
             layout.plot.y - 9.0,
             &marker.label,
-            DIM,
+            dim(),
             9,
             Align::Left,
         );
@@ -144,7 +146,7 @@ pub(crate) fn draw_grid(cr: &cairo::Context, painter: &Painter, layout: &ChartLa
             tick.y,
             layout.plot.right(),
             tick.y,
-            GRID,
+            grid(),
             1.0,
         );
         painter.text(
@@ -152,7 +154,7 @@ pub(crate) fn draw_grid(cr: &cairo::Context, painter: &Painter, layout: &ChartLa
             layout.plot.right() + 8.0,
             tick.y,
             &format_price(tick.price),
-            DIM,
+            dim(),
             10,
             Align::Left,
         );
@@ -165,7 +167,7 @@ pub(crate) fn draw_grid(cr: &cairo::Context, painter: &Painter, layout: &ChartLa
             layout.plot.y,
             tick.x,
             layout.volume.bottom(),
-            GRID,
+            grid(),
             1.0,
         );
         let (label_width, _) = painter.measure(&tick.label, 10);
@@ -182,7 +184,7 @@ pub(crate) fn draw_grid(cr: &cairo::Context, painter: &Painter, layout: &ChartLa
             label_x,
             layout.volume.bottom() + 14.0,
             &tick.label,
-            DIM,
+            dim(),
             10,
             align,
         );
@@ -194,7 +196,7 @@ pub(crate) fn draw_grid(cr: &cairo::Context, painter: &Painter, layout: &ChartLa
         layout.volume.y - 5.0,
         layout.plot.right(),
         layout.volume.y - 5.0,
-        GRID,
+        grid(),
         1.0,
     );
 }
@@ -205,7 +207,7 @@ pub(crate) fn draw_candles(cr: &cairo::Context, layout: &ChartLayout) {
     cr.clip();
 
     for candle in &layout.candles {
-        let color = if candle.up { UP } else { DOWN };
+        let color = if candle.up { up() } else { down() };
         let alpha = if layout
             .sessions
             .get(candle.index)
@@ -235,7 +237,7 @@ pub(crate) fn draw_candles(cr: &cairo::Context, layout: &ChartLayout) {
     );
     cr.clip();
     for volume in &layout.volume_bars {
-        let (r, g, b) = if volume.up { UP } else { DOWN };
+        let (r, g, b) = if volume.up { up() } else { down() };
         let alpha = if layout
             .sessions
             .get(volume.index)
@@ -267,8 +269,8 @@ pub(crate) fn draw_last_price(
     if y < layout.plot.y || y > layout.plot.bottom() {
         return;
     }
-    let up = alpa_chart::to_f64(last.close) >= alpa_chart::to_f64(last.open);
-    let color = if up { UP } else { DOWN };
+    let rising = alpa_chart::to_f64(last.close) >= alpa_chart::to_f64(last.open);
+    let color = if rising { up() } else { down() };
 
     cr.set_dash(&[4.0, 4.0], 0.0);
     line(cr, layout.plot.x, y, layout.plot.right(), y, color, 1.0);
@@ -306,7 +308,7 @@ pub(crate) fn draw_position_levels(
                 painter,
                 layout,
                 alpa_chart::to_f64(entry),
-                CROSS,
+                cross(),
                 &format!(
                     "{} {} @ {}",
                     if position.is_short() { "SHORT" } else { "LONG" },
@@ -327,15 +329,15 @@ pub(crate) fn draw_position_levels(
                 painter,
                 layout,
                 alpa_chart::to_f64(stop),
-                DOWN,
+                down(),
                 &format!("STOP {}", money(alpa_chart::to_f64(stop))),
             );
         }
         if let Some(limit) = order.limit_price {
             let color = if order.order_type == OrderType::StopLimit {
-                DOWN
+                down()
             } else {
-                UP
+                up()
             };
             draw_level(
                 cr,

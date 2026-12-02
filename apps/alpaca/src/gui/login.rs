@@ -3,6 +3,7 @@
 
 use super::chrome;
 use super::engine::Command;
+use crate::gui::theme;
 use crate::login::{
     store_api_key_profile, store_oauth_profile, validate_oauth_token, StoredProfile,
 };
@@ -161,9 +162,10 @@ pub fn open(
     }
 
     let live_warning = Label::new(None);
-    live_warning.set_markup(
-        "<span foreground=\"#f87171\">Live account selected. Order entry is disabled, but the data is real.</span>",
-    );
+    live_warning.set_markup(&format!(
+        "<span foreground=\"{}\">Live account selected. Order entry is disabled, but the data is real.</span>",
+        theme::down_hex()
+    ));
     live_warning.set_wrap(true);
     live_warning.set_xalign(0.0);
     live_warning.set_visible(live.is_active());
@@ -195,7 +197,8 @@ pub fn open(
     if let Some(raw) = options.env.live_trade.as_deref() {
         let note = Label::new(None);
         note.set_markup(&format!(
-            "<span foreground=\"#e0a030\">{}</span>",
+            "<span foreground=\"{}\">{}</span>",
+            theme::warning_hex(),
             glib::markup_escape_text(&format!(
                 "ALPACA_LIVE_TRADE={raw:?} overrides the saved account mode."
             ))
@@ -230,7 +233,8 @@ pub fn open(
     if options.env.api_key.is_some() && options.env.api_secret.is_some() {
         let note = Label::new(None);
         note.set_markup(&format!(
-            "<span foreground=\"#e0a030\">{}</span>",
+            "<span foreground=\"{}\">{}</span>",
+            theme::warning_hex(),
             glib::markup_escape_text(
                 "ALPACA_API_KEY / ALPACA_SECRET_KEY are set and override saved profiles.",
             )
@@ -542,7 +546,8 @@ pub fn open(
 fn show_info(status: &Label, message: &str) {
     status.set_visible(true);
     status.set_markup(&format!(
-        "<span foreground=\"#9aa4b2\">{}</span>",
+        "<span foreground=\"{}\">{}</span>",
+        theme::muted_hex(),
         glib::markup_escape_text(message)
     ));
 }
@@ -550,7 +555,8 @@ fn show_info(status: &Label, message: &str) {
 fn show_warning(status: &Label, message: &str) {
     status.set_visible(true);
     status.set_markup(&format!(
-        "<span foreground=\"#e0a030\">{}</span>",
+        "<span foreground=\"{}\">{}</span>",
+        theme::warning_hex(),
         glib::markup_escape_text(message)
     ));
 }
@@ -558,7 +564,8 @@ fn show_warning(status: &Label, message: &str) {
 fn show_error(status: &Label, message: &str) {
     status.set_visible(true);
     status.set_markup(&format!(
-        "<span foreground=\"#f87171\">{}</span>",
+        "<span foreground=\"{}\">{}</span>",
+        theme::down_hex(),
         glib::markup_escape_text(message)
     ));
 }

@@ -19,7 +19,7 @@ pub(crate) fn draw(
             w: width,
             h: height,
         },
-        BG,
+        bg(),
     );
 
     let painter = Painter::new(area);
@@ -78,7 +78,7 @@ pub(crate) fn draw(
             w: layout.plot.w,
             h: layout.plot.h,
         },
-        PANEL,
+        panel(),
     );
 
     if layout.points.is_empty() {
@@ -96,9 +96,9 @@ pub(crate) fn draw(
     let change = summary.change.map(alpa_chart::to_f64);
     let change_pct = summary.change_pct.map(alpa_chart::to_f64);
     let line_color = match change {
-        Some(value) if value < 0.0 => DOWN,
-        Some(value) if value > 0.0 => UP,
-        _ => ACCENT,
+        Some(value) if value < 0.0 => down(),
+        Some(value) if value > 0.0 => up(),
+        _ => accent(),
     };
 
     draw_summary(
@@ -126,7 +126,7 @@ pub(crate) fn draw(
             layout.plot.right() - 8.0,
             layout.plot.bottom() - 10.0,
             error,
-            DOWN,
+            down(),
             9,
             Align::Right,
         );
@@ -183,7 +183,7 @@ pub(crate) fn draw_message(
         width / 2.0,
         height / 2.0 - 10.0,
         title,
-        DIM,
+        dim(),
         14,
         Align::Center,
     );
@@ -192,7 +192,7 @@ pub(crate) fn draw_message(
         width / 2.0,
         height / 2.0 + 12.0,
         detail,
-        DIM,
+        dim(),
         11,
         Align::Center,
     );
@@ -219,7 +219,7 @@ pub(crate) fn draw_summary(
         layout.plot.x + 4.0,
         18.0,
         &money(value),
-        TEXT,
+        text(),
         18,
         Align::Left,
     );
@@ -262,7 +262,7 @@ pub(crate) fn draw_summary(
         layout.plot.x + 14.0 + f64::from(width),
         38.0,
         &base_text,
-        DIM,
+        dim(),
         10,
         Align::Left,
     );
@@ -281,16 +281,16 @@ pub(crate) fn draw_benchmark_status(
     let has_values = values.iter().any(Option::is_some);
     let (text, color) = if state.benchmark_error.is_some() {
         if has_values {
-            ("SPY stale", DOWN)
+            ("SPY stale", down())
         } else {
-            ("SPY unavailable", DOWN)
+            ("SPY unavailable", down())
         }
     } else if state.benchmark_loading && !has_values {
-        ("SPY loading…", BENCHMARK)
+        ("SPY loading…", benchmark())
     } else if has_values {
-        ("— SPY", BENCHMARK)
+        ("— SPY", benchmark())
     } else {
-        ("SPY —", BENCHMARK)
+        ("SPY —", benchmark())
     };
     painter.text(
         cr,
@@ -316,7 +316,7 @@ pub(crate) fn draw_grid(
             tick.y,
             layout.plot.right(),
             tick.y,
-            GRID,
+            grid(),
             1.0,
         );
         let label = mode.axis_label(tick.value);
@@ -325,7 +325,7 @@ pub(crate) fn draw_grid(
             layout.plot.right() + 8.0,
             tick.y,
             &label,
-            DIM,
+            dim(),
             10,
             Align::Left,
         );
@@ -338,7 +338,7 @@ pub(crate) fn draw_grid(
             layout.plot.y,
             tick.x,
             layout.plot.bottom(),
-            GRID,
+            grid(),
             1.0,
         );
         let (label_width, _) = painter.measure(&tick.label, 10);
@@ -355,7 +355,7 @@ pub(crate) fn draw_grid(
             label_x,
             layout.plot.bottom() + 14.0,
             &tick.label,
-            DIM,
+            dim(),
             10,
             align,
         );
@@ -371,7 +371,7 @@ pub(crate) fn draw_benchmark(cr: &cairo::Context, layout: &EquityLayout, values:
     cr.clip();
     cr.set_line_width(1.5);
     cr.set_dash(&[5.0, 4.0], 0.0);
-    set_color(cr, BENCHMARK);
+    set_color(cr, benchmark());
     let mut previous: Option<(f64, f64)> = None;
     for (index, value) in values.iter().enumerate() {
         let Some(value) = value else {
@@ -406,7 +406,7 @@ pub(crate) fn draw_baseline(
         return;
     };
     cr.set_dash(&[4.0, 4.0], 0.0);
-    line(cr, layout.plot.x, y, layout.plot.right(), y, DIM, 1.0);
+    line(cr, layout.plot.x, y, layout.plot.right(), y, dim(), 1.0);
     cr.set_dash(&[], 0.0);
     tag(
         cr,
@@ -418,8 +418,8 @@ pub(crate) fn draw_baseline(
         } else {
             format!("base {}", money(base))
         },
-        PANEL,
-        DIM,
+        panel(),
+        dim(),
     );
 }
 

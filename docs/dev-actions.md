@@ -1,0 +1,72 @@
+# Developer actions
+
+AlpaCanvas can expose a small set of D-Bus actions for scripted UI checks. The
+adapter is intended for development and release verification, not for normal
+use.
+
+Enable it by starting the GUI with:
+
+```bash
+ALPA_DEV_ACTIONS=1 alpa gui
+```
+
+Without that variable the actions are never registered. When enabled, the app
+prints a warning and exports the actions under the application's
+`org.gtk.Actions` interface at:
+
+```text
+bus:    session bus
+dest:   markets.alphacanvas.AlpaCanvas
+path:   /markets/alphacanvas/AlpaCanvas
+method: org.gtk.Actions.Activate
+```
+
+## Actions
+
+| Action | Parameter | Effect |
+|---|---|---|
+| `dev-open-settings` | none | Open the Settings dialog |
+| `dev-close-settings` | none | Close the Settings dialog |
+| `dev-open-theme-editor` | `new` or a theme ID | Open the color editor |
+| `dev-set-token` | `token=#rrggbb` | Set a token in the open editor |
+| `dev-save-theme` | name | Save the open editor under that name |
+| `dev-cancel-editor` | none | Cancel the editor and restore the theme |
+| `dev-close-editor` | none | Close the editor window (tests close restore) |
+| `dev-set-theme` | theme ID | Apply and persist a theme |
+| `dev-import-theme` | file path | Import a theme file |
+| `dev-export-theme` | file path | Export the selected theme |
+| `dev-export-active` | file path | Export the currently installed theme |
+
+## Example
+
+```bash
+export DBUS_SESSION_BUS_ADDRESS=...
+call() {
+  gdbus call --session \
+    --dest markets.alphacanvas.AlpaCanvas \
+    --object-path /markets/alphacanvas/AlpaCanvas \
+    --method org.gtk.Actions.Activate "$1" "$2" "{}"
+}
+
+call dev-set-theme "[<'catppuccin-latte'>]"
+call dev-open-theme-editor "[<'new'>]"
+call dev-set-token "[<'bg=#101820'>]"
+call dev-save-theme "[<'Screenshot Theme'>]"
+```
+
+No-parameter actions still take an empty parameter array:
+
+```bash
+call dev-open-settings "[]"
+```
+
+`dev-export-active` reflects live editor previews, while `dev-export-theme`
+exports the saved selection. That difference makes it useful for checking that
+Cancel and window close restore the previous palette.
+
+## Notes
+
+- The actions only exist when `ALPA_DEV_ACTIONS=1` is set before startup.
+- They are driven on the GTK main thread through `GtkApplication`.
+- Theme actions still go through the same validation, persistence, and
+  redraw paths as the UI.

@@ -85,14 +85,14 @@ pub(crate) fn draw_drawing(
     } else {
         f64::from(drawing.style.width.max(1))
     };
-    let handle_color = if selected { DRAW_SELECTED } else { color };
+    let handle_color = if selected { draw_selected() } else { color };
     match drawing.kind {
         DrawingKind::Horizontal => {
             if selected {
                 cr.set_source_rgba(
-                    DRAW_SELECTED.0,
-                    DRAW_SELECTED.1,
-                    DRAW_SELECTED.2,
+                    draw_selected().0,
+                    draw_selected().1,
+                    draw_selected().2,
                     alpha * 0.75,
                 );
                 cr.set_line_width(width + 1.6);
@@ -159,7 +159,7 @@ pub(crate) fn draw_drawing(
                     (geometry.left(), geometry.bottom()),
                     (geometry.right(), geometry.bottom()),
                 ] {
-                    draw_handle(cr, x, y, DRAW_SELECTED, true);
+                    draw_handle(cr, x, y, draw_selected(), true);
                 }
             }
         }
@@ -202,7 +202,7 @@ pub(crate) fn draw_drawing(
                     (geometry.start_x, geometry.start_y),
                     (geometry.end_x, geometry.end_y),
                 ] {
-                    draw_handle(cr, x, y, DRAW_SELECTED, true);
+                    draw_handle(cr, x, y, draw_selected(), true);
                 }
             }
         }
@@ -235,7 +235,7 @@ pub(crate) fn draw_handle(
     let _ = cr.fill();
     if selected {
         cr.arc(x, y, 1.8, 0.0, std::f64::consts::TAU);
-        set_color(cr, BG);
+        set_color(cr, bg());
         let _ = cr.fill();
     }
 }
@@ -333,7 +333,7 @@ pub(crate) fn draw_measure(
         },
         end_index.abs_diff(start_index) + 1,
     );
-    let color = if summary.up { UP } else { DOWN };
+    let color = if summary.up { up() } else { down() };
     let alpha = if preview { 0.05 } else { 0.09 };
 
     let _ = cr.save();
@@ -364,7 +364,7 @@ pub(crate) fn draw_measure(
         set_color(cr, color);
         let _ = cr.fill();
         cr.arc(x, y, 1.5, 0.0, std::f64::consts::TAU);
-        set_color(cr, BG);
+        set_color(cr, bg());
         let _ = cr.fill();
     }
     let _ = cr.restore();
@@ -423,7 +423,7 @@ pub(crate) fn draw_measure(
         box_x + 10.0,
         box_y + 29.0,
         &line_two,
-        TEXT,
+        text(),
         10,
         Align::Left,
     );
@@ -432,7 +432,7 @@ pub(crate) fn draw_measure(
         box_x + 10.0,
         box_y + 44.0,
         &line_three,
-        DIM,
+        dim(),
         10,
         Align::Left,
     );
@@ -464,7 +464,7 @@ pub(crate) fn draw_crosshair(
         layout.plot.y,
         candle.center_x,
         layout.volume.bottom(),
-        CROSS,
+        cross(),
         1.0,
     );
     line(
@@ -473,7 +473,7 @@ pub(crate) fn draw_crosshair(
         mouse_y,
         layout.plot.right(),
         mouse_y,
-        CROSS,
+        cross(),
         1.0,
     );
     cr.set_dash(&[], 0.0);
@@ -485,7 +485,7 @@ pub(crate) fn draw_crosshair(
         mouse_y,
         &format_price(layout.y_to_price(mouse_y)),
         (0.16, 0.18, 0.22),
-        TEXT,
+        text(),
     );
 
     let time_label = alpa_chart::detailed_time_label(bar.time, state.timeframe);
@@ -508,7 +508,7 @@ pub(crate) fn draw_crosshair(
         tag_x + tag_width / 2.0,
         layout.volume.bottom() + 12.0,
         &time_label,
-        TEXT,
+        text(),
         10,
         Align::Center,
     );
@@ -544,7 +544,7 @@ pub(crate) fn draw_crosshair(
             w: box_width,
             h: box_height,
         },
-        GRID,
+        grid(),
         1.0,
     );
     painter.text(
@@ -552,7 +552,7 @@ pub(crate) fn draw_crosshair(
         layout.plot.x + 18.0,
         layout.plot.y + 17.0,
         &line_one,
-        TEXT,
+        text(),
         10,
         Align::Left,
     );
@@ -561,7 +561,7 @@ pub(crate) fn draw_crosshair(
         layout.plot.x + 18.0,
         layout.plot.y + 33.0,
         &line_two,
-        TEXT,
+        text(),
         10,
         Align::Left,
     );

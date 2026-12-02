@@ -9,6 +9,7 @@ mod chart_series;
 mod chart_widget;
 mod chrome;
 mod custom_range;
+mod dev_actions;
 mod developer;
 mod drawing_actions;
 mod drawings;
@@ -29,6 +30,8 @@ mod tables;
 #[cfg(test)]
 mod tests;
 mod theme;
+mod theme_editor;
+mod theme_settings;
 mod topbar;
 mod updates;
 mod watch_panel;
@@ -54,7 +57,7 @@ use self::settings::{open_settings, section_label};
 use self::state as ui_state;
 use self::table_tab::*;
 use self::tables::*;
-use self::theme::{app_icon_name, install_css};
+use self::theme::app_icon_name;
 use self::topbar::Topbar;
 use self::updates::*;
 use self::watch_panel::WatchPanelParts;
@@ -142,10 +145,11 @@ pub fn run(options: GuiOptions) -> Result<(), Error> {
 }
 
 fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
-    if let Some(settings) = gtk4::Settings::default() {
-        settings.set_gtk_application_prefer_dark_theme(true);
-    }
     gtk4::Window::set_default_icon_name("markets.alphacanvas.AlpaCanvas");
+
+    let ui_state = ui_state::load(&resolve);
+    let initial_theme = theme::load(&resolve, &ui_state.theme);
+    theme::install(&initial_theme, ui_state.text_scale);
 
     let borderless = chrome::borderless();
     let window = ApplicationWindow::builder()
@@ -158,14 +162,13 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     window.set_decorated(!borderless);
     window.add_css_class("app-window");
 
-    let ui_state = ui_state::load(&resolve);
-    install_css(ui_state.text_scale);
     let initial_symbol = ui_state.selected.clone();
     let initial_timeframe = ui_state.timeframe;
     let initial_view = ui_state.view;
     let initial_range = ui_state.equity_range;
 
     let login_options = resolve.clone();
+    let dev_options = resolve.clone();
     let assets = AssetCache::discover()
         .load()
         .map(|cached| cached.assets)
@@ -235,6 +238,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         equity_percent_view: ui_state.equity_percent_view,
         equity_benchmark: ui_state.equity_benchmark,
         keybinds: ui_state.keybinds.clone(),
+        theme: ui_state.theme.clone(),
         equity: None,
         benchmark: None,
         benchmark_loading: false,
@@ -243,6 +247,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         equity_error: None,
         equity_hover: None,
     }));
+
+    dev_actions::install(app, &window, &state, &dev_options);
 
     {
         let commands = state.borrow().commands.clone();

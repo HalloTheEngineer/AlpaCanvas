@@ -3,6 +3,7 @@
 use super::chart_series::{refresh_key, series};
 use super::watchlist::sync_watchlist;
 use super::*;
+use crate::gui::theme;
 use chrono::Utc;
 
 pub(crate) fn apply_watch_quote(
@@ -126,9 +127,9 @@ pub(crate) fn change_markup(daily: Option<Decimal>, extended: Option<Decimal>) -
 
 fn change_span(value: Decimal, brackets: bool) -> String {
     let color = if value >= Decimal::ZERO {
-        "#34d399"
+        theme::up_hex()
     } else {
-        "#f87171"
+        theme::down_hex()
     };
     let sign = if value >= Decimal::ZERO { "+" } else { "" };
     if brackets {
@@ -155,11 +156,15 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
                 ui.warning.set_visible(true);
             }
             if live {
-                ui.badge
-                    .set_markup("<span foreground=\"#f87171\" weight=\"bold\">LIVE</span>");
+                ui.badge.set_markup(&format!(
+                    "<span foreground=\"{}\" weight=\"bold\">LIVE</span>",
+                    theme::down_hex()
+                ));
             } else {
-                ui.badge
-                    .set_markup("<span foreground=\"#34d399\" weight=\"bold\">PAPER</span>");
+                ui.badge.set_markup(&format!(
+                    "<span foreground=\"{}\" weight=\"bold\">PAPER</span>",
+                    theme::up_hex()
+                ));
             }
             ui.subtitle.set_text(&format!("{mode} · {source}"));
             let (view, range, reporting, benchmark) = {
@@ -516,7 +521,8 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
             };
             if current {
                 ui.status.set_markup(&format!(
-                    "<span foreground=\"#f87171\">{}</span>",
+                    "<span foreground=\"{}\">{}</span>",
+                    theme::down_hex(),
                     glib::markup_escape_text(&message)
                 ));
                 ui.not_found.set_markup(&format!(
@@ -554,7 +560,8 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
         }
         Update::Error(message) => {
             ui.status.set_markup(&format!(
-                "<span foreground=\"#f87171\">{}</span>",
+                "<span foreground=\"{}\">{}</span>",
+                theme::down_hex(),
                 glib::markup_escape_text(&message)
             ));
         }
@@ -601,9 +608,9 @@ pub(crate) fn update_snapshot(ui: &Ui, snapshot: &Snapshot) {
         ui.buying_power.set_text(&money(account.buying_power));
         let pl = account.day_pl();
         let color = if pl.unwrap_or_default() >= Decimal::ZERO {
-            "#34d399"
+            theme::up_hex()
         } else {
-            "#f87171"
+            theme::down_hex()
         };
         ui.day_pl.set_markup(&format!(
             "<span foreground=\"{color}\">{}</span>",
@@ -650,33 +657,33 @@ pub(crate) fn set_connection(
     let (text, color, tooltip) = match status {
         StreamState::Connecting => (
             "● connecting · WebSocket".to_string(),
-            "#e0a030",
+            theme::warning_hex(),
             format!("Connecting to the {market} market-data stream"),
         ),
         StreamState::Live => (
             "● live · WebSocket".to_string(),
-            "#26a69a",
+            theme::order_filled_hex(),
             format!(
                 "{market} data streams over the Alpaca WebSocket. Account and positions poll every {account_secs}s."
             ),
         ),
         StreamState::RestOnly => (
             format!("● polling · {refresh_secs}s"),
-            "#e0a030",
+            theme::warning_hex(),
             format!(
                 "No WebSocket for {market}. Chart REST polling every {refresh_secs}s; account and positions every {account_secs}s."
             ),
         ),
         StreamState::Reconnecting { attempt, delay_ms } => (
             "● reconnecting · WebSocket".to_string(),
-            "#e0a030",
+            theme::warning_hex(),
             format!(
                 "Reconnecting the {market} stream (attempt {attempt}) in {delay_ms}ms. REST polling continues."
             ),
         ),
         StreamState::Offline(message) => (
             format!("● polling · {refresh_secs}s"),
-            "#f87171",
+            theme::down_hex(),
             format!(
                 "WebSocket unavailable for {market}: {message}. Chart REST polling every {refresh_secs}s; account and positions every {account_secs}s."
             ),

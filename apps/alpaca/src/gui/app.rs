@@ -131,6 +131,7 @@ pub struct AppState {
     pub equity_percent_view: bool,
     pub equity_benchmark: bool,
     pub keybinds: crate::gui::keybinds::Keybinds,
+    pub theme: String,
     pub equity: Option<PortfolioHistory>,
     pub benchmark: Option<BenchmarkSeries>,
     pub benchmark_loading: bool,

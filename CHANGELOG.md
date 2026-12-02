@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.22.0 — 2026-12-02
+
+### Added
+
+- Theme system with built-in dark, light, and high-contrast palettes plus
+  Catppuccin (Mocha, Macchiato, Frappé, Latte), Atom One Dark/Light, Nord,
+  Dracula, Tokyo Night, Solarized Dark/Light, and Gruvbox Dark presets.
+- **Settings → Appearance** theme picker with New custom, Edit, Import, and
+  Export actions.
+- Custom color editor covering all 41 semantic tokens, grouped by purpose,
+  with color buttons, hex values, per-token reset, reset-all, and live preview.
+- TOML theme files with validated hex colors and token names, stored under
+  the config directory and exported with every token filled in.
+- Selected theme persisted in `ui.toml`; custom themes use
+  `custom:<slug>` IDs.
+- Opt-in developer D-Bus actions for scripted UI verification.
+
+### Changed
+
+- GTK chrome, tables, watchlists, charts, equity views, drawings defaults, and
+  series colors now resolve through semantic theme tokens; structural CSS is
+  generated from the active palette.
+- Light themes switch GTK's preferred appearance so menus, dialogs, and file
+  choosers match the canvas.
+- Text-size changes reinstall the active theme instead of falling back to a
+  built-in palette.
+
+### Fixed
+
+- Cancel, Escape, and closing the theme editor restore the previous palette;
+  saving keeps the new one.
+- Theme export uses the selected built-in or preset palette rather than a
+  dark fallback.
+
 ## 0.21.0 — 2026-12-01
 
 ### Added

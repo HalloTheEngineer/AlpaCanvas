@@ -37,6 +37,7 @@ pub(crate) fn persist(options: &ResolveOptions, state: &Rc<RefCell<AppState>>) {
             benchmark: state.equity_benchmark,
         },
         &state.keybinds,
+        &state.theme,
     ) {
         tracing::warn!(%error, "saving desktop state failed");
     }

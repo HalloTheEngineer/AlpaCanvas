@@ -160,10 +160,10 @@ pub(crate) fn drawing_color(kind: DrawingKind, style: DrawingStyle) -> (f64, f64
         .color
         .and_then(|index| drawings::PALETTE_RGB.get(usize::from(index)).copied())
         .unwrap_or(match kind {
-            DrawingKind::Horizontal => DRAW_HORIZONTAL,
-            DrawingKind::Trend => DRAW_TREND,
-            DrawingKind::Rectangle => DRAW_RECTANGLE,
-            DrawingKind::Fibonacci => DRAW_FIBONACCI,
+            DrawingKind::Horizontal => draw_horizontal(),
+            DrawingKind::Trend => draw_trend(),
+            DrawingKind::Rectangle => draw_rectangle(),
+            DrawingKind::Fibonacci => draw_fibonacci(),
         })
 }
 

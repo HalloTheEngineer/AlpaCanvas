@@ -1,9 +1,9 @@
 [workspace]
 resolver = "2"
-members = ["crates/domain", "crates/alpaca", "crates/chart", "apps/alpaca"]
+members = ["crates/domain", "crates/alpaca", "crates/chart", "crates/theme", "apps/alpaca"]
 
 [workspace.package]
-version = "0.21.0"
+version = "0.22.0"
 edition = "2021"
 license = "MIT"
 rust-version = "1.89"
@@ -16,6 +16,7 @@ gtk4 = { version = "0.10", features = ["v4_6"] }
 pangocairo = "0.21"
 async-channel = "2"
 alpa-chart = { path = "crates/chart" }
+alpa-theme = { path = "crates/theme" }
 clap = { version = "4", features = ["derive", "env"] }
 dirs = "6"
 futures-util = "0.3"

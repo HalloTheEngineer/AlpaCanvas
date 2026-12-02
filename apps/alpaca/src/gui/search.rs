@@ -2,6 +2,7 @@
 
 use super::watchlist::{activate_symbol, watchlist_union};
 use super::*;
+use crate::gui::theme;
 
 pub(crate) const SYMBOL_CATALOG: &[&str] = &[
     "AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "GOOG", "META", "TSLA", "AMD", "NFLX", "AVGO", "ORCL",
@@ -50,7 +51,8 @@ impl SearchHit {
             format!("<b>{symbol}</b>")
         } else {
             format!(
-                "<b>{symbol}</b>  <span foreground=\"#8a94a6\">·  {}</span>",
+                "<b>{symbol}</b>  <span foreground=\"{}\">·  {}</span>",
+                theme::muted_hex(),
                 glib::markup_escape_text(&name)
             )
         }

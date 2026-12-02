@@ -15,6 +15,7 @@
       <li>Live trades and one-minute bars over WebSocket</li>
       <li>Account equity, day P&amp;L, buying power, and market clock</li>
       <li>API-key or paper OAuth sign-in</li>
+      <li>Themes with community presets and a custom color editor</li>
       <li>End-to-end access verification with <code>alpa verify</code></li>
     </ul>
   </description>
@@ -27,6 +28,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.22.0" date="2026-12-02">
+      <description>
+        <p>Add a theme system with built-in palettes, twelve community presets, and a custom color editor covering every semantic token.</p>
+      </description>
+    </release>
     <release version="0.21.0" date="2026-12-01">
       <description>
         <p>Add remappable keyboard shortcuts with a settings editor, key capture, conflict detection, focus-aware dispatch, per-action reset, and persistent bindings in ui.toml.</p>

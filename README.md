@@ -3,7 +3,7 @@
 A native Alpaca trading dashboard built as a headless core plus thin shells.
 Linux-first, Rust, GTK4, no webview.
 
-**Status: v0.21.0.** Read-only by construction — there is no order-submission code
+**Status: v0.22.0.** Read-only by construction — there is no order-submission code
 in this workspace. Authentication (API keys or paper OAuth), REST reads,
 websocket smoke tests, a native candlestick chart, desktop sign-in, and an
 end-to-end access check are implemented.
@@ -37,8 +37,8 @@ Prebuilt Linux tarballs are published on
 
 ```bash
 # download both files from the release first
-sha256sum -c alpacanvas-0.21.0-x86_64-linux.tar.gz.sha256
-tar -xzf alpacanvas-0.21.0-x86_64-linux.tar.gz
+sha256sum -c alpacanvas-0.22.0-x86_64-linux.tar.gz.sha256
+tar -xzf alpacanvas-0.22.0-x86_64-linux.tar.gz
 cd alpacanvas
 ./install.sh
 alpa
@@ -141,12 +141,16 @@ On a headless machine, bare `alpa` prints the command list instead.
   `Ctrl+E` toggle Chart/Equity, `Ctrl+R` or `F5` refresh, `Ctrl+,` or
   `F1` settings, and `Ctrl+Shift+D` developer panel
   (see [`docs/keybinds.md`](docs/keybinds.md))
+- Built-in themes, twelve community presets (Catppuccin, Atom One, Nord,
+  Dracula, Tokyo Night, Solarized, Gruvbox), and a custom color editor with
+  per-token colors, live preview, import/export, and safe TOML validation
+  (see [`docs/themes.md`](docs/themes.md))
 - Developer network panel with live HTTP and WebSocket events, sanitized
   payload previews, latency/throughput counters, filters, pause/clear, and
   JSONL export (see [`docs/developer-panel.md`](docs/developer-panel.md))
 - Settings dialog for the market-data feed (IEX/SIP), chart refresh, account
-  refresh, watchlist quote fallback cadence, keybinds, and clearing the bar and
-  account-equity caches
+  refresh, watchlist quote fallback cadence, appearance and themes, keybinds,
+  and clearing the bar and account-equity caches
 - Account equity view with 1D / 1W / 1M / 3M / 1Y / ALL ranges, custom
   start/end dates, crosshair detail, range P&L, and an account-scoped on-disk
   cache (see [`docs/equity.md`](docs/equity.md))
@@ -268,15 +272,18 @@ exercises authentication failures.
   `alpa cache equity path|stats|clear` or the settings dialog.
 - Watchlists, the selected symbol, timeframe, feed, chart/account/quote
   polling cadences, chart auto-scale and extended-hours preferences, chart
-  view, equity range, custom dates, cashflow-adjustment toggle, and equity
-  extended-hours toggle are stored in `~/.config/alpa/ui.toml` (non-secret,
-  `0600`).
+  view, equity range, custom dates, cashflow-adjustment toggle, equity
+  extended-hours toggle, text size, keybinds, and the selected theme are
+  stored in `~/.config/alpa/ui.toml` (non-secret, `0600`). Custom themes live
+  in `~/.config/alpa/themes/`.
 
 See [`docs/auth.md`](docs/auth.md) for the auth design and
 [`docs/oauth.md`](docs/oauth.md) for OAuth setup, limits, and troubleshooting.
 
 See [`CHANGELOG.md`](CHANGELOG.md) for user-facing changes and
-[`docs/releasing.md`](docs/releasing.md) for the release process.
+[`docs/releasing.md`](docs/releasing.md) for the release process. Scripted UI
+checks can use the opt-in developer actions described in
+[`docs/dev-actions.md`](docs/dev-actions.md).
 
 ## Notes
 

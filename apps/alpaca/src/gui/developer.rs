@@ -1,6 +1,7 @@
 //! Developer network-analysis window.
 
 use super::*;
+use crate::gui::theme;
 use alpa_client::{NetworkDirection, NetworkEvent, NetworkSnapshot, NetworkSource};
 use std::cell::Cell as StdCell2;
 
@@ -410,7 +411,8 @@ fn event_row(event: &NetworkEvent, text: String, error: bool) -> ListBoxRow {
     label.set_margin_end(8);
     if error {
         label.set_markup(&format!(
-            "<span foreground=\"#f87171\">{}</span>",
+            "<span foreground=\"{}\">{}</span>",
+            theme::down_hex(),
             glib::markup_escape_text(&text)
         ));
     }

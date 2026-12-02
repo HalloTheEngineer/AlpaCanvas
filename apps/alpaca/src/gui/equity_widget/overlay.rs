@@ -58,7 +58,7 @@ pub(crate) fn draw_measure(
         },
         end_index.abs_diff(start_index) + 1,
     );
-    let color = if summary.up { UP } else { DOWN };
+    let color = if summary.up { up() } else { down() };
     let alpha = if preview { 0.05 } else { 0.09 };
 
     let _ = cr.save();
@@ -89,7 +89,7 @@ pub(crate) fn draw_measure(
         set_color(cr, color);
         let _ = cr.fill();
         cr.arc(x, y, 1.5, 0.0, std::f64::consts::TAU);
-        set_color(cr, BG);
+        set_color(cr, bg());
         let _ = cr.fill();
     }
     let _ = cr.restore();
@@ -148,7 +148,7 @@ pub(crate) fn draw_measure(
         box_x + 10.0,
         box_y + 29.0,
         &line_two,
-        TEXT,
+        text(),
         10,
         Align::Left,
     );
@@ -157,7 +157,7 @@ pub(crate) fn draw_measure(
         box_x + 10.0,
         box_y + 44.0,
         &line_three,
-        DIM,
+        dim(),
         10,
         Align::Left,
     );
@@ -191,7 +191,7 @@ pub(crate) fn draw_crosshair(
         layout.plot.y,
         point.x,
         layout.plot.bottom(),
-        CROSS,
+        cross(),
         1.0,
     );
     line(
@@ -200,7 +200,7 @@ pub(crate) fn draw_crosshair(
         point.y,
         layout.plot.right(),
         point.y,
-        CROSS,
+        cross(),
         1.0,
     );
     cr.set_dash(&[], 0.0);
@@ -213,7 +213,7 @@ pub(crate) fn draw_crosshair(
         point.y,
         &point_label,
         (0.16, 0.18, 0.22),
-        TEXT,
+        text(),
     );
 
     let time_label = equity_detailed_time_label(point.time, daily);
@@ -235,7 +235,7 @@ pub(crate) fn draw_crosshair(
         tag_x + tag_width / 2.0,
         layout.plot.bottom() + 12.0,
         &time_label,
-        TEXT,
+        text(),
         10,
         Align::Center,
     );
@@ -272,7 +272,7 @@ pub(crate) fn draw_crosshair(
             w: box_width,
             h: box_height,
         },
-        GRID,
+        grid(),
         1.0,
     );
     painter.text(
@@ -280,7 +280,7 @@ pub(crate) fn draw_crosshair(
         layout.plot.x + 18.0,
         layout.plot.y + 17.0,
         &line_one,
-        TEXT,
+        text(),
         10,
         Align::Left,
     );
