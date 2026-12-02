@@ -3,7 +3,7 @@
 A native Alpaca trading dashboard built as a headless core plus thin shells.
 Linux-first, Rust, GTK4, no webview.
 
-**Status: v0.22.0.** Read-only by construction — there is no order-submission code
+**Status: v0.23.0.** Read-only by construction — there is no order-submission code
 in this workspace. Authentication (API keys or paper OAuth), REST reads,
 websocket smoke tests, a native candlestick chart, desktop sign-in, and an
 end-to-end access check are implemented.
@@ -17,6 +17,7 @@ end-to-end access check are implemented.
 | `crates/domain` | Market/account types. Decimal money, no I/O. |
 | `crates/alpaca` | Auth resolution, secret storage, REST + websocket clients. |
 | `crates/chart` | Pure chart geometry: scales, candles, ticks, hit-testing. |
+| `crates/indicators` | Pure indicator math: nine families, warm-up, incremental state. |
 | `apps/alpaca` | `alpa` binary: CLI commands and the GTK4 desktop shell. |
 
 See [`docs/architecture.md`](docs/architecture.md) for the module map, data
@@ -37,8 +38,8 @@ Prebuilt Linux tarballs are published on
 
 ```bash
 # download both files from the release first
-sha256sum -c alpacanvas-0.22.0-x86_64-linux.tar.gz.sha256
-tar -xzf alpacanvas-0.22.0-x86_64-linux.tar.gz
+sha256sum -c alpacanvas-0.23.0-x86_64-linux.tar.gz.sha256
+tar -xzf alpacanvas-0.23.0-x86_64-linux.tar.gz
 cd alpacanvas
 ./install.sh
 alpa
@@ -172,6 +173,10 @@ On a headless machine, bare `alpa` prints the command list instead.
 - Symbol search loads a chart without changing any watchlist; add it with the
   list's **+** button
 - Candlesticks and volume for 1Min / 5Min / 15Min / 1Hour / 1Day
+- Nine native indicators — SMA, EMA, WMA, VWAP, RSI, MACD, Bollinger Bands,
+  ATR, and volume MA — with price overlays, up to four fixed stacked panes,
+  per-instance color and width, live updates, and persistence in `ui.toml`
+  (see [`docs/indicators.md`](docs/indicators.md))
 - Crosshair with OHLCV readout and price/time tags
 - Scroll to zoom, drag to pan, `F` to fit all loaded bars. The **Auto**
   button turns off automatic Y scaling; drag the right-hand price axis to

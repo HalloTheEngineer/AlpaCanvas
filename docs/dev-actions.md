@@ -36,6 +36,15 @@ method: org.gtk.Actions.Activate
 | `dev-import-theme` | file path | Import a theme file |
 | `dev-export-theme` | file path | Export the selected theme |
 | `dev-export-active` | file path | Export the currently installed theme |
+| `dev-open-indicators` | none | Open the indicator manager |
+| `dev-add-indicator` | indicator ID | Add that indicator with its family defaults |
+| `dev-clear-indicators` | none | Remove every indicator and persist `ui.toml` |
+| `dev-set-hover` | `x,y` or `none` | Place or clear the chart crosshair |
+| `dev-set-extended` | `on` or `off` | Toggle the chart **Ext** preference and persist it |
+
+Indicator IDs are `sma`, `ema`, `wma`, `vwap`, `bollinger`, `rsi`,
+`macd`, `atr`, and `volume-ma`. Adding a separate-pane indicator when four
+panes are already visible is rejected.
 
 ## Example
 

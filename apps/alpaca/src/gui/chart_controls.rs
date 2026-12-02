@@ -610,6 +610,19 @@ pub(super) fn build_chart_controls(
         });
     }
 
+    let indicators_button = Button::from_icon_name("view-statistics-symbolic");
+    indicators_button.add_css_class("flat");
+    indicators_button.add_css_class("tf");
+    indicators_button.set_tooltip_text(Some("Chart indicators"));
+    {
+        let window = window.clone();
+        let st = state.clone();
+        let options = options.clone();
+        indicators_button.connect_clicked(move |_| {
+            super::indicators_ui::open(&window, &st, &options);
+        });
+    }
+
     let price_controls = gtk4::Box::new(Orientation::Horizontal, 6);
     price_controls.append(&symbol_label);
     price_controls.append(&tf_box);
@@ -617,6 +630,7 @@ pub(super) fn build_chart_controls(
     price_controls.append(&positions_button);
     price_controls.append(&auto_scale);
     price_controls.append(&extended_hours);
+    price_controls.append(&indicators_button);
 
     let equity_controls = gtk4::Box::new(Orientation::Horizontal, 6);
     equity_controls.append(&equity_label);

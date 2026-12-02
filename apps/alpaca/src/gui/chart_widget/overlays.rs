@@ -1,6 +1,8 @@
 //! Drawings, position levels, measure, and crosshair overlays.
 
 use super::*;
+use crate::gui::theme;
+use alpa_theme::Token;
 
 pub(crate) fn draw_drawings(
     cr: &cairo::Context,
@@ -266,7 +268,7 @@ pub(crate) fn draw_drawing_badge(
         w: box_width,
         h: 18.0,
     };
-    fill(cr, rect, (0.075, 0.086, 0.110));
+    fill(cr, rect, theme::rgb(Token::Panel2));
     stroke(cr, rect, drawing_color(kind, DrawingStyle::default()), 1.0);
     painter.text(
         cr,
@@ -407,7 +409,7 @@ pub(crate) fn draw_measure(
         w: box_width,
         h: box_height,
     };
-    fill(cr, label_box, (0.075, 0.086, 0.110));
+    fill(cr, label_box, theme::rgb(Token::Panel2));
     stroke(cr, label_box, color, 1.0);
     painter.text(
         cr,
@@ -449,6 +451,8 @@ pub(crate) fn draw_crosshair(
     state: &AppState,
     mouse_x: f64,
     mouse_y: f64,
+    bottom: f64,
+    legend_offset: f64,
 ) {
     let Some(candle) = layout.candles.get(index) else {
         return;
@@ -456,37 +460,40 @@ pub(crate) fn draw_crosshair(
     let Some(bar) = bars.get(index) else {
         return;
     };
-
     cr.set_dash(&[3.0, 4.0], 0.0);
     line(
         cr,
         candle.center_x,
         layout.plot.y,
         candle.center_x,
-        layout.volume.bottom(),
+        bottom,
         cross(),
         1.0,
     );
-    line(
-        cr,
-        layout.plot.x,
-        mouse_y,
-        layout.plot.right(),
-        mouse_y,
-        cross(),
-        1.0,
-    );
+    if layout.plot.contains(mouse_x, mouse_y) {
+        line(
+            cr,
+            layout.plot.x,
+            mouse_y,
+            layout.plot.right(),
+            mouse_y,
+            cross(),
+            1.0,
+        );
+    }
     cr.set_dash(&[], 0.0);
 
-    tag(
-        cr,
-        painter,
-        layout.plot.right() + 2.0,
-        mouse_y,
-        &format_price(layout.y_to_price(mouse_y)),
-        (0.16, 0.18, 0.22),
-        text(),
-    );
+    if layout.plot.contains(mouse_x, mouse_y) {
+        tag(
+            cr,
+            painter,
+            layout.plot.right() + 2.0,
+            mouse_y,
+            &format_price(layout.y_to_price(mouse_y)),
+            theme::rgb(Token::Panel2),
+            text(),
+        );
+    }
 
     let time_label = alpa_chart::detailed_time_label(bar.time, state.timeframe);
     let (time_width, _) = painter.measure(&time_label, 10);
@@ -501,7 +508,7 @@ pub(crate) fn draw_crosshair(
             w: tag_width,
             h: 18.0,
         },
-        (0.16, 0.18, 0.22),
+        theme::rgb(Token::Panel2),
     );
     painter.text(
         cr,
@@ -526,21 +533,23 @@ pub(crate) fn draw_crosshair(
     let (w2, _) = painter.measure(&line_two, 10);
     let box_width = f64::from(w1.max(w2)) + 22.0;
     let box_height = 40.0;
+    let box_y = (layout.plot.y + 6.0 + legend_offset)
+        .min((layout.plot.bottom() - box_height - 4.0).max(layout.plot.y + 6.0));
     fill(
         cr,
         Rect {
             x: layout.plot.x + 8.0,
-            y: layout.plot.y + 6.0,
+            y: box_y,
             w: box_width,
             h: box_height,
         },
-        (0.075, 0.086, 0.110),
+        theme::rgb(Token::Panel2),
     );
     stroke(
         cr,
         Rect {
             x: layout.plot.x + 8.0,
-            y: layout.plot.y + 6.0,
+            y: box_y,
             w: box_width,
             h: box_height,
         },
@@ -550,7 +559,7 @@ pub(crate) fn draw_crosshair(
     painter.text(
         cr,
         layout.plot.x + 18.0,
-        layout.plot.y + 17.0,
+        box_y + 11.0,
         &line_one,
         text(),
         10,
@@ -559,7 +568,7 @@ pub(crate) fn draw_crosshair(
     painter.text(
         cr,
         layout.plot.x + 18.0,
-        layout.plot.y + 33.0,
+        box_y + 27.0,
         &line_two,
         text(),
         10,

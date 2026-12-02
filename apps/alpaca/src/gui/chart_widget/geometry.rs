@@ -40,16 +40,30 @@ pub(crate) fn pan_price_range(range: (f64, f64), dy: f64, plot_height: f64) -> O
     Some((lo + shift, hi + shift))
 }
 
+pub(crate) fn visible_pane_count(state: &AppState) -> usize {
+    state
+        .indicators
+        .iter()
+        .filter(|config| config.visible && config.pane() == alpa_indicators::Pane::Separate)
+        .count()
+        .min(alpa_chart::panes::MAX_PANES)
+}
+
+pub(crate) fn pane_stack_for(state: &AppState, width: f64, height: f64) -> alpa_chart::PaneStack {
+    alpa_chart::pane_stack(width, height, visible_pane_count(state))
+}
+
 pub(crate) fn layout_for(state: &AppState, bars: &[Bar], width: f64, height: f64) -> ChartLayout {
     let range = if state.auto_scale {
         None
     } else {
         state.price_range
     };
+    let stack = pane_stack_for(state, width, height);
     alpa_chart::layout_with_range_sessions(
         bars,
         width,
-        height,
+        stack.layout_height,
         state.timeframe,
         range,
         !Market::from_symbol(&state.selected).is_crypto(),

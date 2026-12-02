@@ -6,6 +6,7 @@
 //! synthetic pointer input.
 
 use super::*;
+use alpa_indicators::{IndicatorConfig, IndicatorKind};
 use alpa_theme::{Color, Token};
 use std::path::Path;
 
@@ -142,6 +143,83 @@ pub(crate) fn install(
             }
             Err(error) => tracing::warn!(%error, "active theme export failed"),
         }
+    });
+    simple_action(app, "dev-open-indicators", || {
+        with_handles(|handles| {
+            indicators_ui::open(&handles.window, &handles.state, &handles.options)
+        });
+    });
+    string_action(app, "dev-add-indicator", |value| {
+        let Some(kind) = IndicatorKind::from_id(value.trim()) else {
+            tracing::warn!(%value, "unknown indicator kind");
+            return;
+        };
+        with_handles(|handles| {
+            if kind.pane() == alpa_indicators::Pane::Separate {
+                let used = handles
+                    .state
+                    .borrow()
+                    .indicators
+                    .iter()
+                    .filter(|config| {
+                        config.visible && config.pane() == alpa_indicators::Pane::Separate
+                    })
+                    .count();
+                if used >= alpa_indicators::MAX_PANE_INDICATORS {
+                    tracing::warn!("separate pane limit reached");
+                    return;
+                }
+            }
+            let mut config = IndicatorConfig {
+                id: String::new(),
+                ..kind.default_config()
+            };
+            config.color = None;
+            let mut used = std::collections::BTreeSet::new();
+            for existing in &handles.state.borrow().indicators {
+                used.insert(existing.id.clone());
+            }
+            config.ensure_id(&mut used);
+            handles.state.borrow_mut().indicators.push(config);
+            persist(&handles.options, &handles.state);
+            theme::queue_redraw();
+        });
+    });
+    simple_action(app, "dev-clear-indicators", || {
+        with_handles(|handles| {
+            handles.state.borrow_mut().indicators.clear();
+            persist(&handles.options, &handles.state);
+            theme::queue_redraw();
+        });
+    });
+    string_action(app, "dev-set-extended", |value| {
+        let on = !matches!(value.trim(), "off" | "false" | "0");
+        with_handles(|handles| {
+            {
+                let mut state = handles.state.borrow_mut();
+                if state.chart_extended_hours == on {
+                    return;
+                }
+                state.chart_extended_hours = on;
+                state.offset = 0;
+                super::chart_series::rebuild(&mut state);
+            }
+            persist(&handles.options, &handles.state);
+            theme::queue_redraw();
+        });
+    });
+    string_action(app, "dev-set-hover", |value| {
+        let hover = if value.trim() == "none" {
+            None
+        } else {
+            value
+                .split_once(',')
+                .and_then(|(x, y)| Some((x.trim().parse().ok()?, y.trim().parse().ok()?)))
+        };
+        with_handles(|handles| {
+            handles.state.borrow_mut().hover = hover;
+            theme::queue_redraw();
+        });
     });
     simple_action(app, "dev-close-settings", || {
         SETTINGS.with(|slot| {

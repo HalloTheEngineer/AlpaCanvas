@@ -11,13 +11,14 @@ path = "src/main.rs"
 
 [features]
 default = ["gui"]
-gui = ["dep:gtk4", "dep:pangocairo", "dep:alpa-chart", "dep:alpa-theme", "dep:async-channel"]
+gui = ["dep:gtk4", "dep:pangocairo", "dep:alpa-chart", "dep:alpa-theme", "dep:alpa-indicators", "dep:async-channel"]
 
 [dependencies]
 alpa-client = { path = "../../crates/alpaca" }
 alpa-domain = { path = "../../crates/domain" }
 alpa-chart = { workspace = true, optional = true }
 alpa-theme = { workspace = true, optional = true }
+alpa-indicators = { workspace = true, optional = true }
 async-channel = { workspace = true, optional = true }
 dirs.workspace = true
 reqwest.workspace = true

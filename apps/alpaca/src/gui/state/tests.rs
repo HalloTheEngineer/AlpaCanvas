@@ -50,6 +50,7 @@ fn round_trips_watchlist_selection_and_timeframe() {
         },
         &Keybinds::default(),
         "dark",
+        &[],
     )
     .unwrap();
 
@@ -106,6 +107,7 @@ fn round_trips_multiple_named_watchlists() {
         EquityViewPrefs::default(),
         &Keybinds::default(),
         "dark",
+        &[],
     )
     .unwrap();
     let raw = std::fs::read_to_string(dir.path().join("ui.toml")).unwrap();
@@ -162,6 +164,7 @@ fn round_trips_custom_keybinds() {
         EquityViewPrefs::default(),
         &keybinds,
         "catppuccin-mocha",
+        &[],
     )
     .unwrap();
     let state = load(&options);
@@ -214,6 +217,7 @@ fn empty_and_duplicate_list_names_are_dropped() {
         EquityViewPrefs::default(),
         &Keybinds::default(),
         "dark",
+        &[],
     )
     .unwrap();
     let state = load(&options);
@@ -256,6 +260,7 @@ fn invalid_and_duplicate_symbols_are_dropped() {
         EquityViewPrefs::default(),
         &Keybinds::default(),
         "dark",
+        &[],
     )
     .unwrap();
     let state = load(&options);
@@ -285,6 +290,7 @@ fn legacy_crypto_dash_symbols_are_normalized() {
         EquityViewPrefs::default(),
         &Keybinds::default(),
         "dark",
+        &[],
     )
     .unwrap();
     let state = load(&options);
@@ -318,6 +324,7 @@ fn selection_outside_watchlists_is_preserved() {
         EquityViewPrefs::default(),
         &Keybinds::default(),
         "dark",
+        &[],
     )
     .unwrap();
     let state = load(&options);
@@ -347,6 +354,7 @@ fn invalid_selection_falls_back_to_first_symbol() {
         EquityViewPrefs::default(),
         &Keybinds::default(),
         "dark",
+        &[],
     )
     .unwrap();
     let state = load(&options);
@@ -376,6 +384,7 @@ fn unsupported_timeframe_falls_back_to_default() {
         EquityViewPrefs::default(),
         &Keybinds::default(),
         "dark",
+        &[],
     )
     .unwrap();
     let state = load(&options);
@@ -456,6 +465,7 @@ fn state_file_is_owner_only() {
         EquityViewPrefs::default(),
         &Keybinds::default(),
         "dark",
+        &[],
     )
     .unwrap();
     let mode = std::fs::metadata(dir.path().join("ui.toml"))
@@ -464,4 +474,56 @@ fn state_file_is_owner_only() {
         .mode()
         & 0o777;
     assert_eq!(mode, 0o600);
+}
+
+#[test]
+fn round_trips_indicator_configs_and_skips_invalid_entries() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = options(dir.path());
+    let indicator = IndicatorConfig {
+        id: "ema-21".to_string(),
+        params: alpa_indicators::IndicatorParams::Ema { period: 21 },
+        label: None,
+        color: Some("#89b4fa".to_string()),
+        width: 2.0,
+        visible: true,
+    };
+    save(
+        &options,
+        &[list("Main", &["SPY"])],
+        "SPY",
+        Timeframe::Min5,
+        Feed::Iex,
+        30,
+        10,
+        60,
+        true,
+        true,
+        ChartView::Chart,
+        EquityRange::preset(PortfolioRange::Month),
+        false,
+        false,
+        100,
+        EquityViewPrefs::default(),
+        &Keybinds::default(),
+        "dark",
+        std::slice::from_ref(&indicator),
+    )
+    .unwrap();
+    let state = load(&options);
+    assert_eq!(state.indicators, vec![indicator]);
+
+    let mut raw = std::fs::read_to_string(dir.path().join("ui.toml")).unwrap();
+    raw.push_str(
+        r#"
+[[indicators]]
+id = "broken"
+kind = "rsi"
+period = 1
+"#,
+    );
+    std::fs::write(dir.path().join("ui.toml"), raw).unwrap();
+    let state = load(&options);
+    assert_eq!(state.indicators.len(), 1);
+    assert_eq!(state.indicators[0].id, "ema-21");
 }

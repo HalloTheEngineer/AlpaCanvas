@@ -1,7 +1,8 @@
 # Chart navigation and measuring
 
 The price chart and the equity chart share the same measure tool. The price
-chart also supports zooming and panning.
+chart also supports zooming and panning. Technical indicators and their stacked
+panes are covered in [`indicators.md`](indicators.md).
 
 ## Zoom and pan
 

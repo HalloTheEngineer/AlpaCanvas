@@ -1,0 +1,327 @@
+//! Indicator selection, parameters, and persisted configuration.
+
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+
+/// Where an indicator is drawn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pane {
+    /// Drawn on the price pane.
+    Overlay,
+    /// Drawn in its own pane below the price chart.
+    Separate,
+}
+
+/// The supported indicator families.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IndicatorKind {
+    Sma,
+    Ema,
+    Wma,
+    Vwap,
+    Rsi,
+    Macd,
+    Bollinger,
+    Atr,
+    VolumeMa,
+}
+
+impl IndicatorKind {
+    pub const ALL: [Self; 9] = [
+        Self::Sma,
+        Self::Ema,
+        Self::Wma,
+        Self::Vwap,
+        Self::Rsi,
+        Self::Macd,
+        Self::Bollinger,
+        Self::Atr,
+        Self::VolumeMa,
+    ];
+
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::Sma => "sma",
+            Self::Ema => "ema",
+            Self::Wma => "wma",
+            Self::Vwap => "vwap",
+            Self::Rsi => "rsi",
+            Self::Macd => "macd",
+            Self::Bollinger => "bollinger",
+            Self::Atr => "atr",
+            Self::VolumeMa => "volume-ma",
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Sma => "SMA",
+            Self::Ema => "EMA",
+            Self::Wma => "WMA",
+            Self::Vwap => "VWAP",
+            Self::Rsi => "RSI",
+            Self::Macd => "MACD",
+            Self::Bollinger => "Bollinger Bands",
+            Self::Atr => "ATR",
+            Self::VolumeMa => "Volume MA",
+        }
+    }
+
+    pub const fn pane(self) -> Pane {
+        match self {
+            Self::Sma | Self::Ema | Self::Wma | Self::Vwap | Self::Bollinger => Pane::Overlay,
+            Self::Rsi | Self::Macd | Self::Atr | Self::VolumeMa => Pane::Separate,
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.iter().copied().find(|kind| kind.id() == id)
+    }
+
+    /// A fresh configuration with the family defaults.
+    pub fn default_config(self) -> IndicatorConfig {
+        let params = match self {
+            Self::Sma => IndicatorParams::Sma { period: 20 },
+            Self::Ema => IndicatorParams::Ema { period: 21 },
+            Self::Wma => IndicatorParams::Wma { period: 20 },
+            Self::Vwap => IndicatorParams::Vwap,
+            Self::Rsi => IndicatorParams::Rsi { period: 14 },
+            Self::Macd => IndicatorParams::Macd {
+                fast: 12,
+                slow: 26,
+                signal: 9,
+            },
+            Self::Bollinger => IndicatorParams::Bollinger {
+                period: 20,
+                deviations: 2.0,
+            },
+            Self::Atr => IndicatorParams::Atr { period: 14 },
+            Self::VolumeMa => IndicatorParams::VolumeMa { period: 20 },
+        };
+        IndicatorConfig {
+            id: String::new(),
+            params,
+            label: None,
+            color: None,
+            width: 1.5,
+            visible: true,
+        }
+    }
+}
+
+/// Typed inputs for one indicator. The TOML shape is flat:
+/// `kind = "ema"` next to `period = 21`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum IndicatorParams {
+    Sma {
+        period: usize,
+    },
+    Ema {
+        period: usize,
+    },
+    Wma {
+        period: usize,
+    },
+    Vwap,
+    Rsi {
+        period: usize,
+    },
+    Macd {
+        fast: usize,
+        slow: usize,
+        signal: usize,
+    },
+    Bollinger {
+        period: usize,
+        deviations: f64,
+    },
+    Atr {
+        period: usize,
+    },
+    VolumeMa {
+        period: usize,
+    },
+}
+
+impl IndicatorParams {
+    pub fn kind(&self) -> IndicatorKind {
+        match self {
+            Self::Sma { .. } => IndicatorKind::Sma,
+            Self::Ema { .. } => IndicatorKind::Ema,
+            Self::Wma { .. } => IndicatorKind::Wma,
+            Self::Vwap => IndicatorKind::Vwap,
+            Self::Rsi { .. } => IndicatorKind::Rsi,
+            Self::Macd { .. } => IndicatorKind::Macd,
+            Self::Bollinger { .. } => IndicatorKind::Bollinger,
+            Self::Atr { .. } => IndicatorKind::Atr,
+            Self::VolumeMa { .. } => IndicatorKind::VolumeMa,
+        }
+    }
+
+    pub fn pane(&self) -> Pane {
+        self.kind().pane()
+    }
+
+    /// Short default name, including the period inputs.
+    pub fn default_label(&self) -> String {
+        match self {
+            Self::Sma { period } => format!("SMA {period}"),
+            Self::Ema { period } => format!("EMA {period}"),
+            Self::Wma { period } => format!("WMA {period}"),
+            Self::Vwap => "VWAP".to_string(),
+            Self::Rsi { period } => format!("RSI {period}"),
+            Self::Macd { fast, slow, signal } => format!("MACD {fast} {slow} {signal}"),
+            Self::Bollinger { period, deviations } => {
+                format!("BB {period} {}", trim_float(*deviations))
+            }
+            Self::Atr { period } => format!("ATR {period}"),
+            Self::VolumeMa { period } => format!("Volume MA {period}"),
+        }
+    }
+
+    pub fn slug(&self) -> String {
+        self.default_label().to_lowercase().replace([' ', '.'], "-")
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        match self {
+            Self::Sma { period }
+            | Self::Ema { period }
+            | Self::Wma { period }
+            | Self::Rsi { period }
+            | Self::Atr { period }
+            | Self::VolumeMa { period } => validate_period(*period),
+            Self::Vwap => Ok(()),
+            Self::Macd { fast, slow, signal } => {
+                validate_period(*fast)?;
+                validate_period(*slow)?;
+                validate_period(*signal)?;
+                if fast >= slow {
+                    return Err("MACD fast period must be shorter than slow".to_string());
+                }
+                Ok(())
+            }
+            Self::Bollinger { period, deviations } => {
+                validate_period(*period)?;
+                if !deviations.is_finite() || *deviations < 0.1 || *deviations > 10.0 {
+                    return Err("Bollinger deviations must be between 0.1 and 10".to_string());
+                }
+                Ok(())
+            }
+        }
+    }
+}
+
+fn validate_period(period: usize) -> Result<(), String> {
+    if !(2..=500).contains(&period) {
+        return Err("period must be between 2 and 500".to_string());
+    }
+    Ok(())
+}
+
+/// One configured indicator instance.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct IndicatorConfig {
+    #[serde(default)]
+    pub id: String,
+    #[serde(flatten)]
+    pub params: IndicatorParams,
+    #[serde(default)]
+    pub label: Option<String>,
+    #[serde(default)]
+    pub color: Option<String>,
+    #[serde(default = "default_width")]
+    pub width: f64,
+    #[serde(default = "default_visible")]
+    pub visible: bool,
+}
+
+fn default_width() -> f64 {
+    1.5
+}
+
+fn default_visible() -> bool {
+    true
+}
+
+impl IndicatorConfig {
+    pub fn label(&self) -> String {
+        self.label
+            .clone()
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or_else(|| self.params.default_label())
+    }
+
+    pub fn pane(&self) -> Pane {
+        self.params.pane()
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        self.params.validate()?;
+        if !self.width.is_finite() || !(0.5..=4.0).contains(&self.width) {
+            return Err("line width must be between 0.5 and 4".to_string());
+        }
+        if let Some(color) = &self.color {
+            if !valid_hex(color) {
+                return Err(format!("invalid color {color:?}"));
+            }
+        }
+        if self.label.as_deref().is_some_and(|value| value.len() > 60) {
+            return Err("indicator label is too long".to_string());
+        }
+        Ok(())
+    }
+
+    /// Fill a missing or duplicate ID with a slug derived from the label.
+    pub fn ensure_id(&mut self, used: &mut BTreeSet<String>) {
+        let mut base = if self.id.trim().is_empty() {
+            self.params.slug()
+        } else {
+            slug(&self.id)
+        };
+        if base.is_empty() {
+            base = self.params.kind().id().to_string();
+        }
+        let mut candidate = base.clone();
+        let mut suffix = 2;
+        while used.contains(&candidate) {
+            candidate = format!("{base}-{suffix}");
+            suffix += 1;
+        }
+        self.id = candidate.clone();
+        used.insert(candidate);
+    }
+}
+
+pub fn valid_hex(value: &str) -> bool {
+    let hex = value.strip_prefix('#').unwrap_or(value);
+    (hex.len() == 3 || hex.len() == 6) && hex.chars().all(|character| character.is_ascii_hexdigit())
+}
+
+fn slug(value: &str) -> String {
+    let mut output = String::new();
+    let mut dash = false;
+    for character in value.trim().chars().flat_map(char::to_lowercase) {
+        if character.is_ascii_alphanumeric() {
+            output.push(character);
+            dash = false;
+        } else if !dash && !output.is_empty() {
+            output.push('-');
+            dash = true;
+        }
+    }
+    while output.ends_with('-') {
+        output.pop();
+    }
+    output.truncate(60);
+    output
+}
+
+fn trim_float(value: f64) -> String {
+    let formatted = format!("{value:.2}");
+    formatted
+        .trim_end_matches('0')
+        .trim_end_matches('.')
+        .to_string()
+}

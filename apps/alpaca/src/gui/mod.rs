@@ -15,6 +15,7 @@ mod drawing_actions;
 mod drawings;
 pub mod engine;
 mod equity_widget;
+mod indicators_ui;
 mod keybinds;
 mod layout;
 mod login;
@@ -239,6 +240,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         equity_benchmark: ui_state.equity_benchmark,
         keybinds: ui_state.keybinds.clone(),
         theme: ui_state.theme.clone(),
+        indicators: ui_state.indicators.clone(),
         equity: None,
         benchmark: None,
         benchmark_loading: false,

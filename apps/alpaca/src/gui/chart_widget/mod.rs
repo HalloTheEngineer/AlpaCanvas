@@ -1,11 +1,16 @@
 //! Cairo candlestick renderer and pointer interaction.
 
 mod geometry;
+mod indicator_cache;
+mod indicator_render;
 mod overlays;
 mod render;
 
 use crate::gui::chart_series::series;
 pub(crate) use geometry::*;
+pub(crate) use indicator_render::{
+    draw_backgrounds, draw_indicator_series, overlay_legend_height, Canvas, SeriesView,
+};
 pub(crate) use overlays::*;
 pub(crate) use render::*;
 

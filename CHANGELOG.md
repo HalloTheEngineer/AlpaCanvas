@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.23.0 — 2026-12-02
+
+### Added
+
+- Native Rust indicator engine with SMA, EMA, WMA, VWAP, RSI, MACD, Bollinger
+  Bands, ATR, and volume MA. All values are computed from the bars the chart
+  displays, including the **Ext** preference.
+- Chart indicator manager: add, edit, reorder, hide, and delete instances;
+  per-instance color, line width, and visibility.
+- Price overlays for moving averages, VWAP, and Bollinger Bands, plus fixed
+  stacked panes for RSI, MACD, ATR, and volume MA. Up to four separate panes
+  and 16 instances total.
+- Pane legends, a shared time axis, session bands spanning every pane, and a
+  crosshair that tracks across overlays and panes.
+- Incremental indicator state for live trades and bar reconciliation, backed by
+  a fingerprint cache that recomputes only when bars are appended, the forming
+  bar is replaced, or the series is rebuilt.
+- Indicator configuration persisted in `ui.toml`; invalid entries are skipped
+  with a warning, IDs are de-duplicated, and pane caps are enforced on load.
+- Developer actions for scripted indicator checks:
+  `dev-open-indicators`, `dev-add-indicator`, `dev-clear-indicators`,
+  `dev-set-hover`, and `dev-set-extended`.
+
+### Changed
+
+- Chart paint helpers now use theme tokens for tags, crosshair labels, handles,
+  and legend backgrounds, keeping light themes readable.
+- The indicator dialog fits all nine indicator families without clipping.
+
+### Fixed
+
+- Session marker labels no longer overlap at day boundaries where adjacent bars
+  cross midnight.
+
 ## 0.22.0 — 2026-12-02
 
 ### Added

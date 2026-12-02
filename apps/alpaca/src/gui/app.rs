@@ -132,6 +132,7 @@ pub struct AppState {
     pub equity_benchmark: bool,
     pub keybinds: crate::gui::keybinds::Keybinds,
     pub theme: String,
+    pub indicators: Vec<alpa_indicators::IndicatorConfig>,
     pub equity: Option<PortfolioHistory>,
     pub benchmark: Option<BenchmarkSeries>,
     pub benchmark_loading: bool,

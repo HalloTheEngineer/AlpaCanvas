@@ -75,19 +75,45 @@ pub(crate) fn draw(
     let start = end - visible;
     let bars = &all[start..end];
 
+    let stack = pane_stack_for(state, width, height);
     let layout = layout_for(state, bars, width, height);
     let painter = Painter::new(area);
 
-    draw_session_bands(cr, &layout);
-    draw_grid(cr, &painter, &layout);
+    draw_backgrounds(cr, &stack);
+    draw_session_bands(cr, &layout, stack.bottom());
+    draw_grid(
+        cr,
+        &painter,
+        &layout,
+        stack.bottom(),
+        if stack.is_empty() {
+            layout.volume.bottom() + 14.0
+        } else {
+            height - 8.0
+        },
+    );
     draw_candles(cr, &layout);
+    draw_indicator_series(
+        Canvas {
+            cr,
+            painter: &painter,
+        },
+        SeriesView {
+            layout: &layout,
+            start,
+        },
+        &stack,
+        all,
+        state,
+        hover_index(state, &layout, &stack),
+    );
     draw_last_price(cr, &painter, &layout, bars, state.timeframe);
     draw_position_levels(cr, &painter, &layout, state);
     draw_drawings(cr, &painter, &layout, bars, state);
     draw_drawing_badge(cr, &painter, &layout, state);
 
     if let Some((mouse_x, mouse_y)) = state.hover {
-        if let Some(index) = layout.index_at(mouse_x, mouse_y) {
+        if let Some(index) = hover_index(state, &layout, &stack) {
             draw_crosshair(
                 cr,
                 &painter,
@@ -98,6 +124,8 @@ pub(crate) fn draw(
                 state,
                 mouse_x,
                 mouse_y,
+                stack.bottom(),
+                overlay_legend_height(state),
             );
         }
     }
@@ -105,14 +133,22 @@ pub(crate) fn draw(
     draw_measure(cr, &painter, &layout, bars, state);
 }
 
-pub(crate) fn draw_session_bands(cr: &cairo::Context, layout: &ChartLayout) {
+pub(crate) fn draw_session_bands(cr: &cairo::Context, layout: &ChartLayout, bottom: f64) {
     for band in &layout.session_bands {
         let color = match band.session {
             alpa_chart::MarketSession::PreMarket => theme::rgb(Token::SessionPre),
             alpa_chart::MarketSession::AfterHours => theme::rgb(Token::SessionPost),
             _ => continue,
         };
-        fill_alpha(cr, band.rect, color, 0.055);
+        fill_alpha(
+            cr,
+            Rect {
+                h: (bottom - band.rect.y).max(band.rect.h),
+                ..band.rect
+            },
+            color,
+            0.055,
+        );
     }
     for marker in &layout.session_markers {
         line(
@@ -120,24 +156,52 @@ pub(crate) fn draw_session_bands(cr: &cairo::Context, layout: &ChartLayout) {
             marker.x,
             layout.plot.y,
             marker.x,
-            layout.volume.bottom(),
+            bottom,
             theme::rgb(Token::BorderStrong),
             1.0,
         );
     }
 }
 
-pub(crate) fn draw_grid(cr: &cairo::Context, painter: &Painter, layout: &ChartLayout) {
+/// Places a session marker label only when it clears the previous label and
+/// stays inside the plot. Lines and bands are still drawn for every marker.
+pub(super) fn marker_label_x(
+    marker_x: f64,
+    width: f64,
+    plot: &Rect,
+    previous_right: f64,
+) -> Option<f64> {
+    let x = (marker_x + 3.0).max(plot.x + 3.0);
+    if x < previous_right + 6.0 || x + width > plot.right() + 0.5 {
+        return None;
+    }
+    Some(x)
+}
+
+pub(crate) fn draw_grid(
+    cr: &cairo::Context,
+    painter: &Painter,
+    layout: &ChartLayout,
+    bottom: f64,
+    label_y: f64,
+) {
+    let mut previous_label_right = f64::NEG_INFINITY;
     for marker in &layout.session_markers {
+        let (label_width, _) = painter.measure(&marker.label, 9);
+        let width = f64::from(label_width);
+        let Some(x) = marker_label_x(marker.x, width, &layout.plot, previous_label_right) else {
+            continue;
+        };
         painter.text(
             cr,
-            marker.x + 3.0,
+            x,
             layout.plot.y - 9.0,
             &marker.label,
             dim(),
             9,
             Align::Left,
         );
+        previous_label_right = x + width;
     }
     for tick in &layout.price_ticks {
         line(
@@ -161,15 +225,7 @@ pub(crate) fn draw_grid(cr: &cairo::Context, painter: &Painter, layout: &ChartLa
     }
 
     for tick in &layout.time_ticks {
-        line(
-            cr,
-            tick.x,
-            layout.plot.y,
-            tick.x,
-            layout.volume.bottom(),
-            grid(),
-            1.0,
-        );
+        line(cr, tick.x, layout.plot.y, tick.x, bottom, grid(), 1.0);
         let (label_width, _) = painter.measure(&tick.label, 10);
         let half = f64::from(label_width) / 2.0;
         let (label_x, align) = if tick.x - half < layout.plot.x {
@@ -179,15 +235,7 @@ pub(crate) fn draw_grid(cr: &cairo::Context, painter: &Painter, layout: &ChartLa
         } else {
             (tick.x, Align::Center)
         };
-        painter.text(
-            cr,
-            label_x,
-            layout.volume.bottom() + 14.0,
-            &tick.label,
-            dim(),
-            10,
-            align,
-        );
+        painter.text(cr, label_x, label_y, &tick.label, dim(), 10, align);
     }
 
     line(
@@ -199,6 +247,18 @@ pub(crate) fn draw_grid(cr: &cairo::Context, painter: &Painter, layout: &ChartLa
         grid(),
         1.0,
     );
+}
+
+fn hover_index(
+    state: &AppState,
+    layout: &ChartLayout,
+    stack: &alpa_chart::PaneStack,
+) -> Option<usize> {
+    let (x, y) = state.hover?;
+    let over = layout.plot.contains(x, y)
+        || layout.volume.contains(x, y)
+        || stack.panes.iter().any(|pane| pane.contains(x, y));
+    over.then(|| layout.index_at_x(x)).flatten()
 }
 
 pub(crate) fn draw_candles(cr: &cairo::Context, layout: &ChartLayout) {
@@ -378,7 +438,7 @@ pub(crate) fn draw_level(
             w: box_width,
             h: 16.0,
         },
-        (0.075, 0.086, 0.110),
+        theme::rgb(Token::Panel2),
     );
     painter.text(cr, x + 2.0, text_y, label, color, 9, Align::Left);
 }

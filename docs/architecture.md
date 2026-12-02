@@ -12,6 +12,7 @@ apps/alpaca
     updates.rs   engine -> widget update handling
     engine/      background data engine
     chart*       chart rendering and interaction
+    indicators_ui.rs  indicator manager and editor
     tables.rs    positions/orders tables
     watchlist.rs watchlist pane and rail
     keybinds.rs  remappable action registry and key dispatch
@@ -22,6 +23,7 @@ crates/
   domain/        pure market/account models and calculations
   alpaca/        auth, REST, websockets, caches, network monitor
   chart/         pure chart geometry and formatting
+  indicators/    pure technical-indicator math and configuration
 ```
 
 ## Data flow
@@ -32,7 +34,8 @@ crates/
    immutable `Update` messages over an async channel.
 4. `gui::updates` applies those messages to `AppState` and the widgets.
 5. User actions send `Command` messages back to the engine.
-6. `crates/chart` computes geometry only; `gui/chart_widget` paints it.
+6. `crates/chart` computes geometry only; `crates/indicators` computes
+   indicator series; `gui/chart_widget` paints both.
 7. `crates/alpaca/network` records bounded, sanitized HTTP/WebSocket events;
    `gui/developer` renders them in the developer panel.
 
@@ -41,6 +44,8 @@ crates/
 - `crates/domain` performs no I/O and knows nothing about GTK.
 - `crates/alpaca` owns HTTP, WebSocket, auth, and cache-file concerns.
 - `crates/chart` owns scale/layout/hit-testing math.
+- `crates/indicators` owns indicator math and config validation, with no I/O
+  or GTK.
 - `apps/alpaca` owns terminal and GTK presentation.
 - The engine never touches widgets; the GUI never touches credentials.
 

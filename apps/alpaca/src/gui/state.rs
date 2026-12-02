@@ -4,6 +4,7 @@ use super::engine::{DEFAULT_SYMBOL, DEFAULT_TIMEFRAME};
 use super::keybinds::Keybinds;
 use alpa_client::{Paths, ResolveOptions};
 use alpa_domain::{EquityRange, Feed, PortfolioRange, Timeframe};
+use alpa_indicators::IndicatorConfig;
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -105,6 +106,7 @@ pub struct UiState {
     pub equity_benchmark: bool,
     pub keybinds: Keybinds,
     pub theme: String,
+    pub indicators: Vec<IndicatorConfig>,
 }
 
 impl Default for UiState {
@@ -129,6 +131,7 @@ impl Default for UiState {
             equity_benchmark: false,
             keybinds: Keybinds::default(),
             theme: "dark".to_string(),
+            indicators: Vec::new(),
         }
     }
 }
@@ -180,6 +183,8 @@ struct UiFile {
     keybinds: Option<std::collections::BTreeMap<String, Vec<String>>>,
     #[serde(default)]
     theme: Option<String>,
+    #[serde(default)]
+    indicators: Vec<IndicatorConfig>,
 }
 
 pub fn load(options: &ResolveOptions) -> UiState {
@@ -305,6 +310,11 @@ pub fn load(options: &ResolveOptions) -> UiState {
     if let Some(theme) = file.theme.filter(|value| !value.trim().is_empty()) {
         state.theme = theme;
     }
+    let normalized = alpa_indicators::normalize(file.indicators);
+    for warning in &normalized.warnings {
+        warn!(warning = %warning, "indicator configuration");
+    }
+    state.indicators = normalized.indicators;
     state
 }
 
@@ -328,6 +338,7 @@ pub fn save(
     equity_view: EquityViewPrefs,
     keybinds: &Keybinds,
     theme: &str,
+    indicators: &[IndicatorConfig],
 ) -> Result<(), String> {
     let paths = Paths::discover(options.config_dir.clone(), options.env.config_dir.clone());
     paths.ensure().map_err(|error| error.to_string())?;
@@ -402,6 +413,7 @@ pub fn save(
         equity_benchmark: Some(equity_view.benchmark),
         keybinds: Some(keybinds.to_map()),
         theme: Some(theme.to_string()),
+        indicators: alpa_indicators::normalize(indicators.to_vec()).indicators,
     };
     let body = toml::to_string(&file).map_err(|error| error.to_string())?;
     let path = paths.root().join("ui.toml");

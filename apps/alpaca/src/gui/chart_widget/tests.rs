@@ -1,6 +1,22 @@
 use super::*;
 
 #[test]
+fn session_marker_labels_skip_collisions_and_overflow() {
+    let plot = Rect {
+        x: 10.0,
+        y: 26.0,
+        w: 500.0,
+        h: 300.0,
+    };
+    let place = super::render::marker_label_x;
+    assert_eq!(place(10.0, 30.0, &plot, f64::NEG_INFINITY), Some(13.0));
+    // Too close to the previous label.
+    assert_eq!(place(40.0, 30.0, &plot, 43.0), None);
+    // Would run past the right edge of the plot.
+    assert_eq!(place(480.0, 30.0, &plot, f64::NEG_INFINITY), None);
+}
+
+#[test]
 fn zoom_clamps_to_the_loaded_data() {
     assert_eq!(zoom_window(600, 0.87, 100), 87);
     assert_eq!(zoom_window(600, 1.15, 100), 100);

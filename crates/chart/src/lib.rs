@@ -7,6 +7,7 @@
 pub mod bars;
 pub mod equity;
 pub mod measure;
+pub mod panes;
 pub mod session;
 
 pub use bars::{bucket_start, merge_live_bar, merge_trade};
@@ -18,6 +19,7 @@ pub use measure::{
     format_duration as format_measure_duration, summarize as summarize_measure, MeasurePoint,
     MeasureSummary,
 };
+pub use panes::{pane_stack, PaneStack};
 pub use session::{
     bands_for, is_intraday, session_at, sessions_for, MarketSession, SessionBand, SessionMarker,
 };
@@ -31,6 +33,8 @@ const RIGHT: f64 = 76.0;
 pub const PRICE_AXIS_WIDTH: f64 = RIGHT;
 const TOP: f64 = 26.0;
 const BOTTOM: f64 = 26.0;
+/// Vertical padding subtracted inside the price/volume layout.
+pub const VERTICAL_PADDING: f64 = TOP + BOTTOM;
 const VOLUME_GAP: f64 = 10.0;
 const VOLUME_FRACTION: f64 = 0.18;
 const VOLUME_MIN: f64 = 36.0;
@@ -123,10 +127,15 @@ impl ChartLayout {
 
     /// Index of the candle under the pointer, relative to the rendered slice.
     pub fn index_at(&self, x: f64, y: f64) -> Option<usize> {
-        if self.bar_count == 0 || self.slot <= 0.0 {
+        if !self.plot.contains(x, y) && !self.volume.contains(x, y) {
             return None;
         }
-        if !self.plot.contains(x, y) && !self.volume.contains(x, y) {
+        self.index_at_x(x)
+    }
+
+    /// Index under an x coordinate, regardless of which pane the pointer is in.
+    pub fn index_at_x(&self, x: f64) -> Option<usize> {
+        if self.bar_count == 0 || self.slot <= 0.0 {
             return None;
         }
         let index = ((x - self.plot.x) / self.slot).floor();
