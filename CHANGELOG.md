@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.23.1 — 2026-12-03
+
+### Added
+
+- **Ctrl+scroll** on the price chart with **Auto** off zooms freely around the
+  pointer: time stays anchored to the cursor bar and the manual price range
+  scales around the cursor price.
+- A right margin between the newest bar and the price axis, so live candles no
+  longer sit flush against the edge. The margin is outside crosshair, measure,
+  and hit-test targets.
+- During pre-market and after-hours, the chart shows a dashed live-price line
+  when **Ext** is off or the timeframe is **1D**, colored by session and tagged
+  in the price axis.
+
+### Changed
+
+- The watchlist main percentage is now always the move from the previous
+  regular-session close. Pre-market values carry a **PRE** tag; after-hours
+  moves remain bracketed as **AH**.
+- Watchlist percentages use Alpaca's exchange clock instead of wall-clock
+  time, and the tooltip shows the baseline close date and feed.
+- The chart canvas cursor now matches the region: crosshair over the plot,
+  grab while panning, resize over the price axis, and move over drawings.
+
+### Fixed
+
+- Watchlist changes stay correct on early-close half-days and market holidays
+  instead of showing zero or the wrong session's move.
+- A missing latest close no longer silently compares against an older session;
+  the after-hours bracket is withheld until today's close is available.
+
 ## 0.23.0 — 2026-12-02
 
 ### Added

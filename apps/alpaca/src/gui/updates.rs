@@ -62,9 +62,9 @@ pub(crate) fn flush_watch_quotes(state: &Rc<RefCell<AppState>>, rows: &WatchRows
         }
         state.dirty_quotes.drain().collect::<Vec<_>>()
     };
-    let quotes = {
+    let (quotes, clock, feed) = {
         let state = state.borrow();
-        dirty
+        let quotes = dirty
             .into_iter()
             .filter_map(|symbol| {
                 state
@@ -73,13 +73,32 @@ pub(crate) fn flush_watch_quotes(state: &Rc<RefCell<AppState>>, rows: &WatchRows
                     .copied()
                     .map(|quote| (symbol, quote))
             })
-            .collect::<Vec<_>>()
+            .collect::<Vec<_>>();
+        (quotes, state.clock, state.feed)
     };
     let now = Utc::now();
     for (symbol, quote) in quotes {
-        let (daily, extended) = quote.percentages(&symbol, now);
-        set_watch_quote(rows, &symbol, Some(quote.price), daily, extended);
+        let (daily, extended, phase) = quote.percentages(&symbol, now, clock);
+        set_watch_quote(
+            rows,
+            &symbol,
+            Some(quote.price),
+            daily,
+            extended,
+            WatchQuoteMeta {
+                phase,
+                baseline: quote.last_close_date,
+                feed,
+            },
+        );
     }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct WatchQuoteMeta {
+    pub phase: QuotePhase,
+    pub baseline: Option<chrono::NaiveDate>,
+    pub feed: Feed,
 }
 
 pub(crate) fn set_watch_quote(
@@ -88,6 +107,7 @@ pub(crate) fn set_watch_quote(
     price: Option<Decimal>,
     daily: Option<Decimal>,
     extended: Option<Decimal>,
+    meta: WatchQuoteMeta,
 ) {
     tracing::debug!(%symbol, ?price, ?daily, ?extended, "watch quote");
     let rows = rows.borrow();
@@ -97,7 +117,7 @@ pub(crate) fn set_watch_quote(
                 .map(|value| format!("{value:.2}"))
                 .unwrap_or_else(|| "—".to_string()),
         );
-        set_watch_change(entry, daily, extended);
+        set_watch_change(entry, daily, extended, meta);
     }
 }
 
@@ -105,27 +125,49 @@ pub(crate) fn set_watch_change(
     entry: &WatchRow,
     daily: Option<Decimal>,
     extended: Option<Decimal>,
+    meta: WatchQuoteMeta,
 ) {
-    let markup = change_markup(daily, extended);
+    let markup = change_markup(daily, extended, meta.phase);
     if markup.is_empty() {
         entry.change.set_text("");
     } else {
         entry.change.set_markup(&markup);
     }
+    let tooltip = meta.baseline.map(|date| {
+        format!(
+            "Compared with the {date} regular close ({} feed)",
+            meta.feed.as_api().to_uppercase()
+        )
+    });
+    entry.change.set_tooltip_text(tooltip.as_deref());
 }
 
-pub(crate) fn change_markup(daily: Option<Decimal>, extended: Option<Decimal>) -> String {
+pub(crate) fn change_markup(
+    daily: Option<Decimal>,
+    extended: Option<Decimal>,
+    phase: QuotePhase,
+) -> String {
     let mut parts = Vec::new();
     if let Some(extended) = extended {
-        parts.push(change_span(extended, true));
+        let prefix = if phase == QuotePhase::AfterHours {
+            "AH "
+        } else {
+            ""
+        };
+        parts.push(change_span(extended, true, prefix));
     }
     if let Some(daily) = daily {
-        parts.push(change_span(daily, false));
+        let prefix = if phase == QuotePhase::PreMarket {
+            "PRE "
+        } else {
+            ""
+        };
+        parts.push(change_span(daily, false, prefix));
     }
     parts.join(" ")
 }
 
-fn change_span(value: Decimal, brackets: bool) -> String {
+fn change_span(value: Decimal, brackets: bool, prefix: &str) -> String {
     let color = if value >= Decimal::ZERO {
         theme::up_hex()
     } else {
@@ -133,9 +175,9 @@ fn change_span(value: Decimal, brackets: bool) -> String {
     };
     let sign = if value >= Decimal::ZERO { "+" } else { "" };
     if brackets {
-        format!("<span foreground=\"{color}\">({sign}{value:.2}%)</span>")
+        format!("<span foreground=\"{color}\">({prefix}{sign}{value:.2}%)</span>")
     } else {
-        format!("<span foreground=\"{color}\">{sign}{value:.2}%</span>")
+        format!("<span foreground=\"{color}\">{prefix}{sign}{value:.2}%</span>")
     }
 }
 
@@ -452,6 +494,7 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
                 let mut state = state.borrow_mut();
                 state.positions = snapshot.positions.clone();
                 state.orders = snapshot.orders.clone();
+                state.clock = snapshot.clock;
             }
             update_snapshot(ui, &snapshot);
             let selected = state.borrow().selected.clone();

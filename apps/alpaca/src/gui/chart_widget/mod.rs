@@ -140,6 +140,50 @@ impl Painter {
     }
 }
 
+/// Pointer shape for the current chart region and mode.
+fn chart_cursor(state: &AppState, width: f64, height: f64, x: f64, y: f64) -> &'static str {
+    if state.drawing_tool != DrawingTool::Cursor || state.measure.is_some() {
+        return "crosshair";
+    }
+    let key = (state.selected.clone(), state.timeframe);
+    let Some(all) = series(state, &key) else {
+        return "default";
+    };
+    if all.is_empty() {
+        return "default";
+    }
+    let visible = state.visible.max(10).min(all.len());
+    if visible == 0 {
+        return "default";
+    }
+    let offset = state.offset.min(max_offset(all.len(), visible));
+    let start = all.len() - offset - visible;
+    let layout = layout_for(state, &all[start..all.len() - offset], width, height);
+    if x >= layout.plot.right() {
+        let over_axis = y >= layout.plot.y && y <= layout.volume.bottom();
+        return if over_axis && !state.auto_scale {
+            "ns-resize"
+        } else {
+            "default"
+        };
+    }
+    let stack = pane_stack_for(state, width, height);
+    let over_chart = layout.plot.contains(x, y)
+        || layout.volume.contains(x, y)
+        || stack.panes.iter().any(|pane| pane.contains(x, y));
+    if !over_chart {
+        return "default";
+    }
+    if drawing_grab_at(state, width, height, x, y).is_some() {
+        return "move";
+    }
+    if state.auto_scale {
+        "crosshair"
+    } else {
+        "grab"
+    }
+}
+
 pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingArea {
     let area = DrawingArea::new();
     area.set_hexpand(true);
@@ -164,15 +208,13 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
         motion.connect_motion(move |_, x, y| {
             let mut state = state_motion.borrow_mut();
             state.hover = Some((x, y));
-            let over_axis =
-                !state.auto_scale && x >= area_motion.width() as f64 - alpa_chart::PRICE_AXIS_WIDTH;
-            let cursor = if over_axis {
-                "ns-resize"
-            } else if !state.auto_scale && state.drawing_tool == DrawingTool::Cursor {
-                "grab"
-            } else {
-                state.drawing_tool.cursor_name()
-            };
+            let cursor = chart_cursor(
+                &state,
+                area_motion.width() as f64,
+                area_motion.height() as f64,
+                x,
+                y,
+            );
             drop(state);
             area_motion.set_cursor_from_name(Some(cursor));
             area_motion.queue_draw();
@@ -181,6 +223,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
         let area_leave = area.clone();
         motion.connect_leave(move |_| {
             state_leave.borrow_mut().hover = None;
+            area_leave.set_cursor_from_name(Some("default"));
             area_leave.queue_draw();
         });
         area.add_controller(motion);
@@ -190,13 +233,62 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
         let state = state.clone();
         let area_scroll = area.clone();
         let scroll = gtk4::EventControllerScroll::new(gtk4::EventControllerScrollFlags::VERTICAL);
-        scroll.connect_scroll(move |_, _dx, dy| {
+        scroll.connect_scroll(move |controller, _dx, dy| {
             let mut state = state.borrow_mut();
             let factor = if dy < 0.0 { 1.15 } else { 0.87 };
             let key = (state.selected.clone(), state.timeframe);
             let len = series(&state, &key).map(|bars| bars.len()).unwrap_or(0);
-            state.visible = zoom_window(state.visible, factor, len);
-            state.offset = state.offset.min(max_offset(len, state.visible));
+            let free_zoom = !state.auto_scale
+                && controller
+                    .current_event_state()
+                    .contains(gtk4::gdk::ModifierType::CONTROL_MASK);
+            let mut anchored = None;
+            if free_zoom {
+                if let (Some((x, y)), Some(all)) = (state.hover, series(&state, &key)) {
+                    let visible = state.visible.max(10).min(all.len());
+                    if visible > 0 {
+                        let offset = state.offset.min(max_offset(all.len(), visible));
+                        let start = all.len() - offset - visible;
+                        let layout = layout_for(
+                            &state,
+                            &all[start..all.len() - offset],
+                            area_scroll.width() as f64,
+                            area_scroll.height() as f64,
+                        );
+                        let stack = pane_stack_for(
+                            &state,
+                            area_scroll.width() as f64,
+                            area_scroll.height() as f64,
+                        );
+                        let over_chart = layout.plot.contains(x, y)
+                            || layout.volume.contains(x, y)
+                            || stack.panes.iter().any(|pane| pane.contains(x, y));
+                        if over_chart {
+                            let cursor = (x - layout.plot.x) / layout.slot.max(f64::EPSILON);
+                            let (next_visible, next_offset) =
+                                zoom_at(visible, offset, all.len(), factor, cursor);
+                            let range = layout.plot.contains(x, y).then(|| {
+                                zoom_price_range(
+                                    (layout.lo, layout.hi),
+                                    layout.y_to_price(y),
+                                    factor,
+                                )
+                            });
+                            anchored = Some((next_visible, next_offset, range.flatten()));
+                        }
+                    }
+                }
+            }
+            if let Some((next_visible, next_offset, range)) = anchored {
+                state.visible = next_visible;
+                state.offset = next_offset;
+                if let Some(range) = range {
+                    state.price_range = Some(range);
+                }
+            } else {
+                state.visible = zoom_window(state.visible, factor, len);
+                state.offset = state.offset.min(max_offset(len, state.visible));
+            }
             drop(state);
             area_scroll.queue_draw();
             glib::Propagation::Proceed
@@ -233,6 +325,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                     y,
                 ) {
                     tracing::debug!(index, ?handle, "drawing drag start");
+                    area_begin.set_cursor_from_name(Some("grabbing"));
                     let before = state.drawings.get(&symbol, timeframe).to_vec();
                     state.selected_drawing = Some(index);
                     state.drawing_drag = Some(DrawingDrag {
@@ -274,6 +367,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                                 hi: layout.hi,
                                 anchor: layout.y_to_price(y).clamp(layout.lo, layout.hi),
                             }));
+                            area_begin.set_cursor_from_name(Some("ns-resize"));
                             drop(state);
                             area_begin.queue_draw();
                             return;
@@ -281,6 +375,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                     }
                 }
             }
+            area_begin.set_cursor_from_name(Some("grabbing"));
             origin_begin.set((x, state.offset, start_range, plot_height));
         });
         let state_update = state.clone();
@@ -464,6 +559,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
         let area_end = area_drag.clone();
         let axis_end = axis_drag.clone();
         drag.connect_drag_end(move |_, _, _| {
+            area_end.set_cursor_from_name(Some("default"));
             if axis_end.take().is_some() {
                 tracing::debug!(
                     range = ?state_end.borrow().price_range,

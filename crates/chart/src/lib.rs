@@ -36,6 +36,8 @@ const BOTTOM: f64 = 26.0;
 /// Vertical padding subtracted inside the price/volume layout.
 pub const VERTICAL_PADDING: f64 = TOP + BOTTOM;
 const VOLUME_GAP: f64 = 10.0;
+/// Blank space kept after the newest bar so it does not touch the price axis.
+pub const RIGHT_GUTTER: f64 = 48.0;
 const VOLUME_FRACTION: f64 = 0.18;
 const VOLUME_MIN: f64 = 36.0;
 const VOLUME_MAX: f64 = 110.0;
@@ -166,10 +168,8 @@ pub fn layout_with_range(
     layout_with_range_sessions(bars, width, height, timeframe, price_range, true)
 }
 
-/// Lay out bars and optionally annotate US equity sessions.
-///
-/// Crypto instruments trade around the clock, so callers pass `false` to keep
-/// their intraday charts free of pre-market and after-hours bands.
+/// Lay out bars and optionally annotate US equity sessions (crypto passes
+/// `false` to keep intraday charts free of pre-market and after-hours bands).
 pub fn layout_with_range_sessions(
     bars: &[Bar],
     width: f64,
@@ -237,7 +237,7 @@ pub fn layout_with_range_sessions(
         }
     };
     let bar_count = bars.len();
-    let slot = plot_width / bar_count as f64;
+    let slot = (plot_width - RIGHT_GUTTER).max(1.0) / bar_count as f64;
     let candle_width = (slot * 0.62).clamp(1.0, 26.0);
 
     let mut candles = Vec::with_capacity(bar_count);
@@ -704,6 +704,18 @@ mod tests {
             assert!(volume.rect.h >= 1.0);
         }
         assert!(layout.volume_bars[1].rect.h > layout.volume_bars[0].rect.h);
+    }
+
+    #[test]
+    fn newest_bar_stops_before_the_right_gutter() {
+        let layout = layout(&sample(), 800.0, 600.0, Timeframe::Min1);
+        let last = layout.candles.last().expect("candles");
+        assert!(last.body.right() < layout.plot.right() - RIGHT_GUTTER / 2.0);
+        assert_eq!(layout.index_at(layout.plot.right() - 4.0, 100.0), None);
+        assert_eq!(
+            layout.index_at(last.center_x, last.body.y + last.body.h / 2.0),
+            Some(last.index)
+        );
     }
 
     #[test]

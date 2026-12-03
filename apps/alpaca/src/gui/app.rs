@@ -23,46 +23,88 @@ pub struct QuoteState {
     pub last_close_date: Option<chrono::NaiveDate>,
 }
 
+/// Market phase used by watchlist percentages.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum QuotePhase {
+    Regular,
+    PreMarket,
+    AfterHours,
+    Closed,
+}
+
+/// Classify the current phase from Alpaca's clock.
+///
+/// The exchange clock handles holidays and early closes that a wall-clock
+/// weekday cannot: `next_open` tells us whether today still opens, and the
+/// last completed close date tells us whether today already traded.
+pub fn quote_phase(
+    clock: Option<alpa_domain::Clock>,
+    now: chrono::DateTime<chrono::Utc>,
+    last_close_date: Option<chrono::NaiveDate>,
+) -> QuotePhase {
+    let Some(clock) = clock else {
+        return legacy_phase(now);
+    };
+    if clock.is_open {
+        return QuotePhase::Regular;
+    }
+    let et = now.with_timezone(&chrono_tz::America::New_York);
+    let today = et.date_naive();
+    let next_open = clock
+        .next_open
+        .with_timezone(&chrono_tz::America::New_York)
+        .date_naive();
+    if next_open == today && et.time() >= chrono::NaiveTime::from_hms_opt(4, 0, 0).unwrap() {
+        return QuotePhase::PreMarket;
+    }
+    if last_close_date == Some(today)
+        && et.time() < chrono::NaiveTime::from_hms_opt(20, 0, 0).unwrap()
+    {
+        return QuotePhase::AfterHours;
+    }
+    QuotePhase::Closed
+}
+
+fn legacy_phase(now: chrono::DateTime<chrono::Utc>) -> QuotePhase {
+    match alpa_chart::session_at(now) {
+        alpa_chart::MarketSession::Regular => QuotePhase::Regular,
+        alpa_chart::MarketSession::PreMarket => QuotePhase::PreMarket,
+        alpa_chart::MarketSession::AfterHours => QuotePhase::AfterHours,
+        alpa_chart::MarketSession::Closed => QuotePhase::Closed,
+    }
+}
+
 impl QuoteState {
-    /// Daily and extended-hours percentage moves for the watchlist.
+    /// Main and extended percentage moves for the watchlist.
     ///
-    /// The daily number is the latest completed regular session, while the
-    /// extended number only appears outside regular trading hours.
+    /// The main number is always the move from the previous trading day's
+    /// close, so it means the same thing during regular and extended hours.
+    /// The extended bracket is the move since the regular close and is only
+    /// shown after hours, where it differs from the main number.
     pub fn percentages(
         &self,
         symbol: &str,
         now: chrono::DateTime<chrono::Utc>,
-    ) -> (Option<Decimal>, Option<Decimal>) {
+        clock: Option<alpa_domain::Clock>,
+    ) -> (Option<Decimal>, Option<Decimal>, QuotePhase) {
         if Market::from_symbol(symbol).is_crypto() {
-            return (percent_change(self.price, self.last_close), None);
-        }
-        let today = now
-            .with_timezone(&chrono_tz::America::New_York)
-            .date_naive();
-        match alpa_chart::session_at(now) {
-            alpa_chart::MarketSession::Regular => {
-                (percent_change(self.price, self.last_close), None)
-            }
-            alpa_chart::MarketSession::PreMarket => (
-                self.last_close
-                    .and_then(|close| percent_change(close, self.prior_close)),
+            return (
                 percent_change(self.price, self.last_close),
-            ),
-            alpa_chart::MarketSession::AfterHours => {
-                let ready = self.last_close_date == Some(today);
-                (
-                    self.last_close
-                        .and_then(|close| percent_change(close, self.prior_close)),
-                    ready
-                        .then(|| percent_change(self.price, self.last_close))
-                        .flatten(),
-                )
-            }
-            alpa_chart::MarketSession::Closed => (
-                self.last_close
-                    .and_then(|close| percent_change(close, self.prior_close)),
                 None,
+                QuotePhase::Regular,
+            );
+        }
+        let phase = quote_phase(clock, now, self.last_close_date);
+        match phase {
+            QuotePhase::Regular | QuotePhase::PreMarket => {
+                (percent_change(self.price, self.last_close), None, phase)
+            }
+            QuotePhase::AfterHours => (
+                percent_change(self.price, self.prior_close),
+                percent_change(self.price, self.last_close),
+                phase,
             ),
+            QuotePhase::Closed => (percent_change(self.price, self.prior_close), None, phase),
         }
     }
 }
@@ -88,6 +130,7 @@ pub(crate) type OpenRightSlot = Rc<RefCell<Option<Rc<dyn Fn()>>>>;
 pub struct AppState {
     pub selected: String,
     pub network: std::sync::Arc<alpa_client::NetworkMonitor>,
+    pub clock: Option<alpa_domain::Clock>,
     pub watchlists: Vec<ui_state::Watchlist>,
     pub timeframe: Timeframe,
     pub assets: Vec<Asset>,

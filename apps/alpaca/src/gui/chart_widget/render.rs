@@ -107,7 +107,7 @@ pub(crate) fn draw(
         state,
         hover_index(state, &layout, &stack),
     );
-    draw_last_price(cr, &painter, &layout, bars, state.timeframe);
+    draw_last_price(cr, &painter, &layout, bars, state);
     draw_position_levels(cr, &painter, &layout, state);
     draw_drawings(cr, &painter, &layout, bars, state);
     draw_drawing_badge(cr, &painter, &layout, state);
@@ -319,18 +319,55 @@ pub(crate) fn draw_last_price(
     painter: &Painter,
     layout: &ChartLayout,
     bars: &[alpa_domain::Bar],
-    _timeframe: Timeframe,
+    state: &AppState,
 ) {
     let Some(last) = bars.last() else {
         return;
     };
-    let price = alpa_chart::to_f64(last.close);
+    let close = alpa_chart::to_f64(last.close);
+    let now = chrono::Utc::now();
+    let phase = crate::gui::app::quote_phase(
+        state.clock,
+        now,
+        state
+            .quotes
+            .get(&state.selected)
+            .and_then(|quote| quote.last_close_date),
+    );
+    let session = match phase {
+        crate::gui::QuotePhase::Regular => alpa_chart::MarketSession::Regular,
+        crate::gui::QuotePhase::PreMarket => alpa_chart::MarketSession::PreMarket,
+        crate::gui::QuotePhase::AfterHours => alpa_chart::MarketSession::AfterHours,
+        crate::gui::QuotePhase::Closed => alpa_chart::MarketSession::Closed,
+    };
+    let extended_price = extended_price_line(
+        state.chart_extended_hours,
+        state.timeframe,
+        session,
+        live_price(state),
+        close,
+    );
+    let extended_line = extended_price.is_some();
+    let price = extended_price.unwrap_or(close);
     let y = layout.price_to_y(price);
     if y < layout.plot.y || y > layout.plot.bottom() {
         return;
     }
-    let rising = alpa_chart::to_f64(last.close) >= alpa_chart::to_f64(last.open);
-    let color = if rising { up() } else { down() };
+    let (color, foreground, label) = if extended_line {
+        let color = if session == alpa_chart::MarketSession::PreMarket {
+            theme::rgb(Token::SessionPre)
+        } else {
+            theme::rgb(Token::SessionPost)
+        };
+        (color, theme::rgb(Token::OnAccent), format_price(price))
+    } else {
+        let rising = alpa_chart::to_f64(last.close) >= alpa_chart::to_f64(last.open);
+        (
+            if rising { up() } else { down() },
+            (1.0, 1.0, 1.0),
+            format_price(price),
+        )
+    };
 
     cr.set_dash(&[4.0, 4.0], 0.0);
     line(cr, layout.plot.x, y, layout.plot.right(), y, color, 1.0);
@@ -341,10 +378,45 @@ pub(crate) fn draw_last_price(
         painter,
         layout.plot.right() + 2.0,
         y,
-        &format_price(price),
+        &label,
         color,
-        (1.0, 1.0, 1.0),
+        foreground,
     );
+}
+
+/// Price for the dashed extended-hours line, when the chart cannot show it.
+pub(super) fn extended_price_line(
+    extended_hours: bool,
+    timeframe: Timeframe,
+    session: alpa_chart::MarketSession,
+    quote: Option<f64>,
+    close: f64,
+) -> Option<f64> {
+    if !matches!(
+        session,
+        alpa_chart::MarketSession::PreMarket | alpa_chart::MarketSession::AfterHours
+    ) {
+        return None;
+    }
+    if extended_hours && timeframe != Timeframe::Day1 {
+        return None;
+    }
+    Some(quote.unwrap_or(close))
+}
+
+/// Latest trade price for the selected chart, preferring the watchlist quote.
+fn live_price(state: &AppState) -> Option<f64> {
+    state
+        .quotes
+        .get(&state.selected)
+        .map(|quote| alpa_chart::to_f64(quote.price))
+        .or_else(|| {
+            state
+                .bars
+                .get(&(state.selected.clone(), state.timeframe))
+                .and_then(|bars| bars.last())
+                .map(|bar| alpa_chart::to_f64(bar.close))
+        })
 }
 
 pub(crate) fn draw_position_levels(

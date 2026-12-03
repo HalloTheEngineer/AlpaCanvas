@@ -644,7 +644,7 @@ pub(super) fn build_chart_controls(
     let hint = Label::new(Some(if initial_view == ui_state::ChartView::Equity {
         "shift-click: measure   hover: inspect"
     } else {
-        "shift-click: measure · scroll: zoom · F: fit · Auto off: drag to pan, axis to scale"
+        "shift-click: measure · scroll: zoom · ctrl+scroll: free zoom (Auto off) · F: fit · Auto off: drag to pan, axis to scale"
     }));
     hint.add_css_class("caption");
     hint.add_css_class("dim-label");
@@ -690,7 +690,7 @@ pub(super) fn build_chart_controls(
             equity.set_visible(false);
             performance_for_view.panel.set_visible(false);
             hint_for_view.set_text(
-                "shift-click: measure · scroll: zoom · F: fit · Auto off: drag to pan, axis to scale",
+                "shift-click: measure · scroll: zoom · ctrl+scroll: free zoom (Auto off) · F: fit · Auto off: drag to pan, axis to scale",
             );
             chart_for_view.queue_draw();
             persist(&options, &st);

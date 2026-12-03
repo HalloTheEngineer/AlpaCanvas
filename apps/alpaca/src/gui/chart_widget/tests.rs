@@ -26,6 +26,82 @@ fn zoom_clamps_to_the_loaded_data() {
 }
 
 #[test]
+fn extended_price_line_only_applies_when_the_chart_hides_extended_bars() {
+    use alpa_chart::MarketSession;
+    let place = super::render::extended_price_line;
+    assert_eq!(
+        place(
+            false,
+            Timeframe::Min5,
+            MarketSession::PreMarket,
+            Some(101.0),
+            100.0
+        ),
+        Some(101.0)
+    );
+    assert_eq!(
+        place(
+            true,
+            Timeframe::Min5,
+            MarketSession::PreMarket,
+            Some(101.0),
+            100.0
+        ),
+        None
+    );
+    assert_eq!(
+        place(
+            true,
+            Timeframe::Day1,
+            MarketSession::AfterHours,
+            Some(101.0),
+            100.0
+        ),
+        Some(101.0)
+    );
+    assert_eq!(
+        place(
+            false,
+            Timeframe::Min5,
+            MarketSession::Regular,
+            Some(101.0),
+            100.0
+        ),
+        None
+    );
+    assert_eq!(
+        place(
+            false,
+            Timeframe::Min5,
+            MarketSession::PreMarket,
+            None,
+            100.0
+        ),
+        Some(100.0)
+    );
+}
+
+#[test]
+fn ctrl_zoom_anchors_the_bar_and_price_under_the_pointer() {
+    // The bar under the cursor stays under the cursor as the window shrinks.
+    let (visible, offset) = zoom_at(300, 100, 1_000, 1.15, 150.0);
+    assert_eq!(visible, 345);
+    let before = (1_000 - 100 - 300) as f64 + 150.0;
+    let after = (1_000 - offset - visible) as f64 + 150.0 * 345.0 / 300.0;
+    assert!((before - after).abs() < 1.0);
+
+    // Clamping at the newest edge never invents a negative offset.
+    let (visible, offset) = zoom_at(300, 0, 1_000, 1.15, 150.0);
+    assert_eq!(visible, 345);
+    assert_eq!(offset, 0);
+
+    let range = zoom_price_range((100.0, 200.0), 150.0, 1.15).expect("range");
+    assert!((range.0 - 106.521_739).abs() < 1e-6);
+    assert!((range.1 - 193.478_261).abs() < 1e-6);
+    assert!(zoom_price_range((100.0, 200.0), 150.0, 0.0).is_none());
+}
+
+#[test]
 fn zoom_keeps_the_normal_floor_and_ceiling() {
     assert_eq!(zoom_window(20, 0.87, 1_000), 20);
     assert_eq!(zoom_window(20, 1.15, 1_000), 23);

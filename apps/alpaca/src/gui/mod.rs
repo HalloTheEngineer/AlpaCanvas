@@ -38,9 +38,10 @@ mod updates;
 mod watch_panel;
 mod watchlist;
 mod watchlist_dialogs;
+mod watchlist_rows;
 mod widgets;
 use self::alerts::AlertStore;
-pub use self::app::{AppState, GuiOptions, MeasureState, QuoteState};
+pub use self::app::{AppState, GuiOptions, MeasureState, QuotePhase, QuoteState};
 use self::app::{
     MoveWatch, NameAccept, NameValidator, OpenRightSlot, RemoveWatch, WatchRows, CHART_MIN_WIDTH,
     LEFT_PANEL_DEFAULT, PANED_HANDLE_WIDTH, RAIL_WIDTH, RIGHT_PANEL_DEFAULT,
@@ -196,6 +197,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     let state = Rc::new(RefCell::new(AppState {
         selected: initial_symbol.clone(),
         network: network.clone(),
+        clock: None,
         watchlists: ui_state.watchlists.clone(),
         timeframe: initial_timeframe,
         assets,

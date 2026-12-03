@@ -29,6 +29,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.23.1" date="2026-12-03">
+      <description>
+        <p>Add pointer-anchored free zoom, a right margin for the newest bar, extended-hours live-price lines, clock-aware watchlist percentages, and region-aware chart cursors.</p>
+      </description>
+    </release>
     <release version="0.23.0" date="2026-12-02">
       <description>
         <p>Add a native Rust indicator engine with nine families, price overlays, up to four stacked panes, live updates, and persistent configuration.</p>

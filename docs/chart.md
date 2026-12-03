@@ -7,7 +7,13 @@ panes are covered in [`indicators.md`](indicators.md).
 ## Zoom and pan
 
 - Scroll to zoom the price chart in or out.
+- With **Auto** off, hold **Ctrl** while scrolling to zoom around the pointer:
+  the bar under the cursor stays put, and the manual price range scales around
+  the price under the cursor.
 - Drag to pan through the loaded bars.
+- The newest bar is inset from the price axis by a fixed right margin, so live
+  candles never sit flush against the axis. The blank margin is outside
+  hit-testing, crosshair, and measure targets.
 - Press `F` to fit the whole loaded series. This also returns the view to the
   latest bars.
 - The zoom window is clamped to the data that is actually loaded. Zooming out
@@ -34,6 +40,9 @@ panes are covered in [`indicators.md`](indicators.md).
 
 - **Ext** in the chart toolbar shows or hides pre-market and after-hours bars on
   intraday timeframes.
+- During pre-market or after-hours, if **Ext** is off (or the chart is on 1D),
+  a dashed line marks the live quote price using the session color, so the
+  current pre/post price is still visible when those bars are hidden.
 - Pre-market (04:00–09:30 ET) and after-hours (16:00–20:00 ET) are shaded and
   their candles and volume are dimmed.
 - Session boundaries and new trading days get separators and labels

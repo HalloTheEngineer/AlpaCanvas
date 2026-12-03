@@ -79,6 +79,57 @@ pub(crate) fn zoom_window(current: usize, factor: f64, len: usize) -> usize {
     ((current.min(max) as f64 * factor).round() as usize).clamp(min, max)
 }
 
+/// Zoom the visible window while keeping the bar under the cursor fixed.
+///
+/// `cursor_local` is the fractional bar index inside the visible window.
+/// Returns the new visible count and the offset that preserves the anchor.
+pub(crate) fn zoom_at(
+    current: usize,
+    offset: usize,
+    len: usize,
+    factor: f64,
+    cursor_local: f64,
+) -> (usize, usize) {
+    if len == 0 || current == 0 {
+        return (current, offset);
+    }
+    let current = current.min(len);
+    let offset = offset.min(max_offset(len, current));
+    let next = zoom_window(current, factor, len);
+    if next == current {
+        return (current, offset);
+    }
+    let cursor = cursor_local.clamp(0.0, current as f64);
+    let anchor = (len - offset - current) as f64 + cursor;
+    let next_cursor = cursor * next as f64 / current as f64;
+    let start = (anchor - next_cursor).round() as isize;
+    let start = start.clamp(0, len.saturating_sub(next) as isize) as usize;
+    (next, len - next - start)
+}
+
+/// Scale a manual price range around an anchor price.
+///
+/// A `factor` above one zooms in (the visible span shrinks).
+pub(crate) fn zoom_price_range(range: (f64, f64), anchor: f64, factor: f64) -> Option<(f64, f64)> {
+    let (lo, hi) = range;
+    if !(lo.is_finite()
+        && hi.is_finite()
+        && hi > lo
+        && anchor.is_finite()
+        && factor.is_finite()
+        && factor > 0.0)
+    {
+        return None;
+    }
+    let anchor = anchor.clamp(lo, hi);
+    let scale = 1.0 / factor;
+    let next = (
+        anchor - (anchor - lo) * scale,
+        anchor + (hi - anchor) * scale,
+    );
+    (next.0.is_finite() && next.1.is_finite() && next.1 > next.0).then_some(next)
+}
+
 pub(crate) fn fit_window(len: usize) -> usize {
     len.clamp(MIN_VISIBLE, MAX_VISIBLE)
 }

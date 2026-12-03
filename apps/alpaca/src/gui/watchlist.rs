@@ -212,8 +212,24 @@ impl WatchCtx {
             ui.empty_label.set_visible(false);
         }
         if let Some(quote) = self.state.borrow().quotes.get(symbol).copied() {
-            let (daily, extended) = quote.percentages(symbol, chrono::Utc::now());
-            set_watch_quote(&self.rows, symbol, Some(quote.price), daily, extended);
+            let (daily, extended, phase, feed) = {
+                let state = self.state.borrow();
+                let (daily, extended, phase) =
+                    quote.percentages(symbol, chrono::Utc::now(), state.clock);
+                (daily, extended, phase, state.feed)
+            };
+            set_watch_quote(
+                &self.rows,
+                symbol,
+                Some(quote.price),
+                daily,
+                extended,
+                WatchQuoteMeta {
+                    phase,
+                    baseline: quote.last_close_date,
+                    feed,
+                },
+            );
         }
     }
 
@@ -702,40 +718,23 @@ impl WatchCtx {
 }
 
 pub(crate) fn sync_watchlist(state: &Rc<RefCell<AppState>>) {
-    let (symbols, commands) = {
+    let (mut symbols, selected, commands) = {
         let state = state.borrow();
-        (watchlist_union(&state.watchlists), state.commands.clone())
+        (
+            watchlist_union(&state.watchlists),
+            state.selected.clone(),
+            state.commands.clone(),
+        )
     };
+    // The chart symbol may not be on a watchlist, but the chart still needs
+    // its snapshot price for the extended-hours line and the watchlist bases.
+    if !symbols.contains(&selected) {
+        symbols.push(selected);
+    }
     let _ = commands.try_send(Command::SetWatchlist { symbols });
 }
 
-pub(crate) fn watchlist_union(lists: &[ui_state::Watchlist]) -> Vec<String> {
-    let mut symbols = Vec::new();
-    for list in lists {
-        for symbol in &list.symbols {
-            if !symbols.contains(symbol) {
-                symbols.push(symbol.clone());
-            }
-        }
-    }
-    symbols
-}
-
-pub(crate) fn select_symbol_rows(
-    symbol: &str,
-    watches: &Rc<RefCell<HashMap<u64, WatchListUi>>>,
-    rows: &WatchRows,
-) {
-    let watches = watches.borrow();
-    let rows = rows.borrow();
-    for (id, ui) in watches.iter() {
-        if let Some(entry) = rows.get(&(*id, symbol.to_string())) {
-            ui.list_box.select_row(Some(&entry.row));
-        } else {
-            ui.list_box.unselect_all();
-        }
-    }
-}
+pub(crate) use super::watchlist_rows::{select_symbol_rows, watchlist_union};
 
 pub(crate) fn apply_symbol(
     symbol: &str,
@@ -768,6 +767,7 @@ pub(crate) fn apply_symbol(
         timeframe,
     });
     drop(st);
+    sync_watchlist(state);
     symbol_label.set_text(&symbol);
     symbol_label.set_tooltip_text(Some(&symbol));
     chart.queue_draw();
