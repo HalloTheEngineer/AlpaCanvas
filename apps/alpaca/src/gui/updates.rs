@@ -13,6 +13,7 @@ pub(crate) fn apply_watch_quote(
     last_close: Option<Decimal>,
     prior_close: Option<Decimal>,
     last_close_date: Option<chrono::NaiveDate>,
+    direct_change: Option<Decimal>,
 ) {
     if let Some(price) = price {
         let mut state = state.borrow_mut();
@@ -24,8 +25,10 @@ pub(crate) fn apply_watch_quote(
                 last_close,
                 prior_close,
                 last_close_date,
+                direct_change,
             });
         entry.price = price;
+        entry.direct_change = direct_change;
         // A later poll can arrive before the session-close cache is complete.
         // Keep the last known good bases instead of blanking the percentages.
         if last_close.is_some() {
@@ -49,6 +52,7 @@ pub(crate) fn apply_watch_price(state: &Rc<RefCell<AppState>>, symbol: &str, pri
             last_close: None,
             prior_close: None,
             last_close_date: None,
+            direct_change: None,
         });
     entry.price = price;
     state.dirty_quotes.insert(symbol.to_string());
@@ -238,9 +242,10 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
             ui.equity_chart.queue_draw();
             ui.performance.populate(&state_rc.borrow());
         }
-        Update::Settings { feed } => {
+        Update::Settings { feed, market_data } => {
             let mut state = state.borrow_mut();
             state.feed = feed;
+            state.market_data = market_data;
             state.measure = None;
             state.bars.clear();
             state.chart_bars.clear();
@@ -472,6 +477,7 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
             last_close,
             prior_close,
             last_close_date,
+            direct_change,
         } => {
             apply_watch_quote(
                 state,
@@ -480,12 +486,16 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
                 last_close,
                 prior_close,
                 last_close_date,
+                direct_change,
             );
             if let Some(price) = price {
                 alerts_ui::check(ui, state, &symbol, alpa_chart::to_f64(price));
             }
         }
         Update::WatchPrice { symbol, price } => {
+            if state.borrow().market_data == ui_state::MarketDataSource::TradingView {
+                return;
+            }
             apply_watch_price(state, &symbol, price);
             alerts_ui::check(ui, state, &symbol, alpa_chart::to_f64(price));
         }
@@ -507,7 +517,9 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
             time,
         } => {
             let mut state = state.borrow_mut();
-            if state.selected != symbol {
+            if state.selected != symbol
+                || state.market_data == ui_state::MarketDataSource::TradingView
+            {
                 return;
             }
             let timeframe = state.timeframe;
@@ -531,7 +543,9 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
         }
         Update::LiveBar { symbol, bar } => {
             let mut state = state.borrow_mut();
-            if state.selected != symbol {
+            if state.selected != symbol
+                || state.market_data == ui_state::MarketDataSource::TradingView
+            {
                 return;
             }
             let timeframe = state.timeframe;
@@ -618,6 +632,9 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
 }
 
 pub(crate) fn connection_status(state: &AppState) -> StreamState {
+    if state.market_data == ui_state::MarketDataSource::TradingView {
+        return StreamState::TradingView;
+    }
     if Market::from_symbol(&state.selected).is_crypto() {
         state.crypto_stream.clone()
     } else {
@@ -715,6 +732,13 @@ pub(crate) fn set_connection(
             theme::warning_hex(),
             format!(
                 "No WebSocket for {market}. Chart REST polling every {refresh_secs}s; account and positions every {account_secs}s."
+            ),
+        ),
+        StreamState::TradingView => (
+            "● polling · TradingView".to_string(),
+            theme::warning_hex(),
+            format!(
+                "Chart and watchlist use unofficial TradingView guest data, which may be delayed. Account and positions stay on Alpaca and poll every {account_secs}s."
             ),
         ),
         StreamState::Reconnecting { attempt, delay_ms } => (

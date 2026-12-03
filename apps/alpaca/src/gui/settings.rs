@@ -24,12 +24,60 @@ pub(crate) fn open_settings(
     title.set_xalign(0.0);
     body.append(&title);
 
-    let (feed, refresh_secs) = {
+    let (feed, market_data, refresh_secs) = {
         let state = state.borrow();
-        (state.feed, state.refresh_secs)
+        (state.feed, state.market_data, state.refresh_secs)
     };
 
     body.append(&section_label("MARKET DATA"));
+
+    let source_dd = DropDown::from_strings(&["Alpaca", "TradingView (unofficial)"]);
+    source_dd.set_valign(gtk4::Align::Center);
+    source_dd.set_selected(if market_data == ui_state::MarketDataSource::TradingView {
+        1
+    } else {
+        0
+    });
+    {
+        let st = state.clone();
+        let options = options.clone();
+        source_dd.connect_selected_notify(move |dropdown| {
+            let next = if dropdown.selected() == 1 {
+                ui_state::MarketDataSource::TradingView
+            } else {
+                ui_state::MarketDataSource::Alpaca
+            };
+            let mut state = st.borrow_mut();
+            if state.market_data == next {
+                return;
+            }
+            state.market_data = next;
+            state.loading = true;
+            state.measure = None;
+            state.bars.clear();
+            state.chart_bars.clear();
+            state.quotes.clear();
+            state.dirty_quotes.clear();
+            let feed = state.feed;
+            let refresh_secs = state.refresh_secs;
+            let account_refresh_secs = state.account_refresh_secs;
+            let quote_refresh_secs = state.quote_refresh_secs;
+            let _ = state.commands.try_send(Command::SetSettings {
+                feed,
+                market_data: next,
+                refresh_secs,
+                account_refresh_secs,
+                quote_refresh_secs,
+            });
+            drop(state);
+            persist(&options, &st);
+        });
+    }
+    body.append(&settings_row(
+        "Source",
+        "TradingView guest data is unofficial and may be delayed. Account, positions, orders, and equity stay on Alpaca.",
+        &source_dd,
+    ));
 
     let feed_dd = DropDown::from_strings(&["IEX", "SIP"]);
     feed_dd.set_valign(gtk4::Align::Center);
@@ -57,6 +105,7 @@ pub(crate) fn open_settings(
             let quote_refresh_secs = state.quote_refresh_secs;
             let _ = state.commands.try_send(Command::SetSettings {
                 feed: next,
+                market_data: state.market_data,
                 refresh_secs,
                 account_refresh_secs,
                 quote_refresh_secs,
@@ -67,7 +116,7 @@ pub(crate) fn open_settings(
     }
     body.append(&settings_row(
         "Feed",
-        "IEX is free. SIP requires a paid market-data subscription.",
+        "IEX is free. SIP requires a paid market-data subscription. Used only by the Alpaca source.",
         &feed_dd,
     ));
 
@@ -99,6 +148,7 @@ pub(crate) fn open_settings(
             let quote_refresh_secs = state.quote_refresh_secs;
             let _ = state.commands.try_send(Command::SetSettings {
                 feed,
+                market_data: state.market_data,
                 refresh_secs: secs,
                 account_refresh_secs,
                 quote_refresh_secs,
@@ -109,7 +159,7 @@ pub(crate) fn open_settings(
     }
     body.append(&settings_row(
         "Chart refresh",
-        "REST reconciliation for chart bars. Live WebSocket trades still update the chart continuously.",
+        "Chart polling interval. Alpaca also reconciles REST and streams live trades; TradingView polls at this cadence.",
         &refresh_dd,
     ));
 
@@ -151,6 +201,7 @@ pub(crate) fn open_settings(
             let quote_refresh_secs = state.quote_refresh_secs;
             let _ = state.commands.try_send(Command::SetSettings {
                 feed,
+                market_data: state.market_data,
                 refresh_secs,
                 account_refresh_secs: secs,
                 quote_refresh_secs,
@@ -199,6 +250,7 @@ pub(crate) fn open_settings(
             let account_refresh_secs = state.account_refresh_secs;
             let _ = state.commands.try_send(Command::SetSettings {
                 feed,
+                market_data: state.market_data,
                 refresh_secs,
                 account_refresh_secs,
                 quote_refresh_secs: secs,
@@ -209,7 +261,7 @@ pub(crate) fn open_settings(
     }
     body.append(&settings_row(
         "Quote fallback",
-        "Watchlist snapshot cadence when WebSocket trades are unavailable. Cached batches are reused.",
+        "Watchlist quote cadence when a live stream is unavailable. TradingView polls every 10 seconds while selected.",
         &quote_dd,
     ));
 

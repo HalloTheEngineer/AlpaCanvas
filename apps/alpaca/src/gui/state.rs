@@ -78,6 +78,32 @@ const SUPPORTED_TIMEFRAMES: [Timeframe; 5] = [
     Timeframe::Day1,
 ];
 
+/// Where chart bars and watchlist quotes come from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MarketDataSource {
+    #[default]
+    Alpaca,
+    TradingView,
+}
+
+impl MarketDataSource {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Alpaca => "alpaca",
+            Self::TradingView => "tradingview",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "alpaca" => Some(Self::Alpaca),
+            "tradingview" | "tv" => Some(Self::TradingView),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct EquityViewPrefs {
     pub show_stats: bool,
@@ -91,6 +117,7 @@ pub struct UiState {
     pub selected: String,
     pub timeframe: Timeframe,
     pub feed: Feed,
+    pub market_data: MarketDataSource,
     pub refresh_secs: u64,
     pub account_refresh_secs: u64,
     pub quote_refresh_secs: u64,
@@ -116,6 +143,7 @@ impl Default for UiState {
             selected: DEFAULT_SYMBOL.to_string(),
             timeframe: DEFAULT_TIMEFRAME,
             feed: Feed::Iex,
+            market_data: MarketDataSource::Alpaca,
             refresh_secs: 30,
             account_refresh_secs: 10,
             quote_refresh_secs: 60,
@@ -149,6 +177,8 @@ struct UiFile {
     timeframe: Option<String>,
     #[serde(default)]
     feed: Option<String>,
+    #[serde(default)]
+    market_data: Option<String>,
     #[serde(default)]
     refresh_secs: Option<u64>,
     #[serde(default)]
@@ -236,6 +266,13 @@ pub fn load(options: &ResolveOptions) -> UiState {
                 state.feed = feed;
             }
         }
+    }
+    if let Some(source) = file
+        .market_data
+        .as_deref()
+        .and_then(MarketDataSource::parse)
+    {
+        state.market_data = source;
     }
     if let Some(refresh_secs) = file.refresh_secs {
         if REFRESH_OPTIONS.contains(&refresh_secs) {
@@ -325,6 +362,7 @@ pub fn save(
     selected: &str,
     timeframe: Timeframe,
     feed: Feed,
+    market_data: MarketDataSource,
     refresh_secs: u64,
     account_refresh_secs: u64,
     quote_refresh_secs: u64,
@@ -396,6 +434,7 @@ pub fn save(
         selected: Some(selected),
         timeframe: Some(timeframe.as_api().to_string()),
         feed: Some(feed.as_api().to_string()),
+        market_data: Some(market_data.as_str().to_string()),
         refresh_secs: Some(refresh_secs),
         account_refresh_secs: Some(account_refresh_secs),
         quote_refresh_secs: Some(quote_refresh_secs),

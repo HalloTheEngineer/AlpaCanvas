@@ -75,6 +75,7 @@ fn quote_state(price: i64, last_close: Option<i64>, prior_close: Option<i64>) ->
         last_close: last_close.map(Decimal::from),
         prior_close: prior_close.map(Decimal::from),
         last_close_date: Some(chrono::NaiveDate::from_ymd_opt(2026, 12, 1).unwrap()),
+        direct_change: None,
     }
 }
 
@@ -203,6 +204,22 @@ fn watch_quote_percentages_use_the_previous_regular_close() {
     assert_eq!(daily, Some(Decimal::from_str("22.5").unwrap()));
     assert_eq!(extended, None);
     assert_eq!(phase, QuotePhase::Closed);
+}
+
+#[test]
+fn provider_supplied_change_percentages_skip_session_closes() {
+    let quote = QuoteState {
+        direct_change: Some(Decimal::from_str("1.25").unwrap()),
+        ..quote_state(105, Some(100), Some(90))
+    };
+    let now = Utc
+        .with_ymd_and_hms(2026, 12, 1, 15, 0, 0)
+        .single()
+        .unwrap();
+    let (daily, extended, phase) = quote.percentages("AAPL", now, None);
+    assert_eq!(daily, Some(Decimal::from_str("1.25").unwrap()));
+    assert_eq!(extended, None);
+    assert_eq!(phase, QuotePhase::Regular);
 }
 
 #[test]

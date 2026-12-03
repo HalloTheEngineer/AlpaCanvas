@@ -30,6 +30,7 @@ fn round_trips_watchlist_selection_and_timeframe() {
         "QQQ",
         Timeframe::Hour1,
         Feed::Sip,
+        MarketDataSource::TradingView,
         60,
         20,
         120,
@@ -60,6 +61,7 @@ fn round_trips_watchlist_selection_and_timeframe() {
     assert_eq!(state.selected, "QQQ");
     assert_eq!(state.timeframe, Timeframe::Hour1);
     assert_eq!(state.feed, Feed::Sip);
+    assert_eq!(state.market_data, MarketDataSource::TradingView);
     assert_eq!(state.refresh_secs, 60);
     assert_eq!(state.account_refresh_secs, 20);
     assert_eq!(state.quote_refresh_secs, 120);
@@ -94,6 +96,7 @@ fn round_trips_multiple_named_watchlists() {
         "NVDA",
         Timeframe::Day1,
         Feed::Iex,
+        MarketDataSource::Alpaca,
         30,
         10,
         60,
@@ -151,6 +154,7 @@ fn round_trips_custom_keybinds() {
         "SPY",
         Timeframe::Min5,
         Feed::Iex,
+        MarketDataSource::Alpaca,
         30,
         10,
         60,
@@ -204,6 +208,7 @@ fn empty_and_duplicate_list_names_are_dropped() {
         "SPY",
         Timeframe::Day1,
         Feed::Iex,
+        MarketDataSource::Alpaca,
         30,
         10,
         60,
@@ -247,6 +252,7 @@ fn invalid_and_duplicate_symbols_are_dropped() {
         "SPY",
         Timeframe::Day1,
         Feed::Iex,
+        MarketDataSource::Alpaca,
         30,
         10,
         60,
@@ -277,6 +283,7 @@ fn legacy_crypto_dash_symbols_are_normalized() {
         "BTC-USD",
         Timeframe::Day1,
         Feed::Iex,
+        MarketDataSource::Alpaca,
         30,
         10,
         60,
@@ -311,6 +318,7 @@ fn selection_outside_watchlists_is_preserved() {
         "AAPL",
         Timeframe::Day1,
         Feed::Iex,
+        MarketDataSource::Alpaca,
         30,
         10,
         60,
@@ -341,6 +349,7 @@ fn invalid_selection_falls_back_to_first_symbol() {
         "BAD SYMBOL",
         Timeframe::Day1,
         Feed::Iex,
+        MarketDataSource::Alpaca,
         30,
         10,
         60,
@@ -371,6 +380,7 @@ fn unsupported_timeframe_falls_back_to_default() {
         "SPY",
         Timeframe::Week1,
         Feed::Iex,
+        MarketDataSource::Alpaca,
         30,
         10,
         60,
@@ -452,6 +462,7 @@ fn state_file_is_owner_only() {
         "SPY",
         Timeframe::Day1,
         Feed::Iex,
+        MarketDataSource::Alpaca,
         30,
         10,
         60,
@@ -494,6 +505,7 @@ fn round_trips_indicator_configs_and_skips_invalid_entries() {
         "SPY",
         Timeframe::Min5,
         Feed::Iex,
+        MarketDataSource::Alpaca,
         30,
         10,
         60,

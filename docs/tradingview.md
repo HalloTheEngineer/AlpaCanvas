@@ -1,12 +1,15 @@
-# TradingView guest protocol probe
+# TradingView guest data source
 
-AlpaCanvas 0.24.0 adds an **unofficial, development-only** probe for
-TradingView's chart data socket. It validates the protocol before any GUI
-integration and does not replace Alpaca as the default market-data source.
+AlpaCanvas 0.25.0 adds an **unofficial, opt-in** TradingView guest data source
+alongside the default Alpaca feed. It supplies chart history and watchlist
+quotes only; account, positions, orders, and equity stay on Alpaca.
 
 This is not a supported TradingView API. The protocol was extracted from the
-shipped desktop client. Use it only for the probe, respect TradingView's terms
-and rate limits, and do not redistribute provider data.
+shipped desktop client. Use it only while the source is enabled, respect
+TradingView's terms and rate limits, and do not redistribute provider data.
+
+The same transport is available for inspection through the `alpa tv` commands,
+which work without Alpaca credentials.
 
 ## Commands
 
@@ -60,6 +63,25 @@ Bars are `[time, open, high, low, close, volume]` with seconds since the Unix
 epoch. Indices can be negative when older pages are prepended, so the probe
 stores them by index and then sorts by timestamp.
 
+## GUI source
+
+**Settings → Market data → Source** switches the chart and watchlist between
+the supported Alpaca feed and the unofficial TradingView guest source.
+
+- Account, positions, orders, equity, and account polling remain on Alpaca.
+- The chart fetches TradingView history on selection and polls it at the
+  configured chart refresh interval.
+- Watchlist quotes poll every 10 seconds while TradingView is selected.
+- The header shows `● polling · TradingView`; the tooltip repeats that the
+  source is unofficial and may be delayed.
+- Watchlist percentages use TradingView's own `chp` change value, so no local
+  regular-close reconstruction is involved.
+- Switching sources clears bars, chart caches, and quotes before loading the
+  new provider.
+- **Ext** currently filters Alpaca intraday bars; TradingView history follows
+  the exchange session returned by the provider and does not apply the local
+  extended-hours filter.
+
 ## Delayed data
 
 `symbol_resolved` and quote updates expose `update_mode`. Guests can receive
@@ -73,19 +95,21 @@ Included:
 - `crates/tradingview`: framing, transport, guest session, resolve, history
   with paging, quote snapshots, and REST search.
 - `alpa tv` CLI probes with human and JSON output.
+- GUI source setting with chart history polling and 10-second watchlist quote
+  polling.
 - Offline tests for framing (including non-ASCII payloads), payload parsing,
   pagination indexes, duplicate updates, entitlements, and search mapping.
 
 Not included:
 
-- GUI provider selection or chart/watchlist integration.
+- Live TradingView bar streaming; the chart polls history.
+- TradingView symbol search in the GUI; `alpa tv search` is CLI-only.
 - Persistent streaming sessions, reconnect loops, or quote-token refresh.
 - Account login, cookies, private news, scanner, replay, or studies.
 - Any order entry. AlpaCanvas remains read-only.
 
-## Next step
+## Next steps
 
-0.25.0 introduces the `MarketDataProvider` seam, adapts the existing Alpaca
-client, and wires guest TradingView data into the chart and watchlist behind an
-explicit opt-in setting with delayed-data labels. The live probe above is the
-gate for that work.
+Live TradingView bar streaming replaces chart polling, then GUI symbol search
+uses the existing REST search. Account login, private news, and scanner
+milestones remain out of scope until the guest data path is fully settled.

@@ -41,6 +41,7 @@ method: org.gtk.Actions.Activate
 | `dev-clear-indicators` | none | Remove every indicator and persist `ui.toml` |
 | `dev-set-hover` | `x,y` or `none` | Place or clear the chart crosshair |
 | `dev-set-extended` | `on` or `off` | Toggle the chart **Ext** preference and persist it |
+| `dev-set-market-data` | `alpaca` or `tradingview` | Switch the chart/watchlist data source and persist it |
 
 Indicator IDs are `sma`, `ema`, `wma`, `vwap`, `bollinger`, `rsi`,
 `macd`, `atr`, and `volume-ma`. Adding a separate-pane indicator when four

@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.25.0 — 2026-12-03
+
+### Added
+
+- **Market data source** setting: Alpaca (default) or TradingView
+  (unofficial). The choice persists as `market_data` in `ui.toml`.
+- TradingView chart source: guest history loads on symbol or timeframe
+  changes and polls at the configured chart refresh interval.
+- TradingView watchlist quotes poll every 10 seconds, with percentages taken
+  from the provider's own `chp` change instead of a local regular-close
+  reconstruction.
+- `● polling · TradingView` connection state, with a tooltip warning that
+  the source is unofficial and may be delayed.
+- `dev-set-market-data alpaca|tradingview` developer action.
+
+### Changed
+
+- Switching the market-data source clears bars, chart caches, quotes, and
+  pending quote updates before the new provider loads.
+- With TradingView selected, the Alpaca stream supplies positions only; live
+  Alpaca trades, live bars, and watch prices no longer drive the chart or
+  watchlist.
+- Settings descriptions now distinguish Alpaca streaming from TradingView
+  polling.
+- `docs/tradingview.md` documents the GUI source, its polling model, and its
+  limits.
+
+### Notes
+
+- Account, positions, orders, equity, and account polling remain on Alpaca.
+- The TradingView API is unofficial. Guest data may be delayed, and chart and
+  watchlist data are polled rather than streamed.
+- The chart **Ext** filter does not apply to TradingView history; the provider
+  returns its own exchange session.
+
 ## 0.24.0 — 2026-12-03
 
 ### Added

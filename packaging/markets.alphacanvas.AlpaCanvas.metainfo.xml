@@ -29,6 +29,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.25.0" date="2026-12-03">
+      <description>
+        <p>Add an opt-in TradingView guest market-data source for chart bars and watchlist quotes while account data stays on Alpaca.</p>
+      </description>
+    </release>
     <release version="0.24.0" date="2026-12-03">
       <description>
         <p>Add an experimental TradingView guest protocol probe with CLI commands for symbol resolution, history, quotes, and search.</p>

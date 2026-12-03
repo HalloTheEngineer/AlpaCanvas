@@ -61,6 +61,7 @@ pub enum Update {
         last_close: Option<Decimal>,
         prior_close: Option<Decimal>,
         last_close_date: Option<chrono::NaiveDate>,
+        direct_change: Option<Decimal>,
     },
     WatchPrice {
         symbol: String,
@@ -68,6 +69,7 @@ pub enum Update {
     },
     Settings {
         feed: Feed,
+        market_data: crate::gui::state::MarketDataSource,
     },
     EquityLoading {
         range: EquityRange,
@@ -121,6 +123,7 @@ pub enum Command {
     SetActive(bool),
     SetSettings {
         feed: Feed,
+        market_data: crate::gui::state::MarketDataSource,
         refresh_secs: u64,
         account_refresh_secs: u64,
         quote_refresh_secs: u64,
@@ -141,6 +144,7 @@ pub enum StreamState {
     Connecting,
     Live,
     RestOnly,
+    TradingView,
     Reconnecting { attempt: u32, delay_ms: u64 },
     Offline(String),
 }

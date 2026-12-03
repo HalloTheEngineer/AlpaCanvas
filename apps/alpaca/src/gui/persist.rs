@@ -21,6 +21,7 @@ pub(crate) fn persist(options: &ResolveOptions, state: &Rc<RefCell<AppState>>) {
         &state.selected,
         state.timeframe,
         state.feed,
+        state.market_data,
         state.refresh_secs,
         state.account_refresh_secs,
         state.quote_refresh_secs,

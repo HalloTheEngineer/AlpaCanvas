@@ -192,6 +192,40 @@ pub(crate) fn install(
             theme::queue_redraw();
         });
     });
+    string_action(app, "dev-set-market-data", |value| {
+        let Some(next) = crate::gui::state::MarketDataSource::parse(value) else {
+            tracing::warn!(%value, "unknown market-data source");
+            return;
+        };
+        with_handles(|handles| {
+            {
+                let mut state = handles.state.borrow_mut();
+                if state.market_data == next {
+                    return;
+                }
+                state.market_data = next;
+                state.loading = true;
+                state.measure = None;
+                state.bars.clear();
+                state.chart_bars.clear();
+                state.quotes.clear();
+                state.dirty_quotes.clear();
+                let feed = state.feed;
+                let refresh_secs = state.refresh_secs;
+                let account_refresh_secs = state.account_refresh_secs;
+                let quote_refresh_secs = state.quote_refresh_secs;
+                let _ = state.commands.try_send(Command::SetSettings {
+                    feed,
+                    market_data: next,
+                    refresh_secs,
+                    account_refresh_secs,
+                    quote_refresh_secs,
+                });
+            }
+            persist(&handles.options, &handles.state);
+            theme::queue_redraw();
+        });
+    });
     string_action(app, "dev-set-extended", |value| {
         let on = !matches!(value.trim(), "off" | "false" | "0");
         with_handles(|handles| {

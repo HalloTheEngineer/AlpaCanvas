@@ -390,6 +390,7 @@ async fn emit_cached_quotes(updates: &Sender<Update>, cache: &QuoteCache, symbol
                     last_close,
                     prior_close,
                     last_close_date,
+                    direct_change: None,
                 })
                 .await;
         }

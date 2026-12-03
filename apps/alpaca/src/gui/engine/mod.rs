@@ -6,10 +6,12 @@
 mod account;
 mod bars;
 mod helpers;
+mod market;
 mod quotes;
 mod run;
 mod session;
 mod streams;
+mod tv;
 mod types;
 
 pub use types::{Command, Snapshot, StreamState, Update};
@@ -32,6 +34,7 @@ pub fn spawn(
     initial_symbol: String,
     initial_timeframe: Timeframe,
     initial_feed: Feed,
+    initial_market_data: crate::gui::state::MarketDataSource,
     initial_refresh_secs: u64,
     initial_account_refresh_secs: u64,
     initial_quote_refresh_secs: u64,
@@ -62,6 +65,7 @@ pub fn spawn(
                 initial_symbol,
                 initial_timeframe,
                 initial_feed,
+                initial_market_data,
                 initial_refresh_secs,
                 initial_account_refresh_secs,
                 initial_quote_refresh_secs,

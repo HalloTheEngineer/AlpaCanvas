@@ -3,10 +3,12 @@
 A native Alpaca trading dashboard built as a headless core plus thin shells.
 Linux-first, Rust, GTK4, no webview.
 
-**Status: v0.24.0.** Read-only by construction — there is no order-submission code
+**Status: v0.25.0.** Read-only by construction — there is no order-submission code
 in this workspace. Authentication (API keys or paper OAuth), REST reads,
-websocket smoke tests, a native candlestick chart, desktop sign-in, and an
-end-to-end access check are implemented.
+websocket smoke tests, a native candlestick chart with indicators, desktop
+sign-in, and an end-to-end access check are implemented. An optional,
+unofficial TradingView guest source can supply chart bars and watchlist
+quotes; account data stays on Alpaca.
 
 ![AlpaCanvas with synthetic fixture data](docs/screenshot.png)
 
@@ -18,7 +20,7 @@ end-to-end access check are implemented.
 | `crates/alpaca` | Auth resolution, secret storage, REST + websocket clients. |
 | `crates/chart` | Pure chart geometry: scales, candles, ticks, hit-testing. |
 | `crates/indicators` | Pure indicator math: nine families, warm-up, incremental state. |
-| `crates/tradingview` | Experimental guest protocol probe; not the default data source. |
+| `crates/tradingview` | Unofficial TradingView guest data and CLI probes; opt-in, not the default source. |
 | `apps/alpaca` | `alpa` binary: CLI commands and the GTK4 desktop shell. |
 
 See [`docs/architecture.md`](docs/architecture.md) for the module map, data
@@ -39,8 +41,8 @@ Prebuilt Linux tarballs are published on
 
 ```bash
 # download both files from the release first
-sha256sum -c alpacanvas-0.24.0-x86_64-linux.tar.gz.sha256
-tar -xzf alpacanvas-0.24.0-x86_64-linux.tar.gz
+sha256sum -c alpacanvas-0.25.0-x86_64-linux.tar.gz.sha256
+tar -xzf alpacanvas-0.25.0-x86_64-linux.tar.gz
 cd alpacanvas
 ./install.sh
 alpa
@@ -150,9 +152,12 @@ On a headless machine, bare `alpa` prints the command list instead.
 - Developer network panel with live HTTP and WebSocket events, sanitized
   payload previews, latency/throughput counters, filters, pause/clear, and
   JSONL export (see [`docs/developer-panel.md`](docs/developer-panel.md))
-- Settings dialog for the market-data feed (IEX/SIP), chart refresh, account
-  refresh, watchlist quote fallback cadence, appearance and themes, keybinds,
-  and clearing the bar and account-equity caches
+- Settings dialog for the market-data source (Alpaca or unofficial
+  TradingView guest data), Alpaca feed (IEX/SIP), chart refresh, account
+  refresh, watchlist quote cadence, appearance and themes, keybinds, and
+  clearing the bar and account-equity caches
+- TradingView mode shows `● polling · TradingView` and repeats in its tooltip
+  that guest data is unofficial and may be delayed
 - Account equity view with 1D / 1W / 1M / 3M / 1Y / ALL ranges, custom
   start/end dates, crosshair detail, range P&L, and an account-scoped on-disk
   cache (see [`docs/equity.md`](docs/equity.md))
@@ -226,6 +231,10 @@ On a headless machine, bare `alpa` prints the command list instead.
 The chart uses IEX by default (free plan). SIP requires a market-data
 subscription.
 
+Choose **Settings → Market data → Source → TradingView** to plot unofficial
+TradingView guest bars and 10-second watchlist quotes instead. Account,
+positions, orders, and equity remain on Alpaca.
+
 ## CLI
 
 ```bash
@@ -240,15 +249,15 @@ alpa watch AAPL MSFT --trades --count 5
 alpa watch BTC/USD --trades --bars --count 5
 alpa cache equity stats
 
-# Unofficial TradingView guest protocol probe (no Alpaca keys needed)
+# Unofficial TradingView guest data (no Alpaca keys needed; also selectable in Settings)
 alpa tv resolve NASDAQ:AAPL
 alpa tv history CRYPTO:BTCUSD --resolution 1D --count 30
 alpa tv quote NASDAQ:AAPL CRYPTO:BTCUSD
 alpa tv search apple
 ```
 
-Add `--json` to any read command. The TradingView probe is documented in
-[`docs/tradingview.md`](docs/tradingview.md).
+Add `--json` to any read command. The TradingView source and probes are
+documented in [`docs/tradingview.md`](docs/tradingview.md).
 
 ## Offline UI development
 

@@ -21,6 +21,8 @@ pub struct QuoteState {
     pub last_close: Option<Decimal>,
     pub prior_close: Option<Decimal>,
     pub last_close_date: Option<chrono::NaiveDate>,
+    /// A provider-computed change percentage, used by TradingView quotes.
+    pub direct_change: Option<Decimal>,
 }
 
 /// Market phase used by watchlist percentages.
@@ -87,6 +89,10 @@ impl QuoteState {
         now: chrono::DateTime<chrono::Utc>,
         clock: Option<alpa_domain::Clock>,
     ) -> (Option<Decimal>, Option<Decimal>, QuotePhase) {
+        let phase = quote_phase(clock, now, self.last_close_date);
+        if let Some(change) = self.direct_change {
+            return (Some(change), None, phase);
+        }
         if Market::from_symbol(symbol).is_crypto() {
             return (
                 percent_change(self.price, self.last_close),
@@ -94,7 +100,6 @@ impl QuoteState {
                 QuotePhase::Regular,
             );
         }
-        let phase = quote_phase(clock, now, self.last_close_date);
         match phase {
             QuotePhase::Regular | QuotePhase::PreMarket => {
                 (percent_change(self.price, self.last_close), None, phase)
@@ -156,6 +161,7 @@ pub struct AppState {
     pub status: String,
     pub loading: bool,
     pub feed: Feed,
+    pub market_data: ui_state::MarketDataSource,
     pub refresh_secs: u64,
     pub account_refresh_secs: u64,
     pub quote_refresh_secs: u64,
