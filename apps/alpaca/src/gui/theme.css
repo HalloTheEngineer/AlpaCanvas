@@ -167,8 +167,13 @@ dropdown popover listview > row:selected {
     color: @text;
 }
 
+/* Adwaita paints a hover fill behind dropdown rows; keep the menu calm and
+   leave only the selected row highlighted. */
 dropdown popover listview > row:hover {
-    background-color: alpha(@text, 0.05);
+    background-color: transparent;
+    background-image: none;
+    box-shadow: none;
+    color: @text;
 }
 
 popover.context-menu button,

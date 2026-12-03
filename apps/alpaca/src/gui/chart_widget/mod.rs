@@ -235,7 +235,10 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
         let scroll = gtk4::EventControllerScroll::new(gtk4::EventControllerScrollFlags::VERTICAL);
         scroll.connect_scroll(move |controller, _dx, dy| {
             let mut state = state.borrow_mut();
-            let factor = if dy < 0.0 { 1.15 } else { 0.87 };
+            // One wheel notch zooms by the same factor in both directions so
+            // repeated zoom-in/zoom-out cycles return to the starting view.
+            const ZOOM_STEP: f64 = 1.15;
+            let factor = if dy < 0.0 { ZOOM_STEP } else { 1.0 / ZOOM_STEP };
             let key = (state.selected.clone(), state.timeframe);
             let len = series(&state, &key).map(|bars| bars.len()).unwrap_or(0);
             let free_zoom = !state.auto_scale
@@ -267,14 +270,23 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                             let cursor = (x - layout.plot.x) / layout.slot.max(f64::EPSILON);
                             let (next_visible, next_offset) =
                                 zoom_at(visible, offset, all.len(), factor, cursor);
-                            let range = layout.plot.contains(x, y).then(|| {
+                            // Use the window's actual ratio, not the raw wheel
+                            // step, so the price axis and the time axis always
+                            // scale by the same amount even when visibility is
+                            // clamped to MIN_VISIBLE or MAX_VISIBLE.
+                            let scale = next_visible as f64 / visible as f64;
+                            let range = if layout.plot.contains(x, y)
+                                && (scale - 1.0).abs() > f64::EPSILON
+                            {
                                 zoom_price_range(
                                     (layout.lo, layout.hi),
                                     layout.y_to_price(y),
-                                    factor,
+                                    scale,
                                 )
-                            });
-                            anchored = Some((next_visible, next_offset, range.flatten()));
+                            } else {
+                                None
+                            };
+                            anchored = Some((next_visible, next_offset, range));
                         }
                     }
                 }

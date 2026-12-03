@@ -109,20 +109,20 @@ pub(crate) fn zoom_at(
 
 /// Scale a manual price range around an anchor price.
 ///
-/// A `factor` above one zooms in (the visible span shrinks).
-pub(crate) fn zoom_price_range(range: (f64, f64), anchor: f64, factor: f64) -> Option<(f64, f64)> {
+/// `scale` multiplies the visible span: values below one zoom in and values
+/// above one zoom out, matching the visible-bar factor used on the time axis.
+pub(crate) fn zoom_price_range(range: (f64, f64), anchor: f64, scale: f64) -> Option<(f64, f64)> {
     let (lo, hi) = range;
     if !(lo.is_finite()
         && hi.is_finite()
         && hi > lo
         && anchor.is_finite()
-        && factor.is_finite()
-        && factor > 0.0)
+        && scale.is_finite()
+        && scale > 0.0)
     {
         return None;
     }
     let anchor = anchor.clamp(lo, hi);
-    let scale = 1.0 / factor;
     let next = (
         anchor - (anchor - lo) * scale,
         anchor + (hi - anchor) * scale,

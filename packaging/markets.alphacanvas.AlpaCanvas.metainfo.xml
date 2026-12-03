@@ -29,6 +29,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.25.1" date="2026-12-03">
+      <description>
+        <p>Fix Ctrl+scroll zoom so the time and price axes scale together around a fixed pointer, and remove the hover fill from dropdown menus.</p>
+      </description>
+    </release>
     <release version="0.25.0" date="2026-12-03">
       <description>
         <p>Add an opt-in TradingView guest market-data source for chart bars and watchlist quotes while account data stays on Alpaca.</p>

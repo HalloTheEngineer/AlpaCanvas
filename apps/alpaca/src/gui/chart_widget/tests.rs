@@ -95,10 +95,35 @@ fn ctrl_zoom_anchors_the_bar_and_price_under_the_pointer() {
     assert_eq!(visible, 345);
     assert_eq!(offset, 0);
 
-    let range = zoom_price_range((100.0, 200.0), 150.0, 1.15).expect("range");
-    assert!((range.0 - 106.521_739).abs() < 1e-6);
-    assert!((range.1 - 193.478_261).abs() < 1e-6);
+    let range = zoom_price_range((100.0, 200.0), 150.0, 0.9).expect("range");
+    assert!((range.0 - 105.0).abs() < 1e-6);
+    assert!((range.1 - 195.0).abs() < 1e-6);
     assert!(zoom_price_range((100.0, 200.0), 150.0, 0.0).is_none());
+}
+
+#[test]
+fn ctrl_zoom_cycles_are_reversible_on_both_axes() {
+    // Wheel in and out use reciprocal factors, so a round trip restores the
+    // exact window instead of drifting a little on every cycle.
+    let zoom_in = 1.15;
+    let zoom_out = 1.0 / zoom_in;
+    let visible = zoom_window(300, zoom_in, 1_000);
+    assert_eq!(visible, 345);
+    assert_eq!(zoom_window(visible, zoom_out, 1_000), 300);
+
+    let range = zoom_price_range((100.0, 200.0), 150.0, 0.87).expect("range");
+    let back = zoom_price_range(range, 150.0, 1.0 / 0.87).expect("range");
+    assert!((back.0 - 100.0).abs() < 1e-9);
+    assert!((back.1 - 200.0).abs() < 1e-9);
+}
+
+#[test]
+fn ctrl_zoom_scales_price_by_the_actual_window_ratio() {
+    // A clamp at MIN_VISIBLE must not keep scaling the price axis.
+    let (visible, _) = zoom_at(20, 10, 1_000, 0.87, 10.0);
+    assert_eq!(visible, 20);
+    let scale = visible as f64 / 20.0;
+    assert_eq!(scale, 1.0);
 }
 
 #[test]

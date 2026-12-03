@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.25.1 — 2026-12-03
+
+### Fixed
+
+- Ctrl+scroll free zoom now scales the time and price axes by the same
+  effective factor around a fixed pointer. Previously the price range zoomed
+  in while the time window zoomed out, so the targeted point could not stay
+  put.
+- Wheel-in and wheel-out use reciprocal factors, so a full zoom cycle returns
+  to the same time window and price range instead of drifting.
+- Dropdown menus no longer paint a hover fill behind their rows. Only the
+  selected row keeps its highlight.
+
 ## 0.25.0 — 2026-12-03
 
 ### Added

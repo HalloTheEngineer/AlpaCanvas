@@ -9,7 +9,9 @@ panes are covered in [`indicators.md`](indicators.md).
 - Scroll to zoom the price chart in or out.
 - With **Auto** off, hold **Ctrl** while scrolling to zoom around the pointer:
   the bar under the cursor stays put, and the manual price range scales around
-  the price under the cursor.
+  the price under the cursor. Both axes use the same effective zoom factor, so
+  a fixed pointer does not drift, and scrolling in and out by the same number
+  of notches returns to the same window.
 - Drag to pan through the loaded bars.
 - The newest bar is inset from the price axis by a fixed right margin, so live
   candles never sit flush against the axis. The blank margin is outside
