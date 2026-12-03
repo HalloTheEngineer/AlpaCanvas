@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.25.2 — 2026-12-03
+
+### Changed
+
+- Scroll up now zooms in and scroll down zooms out. Ctrl+scroll uses the same
+  direction on both axes while keeping the pointer-anchored behavior.
+
+### Fixed
+
+- Hovering a closed dropdown no longer paints the selection color behind its
+  label. GTK embeds an activatable list row inside the dropdown button, and
+  the base theme filled that row on hover.
+
 ## 0.25.1 — 2026-12-03
 
 ### Fixed

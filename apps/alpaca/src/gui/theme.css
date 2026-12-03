@@ -167,6 +167,15 @@ dropdown popover listview > row:selected {
     color: @text;
 }
 
+/* GTK's dropdown button embeds a list row behind its label; the base theme
+   paints that activatable row with the selection color on hover. */
+dropdown > button row:hover {
+    background-color: transparent;
+    background-image: none;
+    box-shadow: none;
+    color: @text;
+}
+
 /* Adwaita paints a hover fill behind dropdown rows; keep the menu calm and
    leave only the selected row highlighted. */
 dropdown popover listview > row:hover {

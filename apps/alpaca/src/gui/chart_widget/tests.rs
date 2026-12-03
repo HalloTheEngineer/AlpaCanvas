@@ -102,6 +102,16 @@ fn ctrl_zoom_anchors_the_bar_and_price_under_the_pointer() {
 }
 
 #[test]
+fn wheel_up_zooms_in_and_wheel_down_zooms_out() {
+    let zoom_in = scroll_zoom_factor(-1.0);
+    let zoom_out = scroll_zoom_factor(1.0);
+    assert!(zoom_in < 1.0);
+    assert!(zoom_out > 1.0);
+    assert_eq!(zoom_window(300, zoom_in, 1_000), 261);
+    assert_eq!(zoom_window(261, zoom_out, 1_000), 300);
+}
+
+#[test]
 fn ctrl_zoom_cycles_are_reversible_on_both_axes() {
     // Wheel in and out use reciprocal factors, so a round trip restores the
     // exact window instead of drifting a little on every cycle.

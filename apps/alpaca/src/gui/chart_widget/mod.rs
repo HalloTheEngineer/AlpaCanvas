@@ -235,10 +235,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
         let scroll = gtk4::EventControllerScroll::new(gtk4::EventControllerScrollFlags::VERTICAL);
         scroll.connect_scroll(move |controller, _dx, dy| {
             let mut state = state.borrow_mut();
-            // One wheel notch zooms by the same factor in both directions so
-            // repeated zoom-in/zoom-out cycles return to the starting view.
-            const ZOOM_STEP: f64 = 1.15;
-            let factor = if dy < 0.0 { ZOOM_STEP } else { 1.0 / ZOOM_STEP };
+            let factor = scroll_zoom_factor(dy);
             let key = (state.selected.clone(), state.timeframe);
             let len = series(&state, &key).map(|bars| bars.len()).unwrap_or(0);
             let free_zoom = !state.auto_scale

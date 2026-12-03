@@ -70,6 +70,16 @@ pub(crate) fn layout_for(state: &AppState, bars: &[Bar], width: f64, height: f64
     )
 }
 
+/// Wheel direction: scrolling up zooms in, down zooms out.
+pub(crate) fn scroll_zoom_factor(dy: f64) -> f64 {
+    const STEP: f64 = 1.15;
+    if dy < 0.0 {
+        1.0 / STEP
+    } else {
+        STEP
+    }
+}
+
 pub(crate) fn zoom_window(current: usize, factor: f64, len: usize) -> usize {
     if len == 0 {
         return current;

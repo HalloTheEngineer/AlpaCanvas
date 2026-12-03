@@ -29,6 +29,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.25.2" date="2026-12-03">
+      <description>
+        <p>Invert scroll zoom so wheel-up zooms in, and hide the theme selection fill behind dropdown labels on hover.</p>
+      </description>
+    </release>
     <release version="0.25.1" date="2026-12-03">
       <description>
         <p>Fix Ctrl+scroll zoom so the time and price axes scale together around a fixed pointer, and remove the hover fill from dropdown menus.</p>
