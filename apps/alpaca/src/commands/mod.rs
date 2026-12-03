@@ -1,10 +1,14 @@
 //! CLI command implementations.
 
 mod read;
+mod tv;
 mod verify;
 mod watch;
 
 pub use read::{account, bars, clock, doctor, orders, positions, BarsRequest};
+pub use tv::{
+    history as tv_history, quote as tv_quote, resolve as tv_resolve, search as tv_search,
+};
 pub use verify::verify;
 pub use watch::watch;
 

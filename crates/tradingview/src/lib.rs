@@ -1,0 +1,22 @@
+//! Unofficial Rust client for TradingView's chart data socket.
+//!
+//! This crate only covers guest market data used by the protocol spike:
+//! symbol resolution, history, quote snapshots, and symbol search. It has no
+//! GTK or Alpaca dependencies and is not a supported TradingView API.
+//!
+//! The protocol is extracted from the shipped client; see
+//! `docs/tradingview.md` for evidence and limitations. Do not redistribute
+//! provider data or use this against TradingView's terms.
+
+pub mod error;
+pub mod frame;
+mod market;
+mod transport;
+mod types;
+
+pub use error::{Result, TvError};
+pub use market::{search, TvClient};
+pub use types::{
+    decimal_value, normalize_resolution, resolution_for, strip_highlights, Quote, SearchHit,
+    SessionInfo, SymbolInfo,
+};

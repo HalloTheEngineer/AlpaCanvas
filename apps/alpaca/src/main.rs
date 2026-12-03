@@ -63,6 +63,43 @@ struct Cli {
 }
 
 #[derive(Subcommand)]
+enum TvCommand {
+    /// Resolve a symbol to its canonical TradingView symbol
+    Resolve {
+        /// Exchange-qualified or plain symbol, e.g. NASDAQ:AAPL
+        symbol: String,
+    },
+
+    /// Fetch OHLCV history
+    History {
+        /// Exchange-qualified or plain symbol, e.g. CRYPTO:BTCUSD
+        symbol: String,
+        /// 1, 5, 15, 30, 60, 240, D, W, or M
+        #[arg(long, default_value = "D")]
+        resolution: String,
+        /// Bars in the first page
+        #[arg(long, default_value_t = 30)]
+        count: usize,
+        /// Page older bars until this many are loaded
+        #[arg(long)]
+        total: Option<usize>,
+    },
+
+    /// Fetch quote snapshots
+    Quote {
+        #[arg(required = true)]
+        symbols: Vec<String>,
+    },
+
+    /// Search TradingView's public symbol directory
+    Search {
+        text: String,
+        #[arg(long, default_value_t = 10)]
+        limit: usize,
+    },
+}
+
+#[derive(Subcommand)]
 enum Command {
     /// Diagnose config, credentials, and connectivity
     Doctor,
@@ -169,6 +206,12 @@ enum Command {
     Cache {
         #[command(subcommand)]
         action: cache_cli::CacheAction,
+    },
+
+    /// Probe the unofficial TradingView guest market-data protocol
+    Tv {
+        #[command(subcommand)]
+        command: TvCommand,
     },
 
     /// Open the native chart window
@@ -344,15 +387,26 @@ async fn run(cli: Cli) -> Result<(), Error> {
             Ok(())
         }
         Command::Cache { action } => cache_cli::run(action, json),
+        Command::Tv { command } => match command {
+            TvCommand::Resolve { symbol } => commands::tv_resolve(&symbol, json).await,
+            TvCommand::History {
+                symbol,
+                resolution,
+                count,
+                total,
+            } => commands::tv_history(&symbol, &resolution, count, total, json).await,
+            TvCommand::Quote { symbols } => commands::tv_quote(&symbols, json).await,
+            TvCommand::Search { text, limit } => commands::tv_search(&text, limit, json).await,
+        },
         Command::Gui { .. } => gui_unavailable(),
     }
 }
 
 fn init_tracing(verbose: bool) {
     let default = if verbose {
-        "alpa=debug,alpa_client=debug"
+        "alpa=debug,alpa_client=debug,alpa_tradingview=debug"
     } else {
-        "alpa=warn,alpa_client=warn"
+        "alpa=warn,alpa_client=warn,alpa_tradingview=warn"
     };
     let filter =
         tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| default.into());

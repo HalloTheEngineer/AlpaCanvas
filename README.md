@@ -3,7 +3,7 @@
 A native Alpaca trading dashboard built as a headless core plus thin shells.
 Linux-first, Rust, GTK4, no webview.
 
-**Status: v0.23.1.** Read-only by construction — there is no order-submission code
+**Status: v0.24.0.** Read-only by construction — there is no order-submission code
 in this workspace. Authentication (API keys or paper OAuth), REST reads,
 websocket smoke tests, a native candlestick chart, desktop sign-in, and an
 end-to-end access check are implemented.
@@ -18,6 +18,7 @@ end-to-end access check are implemented.
 | `crates/alpaca` | Auth resolution, secret storage, REST + websocket clients. |
 | `crates/chart` | Pure chart geometry: scales, candles, ticks, hit-testing. |
 | `crates/indicators` | Pure indicator math: nine families, warm-up, incremental state. |
+| `crates/tradingview` | Experimental guest protocol probe; not the default data source. |
 | `apps/alpaca` | `alpa` binary: CLI commands and the GTK4 desktop shell. |
 
 See [`docs/architecture.md`](docs/architecture.md) for the module map, data
@@ -38,8 +39,8 @@ Prebuilt Linux tarballs are published on
 
 ```bash
 # download both files from the release first
-sha256sum -c alpacanvas-0.23.1-x86_64-linux.tar.gz.sha256
-tar -xzf alpacanvas-0.23.1-x86_64-linux.tar.gz
+sha256sum -c alpacanvas-0.24.0-x86_64-linux.tar.gz.sha256
+tar -xzf alpacanvas-0.24.0-x86_64-linux.tar.gz
 cd alpacanvas
 ./install.sh
 alpa
@@ -238,9 +239,16 @@ alpa verify --require-stream
 alpa watch AAPL MSFT --trades --count 5
 alpa watch BTC/USD --trades --bars --count 5
 alpa cache equity stats
+
+# Unofficial TradingView guest protocol probe (no Alpaca keys needed)
+alpa tv resolve NASDAQ:AAPL
+alpa tv history CRYPTO:BTCUSD --resolution 1D --count 30
+alpa tv quote NASDAQ:AAPL CRYPTO:BTCUSD
+alpa tv search apple
 ```
 
-Add `--json` to any read command.
+Add `--json` to any read command. The TradingView probe is documented in
+[`docs/tradingview.md`](docs/tradingview.md).
 
 ## Offline UI development
 

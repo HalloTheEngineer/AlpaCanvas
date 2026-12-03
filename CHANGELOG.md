@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.24.0 — 2026-12-03
+
+### Added
+
+- Experimental `alpa-tradingview` crate implementing the unofficial
+  TradingView chart-data socket: UTF-16 frame codec, heartbeat echo, browser
+  headers, guest session, symbol resolution, history paging, quote snapshots,
+  and REST symbol search.
+- `alpa tv` CLI probes: `resolve`, `history`, `quote`, and `search`, with
+  human-readable and `--json` output. They work without Alpaca credentials.
+- Explicit entitlement diagnostics for second and tick resolutions.
+- Offline protocol tests for framing, non-ASCII payloads, bar indexing,
+  duplicate updates, symbol mapping, quotes, search, and entitlements.
+- `docs/tradingview.md` documenting the verified guest behaviour and limits.
+
+### Notes
+
+- This is a protocol spike, not a user-facing data source. Alpaca remains the
+  chart and watchlist provider.
+- The API is unofficial; use is subject to TradingView's terms and rate limits.
+
 ## 0.23.1 — 2026-12-03
 
 ### Added

@@ -24,6 +24,7 @@ crates/
   alpaca/        auth, REST, websockets, caches, network monitor
   chart/         pure chart geometry and formatting
   indicators/    pure technical-indicator math and configuration
+  tradingview/   experimental unofficial guest protocol probe
 ```
 
 ## Data flow
@@ -46,6 +47,8 @@ crates/
 - `crates/chart` owns scale/layout/hit-testing math.
 - `crates/indicators` owns indicator math and config validation, with no I/O
   or GTK.
+- `crates/tradingview` owns the experimental guest protocol probe; it is not
+  the default market-data path.
 - `apps/alpaca` owns terminal and GTK presentation.
 - The engine never touches widgets; the GUI never touches credentials.
 
