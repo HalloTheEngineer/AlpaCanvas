@@ -138,6 +138,108 @@ pub async fn search(text: &str, limit: usize, json: bool) -> Result<(), Error> {
     Ok(())
 }
 
+pub async fn stream(
+    symbol: &str,
+    resolution: &str,
+    seconds: u64,
+    quotes: &[String],
+    json: bool,
+) -> Result<(), Error> {
+    use alpa_tradingview::{TvStream, TvStreamEvent};
+    use std::time::Duration;
+
+    let mut stream = TvStream::connect().await.map_err(map)?;
+    stream
+        .subscribe_bars(symbol, resolution, 30)
+        .await
+        .map_err(map)?;
+    if !quotes.is_empty() {
+        stream.subscribe_quotes(quotes).await.map_err(map)?;
+    }
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(seconds.max(1));
+    while tokio::time::Instant::now() < deadline {
+        match stream.next_event(Duration::from_millis(500)).await {
+            Ok(TvStreamEvent::Bars(bars)) => {
+                if json {
+                    println!(
+                        "{}",
+                        serde_json::to_string(&json!({
+                            "event": "bars",
+                            "symbol": symbol,
+                            "bars": bars.iter().map(bar_json).collect::<Vec<_>>(),
+                        }))
+                        .unwrap()
+                    );
+                } else {
+                    println!("{} initial bars ({resolution})", bars.len());
+                }
+            }
+            Ok(TvStreamEvent::BarUpdate(bars)) => {
+                if json {
+                    for bar in &bars {
+                        println!(
+                            "{}",
+                            serde_json::to_string(&json!({
+                                "event": "bar",
+                                "symbol": symbol,
+                                "bar": bar_json(bar),
+                            }))
+                            .unwrap()
+                        );
+                    }
+                } else {
+                    for bar in &bars {
+                        println!(
+                            "bar {} {} close={} vol={}",
+                            bar.time.format("%Y-%m-%d %H:%M"),
+                            symbol,
+                            money(bar.close),
+                            bar.volume
+                        );
+                    }
+                }
+            }
+            Ok(TvStreamEvent::Quote(quote)) => {
+                if json {
+                    println!(
+                        "{}",
+                        serde_json::to_string(&json!({
+                            "event": "quote",
+                            "quote": quote,
+                        }))
+                        .unwrap()
+                    );
+                } else {
+                    println!(
+                        "quote {} last={} chg={} mode={}",
+                        quote.symbol,
+                        quote.last.map(money).unwrap_or_else(|| "-".to_string()),
+                        quote
+                            .change_percent
+                            .map(|value| format!("{value:+.2}%"))
+                            .unwrap_or_else(|| "-".to_string()),
+                        quote.update_mode.as_deref().unwrap_or("-")
+                    );
+                }
+            }
+            Err(TvError::Timeout(_)) => {}
+            Err(error) => return Err(map(error)),
+        }
+    }
+    Ok(())
+}
+
+fn bar_json(bar: &alpa_domain::Bar) -> serde_json::Value {
+    json!({
+        "t": bar.time,
+        "o": bar.open,
+        "h": bar.high,
+        "l": bar.low,
+        "c": bar.close,
+        "v": bar.volume,
+    })
+}
+
 fn money(value: Decimal) -> String {
     format!("{value:.4}")
 }

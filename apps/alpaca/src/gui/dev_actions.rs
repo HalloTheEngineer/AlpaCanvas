@@ -15,6 +15,7 @@ thread_local! {
     static EDITOR: RefCell<Option<EditorHandle>> = const { RefCell::new(None) };
     static SETTINGS: RefCell<Option<gtk4::Window>> = const { RefCell::new(None) };
     static SETTINGS_REFRESH: RefCell<Option<Rc<dyn Fn()>>> = const { RefCell::new(None) };
+    static SEARCH: RefCell<Option<gtk4::Entry>> = const { RefCell::new(None) };
 }
 
 struct Handles {
@@ -52,6 +53,40 @@ pub(crate) fn install(
         });
     });
 
+    simple_action(app, "dev-open-devtools", || {
+        with_handles(|handles| developer::open(&handles.window, &handles.state));
+    });
+    string_action(app, "dev-export-network", |value| {
+        with_handles(|handles| {
+            match handles
+                .state
+                .borrow()
+                .network
+                .export_jsonl(Path::new(value))
+            {
+                Ok(count) => eprintln!("network events exported: {count}"),
+                Err(error) => tracing::warn!(%error, "network export failed"),
+            }
+        });
+    });
+    string_action(app, "dev-search", |value| {
+        SEARCH.with(|slot| {
+            if let Some(entry) = slot.borrow().as_ref() {
+                entry.set_text(value);
+                entry.grab_focus();
+            }
+        });
+    });
+    simple_action(app, "dev-activate-search", || {
+        SEARCH.with(|slot| {
+            if let Some(entry) = slot.borrow().as_ref() {
+                let entry = entry.clone();
+                glib::timeout_add_local_once(std::time::Duration::from_millis(1_500), move || {
+                    entry.emit_by_name::<()>("activate", &[]);
+                });
+            }
+        });
+    });
     simple_action(app, "dev-open-settings", || {
         with_handles(|handles| {
             settings::open_settings(&handles.window, &handles.state, &handles.options)
@@ -307,6 +342,10 @@ fn refresh_settings() {
             refresh();
         }
     });
+}
+
+pub(crate) fn register_search(entry: &gtk4::Entry) {
+    SEARCH.with(|slot| *slot.borrow_mut() = Some(entry.clone()));
 }
 
 pub(crate) fn register_settings(window: gtk4::Window) {

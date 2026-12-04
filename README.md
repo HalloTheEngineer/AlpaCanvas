@@ -3,11 +3,11 @@
 A native Alpaca trading dashboard built as a headless core plus thin shells.
 Linux-first, Rust, GTK4, no webview.
 
-**Status: v0.26.0.** Read-only by construction — there is no order-submission code
+**Status: v0.27.0.** Read-only by construction — there is no order-submission code
 in this workspace. Authentication (API keys or paper OAuth), REST reads,
 websocket smoke tests, a native candlestick chart with indicators, desktop
 sign-in, and an end-to-end access check are implemented. An optional,
-unofficial TradingView guest source can supply chart bars and watchlist
+unofficial TradingView guest source can stream chart bars and watchlist
 quotes; account data stays on Alpaca.
 
 ![AlpaCanvas with synthetic fixture data](docs/screenshot.png)
@@ -41,8 +41,8 @@ Prebuilt Linux tarballs are published on
 
 ```bash
 # download both files from the release first
-sha256sum -c alpacanvas-0.26.0-x86_64-linux.tar.gz.sha256
-tar -xzf alpacanvas-0.26.0-x86_64-linux.tar.gz
+sha256sum -c alpacanvas-0.27.0-x86_64-linux.tar.gz.sha256
+tar -xzf alpacanvas-0.27.0-x86_64-linux.tar.gz
 cd alpacanvas
 ./install.sh
 alpa
@@ -156,8 +156,8 @@ On a headless machine, bare `alpa` prints the command list instead.
   TradingView guest data), Alpaca feed (IEX/SIP), chart refresh, account
   refresh, watchlist quote cadence, appearance and themes, keybinds, and
   clearing the bar and account-equity caches
-- TradingView mode shows `● polling · TradingView` and repeats in its tooltip
-  that guest data is unofficial and may be delayed
+- TradingView mode shows `● streaming · TradingView` and repeats in its
+  tooltip that guest data is unofficial and may be delayed
 - Account equity view with 1D / 1W / 1M / 3M / 1Y / ALL ranges, custom
   start/end dates, crosshair detail, range P&L, and an account-scoped on-disk
   cache (see [`docs/equity.md`](docs/equity.md))
@@ -233,9 +233,9 @@ On a headless machine, bare `alpa` prints the command list instead.
 The chart uses IEX by default (free plan). SIP requires a market-data
 subscription.
 
-Choose **Settings → Market data → Source → TradingView** to plot unofficial
-TradingView guest bars and 10-second watchlist quotes instead. Account,
-positions, orders, and equity remain on Alpaca.
+Choose **Settings → Market data → Source → TradingView** to stream unofficial
+TradingView guest chart bars and watchlist quotes instead. Account, positions,
+orders, and equity remain on Alpaca.
 
 ## CLI
 
@@ -256,6 +256,7 @@ alpa tv resolve NASDAQ:AAPL
 alpa tv history CRYPTO:BTCUSD --resolution 1D --count 30
 alpa tv quote NASDAQ:AAPL CRYPTO:BTCUSD
 alpa tv search apple
+alpa tv stream CRYPTO:BTCUSD --resolution 1 --seconds 15 --quote CRYPTO:BTCUSD
 ```
 
 Add `--json` to any read command. The TradingView source and probes are

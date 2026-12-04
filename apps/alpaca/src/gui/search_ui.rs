@@ -16,6 +16,7 @@ pub(crate) fn build_search_ui(
     window: &ApplicationWindow,
     focus_watch: &Rc<dyn Fn()>,
 ) -> Rc<dyn Fn()> {
+    crate::gui::dev_actions::register_search(search);
     let search_menu = gtk4::Box::new(Orientation::Vertical, 0);
     search_menu.add_css_class("search-menu");
     search_menu.set_halign(gtk4::Align::Start);
@@ -41,6 +42,7 @@ pub(crate) fn build_search_ui(
     let search_hits: Rc<RefCell<Vec<SearchHit>>> = Rc::new(RefCell::new(Vec::new()));
     let search_index = Rc::new(StdCell::new(0usize));
 
+    let tv_search = Rc::new(crate::gui::search_tv::TvSearchState::default());
     let refresh_search: Rc<dyn Fn()> = Rc::new({
         let entry = search.clone();
         let menu = search_menu.clone();
@@ -48,19 +50,33 @@ pub(crate) fn build_search_ui(
         let list = search_results.clone();
         let hits = search_hits.clone();
         let index = search_index.clone();
+        let tv_search = tv_search.clone();
         let st = state.clone();
         move || {
             let state = st.borrow();
-            refresh_search_results(
-                &entry,
-                &menu,
-                &overlay,
-                &list,
-                &hits,
-                &index,
-                &state.assets,
-                &state.watchlists,
-            );
+            if state.market_data == ui_state::MarketDataSource::TradingView {
+                crate::gui::search_tv::schedule(
+                    tv_search.clone(),
+                    entry.clone(),
+                    menu.clone(),
+                    overlay.clone(),
+                    list.clone(),
+                    hits.clone(),
+                    index.clone(),
+                    state.network.clone(),
+                );
+            } else {
+                refresh_search_results(
+                    &entry,
+                    &menu,
+                    &overlay,
+                    &list,
+                    &hits,
+                    &index,
+                    &state.assets,
+                    &state.watchlists,
+                );
+            }
         }
     });
     {

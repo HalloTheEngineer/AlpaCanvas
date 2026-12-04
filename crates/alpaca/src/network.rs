@@ -15,7 +15,9 @@ pub const MAX_PREVIEW_BYTES: usize = 32 * 1024;
 pub enum NetworkSource {
     HttpTrading,
     HttpMarketData,
+    TradingViewHttp,
     WebSocket,
+    TradingViewSocket,
 }
 
 impl NetworkSource {
@@ -23,7 +25,9 @@ impl NetworkSource {
         match self {
             Self::HttpTrading => "HTTP trading",
             Self::HttpMarketData => "HTTP data",
+            Self::TradingViewHttp => "TradingView HTTP",
             Self::WebSocket => "WebSocket",
+            Self::TradingViewSocket => "TradingView WebSocket",
         }
     }
 }
@@ -317,25 +321,51 @@ impl NetworkMonitor {
             inner.stats.dropped = inner.stats.dropped.saturating_add(1);
         }
         match (event.source, event.direction, event.kind.as_str()) {
-            (NetworkSource::HttpTrading | NetworkSource::HttpMarketData, _, "request") => {
+            (
+                NetworkSource::HttpTrading
+                | NetworkSource::HttpMarketData
+                | NetworkSource::TradingViewHttp,
+                _,
+                "request",
+            ) => {
                 inner.stats.http_requests = inner.stats.http_requests.saturating_add(1);
             }
-            (NetworkSource::HttpTrading | NetworkSource::HttpMarketData, _, "retry") => {
+            (
+                NetworkSource::HttpTrading
+                | NetworkSource::HttpMarketData
+                | NetworkSource::TradingViewHttp,
+                _,
+                "retry",
+            ) => {
                 inner.stats.http_retries = inner.stats.http_retries.saturating_add(1);
             }
-            (NetworkSource::HttpTrading | NetworkSource::HttpMarketData, _, "response") => {
+            (
+                NetworkSource::HttpTrading
+                | NetworkSource::HttpMarketData
+                | NetworkSource::TradingViewHttp,
+                _,
+                "response",
+            ) => {
                 inner.stats.http_errors = inner
                     .stats
                     .http_errors
                     .saturating_add(u64::from(event.status.unwrap_or(0) >= 400));
             }
-            (NetworkSource::WebSocket, NetworkDirection::Incoming, "frame") => {
+            (
+                NetworkSource::WebSocket | NetworkSource::TradingViewSocket,
+                NetworkDirection::Incoming,
+                "frame",
+            ) => {
                 inner.stats.ws_messages_in = inner.stats.ws_messages_in.saturating_add(1);
             }
-            (NetworkSource::WebSocket, NetworkDirection::Outgoing, "frame") => {
+            (
+                NetworkSource::WebSocket | NetworkSource::TradingViewSocket,
+                NetworkDirection::Outgoing,
+                "frame",
+            ) => {
                 inner.stats.ws_messages_out = inner.stats.ws_messages_out.saturating_add(1);
             }
-            (NetworkSource::WebSocket, _, "error") => {
+            (NetworkSource::WebSocket | NetworkSource::TradingViewSocket, _, "error") => {
                 inner.stats.ws_errors = inner.stats.ws_errors.saturating_add(1);
             }
             _ => {}
@@ -478,10 +508,14 @@ impl NetworkTap {
     }
 
     pub fn ws_connect(&self, market: &str, feed: &str, url: &str) {
+        self.ws_connect_for(NetworkSource::WebSocket, market, feed, url);
+    }
+
+    pub fn ws_connect_for(&self, source: NetworkSource, market: &str, feed: &str, url: &str) {
         self.record(NetworkEvent {
             seq: 0,
             at: Utc::now(),
-            source: NetworkSource::WebSocket,
+            source,
             direction: NetworkDirection::Internal,
             kind: "connect".to_string(),
             method: None,
@@ -499,11 +533,21 @@ impl NetworkTap {
     }
 
     pub fn ws_send(&self, kind: &str, channel: Option<&str>, payload: &str) {
+        self.ws_send_for(NetworkSource::WebSocket, kind, channel, payload);
+    }
+
+    pub fn ws_send_for(
+        &self,
+        source: NetworkSource,
+        kind: &str,
+        channel: Option<&str>,
+        payload: &str,
+    ) {
         let (preview, truncated) = preview_text(payload);
         self.record(NetworkEvent {
             seq: 0,
             at: Utc::now(),
-            source: NetworkSource::WebSocket,
+            source,
             direction: NetworkDirection::Outgoing,
             kind: "frame".to_string(),
             method: None,
@@ -521,11 +565,21 @@ impl NetworkTap {
     }
 
     pub fn ws_receive(&self, kind: &str, symbol: Option<&str>, payload: &str) {
+        self.ws_receive_for(NetworkSource::WebSocket, kind, symbol, payload);
+    }
+
+    pub fn ws_receive_for(
+        &self,
+        source: NetworkSource,
+        kind: &str,
+        symbol: Option<&str>,
+        payload: &str,
+    ) {
         let (preview, truncated) = preview_text(payload);
         self.record(NetworkEvent {
             seq: 0,
             at: Utc::now(),
-            source: NetworkSource::WebSocket,
+            source,
             direction: NetworkDirection::Incoming,
             kind: "frame".to_string(),
             method: None,
@@ -543,10 +597,14 @@ impl NetworkTap {
     }
 
     pub fn ws_error(&self, market: &str, error: &str) {
+        self.ws_error_for(NetworkSource::WebSocket, market, error);
+    }
+
+    pub fn ws_error_for(&self, source: NetworkSource, market: &str, error: &str) {
         self.record(NetworkEvent {
             seq: 0,
             at: Utc::now(),
-            source: NetworkSource::WebSocket,
+            source,
             direction: NetworkDirection::Internal,
             kind: "error".to_string(),
             method: None,

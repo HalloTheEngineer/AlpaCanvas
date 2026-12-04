@@ -517,9 +517,7 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
             time,
         } => {
             let mut state = state.borrow_mut();
-            if state.selected != symbol
-                || state.market_data == ui_state::MarketDataSource::TradingView
-            {
+            if state.selected != symbol {
                 return;
             }
             let timeframe = state.timeframe;
@@ -544,9 +542,7 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
         }
         Update::LiveBar { symbol, bar } => {
             let mut state = state.borrow_mut();
-            if state.selected != symbol
-                || state.market_data == ui_state::MarketDataSource::TradingView
-            {
+            if state.selected != symbol {
                 return;
             }
             let timeframe = state.timeframe;
@@ -737,10 +733,10 @@ pub(crate) fn set_connection(
             ),
         ),
         StreamState::TradingView => (
-            "● polling · TradingView".to_string(),
+            "● streaming · TradingView".to_string(),
             theme::warning_hex(),
             format!(
-                "Chart and watchlist use unofficial TradingView guest data, which may be delayed. Account and positions stay on Alpaca and poll every {account_secs}s."
+                "Chart bars and watchlist quotes stream from unofficial TradingView guest data, which may be delayed. Account and positions stay on Alpaca and poll every {account_secs}s."
             ),
         ),
         StreamState::Reconnecting { attempt, delay_ms } => (

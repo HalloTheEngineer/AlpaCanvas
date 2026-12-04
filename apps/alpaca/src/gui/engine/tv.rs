@@ -3,7 +3,6 @@
 use alpa_domain::{Bar, Market, Timeframe};
 use alpa_tradingview::{resolution_for, TvClient, TvError};
 use rust_decimal::Decimal;
-use std::collections::HashMap;
 
 #[derive(Clone, Debug)]
 pub(super) struct TvQuote {
@@ -16,7 +15,25 @@ pub(super) struct TvQuote {
 #[derive(Default)]
 pub(super) struct TvMarket {
     client: Option<TvClient>,
-    mappings: HashMap<String, String>,
+}
+
+/// Exchange-qualified symbol accepted by TradingView for an app symbol.
+pub(super) fn tv_symbol(symbol: &str) -> String {
+    if symbol.contains(':') {
+        return symbol.to_string();
+    }
+    if Market::from_symbol(symbol).is_crypto() {
+        return format!("CRYPTO:{}", symbol.replace('/', "").to_ascii_uppercase());
+    }
+    symbol.to_string()
+}
+
+/// Number of bars to request for a timeframe.
+pub(super) fn bar_count(timeframe: Timeframe) -> usize {
+    match timeframe {
+        Timeframe::Day1 | Timeframe::Week1 | Timeframe::Month1 => 260,
+        _ => 300,
+    }
 }
 
 impl TvMarket {
@@ -37,7 +54,7 @@ impl TvMarket {
         timeframe: Timeframe,
         limit: u32,
     ) -> Result<Vec<Bar>, TvError> {
-        let mapped = self.mapped(symbol);
+        let mapped = tv_symbol(symbol);
         let resolution = resolution_for(timeframe);
         let count = limit.clamp(1, 5_000) as usize;
         match self
@@ -68,7 +85,7 @@ impl TvMarket {
         }
         let mapped = symbols
             .iter()
-            .map(|symbol| self.mapped(symbol))
+            .map(|symbol| tv_symbol(symbol))
             .collect::<Vec<_>>();
         let quotes = match self.client().await?.quotes(&mapped).await {
             Ok(quotes) => quotes,
@@ -99,19 +116,6 @@ impl TvMarket {
             })
             .collect())
     }
-
-    fn mapped(&mut self, symbol: &str) -> String {
-        if symbol.contains(':') {
-            return symbol.to_string();
-        }
-        if Market::from_symbol(symbol).is_crypto() {
-            return format!("CRYPTO:{}", symbol.replace('/', "").to_ascii_uppercase());
-        }
-        self.mappings
-            .entry(symbol.to_string())
-            .or_insert_with(|| symbol.to_string())
-            .clone()
-    }
 }
 
 fn symbol_tail(symbol: &str) -> String {
@@ -129,10 +133,9 @@ mod tests {
 
     #[test]
     fn maps_crypto_and_equity_symbols() {
-        let mut market = TvMarket::default();
-        assert_eq!(market.mapped("AAPL"), "AAPL");
-        assert_eq!(market.mapped("BTC/USD"), "CRYPTO:BTCUSD");
-        assert_eq!(market.mapped("NASDAQ:AAPL"), "NASDAQ:AAPL");
+        assert_eq!(tv_symbol("AAPL"), "AAPL");
+        assert_eq!(tv_symbol("BTC/USD"), "CRYPTO:BTCUSD");
+        assert_eq!(tv_symbol("NASDAQ:AAPL"), "NASDAQ:AAPL");
         assert_eq!(symbol_tail("CRYPTO:BTCUSD"), "BTCUSD");
         assert_eq!(symbol_tail("BTC/USD"), "BTCUSD");
     }

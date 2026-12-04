@@ -11,11 +11,13 @@
 pub mod error;
 pub mod frame;
 mod market;
+mod stream;
 mod transport;
 mod types;
 
 pub use error::{Result, TvError};
-pub use market::{search, TvClient};
+pub use market::{search, TvClient, SEARCH_URL};
+pub use stream::{TvStream, TvStreamEvent, DATA_URL};
 pub use types::{
     decimal_value, normalize_resolution, resolution_for, strip_highlights, Quote, SearchHit,
     SessionInfo, SymbolInfo,

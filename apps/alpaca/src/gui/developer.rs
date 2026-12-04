@@ -297,7 +297,9 @@ fn render_requests(
         .filter(|event| {
             matches!(
                 event.source,
-                NetworkSource::HttpTrading | NetworkSource::HttpMarketData
+                NetworkSource::HttpTrading
+                    | NetworkSource::HttpMarketData
+                    | NetworkSource::TradingViewHttp
             ) && (!errors_only || event.status.unwrap_or(0) >= 400 || event.error.is_some())
                 && (needle.is_empty()
                     || event.summary().to_ascii_lowercase().contains(&needle)
@@ -350,8 +352,10 @@ fn render_ws(
         .events
         .iter()
         .filter(|event| {
-            event.source == NetworkSource::WebSocket
-                && (!errors_only || event.error.is_some())
+            matches!(
+                event.source,
+                NetworkSource::WebSocket | NetworkSource::TradingViewSocket
+            ) && (!errors_only || event.error.is_some())
                 && (needle.is_empty()
                     || event.summary().to_ascii_lowercase().contains(&needle)
                     || event

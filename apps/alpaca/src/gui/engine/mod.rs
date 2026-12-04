@@ -12,6 +12,7 @@ mod run;
 mod session;
 mod streams;
 mod tv;
+mod tv_live;
 mod types;
 
 pub use types::{Command, Snapshot, StreamState, Update};

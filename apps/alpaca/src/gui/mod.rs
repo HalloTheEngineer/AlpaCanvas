@@ -23,6 +23,7 @@ mod logos;
 mod performance;
 mod persist;
 mod search;
+mod search_tv;
 mod search_ui;
 mod settings;
 mod state;

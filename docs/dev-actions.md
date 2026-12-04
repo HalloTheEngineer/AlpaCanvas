@@ -42,6 +42,10 @@ method: org.gtk.Actions.Activate
 | `dev-set-hover` | `x,y` or `none` | Place or clear the chart crosshair |
 | `dev-set-extended` | `on` or `off` | Toggle the chart **Ext** preference and persist it |
 | `dev-set-market-data` | `alpaca` or `tradingview` | Switch the chart/watchlist data source and persist it |
+| `dev-search` | query | Type a query into symbol search and show results |
+| `dev-activate-search` | none | Activate the first search result after results load |
+| `dev-open-devtools` | none | Open the developer network panel |
+| `dev-export-network` | file path | Export captured network events as JSONL |
 
 Indicator IDs are `sma`, `ema`, `wma`, `vwap`, `bollinger`, `rsi`,
 `macd`, `atr`, and `volume-ma`. Adding a separate-pane indicator when four

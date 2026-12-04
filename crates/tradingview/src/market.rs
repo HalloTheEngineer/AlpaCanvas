@@ -17,10 +17,12 @@ use tokio::time::Instant;
 const RESOLVE_TIMEOUT: Duration = Duration::from_secs(15);
 const HISTORY_TIMEOUT: Duration = Duration::from_secs(30);
 const QUOTE_TIMEOUT: Duration = Duration::from_secs(10);
+/// Public symbol-search endpoint used by the GUI and CLI.
+pub const SEARCH_URL: &str = "https://symbol-search.tradingview.com/symbol_search/v3/";
 const SEARCH_TIMEOUT: Duration = Duration::from_secs(12);
 const PAGE_TIMEOUT: Duration = Duration::from_millis(2_500);
 
-const QUOTE_FIELDS: &[&str] = &[
+pub(crate) const QUOTE_FIELDS: &[&str] = &[
     "lp",
     "lp_time",
     "ch",
@@ -300,7 +302,7 @@ pub async fn search(text: &str, limit: usize) -> Result<Vec<SearchHit>> {
         .timeout(SEARCH_TIMEOUT)
         .build()?;
     let response = client
-        .get("https://symbol-search.tradingview.com/symbol_search/v3/")
+        .get(SEARCH_URL)
         .header(reqwest::header::ORIGIN, "https://www.tradingview.com")
         .header(
             reqwest::header::REFERER,
@@ -335,7 +337,7 @@ pub async fn search(text: &str, limit: usize) -> Result<Vec<SearchHit>> {
     Ok(hits)
 }
 
-fn method(value: &Value) -> &str {
+pub(crate) fn method(value: &Value) -> &str {
     value.get("m").and_then(Value::as_str).unwrap_or("")
 }
 
@@ -344,7 +346,7 @@ fn symbol_spec(symbol: &str) -> String {
     format!("={spec}")
 }
 
-fn protocol_error(value: &Value) -> TvError {
+pub(crate) fn protocol_error(value: &Value) -> TvError {
     let detail = value.get("p").cloned().unwrap_or(Value::Null).to_string();
     if detail.to_ascii_lowercase().contains("bad auth token") {
         TvError::Auth(detail)
@@ -353,7 +355,7 @@ fn protocol_error(value: &Value) -> TvError {
     }
 }
 
-fn series_error(value: &Value) -> TvError {
+pub(crate) fn series_error(value: &Value) -> TvError {
     let detail = value.get("p").cloned().unwrap_or(Value::Null).to_string();
     let lower = detail.to_ascii_lowercase();
     if lower.contains("seconds_not_entitled") {
@@ -367,7 +369,7 @@ fn series_error(value: &Value) -> TvError {
     }
 }
 
-fn collect_bars(value: &Value, bars: &mut BTreeMap<i64, Bar>) {
+pub(crate) fn collect_bars(value: &Value, bars: &mut BTreeMap<i64, Bar>) {
     let Some(payload) = value.get("p").and_then(|params| params.get(1)) else {
         return;
     };

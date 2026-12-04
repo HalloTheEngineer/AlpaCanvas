@@ -11,6 +11,7 @@ use super::market::{
 use super::quotes::{send_symbol_not_found, QuoteCache};
 use super::streams::{any_crypto, StreamSet};
 use super::tv::TvMarket;
+use super::tv_live::{quote_symbols, TvLiveSet};
 use super::types::{
     CachedBenchmark, CachedSeries, Command, Outcome, RefreshTarget, Snapshot, Step, StreamState,
     Update, BASE_TICK_SECS, INVALID_SYMBOL_SECS,
@@ -45,6 +46,8 @@ pub(super) async fn session(
     let mut feed = initial_feed;
     let mut source = initial_market_data;
     let mut tv = TvMarket::default();
+    let mut tv_live = TvLiveSet::default();
+    tv_live.set_network(network.clone());
     let mut refresh_secs = initial_refresh_secs;
     let mut account_refresh_secs = initial_account_refresh_secs;
     let mut quote_refresh_secs = initial_quote_refresh_secs;
@@ -246,6 +249,13 @@ pub(super) async fn session(
         }
     }
 
+    tv_live.apply(
+        updates,
+        Some((symbol.clone(), timeframe)),
+        &quote_symbols(&symbol, watchlist),
+        source == MarketDataSource::TradingView,
+    );
+
     let mut ticker = tokio::time::interval(Duration::from_secs(BASE_TICK_SECS));
     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     ticker.tick().await;
@@ -266,6 +276,13 @@ pub(super) async fn session(
                         updates,
                     );
                 }
+
+                tv_live.apply(
+                    updates,
+                    Some((symbol.clone(), timeframe)),
+                    &quote_symbols(&symbol, watchlist),
+                    source == MarketDataSource::TradingView,
+                );
 
                 if !active {
                     continue;
@@ -306,7 +323,14 @@ pub(super) async fn session(
 
                 let session_live = market_open || extended_hours_active(Utc::now());
                 let selected_live = session_live || Market::from_symbol(&symbol).is_crypto();
-                if last_refresh.elapsed() >= refresh_interval(selected_live, refresh_secs) {
+                // Live bars keep the TradingView chart current; the periodic
+                // fetch is a slower reconciliation pass.
+                let chart_every = if source == MarketDataSource::TradingView {
+                    full_bars_interval(selected_live)
+                } else {
+                    refresh_interval(selected_live, refresh_secs)
+                };
+                if last_refresh.elapsed() >= chart_every {
                     let key = (symbol.clone(), timeframe, feed);
                     let full = cache
                         .get(&key)
@@ -352,12 +376,12 @@ pub(super) async fn session(
                 }
 
                 let quotes_live = session_live || any_crypto(&symbol, watchlist);
-                let quote_every = if source == MarketDataSource::TradingView {
-                    Duration::from_secs(10)
-                } else {
-                    quote_interval(quotes_live, quote_refresh_secs)
-                };
-                if last_quotes.elapsed() >= quote_every {
+                // TradingView quotes stream over the live socket; keep polling
+                // only for Alpaca, plus the one-shot refreshes on selection and
+                // watchlist changes.
+                if source == MarketDataSource::Alpaca
+                    && last_quotes.elapsed() >= quote_interval(quotes_live, quote_refresh_secs)
+                {
                     let mut market = MarketRefresh {
                         source,
                         tv: &mut tv,
@@ -541,6 +565,12 @@ pub(super) async fn session(
                             feed,
                             updates,
                         );
+                        tv_live.apply(
+                            updates,
+                            Some((symbol.clone(), timeframe)),
+                            &quote_symbols(&symbol, watchlist),
+                            source == MarketDataSource::TradingView,
+                        );
                     }
                     Ok(Command::Refresh) => {
                         let was_ok = symbol_ok;
@@ -708,6 +738,12 @@ pub(super) async fn session(
                         )
                         .await;
                         last_quotes = Instant::now();
+                        tv_live.apply(
+                            updates,
+                            Some((symbol.clone(), timeframe)),
+                            &quote_symbols(&symbol, watchlist),
+                            source == MarketDataSource::TradingView,
+                        );
                     }
                     Ok(Command::SetActive(next)) => {
                         if next && !active {
@@ -853,6 +889,7 @@ pub(super) async fn session(
                             benchmark_memory.clear();
                             streams.abort();
                             tv.reset();
+                            tv_live.stop();
                             let _ = updates
                                 .send(Update::Settings {
                                     feed,

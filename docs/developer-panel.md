@@ -8,12 +8,13 @@ bar. Set `ALPA_DEVTOOLS=1` to open it automatically at startup.
 The monitor is always on and keeps a bounded ring of the last **2,000**
 HTTP and WebSocket events:
 
-- REST requests and responses, including retries, status, duration, and bytes.
-- WebSocket connect/authenticate/subscribe frames, incoming market-data frames,
-  ping/pong, reconnects, and errors.
+- Alpaca REST requests and responses, plus TradingView symbol-search
+  requests, including retries, status, duration, and bytes.
+- Alpaca and TradingView guest WebSocket connect/subscribe frames, incoming
+  market-data frames, ping/pong, reconnects, and errors.
 - Sanitized payload previews capped at **32 KB** per event.
-- Aggregate counters for requests, errors, retries, latency, WebSocket traffic,
-  bytes in/out, and dropped events.
+- Aggregate counters across both providers for requests, errors, retries,
+  latency, WebSocket traffic, bytes in/out, and dropped events.
 
 Auth headers and auth-frame secrets are never recorded. Sensitive query values
 such as `secret`, `token`, `key`, and `password` are redacted.

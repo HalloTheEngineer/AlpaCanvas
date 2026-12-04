@@ -261,7 +261,7 @@ pub(crate) fn open_settings(
     }
     body.append(&settings_row(
         "Quote fallback",
-        "Watchlist quote cadence when a live stream is unavailable. TradingView polls every 10 seconds while selected.",
+        "Watchlist quote cadence when an Alpaca live stream is unavailable. TradingView rows update from its guest stream while selected.",
         &quote_dd,
     ));
 

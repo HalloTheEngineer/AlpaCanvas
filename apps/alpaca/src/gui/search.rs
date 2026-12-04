@@ -169,21 +169,40 @@ pub(crate) fn refresh_search_results(
     assets: &[Asset],
     watchlists: &[ui_state::Watchlist],
 ) {
-    while let Some(child) = list.first_child() {
-        list.remove(&child);
-    }
     let query = entry.text();
     if query.trim().is_empty() {
-        menu.set_visible(false);
-        hits.borrow_mut().clear();
-        index.set(0);
+        clear_search_results(menu, hits, index);
         return;
     }
     let matches = search_hits(&query, assets, watchlists);
+    show_search_results(entry, menu, overlay, list, hits, index, matches);
+}
+
+pub(crate) fn clear_search_results(
+    menu: &gtk4::Box,
+    hits: &Rc<RefCell<Vec<SearchHit>>>,
+    index: &Rc<StdCell<usize>>,
+) {
+    menu.set_visible(false);
+    hits.borrow_mut().clear();
+    index.set(0);
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn show_search_results(
+    entry: &gtk4::Entry,
+    menu: &gtk4::Box,
+    overlay: &gtk4::Overlay,
+    list: &ListBox,
+    hits: &Rc<RefCell<Vec<SearchHit>>>,
+    index: &Rc<StdCell<usize>>,
+    matches: Vec<SearchHit>,
+) {
+    while let Some(child) = list.first_child() {
+        list.remove(&child);
+    }
     if matches.is_empty() {
-        menu.set_visible(false);
-        hits.borrow_mut().clear();
-        index.set(0);
+        clear_search_results(menu, hits, index);
         return;
     }
     let mut widest = 0;

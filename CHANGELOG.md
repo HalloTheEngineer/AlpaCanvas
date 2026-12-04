@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.27.0 — 2026-12-04
+
+### Added
+
+- The TradingView source now streams live chart bars and watchlist quotes over
+  one persistent guest socket instead of polling. The stream reconnects with
+  capped backoff and resubscribes to the selected chart and watchlist, and the
+  header shows `● streaming · TradingView`.
+- GUI symbol search uses TradingView's public directory while the TradingView
+  source is selected. Results are debounced, filtered to stocks, funds, DRs,
+  and crypto, and mapped to provider-neutral symbols such as `AAPL` and
+  `BTC/USD`.
+- `alpa tv stream` probes live bars and quotes from the CLI.
+- The developer network panel records TradingView search requests and guest
+  socket events, with separate source labels and counters.
+
+### Changed
+
+- TradingView chart history is now a safety-net reconciliation every 5 minutes
+  while the market is live (15 minutes when closed) instead of the normal chart
+  refresh interval. Watchlist quote polling is disabled for TradingView while
+  the stream is connected.
+- Partial TradingView quote frames are merged per symbol so the change
+  percentage survives last-price-only ticks.
+- Live trade and bar updates are applied while TradingView is selected; they
+  were previously dropped to keep Alpaca streams out of the guest chart.
+
 ## 0.26.0 — 2026-12-04
 
 ### Added

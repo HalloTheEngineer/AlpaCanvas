@@ -97,6 +97,21 @@ enum TvCommand {
         #[arg(long, default_value_t = 10)]
         limit: usize,
     },
+
+    /// Stream live chart bars and quotes for a few seconds
+    Stream {
+        /// Exchange-qualified or plain symbol, e.g. CRYPTO:BTCUSD
+        symbol: String,
+        /// 1, 5, 15, 30, 60, 240, D, W, or M
+        #[arg(long, default_value = "D")]
+        resolution: String,
+        /// How long to listen, in seconds
+        #[arg(long, default_value_t = 20)]
+        seconds: u64,
+        /// Also subscribe to quotes for these symbols
+        #[arg(long = "quote")]
+        quotes: Vec<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -397,6 +412,12 @@ async fn run(cli: Cli) -> Result<(), Error> {
             } => commands::tv_history(&symbol, &resolution, count, total, json).await,
             TvCommand::Quote { symbols } => commands::tv_quote(&symbols, json).await,
             TvCommand::Search { text, limit } => commands::tv_search(&text, limit, json).await,
+            TvCommand::Stream {
+                symbol,
+                resolution,
+                seconds,
+                quotes,
+            } => commands::tv_stream(&symbol, &resolution, seconds, &quotes, json).await,
         },
         Command::Gui { .. } => gui_unavailable(),
     }
