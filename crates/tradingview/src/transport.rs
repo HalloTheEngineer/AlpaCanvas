@@ -37,7 +37,7 @@ pub(crate) struct Transport {
 }
 
 impl Transport {
-    pub(crate) async fn connect() -> Result<Self> {
+    pub(crate) async fn connect_with(token: &str) -> Result<Self> {
         let mut request = URL
             .into_client_request()
             .map_err(|error| TvError::WebSocket(error.to_string()))?;
@@ -67,7 +67,7 @@ impl Transport {
         let info = transport.recv_json(CONNECT_TIMEOUT).await?;
         transport.session = SessionInfo::from_value(&info)?;
         transport
-            .send_method("set_auth_token", json!(["unauthorized_user_token"]))
+            .send_method("set_auth_token", json!([token]))
             .await?;
         transport
             .send_method("set_locale", json!(["en", "US"]))
@@ -92,7 +92,11 @@ impl Transport {
 
     pub(crate) async fn send_method(&mut self, method: &str, params: Value) -> Result<()> {
         let payload = json!({ "m": method, "p": params }).to_string();
-        tracing::trace!(%payload, "TradingView send");
+        if method == "set_auth_token" {
+            tracing::trace!(method, "TradingView send (auth redacted)");
+        } else {
+            tracing::trace!(%payload, "TradingView send");
+        }
         self.socket
             .send(Message::Text(frame::encode(&payload).into()))
             .await

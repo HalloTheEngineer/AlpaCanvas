@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.28.0 — 2026-12-04
+
+### Added
+
+- TradingView account sessions. `alpa tv login` signs in through TradingView's
+  browser exchange, supports a two-factor code, refreshes the quote token with
+  the saved cookies, and stores the session in the OS keyring or an owner-only
+  file. `alpa tv status` and `alpa tv logout` inspect and remove it.
+- The GUI uses the stored TradingView session for chart bars, watchlist quotes,
+  and the live stream, shows the account and plan in Settings, and falls back
+  to guest data while removing the stored session when TradingView rejects it.
+- The login flow registers a temporary `tradingview://` handler and restores
+  the previous handler afterwards, including `mimeapps.list` cleanup when no
+  previous handler existed.
+
+### Security
+
+- Session tokens and cookies are redacted from `Debug` output and never
+  written to logs or network previews.
+- Sessions are stored through the configured secret backend, with the same
+  keyring-first and 0600-file fallback as Alpaca credentials.
+
 ## 0.27.0 — 2026-12-04
 
 ### Added

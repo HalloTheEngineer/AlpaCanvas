@@ -178,6 +178,10 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         .unwrap_or_default();
     let drawings = drawings::load(&login_options);
     let alerts = alerts::load(&login_options);
+    let initial_tv_account = crate::tv_session::load(&resolve)
+        .ok()
+        .flatten()
+        .map(|session| session.label());
     let network = std::sync::Arc::new(alpa_client::NetworkMonitor::new());
     let (updates, commands) = engine::spawn(
         resolve,
@@ -226,6 +230,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         loading: true,
         feed: ui_state.feed,
         market_data: ui_state.market_data,
+        tv_account: initial_tv_account,
         refresh_secs: ui_state.refresh_secs,
         account_refresh_secs: ui_state.account_refresh_secs,
         quote_refresh_secs: ui_state.quote_refresh_secs,

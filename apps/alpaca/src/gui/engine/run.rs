@@ -69,6 +69,7 @@ pub(super) async fn run(
 
         match session(
             &client,
+            &options,
             &updates,
             &commands,
             &mut watchlist,

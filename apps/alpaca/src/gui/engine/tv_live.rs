@@ -8,7 +8,9 @@ use super::tv::{bar_count, tv_symbol};
 use super::types::Update;
 use alpa_client::{NetworkSource, NetworkTap};
 use alpa_domain::Timeframe;
-use alpa_tradingview::{resolution_for, TvError, TvStream, TvStreamEvent, DATA_URL};
+use alpa_tradingview::{
+    resolution_for, Session, TvError, TvStream, TvStreamEvent, DATA_URL, GUEST_TOKEN,
+};
 use async_channel::Sender;
 use std::time::Duration;
 use tokio::sync::mpsc;
@@ -34,9 +36,21 @@ pub(super) struct TvLiveSet {
     network: NetworkTap,
     chart: Option<(String, Timeframe)>,
     quotes: Vec<String>,
+    session: Option<Session>,
 }
 
 impl TvLiveSet {
+    pub(super) fn new(session: Option<Session>) -> Self {
+        Self {
+            command: None,
+            task: None,
+            network: NetworkTap::default(),
+            chart: None,
+            quotes: Vec::new(),
+            session,
+        }
+    }
+
     pub(super) fn set_network(&mut self, network: NetworkTap) {
         self.network = network;
     }
@@ -83,6 +97,7 @@ impl TvLiveSet {
         let network = self.network.clone();
         let initial_chart = chart.clone();
         let initial_quotes = quotes.to_vec();
+        let session = self.session.clone();
         self.chart = chart;
         self.quotes = quotes.to_vec();
         self.command = Some(command_tx);
@@ -91,6 +106,7 @@ impl TvLiveSet {
             command_rx,
             initial_chart,
             initial_quotes,
+            session,
             network,
         )));
     }
@@ -138,17 +154,40 @@ async fn run(
     mut commands: mpsc::Receiver<TvCommand>,
     mut chart: Option<(String, Timeframe)>,
     mut quotes: Vec<String>,
+    mut session: Option<Session>,
     network: NetworkTap,
 ) {
     let mut attempt = 0u32;
+    let mut force_refresh = false;
     loop {
+        let mut token = GUEST_TOKEN.to_string();
+        let mut drop_session = false;
+        if let Some(current) = session.as_mut() {
+            if force_refresh || current.needs_refresh(chrono::Utc::now().timestamp()) {
+                match current.refresh().await {
+                    Ok(()) => force_refresh = false,
+                    Err(TvError::Auth(_)) => drop_session = true,
+                    Err(error) => {
+                        tracing::debug!(%error, "TradingView session refresh failed");
+                    }
+                }
+            }
+            if !drop_session {
+                token = current.token().to_string();
+            }
+        }
+        if drop_session {
+            tracing::warn!("TradingView session expired; streaming as guest");
+            session = None;
+            force_refresh = false;
+        }
         network.ws_connect_for(
             NetworkSource::TradingViewSocket,
             "tradingview",
             "guest",
             DATA_URL,
         );
-        match TvStream::connect().await {
+        match TvStream::connect_with(&token).await {
             Ok(mut stream) => {
                 attempt = 0;
                 let session = stream.session();
@@ -159,6 +198,7 @@ async fn run(
                 );
                 if !subscribe(&mut stream, &chart, &quotes, &network).await {
                     // Back off before retrying an invalid symbol or rejected series.
+                    force_refresh = true;
                     attempt = attempt.saturating_add(1);
                     tokio::time::sleep(backoff(attempt)).await;
                     continue;
@@ -170,12 +210,14 @@ async fn run(
                                 Some(TvCommand::Chart { symbol, timeframe }) => {
                                     chart = Some((symbol.clone(), timeframe));
                                     if !subscribe_chart(&mut stream, &symbol, timeframe, &network).await {
+                                        force_refresh = true;
                                         break;
                                     }
                                 }
                                 Some(TvCommand::Quotes(symbols)) => {
                                     quotes = symbols;
                                     if !subscribe_quotes(&mut stream, &quotes, &network).await {
+                                        force_refresh = true;
                                         break;
                                     }
                                 }
@@ -238,6 +280,9 @@ async fn run(
                                 Err(TvError::Timeout(_)) => {}
                                 Err(error) => {
                                     tracing::debug!(%error, "TradingView stream ended");
+                                    if matches!(&error, TvError::Auth(_)) {
+                                        force_refresh = true;
+                                    }
                                     network.ws_error_for(
                                         NetworkSource::TradingViewSocket,
                                         "tradingview/guest",

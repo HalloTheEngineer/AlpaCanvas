@@ -79,6 +79,20 @@ pub(crate) fn open_settings(
         &source_dd,
     ));
 
+    let tv_account = state
+        .borrow()
+        .tv_account
+        .clone()
+        .unwrap_or_else(|| "Guest".to_string());
+    let tv_account_label = Label::new(Some(&tv_account));
+    tv_account_label.add_css_class("settings-row-detail");
+    tv_account_label.set_xalign(1.0);
+    body.append(&settings_row(
+        "TradingView account",
+        "Run 'alpa tv login' in a terminal, then restart AlpaCanvas to use the session. Stored in the configured secret backend.",
+        &tv_account_label,
+    ));
+
     let feed_dd = DropDown::from_strings(&["IEX", "SIP"]);
     feed_dd.set_valign(gtk4::Align::Center);
     feed_dd.set_selected(if feed == Feed::Sip { 1 } else { 0 });
@@ -159,7 +173,7 @@ pub(crate) fn open_settings(
     }
     body.append(&settings_row(
         "Chart refresh",
-        "Chart polling interval. Alpaca also reconciles REST and streams live trades; TradingView polls at this cadence.",
+        "Chart polling interval. Alpaca reconciles REST with live trades; TradingView streams live bars and reconciles history in the background.",
         &refresh_dd,
     ));
 

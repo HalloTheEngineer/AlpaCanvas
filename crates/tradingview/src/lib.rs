@@ -8,6 +8,7 @@
 //! `docs/tradingview.md` for evidence and limitations. Do not redistribute
 //! provider data or use this against TradingView's terms.
 
+pub mod auth;
 pub mod error;
 pub mod frame;
 mod market;
@@ -15,6 +16,11 @@ mod stream;
 mod transport;
 mod types;
 
+pub use auth::{
+    build_session, complete_login, complete_two_factor, connect_url, cookie_header, decode_jwt,
+    fetch_profile, fetch_quote_token, generate_key, key_hash, parse_deeplink, parse_set_cookie,
+    Claims, CompleteResult, Cookie, Session, SessionSummary, GUEST_TOKEN, USER_AGENT,
+};
 pub use error::{Result, TvError};
 pub use market::{search, TvClient, SEARCH_URL};
 pub use stream::{TvStream, TvStreamEvent, DATA_URL};

@@ -71,6 +71,9 @@ pub enum Update {
         feed: Feed,
         market_data: crate::gui::state::MarketDataSource,
     },
+    TradingViewAccount {
+        account: Option<String>,
+    },
     EquityLoading {
         range: EquityRange,
     },

@@ -1,7 +1,7 @@
 //! TradingView guest market data used by the engine when selected.
 
 use alpa_domain::{Bar, Market, Timeframe};
-use alpa_tradingview::{resolution_for, TvClient, TvError};
+use alpa_tradingview::{resolution_for, Session, TvClient, TvError, GUEST_TOKEN};
 use rust_decimal::Decimal;
 
 #[derive(Clone, Debug)]
@@ -15,6 +15,8 @@ pub(super) struct TvQuote {
 #[derive(Default)]
 pub(super) struct TvMarket {
     client: Option<TvClient>,
+    session: Option<Session>,
+    session_lost: bool,
 }
 
 /// Exchange-qualified symbol accepted by TradingView for an app symbol.
@@ -37,15 +39,77 @@ pub(super) fn bar_count(timeframe: Timeframe) -> usize {
 }
 
 impl TvMarket {
+    pub(super) fn new(session: Option<Session>) -> Self {
+        Self {
+            client: None,
+            session,
+            session_lost: false,
+        }
+    }
+
+    /// True when TradingView rejected the stored session during this pass.
+    pub(super) fn take_session_lost(&mut self) -> bool {
+        std::mem::take(&mut self.session_lost)
+    }
+
     pub(super) fn reset(&mut self) {
         self.client = None;
     }
 
     async fn client(&mut self) -> Result<&mut TvClient, TvError> {
         if self.client.is_none() {
-            self.client = Some(TvClient::connect().await?);
+            let mut token = self
+                .session
+                .as_ref()
+                .map(|session| session.token().to_string())
+                .unwrap_or_else(|| GUEST_TOKEN.to_string());
+            let mut drop_session = false;
+            if self
+                .session
+                .as_ref()
+                .is_some_and(|session| session.needs_refresh(chrono::Utc::now().timestamp()))
+            {
+                let result = self
+                    .session
+                    .as_mut()
+                    .expect("session exists")
+                    .ensure_token()
+                    .await;
+                match result {
+                    Ok(_) => {
+                        token = self
+                            .session
+                            .as_ref()
+                            .map(|session| session.token().to_string())
+                            .unwrap_or(token);
+                    }
+                    Err(TvError::Auth(_)) => drop_session = true,
+                    Err(error) => tracing::warn!(%error, "TradingView token refresh failed"),
+                }
+            }
+            if drop_session {
+                tracing::warn!("TradingView session expired; using guest data");
+                self.session = None;
+                self.session_lost = true;
+                token = GUEST_TOKEN.to_string();
+            }
+            self.client = Some(TvClient::connect_with(&token).await?);
         }
         Ok(self.client.as_mut().expect("client was just created"))
+    }
+
+    async fn refresh_auth(&mut self) {
+        let refreshed = match self.session.as_mut() {
+            Some(session) => session.refresh().await.is_ok(),
+            None => false,
+        };
+        if !refreshed {
+            if self.session.is_some() {
+                self.session_lost = true;
+            }
+            self.session = None;
+        }
+        self.client = None;
     }
 
     pub(super) async fn bars(
@@ -65,7 +129,11 @@ impl TvMarket {
         {
             Ok(bars) => Ok(bars),
             Err(error) => {
-                self.reset();
+                if matches!(&error, TvError::Auth(_)) {
+                    self.refresh_auth().await;
+                } else {
+                    self.reset();
+                }
                 match self
                     .client()
                     .await?
@@ -90,7 +158,11 @@ impl TvMarket {
         let quotes = match self.client().await?.quotes(&mapped).await {
             Ok(quotes) => quotes,
             Err(error) => {
-                self.reset();
+                if matches!(&error, TvError::Auth(_)) {
+                    self.refresh_auth().await;
+                } else {
+                    self.reset();
+                }
                 match self.client().await?.quotes(&mapped).await {
                     Ok(quotes) => quotes,
                     Err(_) => return Err(error),

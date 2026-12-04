@@ -3,12 +3,13 @@
 A native Alpaca trading dashboard built as a headless core plus thin shells.
 Linux-first, Rust, GTK4, no webview.
 
-**Status: v0.27.0.** Read-only by construction — there is no order-submission code
+**Status: v0.28.0.** Read-only by construction — there is no order-submission code
 in this workspace. Authentication (API keys or paper OAuth), REST reads,
 websocket smoke tests, a native candlestick chart with indicators, desktop
 sign-in, and an end-to-end access check are implemented. An optional,
-unofficial TradingView guest source can stream chart bars and watchlist
-quotes; account data stays on Alpaca.
+unofficial TradingView source can stream chart bars and watchlist quotes,
+with an optional signed-in account session for plan entitlements; Alpaca
+account data stays on Alpaca.
 
 ![AlpaCanvas with synthetic fixture data](docs/screenshot.png)
 
@@ -41,8 +42,8 @@ Prebuilt Linux tarballs are published on
 
 ```bash
 # download both files from the release first
-sha256sum -c alpacanvas-0.27.0-x86_64-linux.tar.gz.sha256
-tar -xzf alpacanvas-0.27.0-x86_64-linux.tar.gz
+sha256sum -c alpacanvas-0.28.0-x86_64-linux.tar.gz.sha256
+tar -xzf alpacanvas-0.28.0-x86_64-linux.tar.gz
 cd alpacanvas
 ./install.sh
 alpa
@@ -158,6 +159,10 @@ On a headless machine, bare `alpa` prints the command list instead.
   clearing the bar and account-equity caches
 - TradingView mode shows `● streaming · TradingView` and repeats in its
   tooltip that guest data is unofficial and may be delayed
+- Optional TradingView account sign-in through `alpa tv login`, with a
+  temporary `tradingview://` handler, 2FA support, quote-token refresh, and
+  session storage in the OS keyring or an owner-only file. The Settings dialog
+  shows the signed-in account, and rejected sessions fall back to guest data
 - Account equity view with 1D / 1W / 1M / 3M / 1Y / ALL ranges, custom
   start/end dates, crosshair detail, range P&L, and an account-scoped on-disk
   cache (see [`docs/equity.md`](docs/equity.md))
@@ -234,8 +239,10 @@ The chart uses IEX by default (free plan). SIP requires a market-data
 subscription.
 
 Choose **Settings → Market data → Source → TradingView** to stream unofficial
-TradingView guest chart bars and watchlist quotes instead. Account, positions,
-orders, and equity remain on Alpaca.
+TradingView chart bars and watchlist quotes instead. Run `alpa tv login` once to
+use your TradingView account session and plan entitlements; without it the
+source stays in guest mode. Account, positions, orders, and equity remain on
+Alpaca.
 
 ## CLI
 
@@ -257,6 +264,9 @@ alpa tv history CRYPTO:BTCUSD --resolution 1D --count 30
 alpa tv quote NASDAQ:AAPL CRYPTO:BTCUSD
 alpa tv search apple
 alpa tv stream CRYPTO:BTCUSD --resolution 1 --seconds 15 --quote CRYPTO:BTCUSD
+alpa tv login                 # browser sign-in; add --2fa-code CODE if prompted
+alpa tv status
+alpa tv logout
 ```
 
 Add `--json` to any read command. The TradingView source and probes are

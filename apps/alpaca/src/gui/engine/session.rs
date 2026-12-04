@@ -19,6 +19,7 @@ use super::types::{
 use crate::gui::state::MarketDataSource;
 use alpa_client::{
     AlpacaClient, AssetCache, BarKey, BarsCache, CachedEquity, EquityCache, NetworkTap,
+    ResolveOptions,
 };
 use alpa_domain::{Adjustment, EquityRange, Feed, IntradayReporting, Market, Timeframe};
 use async_channel::{Receiver, Sender};
@@ -29,6 +30,7 @@ use std::time::{Duration, Instant};
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn session(
     client: &AlpacaClient,
+    options: &ResolveOptions,
     updates: &Sender<Update>,
     commands: &Receiver<Command>,
     watchlist: &mut Vec<String>,
@@ -45,8 +47,15 @@ pub(super) async fn session(
     let mut timeframe = initial_timeframe;
     let mut feed = initial_feed;
     let mut source = initial_market_data;
-    let mut tv = TvMarket::default();
-    let mut tv_live = TvLiveSet::default();
+    let tv_session = match crate::tv_session::load(options) {
+        Ok(session) => session,
+        Err(error) => {
+            tracing::warn!(%error, "TradingView session load failed");
+            None
+        }
+    };
+    let mut tv = TvMarket::new(tv_session.clone());
+    let mut tv_live = TvLiveSet::new(tv_session);
     tv_live.set_network(network.clone());
     let mut refresh_secs = initial_refresh_secs;
     let mut account_refresh_secs = initial_account_refresh_secs;
@@ -226,6 +235,13 @@ pub(super) async fn session(
         last_quotes = Instant::now();
     }
 
+    if tv.take_session_lost() {
+        let _ = crate::tv_session::clear(options);
+        let _ = updates
+            .send(Update::TradingViewAccount { account: None })
+            .await;
+    }
+
     if client.auth().can_stream() {
         restart_streams(
             &mut streams,
@@ -283,6 +299,13 @@ pub(super) async fn session(
                     &quote_symbols(&symbol, watchlist),
                     source == MarketDataSource::TradingView,
                 );
+
+                if tv.take_session_lost() {
+                    let _ = crate::tv_session::clear(options);
+                    let _ = updates
+                        .send(Update::TradingViewAccount { account: None })
+                        .await;
+                }
 
                 if !active {
                     continue;

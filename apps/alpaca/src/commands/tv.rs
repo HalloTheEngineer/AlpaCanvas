@@ -1,7 +1,7 @@
 //! Acceptance probes for the unofficial TradingView guest protocol.
 
-use alpa_client::Error;
-use alpa_tradingview::{TvClient, TvError};
+use alpa_client::{Error, ResolveOptions};
+use alpa_tradingview::{TvClient, TvError, GUEST_TOKEN};
 use rust_decimal::Decimal;
 use serde_json::json;
 
@@ -9,8 +9,40 @@ fn map(error: TvError) -> Error {
     Error::Config(format!("TradingView: {error}"))
 }
 
-pub async fn resolve(symbol: &str, json: bool) -> Result<(), Error> {
-    let mut client = TvClient::connect().await.map_err(map)?;
+/// Use the stored account token when available, refreshing it if needed.
+async fn session_token(options: &ResolveOptions) -> String {
+    let mut session = match crate::tv_session::load(options) {
+        Ok(session) => session,
+        Err(error) => {
+            tracing::warn!(%error, "TradingView session load failed");
+            None
+        }
+    };
+    let refreshed = match session.as_mut() {
+        Some(session) => session.ensure_token().await,
+        None => Ok(false),
+    };
+    match refreshed {
+        Ok(true) => {
+            if let Some(session) = &session {
+                let _ = crate::tv_session::save(options, session);
+            }
+        }
+        Ok(false) => {}
+        Err(error) => {
+            eprintln!("TradingView session unavailable ({error}); using guest data");
+            session = None;
+        }
+    }
+    session
+        .as_ref()
+        .map(|session| session.token().to_string())
+        .unwrap_or_else(|| GUEST_TOKEN.to_string())
+}
+
+pub async fn resolve(options: &ResolveOptions, symbol: &str, json: bool) -> Result<(), Error> {
+    let token = session_token(options).await;
+    let mut client = TvClient::connect_with(&token).await.map_err(map)?;
     let info = client.resolve(symbol).await.map_err(map)?;
     if json {
         println!("{}", serde_json::to_string_pretty(&info).unwrap());
@@ -36,13 +68,15 @@ pub async fn resolve(symbol: &str, json: bool) -> Result<(), Error> {
 }
 
 pub async fn history(
+    options: &ResolveOptions,
     symbol: &str,
     resolution: &str,
     count: usize,
     total: Option<usize>,
     json: bool,
 ) -> Result<(), Error> {
-    let mut client = TvClient::connect().await.map_err(map)?;
+    let token = session_token(options).await;
+    let mut client = TvClient::connect_with(&token).await.map_err(map)?;
     let bars = client
         .history(symbol, resolution, count, total)
         .await
@@ -87,8 +121,9 @@ pub async fn history(
     Ok(())
 }
 
-pub async fn quote(symbols: &[String], json: bool) -> Result<(), Error> {
-    let mut client = TvClient::connect().await.map_err(map)?;
+pub async fn quote(options: &ResolveOptions, symbols: &[String], json: bool) -> Result<(), Error> {
+    let token = session_token(options).await;
+    let mut client = TvClient::connect_with(&token).await.map_err(map)?;
     let quotes = client.quotes(symbols).await.map_err(map)?;
     if json {
         println!("{}", serde_json::to_string_pretty(&quotes).unwrap());
@@ -139,6 +174,7 @@ pub async fn search(text: &str, limit: usize, json: bool) -> Result<(), Error> {
 }
 
 pub async fn stream(
+    options: &ResolveOptions,
     symbol: &str,
     resolution: &str,
     seconds: u64,
@@ -148,7 +184,8 @@ pub async fn stream(
     use alpa_tradingview::{TvStream, TvStreamEvent};
     use std::time::Duration;
 
-    let mut stream = TvStream::connect().await.map_err(map)?;
+    let token = session_token(options).await;
+    let mut stream = TvStream::connect_with(&token).await.map_err(map)?;
     stream
         .subscribe_bars(symbol, resolution, 30)
         .await

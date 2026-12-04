@@ -28,6 +28,7 @@ pub use network::{
 pub use oauth::{CancelToken, OAuthConfig, OAuthLoginOptions, OAuthToken};
 pub use rest::{AlpacaClient, BarsQuery, QuoteSnapshot};
 pub use secrets::{
-    make_store, Backend, FileStore, KeyringStore, SecretBundle, SecretStore, SecretString,
+    make_store, Backend, FileStore, KeyringStore, NamedSecrets, SecretBundle, SecretStore,
+    SecretString,
 };
 pub use ws::{MarketStream, MarketSubscriptions, StreamBar, StreamEvent};

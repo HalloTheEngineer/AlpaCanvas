@@ -6,6 +6,8 @@ mod cache_cli;
 mod commands;
 mod login;
 mod render;
+mod tv_login;
+mod tv_session;
 
 use alpa_client::{Backend, EnvSnapshot, Error, Paths, ResolveOptions};
 use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
@@ -97,6 +99,32 @@ enum TvCommand {
         #[arg(long, default_value_t = 10)]
         limit: usize,
     },
+
+    /// Sign in to TradingView through the browser
+    Login {
+        /// Print the sign-in URL instead of opening a browser
+        #[arg(long)]
+        no_browser: bool,
+        /// Two-factor code, when TradingView asks for one
+        #[arg(long = "2fa-code")]
+        two_factor_code: Option<String>,
+        /// Sign in again even when a session is stored
+        #[arg(long)]
+        force: bool,
+    },
+
+    /// Show the stored TradingView account
+    Status,
+
+    /// Remove the stored TradingView session
+    Logout,
+
+    /// Internal tradingview:// callback handler
+    #[command(hide = true)]
+    Handle { url: String },
+
+    /// Restore the previous tradingview:// handler after a failed login
+    RestoreHandler,
 
     /// Stream live chart bars and quotes for a few seconds
     Stream {
@@ -403,21 +431,30 @@ async fn run(cli: Cli) -> Result<(), Error> {
         }
         Command::Cache { action } => cache_cli::run(action, json),
         Command::Tv { command } => match command {
-            TvCommand::Resolve { symbol } => commands::tv_resolve(&symbol, json).await,
+            TvCommand::Resolve { symbol } => commands::tv_resolve(&options, &symbol, json).await,
             TvCommand::History {
                 symbol,
                 resolution,
                 count,
                 total,
-            } => commands::tv_history(&symbol, &resolution, count, total, json).await,
-            TvCommand::Quote { symbols } => commands::tv_quote(&symbols, json).await,
+            } => commands::tv_history(&options, &symbol, &resolution, count, total, json).await,
+            TvCommand::Quote { symbols } => commands::tv_quote(&options, &symbols, json).await,
             TvCommand::Search { text, limit } => commands::tv_search(&text, limit, json).await,
             TvCommand::Stream {
                 symbol,
                 resolution,
                 seconds,
                 quotes,
-            } => commands::tv_stream(&symbol, &resolution, seconds, &quotes, json).await,
+            } => commands::tv_stream(&options, &symbol, &resolution, seconds, &quotes, json).await,
+            TvCommand::Login {
+                no_browser,
+                two_factor_code,
+                force,
+            } => commands::tv_login(&options, no_browser, two_factor_code, force, json).await,
+            TvCommand::Status => commands::tv_status(&options, json),
+            TvCommand::Logout => commands::tv_logout(&options, json),
+            TvCommand::Handle { url } => commands::tv_handle(&options, &url).await,
+            TvCommand::RestoreHandler => commands::tv_restore_handler(&options),
         },
         Command::Gui { .. } => gui_unavailable(),
     }

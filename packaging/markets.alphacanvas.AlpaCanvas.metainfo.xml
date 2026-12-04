@@ -29,6 +29,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.28.0" date="2026-12-04">
+      <description>
+        <p>Add optional TradingView account sign-in with secure session storage, quote-token refresh, and guest fallback.</p>
+      </description>
+    </release>
     <release version="0.27.0" date="2026-12-04">
       <description>
         <p>Stream TradingView guest chart bars and watchlist quotes live, add TradingView symbol search, and record TradingView traffic in the developer network panel.</p>

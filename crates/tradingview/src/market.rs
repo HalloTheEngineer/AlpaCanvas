@@ -43,8 +43,13 @@ pub struct TvClient {
 
 impl TvClient {
     pub async fn connect() -> Result<Self> {
+        Self::connect_with(crate::auth::GUEST_TOKEN).await
+    }
+
+    /// Connect with an account quote token, or the guest token.
+    pub async fn connect_with(token: &str) -> Result<Self> {
         Ok(Self {
-            transport: Transport::connect().await?,
+            transport: Transport::connect_with(token).await?,
         })
     }
 

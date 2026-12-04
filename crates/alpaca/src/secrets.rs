@@ -293,6 +293,148 @@ fn delete_entry(profile: &str, field: &str) -> Result<(), SecretError> {
     }
 }
 
+/// Arbitrary named secrets, used for provider sessions rather than Alpaca
+/// credential bundles. Values are stored in the OS keyring when available and
+/// otherwise in an owner-only file under the config directory.
+#[derive(Debug, Clone)]
+pub struct NamedSecrets {
+    backend: Backend,
+    root: PathBuf,
+}
+
+impl NamedSecrets {
+    pub fn discover(
+        paths: &Paths,
+        backend: Backend,
+    ) -> Result<(Self, Option<String>), SecretError> {
+        let (backend, warning) = match backend {
+            Backend::File => (Backend::File, None),
+            Backend::Keyring => {
+                if !KeyringStore::available() {
+                    return Err(SecretError::Unavailable(
+                        "no Secret Service is reachable; pass --secrets file to use an owner-only file instead"
+                            .to_string(),
+                    ));
+                }
+                (Backend::Keyring, None)
+            }
+            Backend::Auto => {
+                if KeyringStore::available() {
+                    (Backend::Keyring, None)
+                } else {
+                    (
+                        Backend::File,
+                        Some(
+                            "OS keyring unavailable; provider sessions are stored in a 0600 file under the config directory"
+                                .to_string(),
+                        ),
+                    )
+                }
+            }
+        };
+        Ok((
+            Self {
+                backend,
+                root: paths.root().to_path_buf(),
+            },
+            warning,
+        ))
+    }
+
+    pub const fn backend(&self) -> Backend {
+        self.backend
+    }
+
+    pub const fn backend_label(&self) -> &'static str {
+        match self.backend {
+            Backend::Keyring => "keyring (Secret Service)",
+            Backend::File | Backend::Auto => "file (0600, plaintext)",
+        }
+    }
+
+    fn entry(name: &str) -> Result<keyring::Entry, SecretError> {
+        keyring::Entry::new(KEYRING_SERVICE, &format!("secret/{name}"))
+            .map_err(|e| SecretError::Unavailable(e.to_string()))
+    }
+
+    fn path(&self, name: &str) -> Result<PathBuf, SecretError> {
+        validate_secret_name(name)?;
+        Ok(self.root.join("secrets").join(format!("{name}.json")))
+    }
+
+    pub fn load(&self, name: &str) -> Result<Option<String>, SecretError> {
+        match self.backend {
+            Backend::Keyring => match Self::entry(name)?.get_password() {
+                Ok(value) if value.is_empty() => Ok(None),
+                Ok(value) => Ok(Some(value)),
+                Err(keyring::Error::NoEntry) => Ok(None),
+                Err(e) => Err(SecretError::Backend(e.to_string())),
+            },
+            Backend::File | Backend::Auto => {
+                let path = self.path(name)?;
+                match fs::read_to_string(&path) {
+                    Ok(value) if value.is_empty() => Ok(None),
+                    Ok(value) => Ok(Some(value)),
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+                    Err(e) => Err(SecretError::Backend(format!(
+                        "reading {}: {e}",
+                        path.display()
+                    ))),
+                }
+            }
+        }
+    }
+
+    pub fn save(&self, name: &str, value: &str) -> Result<(), SecretError> {
+        match self.backend {
+            Backend::Keyring => Self::entry(name)?
+                .set_password(value)
+                .map_err(|e| SecretError::Backend(e.to_string())),
+            Backend::File | Backend::Auto => {
+                let path = self.path(name)?;
+                crate::config::write_private(&path, value.as_bytes())
+                    .map_err(|e| SecretError::Backend(format!("writing {}: {e}", path.display())))
+            }
+        }
+    }
+
+    pub fn delete(&self, name: &str) -> Result<(), SecretError> {
+        match self.backend {
+            Backend::Keyring => match Self::entry(name)?.delete_credential() {
+                Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+                Err(e) => Err(SecretError::Backend(e.to_string())),
+            },
+            Backend::File | Backend::Auto => {
+                let path = self.path(name)?;
+                match fs::remove_file(&path) {
+                    Ok(()) => Ok(()),
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+                    Err(e) => Err(SecretError::Backend(format!(
+                        "removing {}: {e}",
+                        path.display()
+                    ))),
+                }
+            }
+        }
+    }
+}
+
+fn validate_secret_name(name: &str) -> Result<(), SecretError> {
+    let valid = !name.is_empty()
+        && name.len() <= 64
+        && !name.contains("..")
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
+    if valid {
+        Ok(())
+    } else {
+        Err(SecretError::Backend(format!(
+            "invalid secret name {name:?}"
+        )))
+    }
+}
+
 /// Build the configured store, falling back to a file when asked to auto-select.
 pub fn make_store(
     paths: &Paths,
@@ -368,6 +510,41 @@ mod tests {
             .mode()
             & 0o777;
         assert_eq!(mode, 0o600);
+    }
+
+    #[test]
+    fn named_file_secrets_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::discover(Some(dir.path().to_path_buf()), None);
+        let (store, warning) = NamedSecrets::discover(&paths, Backend::File).unwrap();
+        assert!(warning.is_none());
+        assert!(store.load("tv-session").unwrap().is_none());
+        store.save("tv-session", "{\"x\":1}").unwrap();
+        assert_eq!(
+            store.load("tv-session").unwrap().as_deref(),
+            Some("{\"x\":1}")
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(dir.path().join("secrets/tv-session.json"))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+        store.delete("tv-session").unwrap();
+        assert!(store.load("tv-session").unwrap().is_none());
+    }
+
+    #[test]
+    fn named_secrets_reject_path_components() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::discover(Some(dir.path().to_path_buf()), None);
+        let (store, _) = NamedSecrets::discover(&paths, Backend::File).unwrap();
+        assert!(store.save("../escape", "x").is_err());
+        assert!(store.load("a/b").is_err());
     }
 
     #[test]

@@ -162,6 +162,7 @@ pub struct AppState {
     pub loading: bool,
     pub feed: Feed,
     pub market_data: ui_state::MarketDataSource,
+    pub tv_account: Option<String>,
     pub refresh_secs: u64,
     pub account_refresh_secs: u64,
     pub quote_refresh_secs: u64,

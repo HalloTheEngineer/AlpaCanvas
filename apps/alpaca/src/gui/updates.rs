@@ -499,6 +499,9 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
             apply_watch_price(state, &symbol, price);
             alerts_ui::check(ui, state, &symbol, alpa_chart::to_f64(price));
         }
+        Update::TradingViewAccount { account } => {
+            state.borrow_mut().tv_account = account;
+        }
         Update::Snapshot(snapshot) => {
             {
                 let mut state = state.borrow_mut();

@@ -1,8 +1,9 @@
-# TradingView guest data source
+# TradingView data source
 
-AlpaCanvas 0.27.0 adds an **unofficial, opt-in** TradingView guest data source
-alongside the default Alpaca feed. It streams chart bars and watchlist quotes;
-account, positions, orders, and equity stay on Alpaca.
+AlpaCanvas adds an **unofficial, opt-in** TradingView data source alongside the
+default Alpaca feed. It streams chart bars and watchlist quotes, and can use an
+optional signed-in account session for plan entitlements. Alpaca account,
+positions, orders, and equity stay on Alpaca.
 
 This is not a supported TradingView API. The protocol was extracted from the
 shipped desktop client. Use it only while the source is enabled, respect
@@ -19,15 +20,20 @@ alpa tv history CRYPTO:BTCUSD --resolution 1D --count 30
 alpa tv quote NASDAQ:AAPL CRYPTO:BTCUSD
 alpa tv search apple --limit 5
 alpa tv stream CRYPTO:BTCUSD --resolution 1 --seconds 15 --quote CRYPTO:BTCUSD
+alpa tv login                 # browser sign-in; add --2fa-code CODE if prompted
+alpa tv status
+alpa tv logout
 ```
 
 All commands accept the global `--json` flag and work without Alpaca
 credentials. `stream` prints initial bars, live bar updates, and quote updates
-until the `--seconds` window ends.
+until the `--seconds` window ends. Data probes work as a guest; `login` is only
+needed for account entitlements. When a session is stored, `resolve`,
+`history`, `quote`, and `stream` use its quote token automatically.
 
 ## What is verified
 
-Live guest runs from the development machine:
+Live guest and authenticated reference runs from the development machine:
 
 | Probe | Result |
 |---|---|
@@ -41,6 +47,10 @@ Live guest runs from the development machine:
 | Live bars | initial 30 bars, then `du` updates for the forming candle |
 | Live quotes | `qsd` updates with `streaming` update mode |
 | Crypto daily bars | timestamps at 00:00 UTC, matching the UTC candle buckets |
+| Browser login | `201 Created` with a user object and `sessionid` cookies |
+| Quote token | a JWT with roughly a four-hour expiry |
+| Authenticated socket | `set_auth_token` accepted with no protocol error |
+| Temporary handler | the previous `tradingview://` handler restored after the callback |
 
 Observed session release: `release_210-28`.
 
@@ -71,13 +81,55 @@ Bars are `[time, open, high, low, close, volume]` with seconds since the Unix
 epoch. Indices can be negative when older pages are prepended, so the probe
 stores them by index and then sorts by timestamp.
 
+## Account sessions
+
+`alpa tv login` reproduces the Desktop app's browser exchange:
+
+1. Generate a random key and its SHA-256 digest.
+2. Open `auth.tradingview.com/accounts/tvd/connect/` with
+   `redirect_url=tradingview://browser-auth/`.
+3. Register a temporary `tradingview://` handler for this binary.
+4. Receive the callback token on a loopback server, verify its `jti` against
+   the key digest, and reject expired tokens.
+5. POST `/accounts/tvd/complete/` with the token and key, capturing the
+   session cookies.
+6. If TradingView asks for a second factor, complete it and rerun with
+   `--2fa-code CODE`.
+7. POST `/quote_token/` for the account quote JWT and fetch the profile.
+8. Store only the cookies, quote token, expiry, user name, plan, and user id.
+
+The handler is restored after success or failure. If there was no previous
+handler, the temporary `mimeapps.list` association is removed. If the process
+is interrupted, `alpa tv restore-handler` restores it from the saved login
+state.
+
+Sessions live in the same secret backend as Alpaca credentials: the OS keyring
+when available, otherwise an owner-only 0600 file. Use the same `--secrets`
+value for login and the GUI. Tokens and cookies are redacted from debug output
+and are never part of network payload previews.
+
+Quote tokens last about four hours. The client refreshes them from the saved
+cookies five minutes before expiry and retries once after an authentication
+error. If the session is rejected outright, the GUI removes the stored session,
+drops to guest data, and the stream reconnects without the account token.
+
+```bash
+alpa tv login --no-browser          # print the URL instead of opening a browser
+alpa tv login --force               # start a fresh sign-in
+alpa tv login --2fa-code 123456     # complete a two-factor challenge
+alpa tv status --json               # account, plan, expiry, backend
+alpa tv restore-handler             # recover after an interrupted login
+```
+
 ## GUI source
 
 **Settings → Market data → Source** switches the chart and watchlist between
 the supported Alpaca feed and the unofficial TradingView guest source.
 
 - Account, positions, orders, equity, and account polling remain on Alpaca.
-- One persistent guest socket serves both the selected chart and the watchlist.
+- One persistent socket serves both the selected chart and the watchlist. It
+  uses the account quote token when a session is stored and the guest token
+  otherwise.
   Selecting another symbol or timeframe resubscribes without dropping quotes.
 - The chart loads history on selection, then applies `du` updates to the
   forming candle. A slower history reconciliation (5 minutes while the market
@@ -96,7 +148,11 @@ the supported Alpaca feed and the unofficial TradingView guest source.
   pairs use Alpaca's slash form (`CRYPTO:BTCUSD` → `BTC/USD`), and other
   listings stay exchange-qualified. Bonds, futures, and indices are filtered
   out to match the app's equity and crypto scope.
-- The developer network panel records TradingView REST search calls and guest
+- Settings shows the signed-in TradingView account and plan, or `Guest`.
+  Restart the app after signing in from the CLI so the engine picks up the
+  session.
+- A rejected session falls back to guest data instead of failing the chart.
+- The developer network panel records TradingView symbol-search calls plus
   socket connects, subscriptions, quote frames, and errors alongside Alpaca
   traffic.
 - Switching sources clears bars, chart caches, and quotes before loading the
@@ -116,25 +172,29 @@ and potentially delayed.
 
 Included:
 
-- `crates/tradingview`: framing, transport, guest session, resolve, history
-  with paging, quote snapshots, persistent chart/quote streaming, reconnect,
-  and REST search.
-- `alpa tv` CLI probes, including the live `stream` probe.
-- GUI source setting with live chart bars and watchlist quote streaming.
-- GUI TradingView symbol search.
+- `crates/tradingview`: framing, transport, guest and account sessions,
+  resolve, history with paging, quote snapshots, persistent chart/quote
+  streaming, reconnect, REST search, JWT/cookie handling, and quote-token
+  refresh.
+- `alpa tv` CLI probes, including live `stream`, `login`, `status`,
+  `logout`, and account-token-aware data commands.
+- GUI source setting with live chart bars and watchlist quote streaming,
+  authenticated when a session is stored.
+- GUI TradingView symbol search and account status in Settings.
+- Temporary `tradingview://` handler registration and restoration.
 - Offline tests for framing (including non-ASCII payloads), payload parsing,
   pagination indexes, duplicate updates, partial quote merging, entitlements,
-  stream events, and search mapping.
+  stream events, search mapping, JWT claims, cookie parsing, and session
+  redaction.
 - Developer network panel instrumentation for TradingView traffic.
 
 Not included:
 
-- Account login, cookies, quote-token refresh, private news, scanner, replay,
-  or studies.
+- Private news, the scanner/screener, replay, studies, or news notifications.
 - Any order entry. AlpaCanvas remains read-only.
 
 ## Next steps
 
-Account login and private data, an opt-in news feed with native notifications,
-and a screener remain the TradingView-side milestones. The guest data path is
-now streamed and searchable from the GUI.
+Private news and the scanner depend on the account session that now exists.
+An opt-in news feed with native notifications is the next TradingView-side
+milestone.
