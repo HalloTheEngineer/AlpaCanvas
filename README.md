@@ -3,13 +3,14 @@
 A native Alpaca trading dashboard built as a headless core plus thin shells.
 Linux-first, Rust, GTK4, no webview.
 
-**Status: v0.29.0.** Read-only by construction — there is no order-submission code
+**Status: v0.30.0.** Read-only by construction — there is no order-submission code
 in this workspace. Authentication (API keys or paper OAuth), REST reads,
 websocket smoke tests, a native candlestick chart with indicators, desktop
 sign-in, and an end-to-end access check are implemented. An optional,
 unofficial TradingView source can stream chart bars and watchlist quotes,
 with an optional signed-in account session for plan entitlements; Alpaca
-account data stays on Alpaca.
+account data stays on Alpaca. A read-only News view merges Alpaca and
+TradingView headlines with filters and persisted read state.
 
 ![AlpaCanvas with synthetic fixture data](docs/screenshot.png)
 
@@ -42,8 +43,8 @@ Prebuilt Linux tarballs are published on
 
 ```bash
 # download both files from the release first
-sha256sum -c alpacanvas-0.29.0-x86_64-linux.tar.gz.sha256
-tar -xzf alpacanvas-0.29.0-x86_64-linux.tar.gz
+sha256sum -c alpacanvas-0.30.0-x86_64-linux.tar.gz.sha256
+tar -xzf alpacanvas-0.30.0-x86_64-linux.tar.gz
 cd alpacanvas
 ./install.sh
 alpa
@@ -224,6 +225,8 @@ On a headless machine, bare `alpa` prints the command list instead.
   opens the full column set in a larger window
 - Local one-shot price alerts with desktop notifications and persistent
   history (see [`docs/alerts.md`](docs/alerts.md))
+- Read-only news view with Alpaca and TradingView headlines, filters, and
+  persisted read state (see [`docs/news.md`](docs/news.md))
 - Account strip: equity, day P&L, buying power, positions, market clock
 - Positions and open-orders tables with live P&L; position symbols join the
   WebSocket trade subscription, and authoritative account data is reconciled

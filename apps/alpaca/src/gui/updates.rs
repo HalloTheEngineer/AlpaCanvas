@@ -508,6 +508,11 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
         Update::TradingViewAccount { account } => {
             state.borrow_mut().tv_account = account;
         }
+        Update::News {
+            articles,
+            errors,
+            at,
+        } => news::apply_update(state, articles, errors, at),
         Update::Snapshot(snapshot) => {
             {
                 let mut state = state.borrow_mut();

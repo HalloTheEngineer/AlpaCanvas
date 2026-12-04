@@ -430,6 +430,33 @@ impl NetworkTap {
         attempt: u32,
     ) {
         let (preview, truncated) = preview_bytes(body);
+        self.http_response_meta(
+            source,
+            method,
+            url,
+            status,
+            duration_ms,
+            body.len(),
+            attempt,
+            preview,
+            truncated,
+        );
+    }
+
+    /// Record a response when only a summary of the body is available.
+    #[allow(clippy::too_many_arguments)]
+    pub fn http_response_meta(
+        &self,
+        source: NetworkSource,
+        method: &str,
+        url: &str,
+        status: u16,
+        duration_ms: u64,
+        bytes: usize,
+        attempt: u32,
+        preview: Option<String>,
+        truncated: bool,
+    ) {
         self.record(NetworkEvent {
             seq: 0,
             at: Utc::now(),
@@ -440,7 +467,7 @@ impl NetworkTap {
             url: Some(sanitize_url(url)),
             status: Some(status),
             duration_ms: Some(duration_ms),
-            bytes: Some(body.len()),
+            bytes: Some(bytes),
             attempt: Some(attempt),
             symbol: None,
             channel: None,

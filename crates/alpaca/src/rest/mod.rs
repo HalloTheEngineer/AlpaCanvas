@@ -1,9 +1,12 @@
 //! Typed REST client for the Alpaca trading and market-data APIs.
 
 mod market_data;
+mod news;
 mod portfolio;
 mod trading;
 
+#[cfg(test)]
+mod news_tests;
 #[cfg(test)]
 mod tests;
 

@@ -849,3 +849,37 @@ window.settings-window {
     font-size: 12px;
     font-weight: 600;
 }
+
+.news-list {
+    background-color: @panel;
+    border: 1px solid @border;
+    border-radius: 8px;
+}
+
+.news-row {
+    border-bottom: 1px solid alpha(@border, 0.55);
+}
+
+.news-row:hover {
+    background-color: @surface_hover;
+}
+
+.news-headline {
+    font-weight: 600;
+    color: @text;
+}
+
+.news-meta {
+    color: @muted;
+    font-size: 11px;
+}
+
+.news-unread {
+    color: @accent;
+    font-size: 9px;
+}
+
+.news-read {
+    color: transparent;
+    font-size: 9px;
+}

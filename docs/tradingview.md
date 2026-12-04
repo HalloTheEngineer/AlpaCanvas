@@ -22,6 +22,7 @@ alpa tv quote NASDAQ:AAPL CRYPTO:BTCUSD
 alpa tv search apple --limit 5
 alpa tv stream CRYPTO:BTCUSD --resolution 1 --seconds 15 --quote CRYPTO:BTCUSD
 alpa tv stream NASDAQ:AAPL --resolution 5 --seconds 30 --extended
+alpa news AAPL --source tradingview --limit 10   # public headlines
 alpa tv login                 # browser sign-in; add --2fa-code CODE if prompted
 alpa tv status
 alpa tv logout
@@ -155,6 +156,9 @@ the supported Alpaca feed and the unofficial TradingView guest source.
   pairs use Alpaca's slash form (`CRYPTO:BTCUSD` → `BTC/USD`), and other
   listings stay exchange-qualified. Bonds, futures, and indices are filtered
   out to match the app's equity and crypto scope.
+- The top-bar **News** button loads public TradingView headlines through a
+  separate REST endpoint. It works with either market-data source and does not
+  require an account session; see [`news.md`](news.md) for filters and limits.
 - Settings shows the signed-in TradingView account and plan, or `Guest`, with
   **Sign in**, **Reload**, and **Sign out** buttons. Sign in launches the
   browser login in a subprocess and applies the new session when it returns.
@@ -184,14 +188,14 @@ Included:
 
 - `crates/tradingview`: framing, transport, guest and account sessions,
   resolve, history with paging and extended sessions, quote snapshots,
-  persistent chart/quote streaming, reconnect, REST search, JWT/cookie
-  handling, and quote-token refresh.
+  persistent chart/quote streaming, reconnect, REST search, public news
+  headlines, JWT/cookie handling, and quote-token refresh.
 - `alpa tv` CLI probes, including live `stream`, `login`, `status`,
   `logout`, and account-token-aware data commands.
 - GUI source setting with live chart bars and watchlist quote streaming,
   authenticated when a session is stored.
 - GUI TradingView symbol search, live bar snapshots, extended-hours loading,
-  and account controls in Settings.
+  account controls in Settings, and public news headlines in the News view.
 - Temporary `tradingview://` handler registration and restoration.
 - Offline tests for framing (including non-ASCII payloads), payload parsing,
   pagination indexes, duplicate updates, partial quote merging, entitlements,
@@ -201,11 +205,11 @@ Included:
 
 Not included:
 
-- Private news, the scanner/screener, replay, studies, or news notifications.
+- Private account news, the scanner/screener, replay, and studies.
 - Any order entry. AlpaCanvas remains read-only.
 
 ## Next steps
 
-Private news and the scanner depend on the account session that now exists.
-An opt-in news feed with native notifications is the next TradingView-side
-milestone.
+Public headlines are available in the News view and `alpa news --source
+tradingview`. Private account news still depends on entitlements. The next
+TradingView-side milestones are native news notifications and the scanner.

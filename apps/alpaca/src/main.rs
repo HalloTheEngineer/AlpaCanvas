@@ -15,6 +15,14 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
+enum NewsSourceArg {
+    All,
+    Alpaca,
+    #[value(alias = "tradingview", alias = "tv")]
+    TradingView,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
 enum BackendArg {
     Auto,
     Keyring,
@@ -187,6 +195,17 @@ enum Command {
 
     /// Show the market clock
     Clock,
+
+    /// Fetch recent news headlines
+    News {
+        /// Symbol, exchange-qualified or plain; omit for market-wide headlines
+        symbol: Option<String>,
+        /// Provider to query
+        #[arg(long, value_enum, default_value_t = NewsSourceArg::All)]
+        source: NewsSourceArg,
+        #[arg(long, default_value_t = 30)]
+        limit: u32,
+    },
 
     /// Check read-only access end to end
     Verify {
@@ -434,6 +453,26 @@ async fn run(cli: Cli) -> Result<(), Error> {
             let paths = Paths::discover(options.config_dir.clone(), options.env.config_dir.clone());
             println!("{}", paths.root().display());
             Ok(())
+        }
+        Command::News {
+            symbol,
+            source,
+            limit,
+        } => {
+            let (alpaca, tradingview) = match source {
+                NewsSourceArg::All => (true, true),
+                NewsSourceArg::Alpaca => (true, false),
+                NewsSourceArg::TradingView => (false, true),
+            };
+            commands::news(
+                &options,
+                symbol.as_deref(),
+                alpaca,
+                tradingview,
+                limit,
+                json,
+            )
+            .await
         }
         Command::Cache { action } => cache_cli::run(action, json),
         Command::Tv { command } => match command {

@@ -2,7 +2,7 @@
 
 use alpa_domain::{
     Account, Asset, Bar, BenchmarkSeries, Clock, EquityRange, Feed, IntradayReporting, Market,
-    Order, PortfolioHistory, Position, Timeframe,
+    NewsArticle, Order, PortfolioHistory, Position, Timeframe,
 };
 use chrono::{DateTime, Utc};
 use rust_decimal::Decimal;
@@ -79,6 +79,11 @@ pub enum Update {
     TradingViewAccount {
         account: Option<String>,
     },
+    News {
+        articles: Vec<NewsArticle>,
+        errors: Vec<String>,
+        at: DateTime<Utc>,
+    },
     EquityLoading {
         range: EquityRange,
     },
@@ -134,6 +139,9 @@ pub enum Command {
         symbols: Vec<String>,
     },
     RefreshQuotes,
+    RefreshNews {
+        symbols: Vec<String>,
+    },
     SetActive(bool),
     SetSettings {
         feed: Feed,

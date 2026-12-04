@@ -1,5 +1,6 @@
 //! CLI command implementations.
 
+mod news;
 mod read;
 mod tv;
 mod verify;
@@ -9,6 +10,7 @@ pub use crate::tv_login::{
     handle_deeplink as tv_handle, login as tv_login, logout as tv_logout,
     restore_handler_command as tv_restore_handler, status as tv_status,
 };
+pub use news::news;
 pub use read::{account, bars, clock, doctor, orders, positions, BarsRequest};
 pub use tv::{
     history as tv_history, quote as tv_quote, resolve as tv_resolve, search as tv_search,

@@ -20,6 +20,8 @@ mod keybinds;
 mod layout;
 mod login;
 mod logos;
+mod news;
+mod news_ui;
 mod performance;
 mod persist;
 mod search;
@@ -205,6 +207,11 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         selected: initial_symbol.clone(),
         network: network.clone(),
         clock: None,
+        news: Vec::new(),
+        news_errors: Vec::new(),
+        news_loading: false,
+        news_updated: None,
+        news_read: news::NewsStore::load(&login_options),
         watchlists: ui_state.watchlists.clone(),
         timeframe: initial_timeframe,
         assets,
@@ -305,6 +312,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         refresh_stack,
         refresh_spinner,
         alerts_button,
+        news_button,
         sign_in,
         settings_button,
         devtools_button,
@@ -415,6 +423,14 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         let ctx = watch_ctx.clone();
         alerts_button.connect_clicked(move |_| {
             alerts_ui::open(&ctx.window, &ctx.state, &ctx.options);
+        });
+    }
+    {
+        let st = state.clone();
+        let options = login_options.clone();
+        let parent = window.clone();
+        news_button.connect_clicked(move |_| {
+            news_ui::open(&parent, &st, &options);
         });
     }
     {

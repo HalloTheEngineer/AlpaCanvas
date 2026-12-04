@@ -1,0 +1,214 @@
+//! Provider-neutral news stories.
+//!
+//! Alpaca, TradingView, and future RSS providers all normalize into
+//! [`NewsArticle`] so the desktop shell can merge, deduplicate, and filter
+//! stories without knowing which API produced them.
+
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+
+/// The API that produced a story.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NewsSource {
+    Alpaca,
+    TradingView,
+    Rss,
+}
+
+impl NewsSource {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Alpaca => "Alpaca",
+            Self::TradingView => "TradingView",
+            Self::Rss => "RSS",
+        }
+    }
+}
+
+/// One normalized news story.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct NewsArticle {
+    /// Provider story id, used for read state and deduplication.
+    pub id: String,
+    /// API that produced the story.
+    pub source: NewsSource,
+    /// Publisher or wire service, for example `Dow Jones Newswires`.
+    #[serde(default)]
+    pub publisher: String,
+    pub headline: String,
+    #[serde(default)]
+    pub summary: String,
+    #[serde(default)]
+    pub url: Option<String>,
+    /// Provider symbols related to the story, in the provider's own form.
+    #[serde(default)]
+    pub symbols: Vec<String>,
+    pub published_at: DateTime<Utc>,
+    #[serde(default)]
+    pub image_url: Option<String>,
+    #[serde(default)]
+    pub urgent: bool,
+    /// A story that TradingView marks as requiring a paid plan.
+    #[serde(default)]
+    pub premium: bool,
+}
+
+impl NewsArticle {
+    /// True when a story relates to `symbol`, comparing exchange prefixes and
+    /// crypto slash forms loosely.
+    pub fn matches_symbol(&self, symbol: &str) -> bool {
+        let wanted = normalize_symbol(symbol);
+        !wanted.is_empty()
+            && self
+                .symbols
+                .iter()
+                .any(|candidate| normalize_symbol(candidate) == wanted)
+    }
+
+    fn merge_from(&mut self, other: &NewsArticle) {
+        if self.summary.len() < other.summary.len() {
+            self.summary = other.summary.clone();
+        }
+        if self.url.is_none() {
+            self.url = other.url.clone();
+        }
+        if self.image_url.is_none() {
+            self.image_url = other.image_url.clone();
+        }
+        if self.publisher.is_empty() {
+            self.publisher = other.publisher.clone();
+        }
+        self.urgent |= other.urgent;
+        self.premium |= other.premium;
+        for symbol in &other.symbols {
+            if !self
+                .symbols
+                .iter()
+                .any(|existing| existing.eq_ignore_ascii_case(symbol))
+            {
+                self.symbols.push(symbol.clone());
+            }
+        }
+    }
+}
+
+/// Merge `incoming` into `target`, deduplicating by story id or normalized
+/// URL, and keep the result newest first.
+pub fn merge_news(target: &mut Vec<NewsArticle>, incoming: impl IntoIterator<Item = NewsArticle>) {
+    for article in incoming {
+        if let Some(existing) = target
+            .iter_mut()
+            .find(|existing| same_story(existing, &article))
+        {
+            existing.merge_from(&article);
+        } else {
+            target.push(article);
+        }
+    }
+    target.sort_by(|left, right| {
+        right
+            .published_at
+            .cmp(&left.published_at)
+            .then_with(|| left.headline.cmp(&right.headline))
+    });
+}
+
+fn same_story(left: &NewsArticle, right: &NewsArticle) -> bool {
+    if !left.id.is_empty() && left.id.eq_ignore_ascii_case(&right.id) {
+        return true;
+    }
+    match (&left.url, &right.url) {
+        (Some(left), Some(right)) => normalize_url(left) == normalize_url(right),
+        _ => false,
+    }
+}
+
+fn normalize_url(url: &str) -> String {
+    let mut url = url.trim().trim_end_matches('/').to_ascii_lowercase();
+    if let Some(index) = url.find(['?', '#']) {
+        url.truncate(index);
+    }
+    url
+}
+
+fn normalize_symbol(symbol: &str) -> String {
+    symbol
+        .rsplit(':')
+        .next()
+        .unwrap_or(symbol)
+        .replace(['/', '-'], "")
+        .trim()
+        .to_ascii_uppercase()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::TimeZone;
+
+    fn story(id: &str, url: &str, symbols: &[&str], published: i64) -> NewsArticle {
+        NewsArticle {
+            id: id.to_string(),
+            source: NewsSource::TradingView,
+            publisher: "Dow Jones".to_string(),
+            headline: format!("Story {id}"),
+            summary: String::new(),
+            url: Some(url.to_string()),
+            symbols: symbols.iter().map(|symbol| symbol.to_string()).collect(),
+            published_at: Utc.timestamp_opt(published, 0).unwrap(),
+            image_url: None,
+            urgent: false,
+            premium: false,
+        }
+    }
+
+    #[test]
+    fn merges_duplicate_ids_and_unions_symbols() {
+        let mut articles = vec![story("one", "https://example.com/a", &["NASDAQ:AAPL"], 10)];
+        let mut duplicate = story("ONE", "https://example.com/b", &["AAPL"], 10);
+        duplicate.summary = "Longer summary".to_string();
+        merge_news(&mut articles, [duplicate]);
+        assert_eq!(articles.len(), 1);
+        assert_eq!(articles[0].summary, "Longer summary");
+        assert_eq!(articles[0].symbols.len(), 2);
+    }
+
+    #[test]
+    fn merges_duplicate_urls_ignoring_tracking_and_fragment() {
+        let mut articles = vec![story(
+            "one",
+            "https://example.com/story?utm_source=x",
+            &["AAPL"],
+            10,
+        )];
+        merge_news(
+            &mut articles,
+            [story("two", "https://example.com/story#top", &["MSFT"], 9)],
+        );
+        assert_eq!(articles.len(), 1);
+        assert_eq!(articles[0].symbols, vec!["AAPL", "MSFT"]);
+    }
+
+    #[test]
+    fn keeps_distinct_stories_newest_first() {
+        let mut articles = Vec::new();
+        merge_news(
+            &mut articles,
+            [
+                story("old", "https://example.com/old", &["AAPL"], 10),
+                story("new", "https://example.com/new", &["AAPL"], 20),
+            ],
+        );
+        assert_eq!(articles[0].id, "new");
+        assert_eq!(articles[1].id, "old");
+    }
+
+    #[test]
+    fn matches_exchange_prefixed_and_crypto_symbols() {
+        let article = story("crypto", "https://example.com/btc", &["CRYPTO:BTCUSD"], 10);
+        assert!(article.matches_symbol("BTC/USD"));
+        assert!(article.matches_symbol("CRYPTO:BTCUSD"));
+        assert!(!article.matches_symbol("ETH/USD"));
+    }
+}

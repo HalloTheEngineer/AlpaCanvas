@@ -92,6 +92,9 @@ pub(crate) fn install(
             settings::open_settings(&handles.window, &handles.state, &handles.options)
         });
     });
+    simple_action(app, "dev-open-news", || {
+        with_handles(|handles| news_ui::open(&handles.window, &handles.state, &handles.options));
+    });
     string_action(app, "dev-open-theme-editor", |value| {
         with_handles(|handles| {
             let refresh = SETTINGS_REFRESH

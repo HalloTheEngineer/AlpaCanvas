@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.30.0 — 2026-12-05
+
+### Added
+
+- An in-app **News** dialog. It merges Alpaca and TradingView headlines, deduplicates stories by id or canonical URL, and filters by selected symbol, watchlist symbols, provider, and keyword.
+- News read state. Opening a story or using **Mark all read** persists read ids in the config directory with a 1,000-story cap.
+- `alpa news` for CLI probes. `--source all|alpaca|tradingview` selects the provider and `--limit` caps the result count.
+- Alpaca REST news support and a TradingView public news probe with symbol resolution through the provider's symbol search.
+
+### Improved
+
+- Provider failures are isolated: an unavailable Alpaca plan or a TradingView error no longer discards stories from the other source.
+- TradingView news HTTP traffic is recorded in the developer network panel.
+
 ## 0.29.0 — 2026-12-04
 
 ### Added

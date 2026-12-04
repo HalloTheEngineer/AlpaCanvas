@@ -1,0 +1,326 @@
+//! News dialog: provider filters, read state, and story links.
+
+use super::news::{self, NewsProviderFilter, NewsScope};
+use super::*;
+use gtk4::gio;
+use gtk4::{Entry, ListBox, ListBoxRow, ScrolledWindow};
+
+thread_local! {
+    static REFRESH: RefCell<Option<Rc<dyn Fn()>>> = const { RefCell::new(None) };
+}
+
+/// Re-render the open news dialog after an engine update.
+pub(crate) fn refresh_open() {
+    let refresh = REFRESH.with(|slot| slot.borrow().clone());
+    if let Some(refresh) = refresh {
+        refresh();
+    }
+}
+
+pub(crate) fn open(
+    parent: &ApplicationWindow,
+    state: &Rc<RefCell<AppState>>,
+    options: &ResolveOptions,
+) {
+    let frame = chrome::dialog(parent, "News", 760, 700, true, true, true);
+    let dialog = frame.window.clone();
+    let body = gtk4::Box::new(Orientation::Vertical, 10);
+    body.add_css_class("settings-body");
+    body.set_margin_top(16);
+    body.set_margin_bottom(12);
+    body.set_margin_start(16);
+    body.set_margin_end(16);
+    frame.content.append(&body);
+
+    let title = Label::new(Some("News"));
+    title.add_css_class("settings-title");
+    title.set_xalign(0.0);
+    body.append(&title);
+
+    let detail = Label::new(Some(
+        "Headlines from Alpaca and TradingView. TradingView news is unofficial and may be delayed; Alpaca news depends on the account plan.",
+    ));
+    detail.add_css_class("settings-row-detail");
+    detail.set_xalign(0.0);
+    detail.set_wrap(true);
+    body.append(&detail);
+
+    let controls = gtk4::Box::new(Orientation::Horizontal, 8);
+    let scope =
+        DropDown::from_strings(&[NewsScope::Selected.label(), NewsScope::Watchlist.label()]);
+    scope.set_valign(gtk4::Align::Center);
+    let provider = DropDown::from_strings(&[
+        NewsProviderFilter::All.label(),
+        NewsProviderFilter::Alpaca.label(),
+        NewsProviderFilter::TradingView.label(),
+    ]);
+    provider.set_valign(gtk4::Align::Center);
+    let keyword = Entry::new();
+    keyword.set_placeholder_text(Some("Filter headlines or symbols"));
+    keyword.set_hexpand(true);
+    let refresh = Button::with_label("Refresh");
+    let mark_all = Button::with_label("Mark all read");
+    controls.append(&scope);
+    controls.append(&provider);
+    controls.append(&keyword);
+    controls.append(&refresh);
+    controls.append(&mark_all);
+    body.append(&controls);
+
+    let status = Label::new(None);
+    status.add_css_class("settings-row-detail");
+    status.set_xalign(0.0);
+    status.set_wrap(true);
+    body.append(&status);
+
+    let list = ListBox::new();
+    list.add_css_class("news-list");
+    list.set_selection_mode(gtk4::SelectionMode::None);
+    let scroll = ScrolledWindow::new();
+    scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
+    scroll.set_child(Some(&list));
+    scroll.set_vexpand(true);
+    body.append(&scroll);
+
+    let render: Rc<dyn Fn()> = Rc::new({
+        let list = list.clone();
+        let state = state.clone();
+        let status = status.clone();
+        let scope = scope.clone();
+        let provider = provider.clone();
+        let keyword = keyword.clone();
+        let options = options.clone();
+        move || {
+            while let Some(child) = list.first_child() {
+                list.remove(&child);
+            }
+            let scope_value = if scope.selected() == 1 {
+                NewsScope::Watchlist
+            } else {
+                NewsScope::Selected
+            };
+            let provider_value = match provider.selected() {
+                1 => NewsProviderFilter::Alpaca,
+                2 => NewsProviderFilter::TradingView,
+                _ => NewsProviderFilter::All,
+            };
+            let needle = keyword.text().to_string();
+            let (rows, loading, updated, errors) = {
+                let state = state.borrow();
+                let rows = state
+                    .news
+                    .iter()
+                    .filter(|article| news::matches_filter(article, provider_value, &needle))
+                    .map(|article| (article.clone(), state.news_read.is_read(&article.id)))
+                    .collect::<Vec<_>>();
+                (
+                    rows,
+                    state.news_loading,
+                    state.news_updated,
+                    state.news_errors.clone(),
+                )
+            };
+            let unread = rows.iter().filter(|(_, read)| !read).count();
+            let summary = if loading {
+                "Loading headlines…".to_string()
+            } else if let Some(updated) = updated {
+                format!(
+                    "Updated {} ET · {} stories · {} unread · scope: {}",
+                    updated
+                        .with_timezone(&chrono_tz::America::New_York)
+                        .format("%b %d %H:%M"),
+                    rows.len(),
+                    unread,
+                    scope_value.label()
+                )
+            } else {
+                "No headlines loaded yet.".to_string()
+            };
+            if errors.is_empty() {
+                status.set_text(&summary);
+                status.set_tooltip_text(None);
+            } else {
+                status.set_text(&format!("{summary} · {}", errors[0]));
+                status.set_tooltip_text(Some(&errors.join(
+                    "
+",
+                )));
+            }
+
+            if rows.is_empty() {
+                let empty = ListBoxRow::new();
+                empty.set_activatable(false);
+                let label = Label::new(Some(if loading {
+                    "Fetching headlines…"
+                } else {
+                    "No stories match these filters yet."
+                }));
+                label.add_css_class("settings-row-detail");
+                label.set_xalign(0.0);
+                label.set_margin_top(12);
+                label.set_margin_bottom(12);
+                label.set_margin_start(8);
+                label.set_margin_end(8);
+                empty.set_child(Some(&label));
+                list.append(&empty);
+                return;
+            }
+
+            for (article, read) in rows {
+                let row = ListBoxRow::new();
+                row.add_css_class("news-row");
+                row.set_activatable(true);
+                let content = gtk4::Box::new(Orientation::Vertical, 3);
+                content.set_margin_top(7);
+                content.set_margin_bottom(7);
+                content.set_margin_start(8);
+                content.set_margin_end(8);
+
+                let top = gtk4::Box::new(Orientation::Horizontal, 7);
+                let dot = Label::new(Some(if read { " " } else { "●" }));
+                dot.add_css_class(if read { "news-read" } else { "news-unread" });
+                dot.set_valign(gtk4::Align::Start);
+                let headline = Label::new(Some(&article.headline));
+                headline.add_css_class("news-headline");
+                headline.set_xalign(0.0);
+                headline.set_hexpand(true);
+                headline.set_wrap(true);
+                headline.set_max_width_chars(96);
+                top.append(&dot);
+                top.append(&headline);
+                content.append(&top);
+
+                let mut meta = format!(
+                    "{} · {} · {}",
+                    article.publisher,
+                    article.source.label(),
+                    article
+                        .published_at
+                        .with_timezone(&chrono_tz::America::New_York)
+                        .format("%b %d %H:%M ET")
+                );
+                if !article.symbols.is_empty() {
+                    meta.push_str(" · ");
+                    meta.push_str(
+                        &article
+                            .symbols
+                            .iter()
+                            .take(4)
+                            .cloned()
+                            .collect::<Vec<_>>()
+                            .join(" "),
+                    );
+                    if article.symbols.len() > 4 {
+                        meta.push_str(&format!(" +{}", article.symbols.len() - 4));
+                    }
+                }
+                if article.premium {
+                    meta.push_str(" · PRO");
+                }
+                if article.urgent {
+                    meta.push_str(" · URGENT");
+                }
+                let meta_label = Label::new(Some(&meta));
+                meta_label.add_css_class("news-meta");
+                meta_label.set_xalign(0.0);
+                meta_label.set_wrap(true);
+                content.append(&meta_label);
+
+                row.set_child(Some(&content));
+                list.append(&row);
+                {
+                    let state = state.clone();
+                    let options = options.clone();
+                    let article = article.clone();
+                    row.connect_activate(move |_| {
+                        {
+                            let mut state = state.borrow_mut();
+                            state.news_read.mark(&article.id);
+                            state.news_read.save(&options);
+                        }
+                        if let Some(url) = &article.url {
+                            let _ = gio::AppInfo::launch_default_for_uri(
+                                url,
+                                None::<&gio::AppLaunchContext>,
+                            );
+                        }
+                        refresh_open();
+                    });
+                }
+            }
+        }
+    });
+    REFRESH.with(|slot| *slot.borrow_mut() = Some(render.clone()));
+
+    let fetch: Rc<dyn Fn()> = Rc::new({
+        let state = state.clone();
+        let scope = scope.clone();
+        let status = status.clone();
+        move || {
+            let scope_value = if scope.selected() == 1 {
+                NewsScope::Watchlist
+            } else {
+                NewsScope::Selected
+            };
+            let symbols = news::scope_symbols(&state.borrow(), scope_value);
+            state.borrow_mut().news_loading = true;
+            status.set_text("Loading headlines…");
+            let _ = state
+                .borrow()
+                .commands
+                .try_send(Command::RefreshNews { symbols });
+            refresh_open();
+        }
+    });
+
+    {
+        let fetch = fetch.clone();
+        scope.connect_selected_notify(move |_| fetch());
+    }
+    {
+        let render = render.clone();
+        provider.connect_selected_notify(move |_| render());
+    }
+    {
+        let render = render.clone();
+        keyword.connect_changed(move |_| render());
+    }
+    {
+        let fetch = fetch.clone();
+        refresh.connect_clicked(move |_| fetch());
+    }
+    {
+        let state = state.clone();
+        let options = options.clone();
+        let provider = provider.clone();
+        let keyword = keyword.clone();
+        mark_all.connect_clicked(move |_| {
+            let needle = keyword.text().to_string();
+            let filter = match provider.selected() {
+                1 => NewsProviderFilter::Alpaca,
+                2 => NewsProviderFilter::TradingView,
+                _ => NewsProviderFilter::All,
+            };
+            {
+                let mut state = state.borrow_mut();
+                let ids = state
+                    .news
+                    .iter()
+                    .filter(|article| news::matches_filter(article, filter, &needle))
+                    .map(|article| article.id.clone())
+                    .collect::<Vec<_>>();
+                state.news_read.mark_all(ids.iter().map(String::as_str));
+                state.news_read.save(&options);
+            }
+            refresh_open();
+        });
+    }
+
+    dialog.connect_destroy(|_| {
+        REFRESH.with(|slot| *slot.borrow_mut() = None);
+    });
+
+    render();
+    fetch();
+    dialog.present();
+}

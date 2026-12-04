@@ -7,6 +7,7 @@ mod account;
 mod bars;
 mod helpers;
 mod market;
+mod news;
 mod quotes;
 mod run;
 mod session;

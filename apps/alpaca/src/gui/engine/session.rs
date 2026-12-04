@@ -8,6 +8,7 @@ use super::bars::{
 use super::market::{
     refresh_bars, refresh_quotes as refresh_market_quotes, restart_streams, MarketRefresh,
 };
+use super::news;
 use super::quotes::{send_symbol_not_found, QuoteCache};
 use super::streams::{any_crypto, StreamSet};
 use super::tv::TvMarket;
@@ -885,6 +886,9 @@ pub(super) async fn session(
                             &quote_symbols(&symbol, watchlist),
                             source == MarketDataSource::TradingView,
                         );
+                    }
+                    Ok(Command::RefreshNews { symbols }) => {
+                        news::refresh(client, &mut tv, updates, network, &symbols).await;
                     }
                     Ok(Command::SetActive(next)) => {
                         if next && !active {

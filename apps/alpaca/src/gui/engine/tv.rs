@@ -1,7 +1,7 @@
 //! TradingView guest market data used by the engine when selected.
 
 use alpa_domain::{Bar, Market, Timeframe};
-use alpa_tradingview::{resolution_for, Session, TvClient, TvError, GUEST_TOKEN};
+use alpa_tradingview::{resolution_for, NewsFeed, Session, TvClient, TvError, GUEST_TOKEN};
 use rust_decimal::Decimal;
 
 #[derive(Clone, Debug)]
@@ -162,6 +162,13 @@ impl TvMarket {
                 }
             }
         }
+    }
+
+    /// Recent public news for a chart symbol, resolved to the primary
+    /// exchange listing used by TradingView's news endpoint.
+    pub(super) async fn news(&mut self, symbol: &str) -> Result<NewsFeed, TvError> {
+        let mapped = alpa_tradingview::news_symbol(&tv_symbol(symbol)).await?;
+        alpa_tradingview::headlines(Some(&mapped), 50).await
     }
 
     pub(super) async fn quotes(&mut self, symbols: &[String]) -> Result<Vec<TvQuote>, TvError> {
