@@ -65,7 +65,7 @@ impl TvClient {
         self.transport
             .send_method(
                 "resolve_symbol",
-                json!([cs, "sds_sym_1", symbol_spec(symbol)]),
+                json!([cs, "sds_sym_1", symbol_spec(symbol, false)]),
             )
             .await?;
         let deadline = Instant::now() + RESOLVE_TIMEOUT;
@@ -106,6 +106,7 @@ impl TvClient {
         resolution: &str,
         count: usize,
         total: Option<usize>,
+        extended: bool,
     ) -> Result<Vec<Bar>> {
         let resolution = normalize_resolution(resolution)?;
         let count = count.clamp(1, 5_000);
@@ -116,7 +117,7 @@ impl TvClient {
         self.transport
             .send_method(
                 "resolve_symbol",
-                json!([cs, "sds_sym_1", symbol_spec(symbol)]),
+                json!([cs, "sds_sym_1", symbol_spec(symbol, extended)]),
             )
             .await?;
         self.transport
@@ -346,8 +347,11 @@ pub(crate) fn method(value: &Value) -> &str {
     value.get("m").and_then(Value::as_str).unwrap_or("")
 }
 
-fn symbol_spec(symbol: &str) -> String {
-    let spec = json!({ "adjustment": "splits", "symbol": symbol.trim() });
+fn symbol_spec(symbol: &str, extended: bool) -> String {
+    let mut spec = json!({ "adjustment": "splits", "symbol": symbol.trim() });
+    if extended {
+        spec["session"] = json!("extended");
+    }
     format!("={spec}")
 }
 

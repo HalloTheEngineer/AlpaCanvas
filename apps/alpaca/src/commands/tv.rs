@@ -73,12 +73,13 @@ pub async fn history(
     resolution: &str,
     count: usize,
     total: Option<usize>,
+    extended: bool,
     json: bool,
 ) -> Result<(), Error> {
     let token = session_token(options).await;
     let mut client = TvClient::connect_with(&token).await.map_err(map)?;
     let bars = client
-        .history(symbol, resolution, count, total)
+        .history(symbol, resolution, count, total, extended)
         .await
         .map_err(map)?;
     if json {
@@ -179,6 +180,7 @@ pub async fn stream(
     resolution: &str,
     seconds: u64,
     quotes: &[String],
+    extended: bool,
     json: bool,
 ) -> Result<(), Error> {
     use alpa_tradingview::{TvStream, TvStreamEvent};
@@ -187,7 +189,7 @@ pub async fn stream(
     let token = session_token(options).await;
     let mut stream = TvStream::connect_with(&token).await.map_err(map)?;
     stream
-        .subscribe_bars(symbol, resolution, 30)
+        .subscribe_bars(symbol, resolution, 30, extended)
         .await
         .map_err(map)?;
     if !quotes.is_empty() {

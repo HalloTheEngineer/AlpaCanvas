@@ -17,6 +17,7 @@ pub(super) struct TvMarket {
     client: Option<TvClient>,
     session: Option<Session>,
     session_lost: bool,
+    extended: bool,
 }
 
 /// Exchange-qualified symbol accepted by TradingView for an app symbol.
@@ -39,12 +40,26 @@ pub(super) fn bar_count(timeframe: Timeframe) -> usize {
 }
 
 impl TvMarket {
-    pub(super) fn new(session: Option<Session>) -> Self {
+    pub(super) fn new(session: Option<Session>, extended: bool) -> Self {
         Self {
             client: None,
             session,
             session_lost: false,
+            extended,
         }
+    }
+
+    pub(super) fn set_extended(&mut self, extended: bool) {
+        if self.extended != extended {
+            self.extended = extended;
+            self.client = None;
+        }
+    }
+
+    pub(super) fn set_session(&mut self, session: Option<Session>) {
+        self.session = session;
+        self.client = None;
+        self.session_lost = false;
     }
 
     /// True when TradingView rejected the stored session during this pass.
@@ -121,10 +136,12 @@ impl TvMarket {
         let mapped = tv_symbol(symbol);
         let resolution = resolution_for(timeframe);
         let count = limit.clamp(1, 5_000) as usize;
+        let extended = self.extended;
+        tracing::debug!(%mapped, %resolution, count, extended, "TradingView history");
         match self
             .client()
             .await?
-            .history(&mapped, resolution, count, None)
+            .history(&mapped, resolution, count, None, extended)
             .await
         {
             Ok(bars) => Ok(bars),
@@ -137,7 +154,7 @@ impl TvMarket {
                 match self
                     .client()
                     .await?
-                    .history(&mapped, resolution, count, None)
+                    .history(&mapped, resolution, count, None, extended)
                     .await
                 {
                     Ok(bars) => Ok(bars),

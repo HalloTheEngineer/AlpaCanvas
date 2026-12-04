@@ -39,6 +39,7 @@ pub fn spawn(
     initial_refresh_secs: u64,
     initial_account_refresh_secs: u64,
     initial_quote_refresh_secs: u64,
+    initial_chart_extended: bool,
     network: NetworkTap,
 ) -> (Receiver<Update>, Sender<Command>) {
     let (update_tx, update_rx) = async_channel::unbounded();
@@ -70,6 +71,7 @@ pub fn spawn(
                 initial_refresh_secs,
                 initial_account_refresh_secs,
                 initial_quote_refresh_secs,
+                initial_chart_extended,
                 network,
             ));
         })

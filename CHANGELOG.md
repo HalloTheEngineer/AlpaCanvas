@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.29.0 — 2026-12-04
+
+### Added
+
+- TradingView account controls in Settings. **Sign in** runs the browser login
+  from the app, **Reload** applies a session created with `alpa tv login`
+  without restarting, and **Sign out** clears the stored session and returns
+  the engine to guest data.
+- TradingView extended-hours data. `alpa tv history` and `alpa tv stream`
+  accept `--extended`, and the GUI **Ext** toggle refetches history and
+  resubscribes the live stream with the provider's extended session.
+
+### Fixed
+
+- TradingView daily and intraday bars now replace the provider snapshot by
+  timestamp instead of keeping a stale bar from the earlier history load. The
+  `1d` chart updates again as the session progresses.
+- The latest TradingView bar no longer accumulates volume on every `du` update.
+  Snapshots replace the cumulative volume instead of adding to it.
+- The **Ext** toggle now works with the TradingView source. It no longer just
+  filters existing bars; it asks the engine to load extended-session data.
+- The chart cursor stays a crosshair inside the plot when manual price scaling
+  is on, instead of switching to the dragging hand.
+
 ## 0.28.0 — 2026-12-04
 
 ### Added

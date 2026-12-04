@@ -177,11 +177,9 @@ fn chart_cursor(state: &AppState, width: f64, height: f64, x: f64, y: f64) -> &'
     if drawing_grab_at(state, width, height, x, y).is_some() {
         return "move";
     }
-    if state.auto_scale {
-        "crosshair"
-    } else {
-        "grab"
-    }
+    // Keep the crosshair in both Auto and manual price modes; dragging still
+    // pans, but the pointer should read as a chart crosshair.
+    "crosshair"
 }
 
 pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingArea {

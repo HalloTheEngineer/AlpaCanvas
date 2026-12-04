@@ -55,6 +55,11 @@ pub enum Update {
         symbol: String,
         bar: Bar,
     },
+    /// A provider-native snapshot bar (TradingView) that replaces, not merges.
+    TvBar {
+        symbol: String,
+        bar: Bar,
+    },
     WatchQuote {
         symbol: String,
         price: Option<Decimal>,
@@ -119,6 +124,12 @@ pub enum Command {
         timeframe: Timeframe,
     },
     Refresh,
+    SetChartExtended {
+        extended: bool,
+    },
+    ReloadTradingViewSession {
+        session: Option<alpa_tradingview::Session>,
+    },
     SetWatchlist {
         symbols: Vec<String>,
     },

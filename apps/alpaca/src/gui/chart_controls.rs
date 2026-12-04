@@ -604,6 +604,9 @@ pub(super) fn build_chart_controls(
             state.chart_extended_hours = button.is_active();
             state.offset = 0;
             super::chart_series::rebuild(&mut state);
+            let _ = state.commands.try_send(Command::SetChartExtended {
+                extended: button.is_active(),
+            });
             drop(state);
             chart.queue_draw();
             persist(&options, &st);

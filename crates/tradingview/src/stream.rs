@@ -204,6 +204,7 @@ impl TvStream {
         symbol: &str,
         resolution: &str,
         count: usize,
+        extended: bool,
     ) -> Result<()> {
         let resolution = normalize_resolution(resolution)?;
         let count = count.clamp(1, 5_000);
@@ -220,7 +221,7 @@ impl TvStream {
         self.transport
             .send_method(
                 "resolve_symbol",
-                serde_json::json!([cs, "sds_sym_1", symbol_spec(symbol)]),
+                serde_json::json!([cs, "sds_sym_1", symbol_spec(symbol, extended)]),
             )
             .await?;
         self.transport
@@ -342,8 +343,11 @@ fn remaining(deadline: Instant) -> Result<Duration> {
     }
 }
 
-fn symbol_spec(symbol: &str) -> String {
-    let spec = serde_json::json!({ "adjustment": "splits", "symbol": symbol.trim() });
+fn symbol_spec(symbol: &str, extended: bool) -> String {
+    let mut spec = serde_json::json!({ "adjustment": "splits", "symbol": symbol.trim() });
+    if extended {
+        spec["session"] = serde_json::json!("extended");
+    }
     format!("={spec}")
 }
 

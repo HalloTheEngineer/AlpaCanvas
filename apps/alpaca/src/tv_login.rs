@@ -142,6 +142,33 @@ pub async fn login(
     print_session(&session, options, json, "Signed in")
 }
 
+/// Run the browser login in a child process, used by the Settings dialog.
+#[cfg(feature = "gui")]
+pub fn run_login_subprocess(options: &ResolveOptions) -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|error| error.to_string())?;
+    let mut command = Command::new(exe);
+    if let Some(dir) = &options.config_dir {
+        command.arg("--config-dir").arg(dir);
+    }
+    command
+        .arg("--secrets")
+        .arg(options.effective_backend().label())
+        .arg("tv")
+        .arg("login");
+    let output = command.output().map_err(|error| error.to_string())?;
+    if output.status.success() {
+        return Ok(());
+    }
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let line = stderr
+        .lines()
+        .rev()
+        .find(|line| !line.trim().is_empty())
+        .unwrap_or("TradingView sign-in failed")
+        .trim();
+    Err(line.chars().take(120).collect())
+}
+
 /// Show the stored account without contacting TradingView.
 pub fn status(options: &ResolveOptions, json: bool) -> Result<(), Error> {
     let backend = crate::tv_session::backend_label(options);

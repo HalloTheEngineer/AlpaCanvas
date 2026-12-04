@@ -11,7 +11,7 @@ use super::market::{
 use super::quotes::{send_symbol_not_found, QuoteCache};
 use super::streams::{any_crypto, StreamSet};
 use super::tv::TvMarket;
-use super::tv_live::{quote_symbols, TvLiveSet};
+use super::tv_live::{quote_symbols, TvChartRequest, TvLiveSet};
 use super::types::{
     CachedBenchmark, CachedSeries, Command, Outcome, RefreshTarget, Snapshot, Step, StreamState,
     Update, BASE_TICK_SECS, INVALID_SYMBOL_SECS,
@@ -41,6 +41,7 @@ pub(super) async fn session(
     initial_refresh_secs: u64,
     initial_account_refresh_secs: u64,
     initial_quote_refresh_secs: u64,
+    initial_chart_extended: bool,
     network: &NetworkTap,
 ) -> Outcome {
     let mut symbol = initial_symbol;
@@ -54,7 +55,8 @@ pub(super) async fn session(
             None
         }
     };
-    let mut tv = TvMarket::new(tv_session.clone());
+    let mut chart_extended = initial_chart_extended;
+    let mut tv = TvMarket::new(tv_session.clone(), chart_extended);
     let mut tv_live = TvLiveSet::new(tv_session);
     tv_live.set_network(network.clone());
     let mut refresh_secs = initial_refresh_secs;
@@ -267,7 +269,11 @@ pub(super) async fn session(
 
     tv_live.apply(
         updates,
-        Some((symbol.clone(), timeframe)),
+        Some(TvChartRequest {
+            symbol: symbol.clone(),
+            timeframe,
+            extended: chart_extended,
+        }),
         &quote_symbols(&symbol, watchlist),
         source == MarketDataSource::TradingView,
     );
@@ -295,7 +301,11 @@ pub(super) async fn session(
 
                 tv_live.apply(
                     updates,
-                    Some((symbol.clone(), timeframe)),
+                    Some(TvChartRequest {
+            symbol: symbol.clone(),
+            timeframe,
+            extended: chart_extended,
+        }),
                     &quote_symbols(&symbol, watchlist),
                     source == MarketDataSource::TradingView,
                 );
@@ -590,10 +600,114 @@ pub(super) async fn session(
                         );
                         tv_live.apply(
                             updates,
-                            Some((symbol.clone(), timeframe)),
+                            Some(TvChartRequest {
+            symbol: symbol.clone(),
+            timeframe,
+            extended: chart_extended,
+        }),
                             &quote_symbols(&symbol, watchlist),
                             source == MarketDataSource::TradingView,
                         );
+                    }
+                    Ok(Command::SetChartExtended { extended }) => {
+                        if extended != chart_extended {
+                            chart_extended = extended;
+                            tv.set_extended(extended);
+                            if source == MarketDataSource::TradingView {
+                                cache.clear();
+                                let _ = updates
+                                    .send(Update::Loading {
+                                        symbol: symbol.clone(),
+                                        timeframe,
+                                    })
+                                    .await;
+                                let mut market = MarketRefresh {
+                                    source,
+                                    tv: &mut tv,
+                                };
+                                if refresh_bars(
+                                    &mut market,
+                                    client,
+                                    updates,
+                                    RefreshTarget {
+                                        symbol: &symbol,
+                                        timeframe,
+                                        feed,
+                                    },
+                                    &mut cache,
+                                    true,
+                                    &disk_cache,
+                                    &mut symbol_ok,
+                                    &mut invalid_symbols,
+                                )
+                                .await
+                                    == Step::Retry
+                                {
+                                    return Outcome::Retry;
+                                }
+                                last_refresh = Instant::now();
+                            }
+                        }
+                    }
+                    Ok(Command::ReloadTradingViewSession { session }) => {
+                        tv.set_session(session.clone());
+                        tv_live.set_session(session);
+                        tv_live.stop();
+                        if source == MarketDataSource::TradingView {
+                            cache.clear();
+                            quotes.reset(feed);
+                            let _ = updates
+                                .send(Update::Loading {
+                                    symbol: symbol.clone(),
+                                    timeframe,
+                                })
+                                .await;
+                            {
+                                let mut market = MarketRefresh {
+                                    source,
+                                    tv: &mut tv,
+                                };
+                                if refresh_bars(
+                                    &mut market,
+                                    client,
+                                    updates,
+                                    RefreshTarget {
+                                        symbol: &symbol,
+                                        timeframe,
+                                        feed,
+                                    },
+                                    &mut cache,
+                                    true,
+                                    &disk_cache,
+                                    &mut symbol_ok,
+                                    &mut invalid_symbols,
+                                )
+                                .await
+                                    == Step::Retry
+                                {
+                                    return Outcome::Retry;
+                                }
+                            }
+                            {
+                                let mut market = MarketRefresh {
+                                    source,
+                                    tv: &mut tv,
+                                };
+                                refresh_market_quotes(
+                                    &mut market,
+                                    client,
+                                    updates,
+                                    &mut quotes,
+                                    watchlist.as_slice(),
+                                    feed,
+                                    market_open,
+                                    &invalid_symbols,
+                                )
+                                .await;
+                            }
+                            last_refresh = Instant::now();
+                            last_quotes = Instant::now();
+                        }
                     }
                     Ok(Command::Refresh) => {
                         let was_ok = symbol_ok;
@@ -763,7 +877,11 @@ pub(super) async fn session(
                         last_quotes = Instant::now();
                         tv_live.apply(
                             updates,
-                            Some((symbol.clone(), timeframe)),
+                            Some(TvChartRequest {
+            symbol: symbol.clone(),
+            timeframe,
+            extended: chart_extended,
+        }),
                             &quote_symbols(&symbol, watchlist),
                             source == MarketDataSource::TradingView,
                         );

@@ -85,6 +85,9 @@ enum TvCommand {
         /// Page older bars until this many are loaded
         #[arg(long)]
         total: Option<usize>,
+        /// Include pre-market and after-hours bars
+        #[arg(long)]
+        extended: bool,
     },
 
     /// Fetch quote snapshots
@@ -139,6 +142,9 @@ enum TvCommand {
         /// Also subscribe to quotes for these symbols
         #[arg(long = "quote")]
         quotes: Vec<String>,
+        /// Include pre-market and after-hours bars
+        #[arg(long)]
+        extended: bool,
     },
 }
 
@@ -437,7 +443,11 @@ async fn run(cli: Cli) -> Result<(), Error> {
                 resolution,
                 count,
                 total,
-            } => commands::tv_history(&options, &symbol, &resolution, count, total, json).await,
+                extended,
+            } => {
+                commands::tv_history(&options, &symbol, &resolution, count, total, extended, json)
+                    .await
+            }
             TvCommand::Quote { symbols } => commands::tv_quote(&options, &symbols, json).await,
             TvCommand::Search { text, limit } => commands::tv_search(&text, limit, json).await,
             TvCommand::Stream {
@@ -445,7 +455,19 @@ async fn run(cli: Cli) -> Result<(), Error> {
                 resolution,
                 seconds,
                 quotes,
-            } => commands::tv_stream(&options, &symbol, &resolution, seconds, &quotes, json).await,
+                extended,
+            } => {
+                commands::tv_stream(
+                    &options,
+                    &symbol,
+                    &resolution,
+                    seconds,
+                    &quotes,
+                    extended,
+                    json,
+                )
+                .await
+            }
             TvCommand::Login {
                 no_browser,
                 two_factor_code,

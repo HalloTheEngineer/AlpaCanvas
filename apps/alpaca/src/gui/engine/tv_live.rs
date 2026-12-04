@@ -20,12 +20,16 @@ const RECONNECT_MIN_MS: u64 = 2_000;
 const RECONNECT_MAX_MS: u64 = 30_000;
 
 pub(super) enum TvCommand {
-    Chart {
-        symbol: String,
-        timeframe: Timeframe,
-    },
+    Chart(TvChartRequest),
     Quotes(Vec<String>),
     Stop,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub(super) struct TvChartRequest {
+    pub symbol: String,
+    pub timeframe: Timeframe,
+    pub extended: bool,
 }
 
 /// Owns the live TradingView task and its subscription state.
@@ -34,7 +38,7 @@ pub(super) struct TvLiveSet {
     command: Option<mpsc::Sender<TvCommand>>,
     task: Option<tokio::task::JoinHandle<()>>,
     network: NetworkTap,
-    chart: Option<(String, Timeframe)>,
+    chart: Option<TvChartRequest>,
     quotes: Vec<String>,
     session: Option<Session>,
 }
@@ -55,11 +59,15 @@ impl TvLiveSet {
         self.network = network;
     }
 
+    pub(super) fn set_session(&mut self, session: Option<Session>) {
+        self.session = session;
+    }
+
     /// Start, update, or stop the live task to match the current selection.
     pub(super) fn apply(
         &mut self,
         updates: &Sender<Update>,
-        chart: Option<(String, Timeframe)>,
+        chart: Option<TvChartRequest>,
         quotes: &[String],
         active: bool,
     ) {
@@ -89,7 +97,7 @@ impl TvLiveSet {
     fn start(
         &mut self,
         updates: &Sender<Update>,
-        chart: Option<(String, Timeframe)>,
+        chart: Option<TvChartRequest>,
         quotes: &[String],
     ) {
         let (command_tx, command_rx) = mpsc::channel(16);
@@ -111,16 +119,13 @@ impl TvLiveSet {
         )));
     }
 
-    fn sync(&mut self, chart: Option<(String, Timeframe)>, quotes: &[String]) {
+    fn sync(&mut self, chart: Option<TvChartRequest>, quotes: &[String]) {
         let Some(command) = &self.command else {
             return;
         };
         if self.chart != chart {
-            if let Some((symbol, timeframe)) = &chart {
-                let _ = command.try_send(TvCommand::Chart {
-                    symbol: symbol.clone(),
-                    timeframe: *timeframe,
-                });
+            if let Some(request) = &chart {
+                let _ = command.try_send(TvCommand::Chart(request.clone()));
             }
             self.chart = chart;
         }
@@ -152,7 +157,7 @@ pub(super) fn quote_symbols(selected: &str, watchlist: &[String]) -> Vec<String>
 async fn run(
     updates: Sender<Update>,
     mut commands: mpsc::Receiver<TvCommand>,
-    mut chart: Option<(String, Timeframe)>,
+    mut chart: Option<TvChartRequest>,
     mut quotes: Vec<String>,
     mut session: Option<Session>,
     network: NetworkTap,
@@ -207,9 +212,9 @@ async fn run(
                     tokio::select! {
                         command = commands.recv() => {
                             match command {
-                                Some(TvCommand::Chart { symbol, timeframe }) => {
-                                    chart = Some((symbol.clone(), timeframe));
-                                    if !subscribe_chart(&mut stream, &symbol, timeframe, &network).await {
+                                Some(TvCommand::Chart(request)) => {
+                                    chart = Some(request.clone());
+                                    if !subscribe_chart(&mut stream, &request, &network).await {
                                         force_refresh = true;
                                         break;
                                     }
@@ -227,17 +232,17 @@ async fn run(
                         event = stream.next_event(EVENT_TIMEOUT) => {
                             match event {
                                 Ok(TvStreamEvent::Bars(bars)) => {
-                                    if let Some((symbol, timeframe)) = &chart {
+                                    if let Some(request) = &chart {
                                         network.ws_receive_for(
                                             NetworkSource::TradingViewSocket,
                                             "bars",
-                                            Some(symbol),
+                                            Some(&request.symbol),
                                             &format!("{} bars", bars.len()),
                                         );
                                         let _ = updates
                                             .send(Update::Bars {
-                                                symbol: symbol.clone(),
-                                                timeframe: *timeframe,
+                                                symbol: request.symbol.clone(),
+                                                timeframe: request.timeframe,
                                                 bars,
                                                 at: chrono::Utc::now(),
                                                 cached: false,
@@ -246,11 +251,11 @@ async fn run(
                                     }
                                 }
                                 Ok(TvStreamEvent::BarUpdate(bars)) => {
-                                    if let Some((symbol, _)) = &chart {
+                                    if let Some(request) = &chart {
                                         for bar in bars {
                                             let _ = updates
-                                                .send(Update::LiveBar {
-                                                    symbol: symbol.clone(),
+                                                .send(Update::TvBar {
+                                                    symbol: request.symbol.clone(),
                                                     bar,
                                                 })
                                                 .await;
@@ -311,8 +316,8 @@ async fn run(
             _ = tokio::time::sleep(delay) => {}
             command = commands.recv() => {
                 match command {
-                    Some(TvCommand::Chart { symbol, timeframe }) => {
-                        chart = Some((symbol, timeframe));
+                    Some(TvCommand::Chart(request)) => {
+                        chart = Some(request);
                     }
                     Some(TvCommand::Quotes(symbols)) => {
                         quotes = symbols;
@@ -326,12 +331,12 @@ async fn run(
 
 async fn subscribe(
     stream: &mut TvStream,
-    chart: &Option<(String, Timeframe)>,
+    chart: &Option<TvChartRequest>,
     quotes: &[String],
     network: &NetworkTap,
 ) -> bool {
-    if let Some((symbol, timeframe)) = chart {
-        if !subscribe_chart(stream, symbol, *timeframe, network).await {
+    if let Some(request) = chart {
+        if !subscribe_chart(stream, request, network).await {
             return false;
         }
     }
@@ -340,26 +345,30 @@ async fn subscribe(
 
 async fn subscribe_chart(
     stream: &mut TvStream,
-    symbol: &str,
-    timeframe: Timeframe,
+    request: &TvChartRequest,
     network: &NetworkTap,
 ) -> bool {
-    let mapped = tv_symbol(symbol);
+    let mapped = tv_symbol(&request.symbol);
     match stream
-        .subscribe_bars(&mapped, resolution_for(timeframe), bar_count(timeframe))
+        .subscribe_bars(
+            &mapped,
+            resolution_for(request.timeframe),
+            bar_count(request.timeframe),
+            request.extended,
+        )
         .await
     {
         Ok(()) => {
             network.ws_send_for(
                 NetworkSource::TradingViewSocket,
                 "subscribe_bars",
-                Some(symbol),
+                Some(&request.symbol),
                 &mapped,
             );
             true
         }
         Err(error) => {
-            tracing::debug!(%error, %symbol, "TradingView bar subscription failed");
+            tracing::debug!(%error, symbol = %request.symbol, "TradingView bar subscription failed");
             network.ws_error_for(
                 NetworkSource::TradingViewSocket,
                 "tradingview/guest",

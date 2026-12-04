@@ -29,6 +29,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.29.0" date="2026-12-04">
+      <description>
+        <p>Add TradingView account controls in Settings and extended-hours data, and fix daily bar updates, cumulative volume, the Ext toggle, and the manual-scale cursor.</p>
+      </description>
+    </release>
     <release version="0.28.0" date="2026-12-04">
       <description>
         <p>Add optional TradingView account sign-in with secure session storage, quote-token refresh, and guest fallback.</p>

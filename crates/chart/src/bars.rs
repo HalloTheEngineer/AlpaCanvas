@@ -208,6 +208,31 @@ pub fn merge_live_bar(series: &mut Vec<Bar>, bar: Bar, timeframe: Timeframe, is_
     });
 }
 
+/// Replace a provider-native bar snapshot without accumulating volume.
+///
+/// TradingView `du` frames repeat the whole OHLCV bar, and daily equity bars
+/// are timestamped at the session open rather than at a bucket boundary. Match
+/// the exact timestamp first, then fall back to the market bucket.
+pub fn replace_live_bar(series: &mut Vec<Bar>, bar: Bar, timeframe: Timeframe, is_crypto: bool) {
+    if let Some(existing) = series.iter_mut().find(|existing| existing.time == bar.time) {
+        *existing = bar;
+        return;
+    }
+    let bucket = bucket_start_for(bar.time, timeframe, is_crypto);
+    if let Some(existing) = series.iter_mut().find(|existing| existing.time == bucket) {
+        *existing = Bar {
+            time: bucket,
+            ..bar
+        };
+        return;
+    }
+    match series.last() {
+        Some(last) if bar.time > last.time => series.push(bar),
+        None => series.push(bar),
+        _ => {}
+    }
+}
+
 fn merge_into(target: &mut Bar, bar: &Bar) {
     let old_volume = target.volume;
     target.high = target.high.max(bar.high);
@@ -340,6 +365,78 @@ mod tests {
         assert_eq!(series[0].high, dec("64700"));
         assert_eq!(series[0].close, dec("64600"));
         assert_eq!(series[0].volume, 150);
+    }
+
+    #[test]
+    fn snapshot_replaces_provider_daily_bar_without_adding_volume() {
+        let mut series = vec![bar(
+            "2025-05-01T14:30:00Z",
+            "100",
+            "102",
+            "99",
+            "101",
+            1_000,
+        )];
+        replace_live_bar(
+            &mut series,
+            bar("2025-05-01T14:30:00Z", "100", "103", "98", "102", 2_500),
+            Timeframe::Day1,
+            false,
+        );
+        assert_eq!(series.len(), 1);
+        assert_eq!(series[0].close, dec("102"));
+        assert_eq!(series[0].high, dec("103"));
+        assert_eq!(series[0].low, dec("98"));
+        assert_eq!(series[0].volume, 2_500);
+    }
+
+    #[test]
+    fn snapshot_matches_a_bucket_when_the_exact_time_is_missing() {
+        let mut series = vec![bar(
+            "2025-05-01T00:00:00Z",
+            "100",
+            "102",
+            "99",
+            "101",
+            1_000,
+        )];
+        replace_live_bar(
+            &mut series,
+            bar("2025-05-01T00:00:00Z", "100", "104", "98", "103", 900),
+            Timeframe::Day1,
+            true,
+        );
+        assert_eq!(series.len(), 1);
+        assert_eq!(series[0].close, dec("103"));
+        assert_eq!(series[0].volume, 900);
+    }
+
+    #[test]
+    fn snapshot_appends_a_newer_bar_and_ignores_older_data() {
+        let mut series = vec![bar(
+            "2025-05-01T14:30:00Z",
+            "100",
+            "102",
+            "99",
+            "101",
+            1_000,
+        )];
+        replace_live_bar(
+            &mut series,
+            bar("2025-05-02T14:30:00Z", "101", "105", "100", "104", 300),
+            Timeframe::Day1,
+            false,
+        );
+        assert_eq!(series.len(), 2);
+        assert_eq!(series[1].time, instant("2025-05-02T14:30:00Z"));
+        replace_live_bar(
+            &mut series,
+            bar("2025-04-30T14:30:00Z", "99", "100", "95", "96", 50),
+            Timeframe::Day1,
+            false,
+        );
+        assert_eq!(series.len(), 2);
+        assert_eq!(series[0].close, dec("101"));
     }
 
     #[test]

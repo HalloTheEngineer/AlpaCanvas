@@ -426,10 +426,16 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
                 let key = (symbol.clone(), timeframe);
                 // Keep a live tail that is newer than the REST snapshot; otherwise
                 // the 20s reconciliation would erase the forming candle.
-                let live_tail = state
-                    .bars
-                    .get(&key)
-                    .and_then(|series| series.last().cloned());
+                // TradingView snapshots are already authoritative and carry
+                // cumulative volume; do not merge a stale local tail into them.
+                let live_tail = if state.market_data == ui_state::MarketDataSource::TradingView {
+                    None
+                } else {
+                    state
+                        .bars
+                        .get(&key)
+                        .and_then(|series| series.last().cloned())
+                };
                 state.bars.insert(key.clone(), bars);
                 if let Some(tail) = live_tail {
                     if let Some(series) = state.bars.get_mut(&key) {
@@ -541,6 +547,26 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
             }
             drop(state);
             alerts_ui::check(ui, &state_rc, &symbol, alpa_chart::to_f64(price));
+            ui.chart.queue_draw();
+        }
+        Update::TvBar { symbol, bar } => {
+            let mut state = state.borrow_mut();
+            if state.selected != symbol {
+                return;
+            }
+            let timeframe = state.timeframe;
+            let crypto = Market::from_symbol(&symbol).is_crypto();
+            tracing::trace!(%symbol, time = ?bar.time, close = %bar.close, volume = bar.volume, "snapshot bar");
+            if let Some(bars) = state.bars.get_mut(&(symbol.clone(), timeframe)) {
+                alpa_chart::replace_live_bar(bars, bar, timeframe, crypto);
+                tracing::trace!(
+                    len = bars.len(),
+                    last = ?bars.last().map(|bar| (bar.time, bar.close, bar.volume)),
+                    "after snapshot"
+                );
+            }
+            refresh_key(&mut state, &(symbol.clone(), timeframe));
+            drop(state);
             ui.chart.queue_draw();
         }
         Update::LiveBar { symbol, bar } => {

@@ -192,6 +192,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         ui_state.refresh_secs,
         ui_state.account_refresh_secs,
         ui_state.quote_refresh_secs,
+        ui_state.chart_extended_hours,
         network.tap(),
     );
     let next_watch_id = ui_state

@@ -26,7 +26,10 @@ panes are covered in [`indicators.md`](indicators.md).
 - **Auto** is enabled by default. The Y axis fits the visible candles.
 - Click **Auto** to turn automatic Y scaling off.
 - With Auto off, drag the chart in any direction: horizontal movement pans
-  time and vertical movement pans the price range.
+  time and vertical movement pans the price range. The pointer stays a
+  crosshair over the plot in both Auto and manual modes; it becomes a
+  horizontal resize cursor only over the price axis and a move cursor over a
+  drawing handle.
 - With Auto off, drag the right-hand price axis vertically to stretch or
   compress the Y scale around the dragged price.
 - Scroll and drag still control X zoom and pan.

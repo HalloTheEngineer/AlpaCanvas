@@ -272,6 +272,9 @@ pub(crate) fn install(
                 state.chart_extended_hours = on;
                 state.offset = 0;
                 super::chart_series::rebuild(&mut state);
+                let _ = state
+                    .commands
+                    .try_send(Command::SetChartExtended { extended: on });
             }
             persist(&handles.options, &handles.state);
             theme::queue_redraw();

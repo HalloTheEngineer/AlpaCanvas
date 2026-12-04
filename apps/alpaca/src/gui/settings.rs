@@ -87,10 +87,90 @@ pub(crate) fn open_settings(
     let tv_account_label = Label::new(Some(&tv_account));
     tv_account_label.add_css_class("settings-row-detail");
     tv_account_label.set_xalign(1.0);
+    let sign_in = Button::with_label("Sign in");
+    let reload = Button::with_label("Reload");
+    let sign_out = Button::with_label("Sign out");
+    {
+        let st = state.clone();
+        let options = options.clone();
+        let label = tv_account_label.clone();
+        sign_in.connect_clicked(move |_| {
+            label.set_text("Waiting for browser…");
+            let (tx, rx) = async_channel::bounded::<Result<(), String>>(1);
+            let worker_options = options.clone();
+            std::thread::spawn(move || {
+                let _ = tx.send_blocking(crate::tv_login::run_login_subprocess(&worker_options));
+            });
+            let st = st.clone();
+            let options = options.clone();
+            let label = label.clone();
+            glib::spawn_future_local(async move {
+                let Ok(result) = rx.recv().await else {
+                    return;
+                };
+                match result {
+                    Ok(()) => {
+                        let session = crate::tv_session::load(&options).ok().flatten();
+                        let text = session
+                            .as_ref()
+                            .map(|session| session.label())
+                            .unwrap_or_else(|| "Guest".to_string());
+                        label.set_text(&text);
+                        let mut state = st.borrow_mut();
+                        state.tv_account = session.as_ref().map(|session| session.label());
+                        let _ = state
+                            .commands
+                            .try_send(Command::ReloadTradingViewSession { session });
+                    }
+                    Err(error) => label.set_text(&format!("Sign-in failed: {error}")),
+                }
+            });
+        });
+    }
+    {
+        let st = state.clone();
+        let options = options.clone();
+        let label = tv_account_label.clone();
+        reload.connect_clicked(move |_| {
+            let session = crate::tv_session::load(&options).ok().flatten();
+            let text = session
+                .as_ref()
+                .map(|session| session.label())
+                .unwrap_or_else(|| "Guest".to_string());
+            label.set_text(&text);
+            let mut state = st.borrow_mut();
+            state.tv_account = session.as_ref().map(|session| session.label());
+            let _ = state
+                .commands
+                .try_send(Command::ReloadTradingViewSession { session });
+        });
+    }
+    {
+        let st = state.clone();
+        let options = options.clone();
+        let label = tv_account_label.clone();
+        sign_out.connect_clicked(move |_| match crate::tv_session::clear(&options) {
+            Ok(_) => {
+                label.set_text("Guest");
+                let mut state = st.borrow_mut();
+                state.tv_account = None;
+                let _ = state
+                    .commands
+                    .try_send(Command::ReloadTradingViewSession { session: None });
+            }
+            Err(error) => label.set_text(&format!("Sign-out failed: {error}")),
+        });
+    }
+    let account_controls = gtk4::Box::new(Orientation::Horizontal, 6);
+    account_controls.set_valign(gtk4::Align::Center);
+    account_controls.append(&tv_account_label);
+    account_controls.append(&sign_in);
+    account_controls.append(&reload);
+    account_controls.append(&sign_out);
     body.append(&settings_row(
         "TradingView account",
-        "Run 'alpa tv login' in a terminal, then restart AlpaCanvas to use the session. Stored in the configured secret backend.",
-        &tv_account_label,
+        "Sign in through TradingView's browser page. Sessions are stored in the configured secret backend; Reload applies a session created from the CLI.",
+        &account_controls,
     ));
 
     let feed_dd = DropDown::from_strings(&["IEX", "SIP"]);
