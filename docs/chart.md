@@ -13,9 +13,6 @@ panes are covered in [`indicators.md`](indicators.md).
   a fixed pointer does not drift, and scrolling in and out by the same number
   of notches returns to the same window.
 - Drag to pan through the loaded bars.
-- The newest bar is inset from the price axis by a fixed right margin, so live
-  candles never sit flush against the axis. The blank margin is outside
-  hit-testing, crosshair, and measure targets.
 - Press `F` to fit the whole loaded series. This also returns the view to the
   latest bars.
 - The zoom window is clamped to the data that is actually loaded. Zooming out

@@ -37,7 +37,6 @@ const BOTTOM: f64 = 26.0;
 pub const VERTICAL_PADDING: f64 = TOP + BOTTOM;
 const VOLUME_GAP: f64 = 10.0;
 /// Blank space kept after the newest bar so it does not touch the price axis.
-pub const RIGHT_GUTTER: f64 = 48.0;
 const VOLUME_FRACTION: f64 = 0.18;
 const VOLUME_MIN: f64 = 36.0;
 const VOLUME_MAX: f64 = 110.0;
@@ -178,6 +177,28 @@ pub fn layout_with_range_sessions(
     price_range: Option<(f64, f64)>,
     session_aware: bool,
 ) -> ChartLayout {
+    layout_with_range_sessions_and_mark(
+        bars,
+        width,
+        height,
+        timeframe,
+        price_range,
+        session_aware,
+        None,
+    )
+}
+
+/// Like [`layout_with_range_sessions`], but keeps `mark_price` inside the
+/// automatic price range. Manual ranges are left untouched.
+pub fn layout_with_range_sessions_and_mark(
+    bars: &[Bar],
+    width: f64,
+    height: f64,
+    timeframe: Timeframe,
+    price_range: Option<(f64, f64)>,
+    session_aware: bool,
+    mark_price: Option<f64>,
+) -> ChartLayout {
     let plot_width = (width - LEFT - RIGHT).max(10.0);
     let plot_height = (height - TOP - BOTTOM).max(10.0);
     let volume_height = (plot_height * VOLUME_FRACTION).clamp(VOLUME_MIN, VOLUME_MAX);
@@ -226,6 +247,10 @@ pub fn layout_with_range_sessions(
                 lo_raw = lo_raw.min(low);
                 hi_raw = hi_raw.max(high);
             }
+            if let Some(mark) = mark_price.filter(|price| price.is_finite()) {
+                lo_raw = lo_raw.min(mark);
+                hi_raw = hi_raw.max(mark);
+            }
             if !lo_raw.is_finite() || !hi_raw.is_finite() {
                 lo_raw = 0.0;
                 hi_raw = 1.0;
@@ -237,7 +262,7 @@ pub fn layout_with_range_sessions(
         }
     };
     let bar_count = bars.len();
-    let slot = (plot_width - RIGHT_GUTTER).max(1.0) / bar_count as f64;
+    let slot = plot_width.max(1.0) / bar_count as f64;
     let candle_width = (slot * 0.62).clamp(1.0, 26.0);
 
     let mut candles = Vec::with_capacity(bar_count);
@@ -555,246 +580,4 @@ pub fn to_f64(value: rust_decimal::Decimal) -> f64 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use chrono::{TimeDelta, TimeZone};
-    use rust_decimal::Decimal;
-    use std::str::FromStr;
-
-    fn bar(time: &str, open: f64, high: f64, low: f64, close: f64, volume: u64) -> Bar {
-        Bar {
-            time: DateTime::parse_from_rfc3339(time)
-                .unwrap()
-                .with_timezone(&Utc),
-            open: Decimal::from_str(&open.to_string()).unwrap(),
-            high: Decimal::from_str(&high.to_string()).unwrap(),
-            low: Decimal::from_str(&low.to_string()).unwrap(),
-            close: Decimal::from_str(&close.to_string()).unwrap(),
-            volume,
-            trade_count: None,
-            vwap: None,
-        }
-    }
-
-    fn sample() -> Vec<Bar> {
-        vec![
-            bar("2025-05-01T13:30:00Z", 100.0, 102.0, 99.0, 101.0, 1000),
-            bar("2025-05-01T13:31:00Z", 101.0, 103.0, 100.0, 102.5, 2000),
-            bar("2025-05-01T13:32:00Z", 102.5, 104.0, 101.5, 102.0, 1500),
-        ]
-    }
-
-    #[test]
-    fn manual_price_range_overrides_auto_fit() {
-        let layout = layout_with_range(
-            &sample(),
-            800.0,
-            600.0,
-            Timeframe::Min1,
-            Some((50.0, 150.0)),
-        );
-        assert_eq!(layout.lo, 50.0);
-        assert_eq!(layout.hi, 150.0);
-        assert!(layout.candles.iter().all(|candle| {
-            candle.body.y >= layout.plot.y && candle.body.y <= layout.plot.bottom()
-        }));
-
-        let fallback = layout_with_range(
-            &sample(),
-            800.0,
-            600.0,
-            Timeframe::Min1,
-            Some((150.0, 50.0)),
-        );
-        assert!(fallback.hi > fallback.lo);
-    }
-
-    #[test]
-    fn intraday_ticks_snap_to_round_clock_steps() {
-        let start = New_York
-            .with_ymd_and_hms(2026, 12, 1, 9, 30, 0)
-            .single()
-            .unwrap()
-            .with_timezone(&Utc);
-        let bars = (0..78)
-            .map(|index| Bar {
-                time: start + TimeDelta::minutes(index * 5),
-                open: Decimal::from(100),
-                high: Decimal::from(101),
-                low: Decimal::from(99),
-                close: Decimal::from(100),
-                volume: 10,
-                trade_count: None,
-                vwap: None,
-            })
-            .collect::<Vec<_>>();
-        let layout = layout(&bars, 1_000.0, 600.0, Timeframe::Min5);
-        let labels = layout
-            .time_ticks
-            .iter()
-            .map(|tick| tick.label.as_str())
-            .collect::<Vec<_>>();
-        assert!(labels.iter().all(|label| label.ends_with(":00")));
-        assert!(labels.contains(&"10:00"));
-        assert!(!labels.contains(&"10:25"));
-    }
-
-    #[test]
-    fn hourly_ticks_anchor_to_half_past_bars() {
-        let start = New_York
-            .with_ymd_and_hms(2026, 12, 1, 9, 30, 0)
-            .single()
-            .unwrap()
-            .with_timezone(&Utc);
-        let bars = (0..20)
-            .map(|index| Bar {
-                time: start + TimeDelta::hours(index),
-                open: Decimal::from(100),
-                high: Decimal::from(101),
-                low: Decimal::from(99),
-                close: Decimal::from(100),
-                volume: 10,
-                trade_count: None,
-                vwap: None,
-            })
-            .collect::<Vec<_>>();
-        let layout = layout(&bars, 1_000.0, 600.0, Timeframe::Hour1);
-        let labels = layout
-            .time_ticks
-            .iter()
-            .map(|tick| tick.label.as_str())
-            .collect::<Vec<_>>();
-        assert!(labels.iter().all(|label| label.ends_with(":30")));
-        assert!(labels.contains(&"10:30") || labels.contains(&"11:30"));
-    }
-
-    #[test]
-    fn candle_centres_are_evenly_spaced() {
-        let layout = layout(&sample(), 800.0, 600.0, Timeframe::Min1);
-        let centres: Vec<f64> = layout
-            .candles
-            .iter()
-            .map(|candle| candle.center_x)
-            .collect();
-        assert_eq!(centres.len(), 3);
-        let gap = centres[1] - centres[0];
-        assert!((centres[2] - centres[1] - gap).abs() < 1e-9);
-        assert!(centres[0] > layout.plot.x);
-        assert!(centres[2] < layout.plot.right());
-    }
-
-    #[test]
-    fn price_range_contains_extremes_with_padding() {
-        let layout = layout(&sample(), 800.0, 600.0, Timeframe::Min1);
-        assert!(layout.lo < 99.0);
-        assert!(layout.hi > 104.0);
-        for tick in &layout.price_ticks {
-            assert!(tick.price >= layout.lo && tick.price <= layout.hi);
-            assert!(tick.y >= layout.plot.y - 0.001);
-            assert!(tick.y <= layout.plot.bottom() + 0.001);
-        }
-    }
-
-    #[test]
-    fn volume_bars_fit_inside_the_volume_pane() {
-        let layout = layout(&sample(), 800.0, 600.0, Timeframe::Min1);
-        for volume in &layout.volume_bars {
-            assert!(volume.rect.y >= layout.volume.y - 0.001);
-            assert!(volume.rect.bottom() <= layout.volume.bottom() + 0.001);
-            assert!(volume.rect.h >= 1.0);
-        }
-        assert!(layout.volume_bars[1].rect.h > layout.volume_bars[0].rect.h);
-    }
-
-    #[test]
-    fn newest_bar_stops_before_the_right_gutter() {
-        let layout = layout(&sample(), 800.0, 600.0, Timeframe::Min1);
-        let last = layout.candles.last().expect("candles");
-        assert!(last.body.right() < layout.plot.right() - RIGHT_GUTTER / 2.0);
-        assert_eq!(layout.index_at(layout.plot.right() - 4.0, 100.0), None);
-        assert_eq!(
-            layout.index_at(last.center_x, last.body.y + last.body.h / 2.0),
-            Some(last.index)
-        );
-    }
-
-    #[test]
-    fn hit_test_maps_x_to_index() {
-        let layout = layout(&sample(), 800.0, 600.0, Timeframe::Min1);
-        for candle in &layout.candles {
-            let y = candle.body.y + candle.body.h / 2.0;
-            assert_eq!(layout.index_at(candle.center_x, y), Some(candle.index));
-        }
-        assert_eq!(layout.index_at(0.0, 0.0), None);
-        assert_eq!(layout.index_at(799.0, 10.0), None);
-    }
-
-    #[test]
-    fn layouts_extended_hour_session_bands() {
-        let bars = vec![
-            bar("2025-05-01T12:00:00Z", 100.0, 101.0, 99.0, 100.5, 10),
-            bar("2025-05-01T13:30:00Z", 100.5, 102.0, 100.0, 101.5, 20),
-            bar("2025-05-01T21:00:00Z", 101.5, 103.0, 101.0, 102.5, 30),
-        ];
-        let layout = layout(&bars, 800.0, 600.0, Timeframe::Min5);
-        assert_eq!(layout.sessions[0], MarketSession::PreMarket);
-        assert_eq!(layout.sessions[1], MarketSession::Regular);
-        assert_eq!(layout.sessions[2], MarketSession::AfterHours);
-        assert_eq!(layout.session_bands.len(), 3);
-        assert!(layout.session_markers.len() >= 2);
-    }
-
-    #[test]
-    fn session_annotation_can_be_disabled_for_crypto() {
-        let bars = vec![bar("2025-05-01T12:00:00Z", 100.0, 101.0, 99.0, 100.5, 10)];
-        let layout = layout_with_range_sessions(&bars, 800.0, 600.0, Timeframe::Min5, None, false);
-        assert!(layout.sessions.is_empty());
-        assert!(layout.session_bands.is_empty());
-        assert!(layout.session_markers.is_empty());
-    }
-
-    #[test]
-    fn empty_bars_are_safe() {
-        let layout = layout(&[], 800.0, 600.0, Timeframe::Day1);
-        assert!(layout.candles.is_empty());
-        assert!(layout.price_ticks.is_empty());
-        assert_eq!(layout.index_at(100.0, 100.0), None);
-    }
-
-    #[test]
-    fn nice_steps_are_round() {
-        assert!((nice_step(0.83) - 1.0).abs() < 1e-9);
-        assert!((nice_step(1.6) - 2.0).abs() < 1e-9);
-        assert!((nice_step(2.3) - 2.5).abs() < 1e-9);
-        assert!((nice_step(4.0) - 5.0).abs() < 1e-9);
-        assert!((nice_step(7.0) - 10.0).abs() < 1e-9);
-        assert!((nice_step(0.031) - 0.05).abs() < 1e-9);
-    }
-
-    #[test]
-    fn y_axis_round_trips() {
-        let layout = layout(&sample(), 800.0, 600.0, Timeframe::Min1);
-        for price in [layout.lo, 100.0, 101.5, layout.hi] {
-            let y = layout.price_to_y(price);
-            let back = layout.y_to_price(y);
-            assert!((back - price).abs() < 1e-6);
-        }
-    }
-
-    #[test]
-    fn labels_use_new_york_time() {
-        // 13:30 UTC is 09:30 EDT.
-        let time = DateTime::parse_from_rfc3339("2025-05-01T13:30:00Z")
-            .unwrap()
-            .with_timezone(&Utc);
-        assert_eq!(time_label(time, Timeframe::Min1), "09:30");
-        assert_eq!(time_label(time, Timeframe::Day1), "May 01");
-    }
-
-    #[test]
-    fn volume_formatting() {
-        assert_eq!(format_volume(999), "999");
-        assert_eq!(format_volume(1500), "1.5K");
-        assert_eq!(format_volume(2_400_000), "2.4M");
-    }
-}
+mod tests;

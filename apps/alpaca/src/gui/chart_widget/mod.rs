@@ -310,7 +310,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
         let area_drag = area.clone();
         let options_drag = options.clone();
         let origin = Rc::new(std::cell::Cell::new((
-            0.0_f64,
+            1.0_f64,
             0_usize,
             None::<(f64, f64)>,
             1.0_f64,
@@ -351,22 +351,24 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
             }
             let mut start_range = None;
             let mut plot_height = 1.0;
-            if !state.auto_scale {
-                let key = (state.selected.clone(), state.timeframe);
-                if let Some(all) = series(&state, &key) {
-                    let visible = state.visible.max(10).min(all.len());
-                    if visible > 0 {
-                        let offset = state.offset.min(max_offset(all.len(), visible));
-                        let end = all.len() - offset;
-                        let start = end - visible;
-                        let layout = layout_for(
-                            &state,
-                            &all[start..end],
-                            area_begin.width() as f64,
-                            area_begin.height() as f64,
-                        );
+            let mut slot = 1.0;
+            let key = (state.selected.clone(), state.timeframe);
+            if let Some(all) = series(&state, &key) {
+                let visible = state.visible.max(10).min(all.len());
+                if visible > 0 {
+                    let offset = state.offset.min(max_offset(all.len(), visible));
+                    let end = all.len() - offset;
+                    let start = end - visible;
+                    let layout = layout_for(
+                        &state,
+                        &all[start..end],
+                        area_begin.width() as f64,
+                        area_begin.height() as f64,
+                    );
+                    slot = layout.slot.max(1.0);
+                    plot_height = layout.plot.h;
+                    if !state.auto_scale {
                         start_range = Some((layout.lo, layout.hi));
-                        plot_height = layout.plot.h;
                         if x >= layout.plot.right()
                             && y >= layout.plot.y
                             && y <= layout.plot.bottom()
@@ -385,7 +387,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                 }
             }
             area_begin.set_cursor_from_name(Some("grabbing"));
-            origin_begin.set((x, state.offset, start_range, plot_height));
+            origin_begin.set((slot, state.offset, start_range, plot_height));
         });
         let state_update = state.clone();
         let area_update = area_drag.clone();
@@ -546,13 +548,11 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                 area_update.queue_draw();
                 return;
             }
-            let (_, start_offset, start_range, plot_height) = origin.get();
+            let (slot, start_offset, start_range, plot_height) = origin.get();
             let key = (symbol, timeframe);
             let len = series(&state, &key).map(|bars| bars.len()).unwrap_or(0);
             let visible = state.visible.min(len).max(1);
-            let slot =
-                ((area_update.width() as f64 - 86.0).max(40.0) / visible.max(10) as f64).max(1.0);
-            let delta = (dx / slot).round() as isize;
+            let delta = (dx / slot.max(1.0)).round() as isize;
             let max_offset = len.saturating_sub(visible);
             let offset = (start_offset as isize + delta).clamp(0, max_offset as isize);
             state.offset = offset as usize;

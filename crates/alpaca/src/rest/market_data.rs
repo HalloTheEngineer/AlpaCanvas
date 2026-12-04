@@ -288,6 +288,7 @@ impl SnapshotResponse {
                 let price = entry
                     .latest_trade
                     .and_then(|trade| trade.p)
+                    .or_else(|| entry.minute_bar.and_then(|bar| bar.c))
                     .or_else(|| entry.daily_bar.and_then(|bar| bar.c));
                 let prev_close = entry.prev_daily_bar.and_then(|bar| bar.c);
                 (
@@ -303,6 +304,8 @@ impl SnapshotResponse {
 struct SnapshotEntry {
     #[serde(default, rename = "latestTrade")]
     latest_trade: Option<SnapshotTrade>,
+    #[serde(default, rename = "minuteBar")]
+    minute_bar: Option<SnapshotBar>,
     #[serde(default, rename = "dailyBar")]
     daily_bar: Option<SnapshotBar>,
     #[serde(default, rename = "prevDailyBar")]

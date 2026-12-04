@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.25.3 — 2026-12-04
+
+### Fixed
+
+- The chart no longer reserves a permanent blank gutter at the right edge.
+  Candles fill the plot up to the price axis, and chart panning uses the real
+  candle slot width so the series tracks the pointer instead of lagging behind.
+- Pre-market and after-hours now use the normal live polling cadence for chart
+  bars and watchlist quotes instead of the slower closed-market intervals.
+- The dashed extended-hours price line is kept inside the automatic price
+  range, so a pre-market or after-hours quote that moves outside the regular
+  session's range remains visible.
+- Equity quotes keep the snapshot's previous close as a fallback when the
+  session-close lookup is unavailable, and the latest minute bar is used when
+  the snapshot has no latest trade. This prevents pre-market rows from showing
+  `PRE +0.00%` while quotes are still settling.
+
+### Added
+
+- Chart auto-scaling accepts an optional live mark price so extended-hours
+  quotes can extend the price range without affecting manual ranges.
+
 ## 0.25.2 — 2026-12-03
 
 ### Changed

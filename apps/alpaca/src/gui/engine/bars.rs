@@ -154,6 +154,17 @@ fn bar_limit(timeframe: Timeframe) -> u32 {
     }
 }
 
+/// Whether the clock time falls inside an extended trading session.
+///
+/// Used for refresh cadence only; the Alpaca clock still decides whether the
+/// regular session is open for account and stream behavior.
+pub(super) fn extended_hours_active(now: DateTime<Utc>) -> bool {
+    !matches!(
+        alpa_chart::session_at(now),
+        alpa_chart::MarketSession::Closed
+    )
+}
+
 pub(super) fn refresh_interval(market_open: bool, refresh_secs: u64) -> Duration {
     let base = refresh_secs.max(10);
     Duration::from_secs(if market_open {

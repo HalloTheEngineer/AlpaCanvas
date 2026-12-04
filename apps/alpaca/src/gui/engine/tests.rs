@@ -1,7 +1,7 @@
 use super::account::benchmark_timeframe;
 use super::bars::{
-    account_interval, cache_ttl, equity_interval, full_bars_interval, merge_rest_bars,
-    quote_interval, refresh_interval,
+    account_interval, cache_ttl, equity_interval, extended_hours_active, full_bars_interval,
+    merge_rest_bars, quote_interval, refresh_interval,
 };
 use super::quotes::{close_from_bars, quote_from_bars, session_dates, QuoteCache};
 use super::streams::push_unique;
@@ -132,6 +132,26 @@ fn polling_slows_when_the_market_is_closed() {
     assert!(quote_interval(false, 30) > quote_interval(true, 30));
     assert!(equity_interval(false, 30) > equity_interval(true, 30));
     assert!(full_bars_interval(false) > full_bars_interval(true));
+}
+
+#[test]
+fn extended_sessions_count_as_live_for_polling() {
+    let at = |hour, minute| {
+        Utc.with_ymd_and_hms(2026, 12, 4, hour, minute, 0)
+            .single()
+            .expect("valid time")
+    };
+    // 08:00, 11:00, and 17:00 ET on a Friday.
+    assert!(extended_hours_active(at(13, 0)));
+    assert!(extended_hours_active(at(16, 0)));
+    assert!(extended_hours_active(at(22, 0)));
+    // 23:00 ET and Saturday are closed.
+    assert!(!extended_hours_active(at(4, 0)));
+    assert!(!extended_hours_active(
+        Utc.with_ymd_and_hms(2026, 12, 5, 17, 0, 0)
+            .single()
+            .expect("valid time")
+    ));
 }
 
 #[test]

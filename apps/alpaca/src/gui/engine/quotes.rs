@@ -239,7 +239,15 @@ impl QuoteCache {
                 .map(|quote| (quote.last_close, quote.prior_close, None))
                 .unwrap_or((None, None, None))
         } else {
-            self.session_closes.latest_two(symbol)
+            let (last, prior, date) = self.session_closes.latest_two(symbol);
+            if last.is_some() {
+                (last, prior, date)
+            } else {
+                self.quotes
+                    .get(symbol)
+                    .map(|quote| (quote.last_close, quote.prior_close, None))
+                    .unwrap_or((None, None, None))
+            }
         }
     }
 
@@ -305,11 +313,9 @@ pub(super) async fn refresh_quotes(
         Ok(snapshots) => {
             for (symbol, snapshot) in snapshots {
                 if let Some(price) = snapshot.price {
-                    let (last_close, prior_close) = if Market::from_symbol(&symbol).is_crypto() {
-                        (snapshot.prev_close, None)
-                    } else {
-                        (None, None)
-                    };
+                    // Also a fallback when the session-close fetch is
+                    // unavailable; equities only use it if no close was found.
+                    let (last_close, prior_close) = (snapshot.prev_close, None);
                     fetched.insert(
                         symbol.to_ascii_uppercase(),
                         (price, last_close, prior_close),
@@ -333,12 +339,7 @@ pub(super) async fn refresh_quotes(
             Ok(quotes) => {
                 for (symbol, bars) in quotes {
                     if let Some((price, previous)) = quote_from_bars(&bars) {
-                        let (last_close, prior_close) = if Market::from_symbol(&symbol).is_crypto()
-                        {
-                            (previous, None)
-                        } else {
-                            (None, None)
-                        };
+                        let (last_close, prior_close) = (previous, None);
                         fetched.insert(
                             symbol.to_ascii_uppercase(),
                             (price, last_close, prior_close),
@@ -358,12 +359,7 @@ pub(super) async fn refresh_quotes(
         for symbol in remaining {
             if let Ok(bars) = client.bars(&symbol, &query).await {
                 if let Some((price, previous)) = quote_from_bars(&bars) {
-                    let (last_close, prior_close) =
-                        if Market::from_symbol(symbol.as_str()).is_crypto() {
-                            (previous, None)
-                        } else {
-                            (None, None)
-                        };
+                    let (last_close, prior_close) = (previous, None);
                     fetched.insert(
                         symbol.as_str().to_string(),
                         (price, last_close, prior_close),

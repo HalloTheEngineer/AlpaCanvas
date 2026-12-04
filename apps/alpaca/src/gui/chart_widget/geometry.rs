@@ -60,13 +60,19 @@ pub(crate) fn layout_for(state: &AppState, bars: &[Bar], width: f64, height: f64
         state.price_range
     };
     let stack = pane_stack_for(state, width, height);
-    alpa_chart::layout_with_range_sessions(
+    let mark = if state.auto_scale {
+        extended_live_price(state, bars)
+    } else {
+        None
+    };
+    alpa_chart::layout_with_range_sessions_and_mark(
         bars,
         width,
         stack.layout_height,
         state.timeframe,
         range,
         !Market::from_symbol(&state.selected).is_crypto(),
+        mark,
     )
 }
 

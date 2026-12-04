@@ -2,8 +2,8 @@
 
 use super::account::{refresh_account, serve_benchmark, serve_equity};
 use super::bars::{
-    account_interval, cache_ttl, equity_interval, full_bars_interval, load_disk_series,
-    quote_interval, refresh_interval,
+    account_interval, cache_ttl, equity_interval, extended_hours_active, full_bars_interval,
+    load_disk_series, quote_interval, refresh_interval,
 };
 use super::market::{
     refresh_bars, refresh_quotes as refresh_market_quotes, restart_streams, MarketRefresh,
@@ -304,7 +304,8 @@ pub(super) async fn session(
                     last_account = Instant::now();
                 }
 
-                let selected_live = market_open || Market::from_symbol(&symbol).is_crypto();
+                let session_live = market_open || extended_hours_active(Utc::now());
+                let selected_live = session_live || Market::from_symbol(&symbol).is_crypto();
                 if last_refresh.elapsed() >= refresh_interval(selected_live, refresh_secs) {
                     let key = (symbol.clone(), timeframe, feed);
                     let full = cache
@@ -350,7 +351,7 @@ pub(super) async fn session(
                     last_refresh = Instant::now();
                 }
 
-                let quotes_live = market_open || any_crypto(&symbol, watchlist);
+                let quotes_live = session_live || any_crypto(&symbol, watchlist);
                 let quote_every = if source == MarketDataSource::TradingView {
                     Duration::from_secs(10)
                 } else {

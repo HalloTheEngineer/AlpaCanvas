@@ -325,28 +325,9 @@ pub(crate) fn draw_last_price(
         return;
     };
     let close = alpa_chart::to_f64(last.close);
-    let now = chrono::Utc::now();
-    let phase = crate::gui::app::quote_phase(
-        state.clock,
-        now,
-        state
-            .quotes
-            .get(&state.selected)
-            .and_then(|quote| quote.last_close_date),
-    );
-    let session = match phase {
-        crate::gui::QuotePhase::Regular => alpa_chart::MarketSession::Regular,
-        crate::gui::QuotePhase::PreMarket => alpa_chart::MarketSession::PreMarket,
-        crate::gui::QuotePhase::AfterHours => alpa_chart::MarketSession::AfterHours,
-        crate::gui::QuotePhase::Closed => alpa_chart::MarketSession::Closed,
-    };
-    let extended_price = extended_price_line(
-        state.chart_extended_hours,
-        state.timeframe,
-        session,
-        live_price(state),
-        close,
-    );
+    let phase = current_phase(state);
+    let session = market_session(phase);
+    let extended_price = extended_live_price(state, bars);
     let extended_line = extended_price.is_some();
     let price = extended_price.unwrap_or(close);
     let y = layout.price_to_y(price);
@@ -382,6 +363,38 @@ pub(crate) fn draw_last_price(
         color,
         foreground,
     );
+}
+
+fn current_phase(state: &AppState) -> crate::gui::QuotePhase {
+    crate::gui::app::quote_phase(
+        state.clock,
+        chrono::Utc::now(),
+        state
+            .quotes
+            .get(&state.selected)
+            .and_then(|quote| quote.last_close_date),
+    )
+}
+
+fn market_session(phase: crate::gui::QuotePhase) -> alpa_chart::MarketSession {
+    match phase {
+        crate::gui::QuotePhase::Regular => alpa_chart::MarketSession::Regular,
+        crate::gui::QuotePhase::PreMarket => alpa_chart::MarketSession::PreMarket,
+        crate::gui::QuotePhase::AfterHours => alpa_chart::MarketSession::AfterHours,
+        crate::gui::QuotePhase::Closed => alpa_chart::MarketSession::Closed,
+    }
+}
+
+/// Live extended-hours price that should be visible on the chart, if any.
+pub(super) fn extended_live_price(state: &AppState, bars: &[alpa_domain::Bar]) -> Option<f64> {
+    let close = bars.last().map(|bar| alpa_chart::to_f64(bar.close))?;
+    extended_price_line(
+        state.chart_extended_hours,
+        state.timeframe,
+        market_session(current_phase(state)),
+        live_price(state),
+        close,
+    )
 }
 
 /// Price for the dashed extended-hours line, when the chart cannot show it.
