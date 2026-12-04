@@ -3,7 +3,7 @@
 A native Alpaca trading dashboard built as a headless core plus thin shells.
 Linux-first, Rust, GTK4, no webview.
 
-**Status: v0.25.3.** Read-only by construction — there is no order-submission code
+**Status: v0.26.0.** Read-only by construction — there is no order-submission code
 in this workspace. Authentication (API keys or paper OAuth), REST reads,
 websocket smoke tests, a native candlestick chart with indicators, desktop
 sign-in, and an end-to-end access check are implemented. An optional,
@@ -41,8 +41,8 @@ Prebuilt Linux tarballs are published on
 
 ```bash
 # download both files from the release first
-sha256sum -c alpacanvas-0.25.3-x86_64-linux.tar.gz.sha256
-tar -xzf alpacanvas-0.25.3-x86_64-linux.tar.gz
+sha256sum -c alpacanvas-0.26.0-x86_64-linux.tar.gz.sha256
+tar -xzf alpacanvas-0.26.0-x86_64-linux.tar.gz
 cd alpacanvas
 ./install.sh
 alpa
@@ -205,6 +205,9 @@ On a headless machine, bare `alpa` prints the command list instead.
 - Live watchlist quotes over separate stock and crypto market streams (up to
   30 symbols each), backed by batched Alpaca snapshots for initial prices,
   fallback, and coalesced refreshes
+- A live candle countdown under the last price, with crypto day/week/month
+  candles rolling at UTC and equity daily candles counting down to the market
+  close (see [`docs/chart.md`](docs/chart.md))
 - Invalid tickers show a dedicated `Ticker not found` chart placeholder and a
   status message instead of the generic offline state
 - Toggleable position entry and open-order price levels on the chart, including

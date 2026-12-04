@@ -3,6 +3,7 @@
 use super::*;
 use crate::gui::chart_series::series;
 use crate::gui::theme;
+use alpa_domain::Market;
 use alpa_theme::Token;
 
 pub(crate) fn draw(
@@ -354,15 +355,25 @@ pub(crate) fn draw_last_price(
     line(cr, layout.plot.x, y, layout.plot.right(), y, color, 1.0);
     cr.set_dash(&[], 0.0);
 
-    tag(
+    let countdown = candle_countdown(state);
+    tag_with_note(
         cr,
         painter,
         layout.plot.right() + 2.0,
         y,
         &label,
+        Some(&countdown),
         color,
         foreground,
     );
+}
+
+/// Time remaining in the candle period shown on the live price tag.
+fn candle_countdown(state: &AppState) -> String {
+    let is_crypto = Market::from_symbol(&state.selected).is_crypto();
+    let remaining =
+        alpa_chart::time_until_bucket_end(chrono::Utc::now(), state.timeframe, is_crypto);
+    format!("{} left", alpa_chart::format_measure_duration(remaining))
 }
 
 fn current_phase(state: &AppState) -> crate::gui::QuotePhase {
@@ -537,7 +548,23 @@ pub(crate) fn tag(
     background: (f64, f64, f64),
     foreground: (f64, f64, f64),
 ) {
-    let height = 18.0;
+    tag_with_note(cr, painter, x, y, text, None, background, foreground);
+}
+
+/// Price tag with an optional second line, used for the live candle countdown.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn tag_with_note(
+    cr: &cairo::Context,
+    painter: &Painter,
+    x: f64,
+    y: f64,
+    text: &str,
+    note: Option<&str>,
+    background: (f64, f64, f64),
+    foreground: (f64, f64, f64),
+) {
+    let note = note.filter(|note| !note.is_empty());
+    let height = if note.is_some() { 30.0 } else { 18.0 };
     fill(
         cr,
         Rect {
@@ -548,15 +575,13 @@ pub(crate) fn tag(
         },
         background,
     );
-    painter.text(
-        cr,
-        x + 6.0,
-        y,
-        text,
-        contrast_foreground(background, foreground),
-        10,
-        Align::Left,
-    );
+    let color = contrast_foreground(background, foreground);
+    if let Some(note) = note {
+        painter.text(cr, x + 6.0, y - 6.0, text, color, 10, Align::Left);
+        painter.text(cr, x + 6.0, y + 8.0, note, color, 8, Align::Left);
+    } else {
+        painter.text(cr, x + 6.0, y, text, color, 10, Align::Left);
+    }
 }
 
 pub(crate) fn contrast_foreground(

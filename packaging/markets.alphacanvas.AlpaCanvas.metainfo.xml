@@ -29,6 +29,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.26.0" date="2026-12-04">
+      <description>
+        <p>Add a live candle countdown to the price tag and align crypto daily, weekly, and monthly candles to UTC so BTC/USD no longer shows a duplicate daily candle.</p>
+      </description>
+    </release>
     <release version="0.25.3" date="2026-12-04">
       <description>
         <p>Fill the chart to the price axis, keep pre-market quotes and the extended-hours price line visible, and use live polling cadence during extended sessions.</p>

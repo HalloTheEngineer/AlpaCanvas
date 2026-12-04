@@ -10,7 +10,9 @@ pub mod measure;
 pub mod panes;
 pub mod session;
 
-pub use bars::{bucket_start, merge_live_bar, merge_trade};
+pub use bars::{
+    bucket_end, bucket_start, bucket_start_for, merge_live_bar, merge_trade, time_until_bucket_end,
+};
 pub use equity::{
     axis_money, detailed_time_label as equity_detailed_time_label, layout as equity_layout, money,
     percent, signed_money, EquityLayout,

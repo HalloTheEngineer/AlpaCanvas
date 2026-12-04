@@ -523,14 +523,15 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
                 return;
             }
             let timeframe = state.timeframe;
+            let crypto = Market::from_symbol(&symbol).is_crypto();
             tracing::trace!(%symbol, %price, ?time, ?timeframe, "live trade");
             if let Some(bars) = state.bars.get_mut(&(symbol.clone(), timeframe)) {
-                alpa_chart::merge_trade(bars, time, price, timeframe);
+                alpa_chart::merge_trade(bars, time, price, timeframe, crypto);
                 tracing::trace!(len = bars.len(), last = ?bars.last().map(|bar| (bar.time, bar.open, bar.close)), "after trade merge");
             }
             if timeframe != Timeframe::Min1 {
                 if let Some(bars) = state.bars.get_mut(&(symbol.clone(), Timeframe::Min1)) {
-                    alpa_chart::merge_trade(bars, time, price, Timeframe::Min1);
+                    alpa_chart::merge_trade(bars, time, price, Timeframe::Min1, crypto);
                 }
             }
             refresh_key(&mut state, &(symbol.clone(), timeframe));
@@ -549,14 +550,15 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
                 return;
             }
             let timeframe = state.timeframe;
+            let crypto = Market::from_symbol(&symbol).is_crypto();
             tracing::trace!(%symbol, bar_time = ?bar.time, close = %bar.close, ?timeframe, "live bar");
             if let Some(bars) = state.bars.get_mut(&(symbol.clone(), timeframe)) {
-                alpa_chart::merge_live_bar(bars, bar.clone(), timeframe);
+                alpa_chart::merge_live_bar(bars, bar.clone(), timeframe, crypto);
                 tracing::trace!(len = bars.len(), last = ?bars.last().map(|bar| (bar.time, bar.open, bar.close)), "after bar merge");
             }
             if timeframe != Timeframe::Min1 {
                 if let Some(bars) = state.bars.get_mut(&(symbol.clone(), Timeframe::Min1)) {
-                    alpa_chart::merge_live_bar(bars, bar.clone(), Timeframe::Min1);
+                    alpa_chart::merge_live_bar(bars, bar.clone(), Timeframe::Min1, crypto);
                 }
             }
             refresh_key(&mut state, &(symbol.clone(), timeframe));

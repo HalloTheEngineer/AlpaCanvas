@@ -35,6 +35,20 @@ panes are covered in [`indicators.md`](indicators.md).
 - The Auto preference is stored in `ui.toml`; the manual range itself is
   session-only.
 
+## Candle rollover
+
+The y-axis price tag shows a second line with the time remaining in the current
+candle, for example `10h 22m left`. The countdown updates every second even
+when no trade arrives.
+
+- Crypto `1D`, `1W`, and `1M` candles roll at UTC midnight, Monday 00:00 UTC,
+  and the first of the month at 00:00 UTC. This matches Alpaca's crypto bar
+  timestamps, so live BTC/USD trades stay inside the current daily candle.
+- Equity `1D` candles count down to the next weekday 16:00 ET close. After the
+  close, or over the weekend, the countdown targets the next market close.
+- Intraday timeframes count down to the next 1m, 5m, 15m, 30m, 1h, or 4h
+  boundary.
+
 ## Extended hours
 
 - **Ext** in the chart toolbar shows or hides pre-market and after-hours bars on

@@ -2,16 +2,31 @@
 //!
 //! Websocket bars arrive at 1-minute resolution. To keep a 5m/15m/1h/1D chart
 //! live we align each 1m bar to the displayed timeframe's bucket and merge it
-//! into the current candle. Daily buckets are midnight in New York, matching
-//! Alpaca's daily bar timestamps.
+//! into the current candle.
+//!
+//! Equity daily bars are midnight in New York. Crypto trades around the clock
+//! and Alpaca aligns its crypto daily bars to UTC, so crypto day/week/month
+//! buckets use UTC boundaries instead.
 
 use alpa_domain::{Bar, Timeframe};
-use chrono::{DateTime, Datelike, Duration, NaiveDate, TimeZone, Utc};
+use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveTime, TimeZone, Utc};
 use chrono_tz::America::New_York;
 use rust_decimal::Decimal;
 
-/// Start of the bucket containing `time` for the given timeframe.
+/// Start of the bucket containing `time`, using equity boundaries.
 pub fn bucket_start(time: DateTime<Utc>, timeframe: Timeframe) -> DateTime<Utc> {
+    bucket_start_for(time, timeframe, false)
+}
+
+/// Start of the bucket containing `time`.
+///
+/// Crypto uses UTC day/week/month boundaries so live bars line up with the
+/// historical crypto series. Intraday buckets are UTC either way.
+pub fn bucket_start_for(
+    time: DateTime<Utc>,
+    timeframe: Timeframe,
+    is_crypto: bool,
+) -> DateTime<Utc> {
     match timeframe {
         Timeframe::Min1 => floor_seconds(time, 60),
         Timeframe::Min5 => floor_seconds(time, 300),
@@ -19,14 +34,24 @@ pub fn bucket_start(time: DateTime<Utc>, timeframe: Timeframe) -> DateTime<Utc> 
         Timeframe::Min30 => floor_seconds(time, 1_800),
         Timeframe::Hour1 => floor_seconds(time, 3_600),
         Timeframe::Hour4 => floor_seconds(time, 14_400),
+        Timeframe::Day1 if is_crypto => midnight_utc(time.date_naive()),
         Timeframe::Day1 => {
             let et = time.with_timezone(&New_York);
             midnight_et(et.date_naive())
+        }
+        Timeframe::Week1 if is_crypto => {
+            let weekday = i64::from(time.weekday().num_days_from_monday());
+            midnight_utc(time.date_naive() - Duration::days(weekday))
         }
         Timeframe::Week1 => {
             let et = time.with_timezone(&New_York);
             let weekday = i64::from(et.weekday().num_days_from_monday());
             midnight_et(et.date_naive() - Duration::days(weekday))
+        }
+        Timeframe::Month1 if is_crypto => {
+            let date = NaiveDate::from_ymd_opt(time.year(), time.month(), 1)
+                .unwrap_or_else(|| time.date_naive());
+            midnight_utc(date)
         }
         Timeframe::Month1 => {
             let et = time.with_timezone(&New_York);
@@ -35,6 +60,61 @@ pub fn bucket_start(time: DateTime<Utc>, timeframe: Timeframe) -> DateTime<Utc> 
             midnight_et(date)
         }
     }
+}
+
+/// End of the candle period containing `time`.
+///
+/// Crypto daily candles end at UTC midnight. Equity daily candles end at the
+/// next weekday market close, which is also what the live tag counts down to.
+pub fn bucket_end(time: DateTime<Utc>, timeframe: Timeframe, is_crypto: bool) -> DateTime<Utc> {
+    let start = bucket_start_for(time, timeframe, is_crypto);
+    match timeframe {
+        Timeframe::Day1 if !is_crypto => next_equity_close(time),
+        Timeframe::Day1 => bucket_start_for(start + Duration::days(1), timeframe, is_crypto),
+        Timeframe::Week1 => bucket_start_for(start + Duration::days(7), timeframe, is_crypto),
+        Timeframe::Month1 => bucket_start_for(start + Duration::days(32), timeframe, is_crypto),
+        _ => start + Duration::seconds(timeframe.seconds().unwrap_or(86_400)),
+    }
+}
+
+/// Time remaining until the current candle period ends.
+pub fn time_until_bucket_end(
+    time: DateTime<Utc>,
+    timeframe: Timeframe,
+    is_crypto: bool,
+) -> Duration {
+    (bucket_end(time, timeframe, is_crypto) - time).max(Duration::zero())
+}
+
+fn next_equity_close(now: DateTime<Utc>) -> DateTime<Utc> {
+    let et = now.with_timezone(&New_York);
+    let close = NaiveTime::from_hms_opt(16, 0, 0).expect("valid market close");
+    let mut date = et.date_naive();
+    if et.time() >= close {
+        date = date.succ_opt().unwrap_or(date);
+    }
+    loop {
+        if !matches!(date.weekday(), chrono::Weekday::Sat | chrono::Weekday::Sun) {
+            if let Some(local) = New_York
+                .from_local_datetime(&date.and_time(close))
+                .earliest()
+            {
+                let close_at = local.with_timezone(&Utc);
+                if close_at > now {
+                    return close_at;
+                }
+            }
+        }
+        date = date.succ_opt().unwrap_or(date);
+    }
+}
+
+fn midnight_utc(date: NaiveDate) -> DateTime<Utc> {
+    Utc.from_utc_datetime(
+        &date
+            .and_hms_opt(0, 0, 0)
+            .expect("midnight is always a valid time"),
+    )
 }
 
 fn floor_seconds(time: DateTime<Utc>, step: i64) -> DateTime<Utc> {
@@ -61,8 +141,9 @@ pub fn merge_trade(
     time: DateTime<Utc>,
     price: Decimal,
     timeframe: Timeframe,
+    is_crypto: bool,
 ) {
-    let bucket = bucket_start(time, timeframe);
+    let bucket = bucket_start_for(time, timeframe, is_crypto);
     let Some(last) = series.last_mut() else {
         return;
     };
@@ -86,7 +167,7 @@ pub fn merge_trade(
 }
 
 /// Merge a completed 1-minute bar into a series for the given timeframe.
-pub fn merge_live_bar(series: &mut Vec<Bar>, bar: Bar, timeframe: Timeframe) {
+pub fn merge_live_bar(series: &mut Vec<Bar>, bar: Bar, timeframe: Timeframe, is_crypto: bool) {
     if timeframe == Timeframe::Min1 {
         match series.last_mut() {
             Some(last) if last.time == bar.time => *last = bar,
@@ -101,7 +182,7 @@ pub fn merge_live_bar(series: &mut Vec<Bar>, bar: Bar, timeframe: Timeframe) {
         return;
     }
 
-    let bucket = bucket_start(bar.time, timeframe);
+    let bucket = bucket_start_for(bar.time, timeframe, is_crypto);
     if let Some(last) = series.last_mut() {
         if last.time == bucket {
             merge_into(last, &bar);
@@ -211,6 +292,85 @@ mod tests {
     }
 
     #[test]
+    fn crypto_day_week_and_month_buckets_use_utc() {
+        assert_eq!(
+            bucket_start_for(instant("2025-05-01T15:00:00Z"), Timeframe::Day1, true),
+            instant("2025-05-01T00:00:00Z")
+        );
+        assert_eq!(
+            bucket_start_for(instant("2025-05-01T00:00:00Z"), Timeframe::Week1, true),
+            instant("2025-04-28T00:00:00Z")
+        );
+        assert_eq!(
+            bucket_start_for(instant("2025-05-20T15:00:00Z"), Timeframe::Month1, true),
+            instant("2025-05-01T00:00:00Z")
+        );
+        // Equities still use New York midnight.
+        assert_eq!(
+            bucket_start_for(instant("2025-05-01T04:00:00Z"), Timeframe::Day1, false),
+            instant("2025-05-01T04:00:00Z")
+        );
+    }
+
+    #[test]
+    fn crypto_live_bar_stays_in_the_current_utc_day() {
+        let mut series = vec![bar(
+            "2025-05-01T00:00:00Z",
+            "64000",
+            "64500",
+            "63800",
+            "64200",
+            100,
+        )];
+        merge_live_bar(
+            &mut series,
+            bar(
+                "2025-05-01T01:00:00Z",
+                "64200",
+                "64700",
+                "64100",
+                "64600",
+                50,
+            ),
+            Timeframe::Day1,
+            true,
+        );
+        assert_eq!(series.len(), 1);
+        assert_eq!(series[0].time, instant("2025-05-01T00:00:00Z"));
+        assert_eq!(series[0].high, dec("64700"));
+        assert_eq!(series[0].close, dec("64600"));
+        assert_eq!(series[0].volume, 150);
+    }
+
+    #[test]
+    fn bucket_end_targets_market_close_and_utc_midnight() {
+        // 10:00 ET on a Wednesday.
+        assert_eq!(
+            bucket_end(instant("2025-01-15T15:00:00Z"), Timeframe::Day1, false),
+            instant("2025-01-15T21:00:00Z")
+        );
+        // 17:00 ET rolls to the next weekday close.
+        assert_eq!(
+            bucket_end(instant("2025-01-15T22:00:00Z"), Timeframe::Day1, false),
+            instant("2025-01-16T21:00:00Z")
+        );
+        // Saturday waits for Monday's close.
+        assert_eq!(
+            bucket_end(instant("2025-05-03T15:00:00Z"), Timeframe::Day1, false),
+            instant("2025-05-05T20:00:00Z")
+        );
+        // Crypto rolls at UTC midnight.
+        assert_eq!(
+            bucket_end(instant("2025-05-01T15:00:00Z"), Timeframe::Day1, true),
+            instant("2025-05-02T00:00:00Z")
+        );
+        assert_eq!(
+            time_until_bucket_end(instant("2025-05-01T13:32:00Z"), Timeframe::Min5, true),
+            Duration::minutes(3)
+        );
+    }
+
+    #[test]
     fn trade_updates_current_candle_without_touching_volume() {
         let mut series = vec![bar(
             "2025-05-01T13:30:00Z",
@@ -225,6 +385,7 @@ mod tests {
             instant("2025-05-01T13:31:00Z"),
             dec("105"),
             Timeframe::Min5,
+            false,
         );
         assert_eq!(series.len(), 1);
         assert_eq!(series[0].high, dec("105"));
@@ -248,6 +409,7 @@ mod tests {
             instant("2025-05-01T13:36:00Z"),
             dec("104"),
             Timeframe::Min5,
+            false,
         );
         assert_eq!(series.len(), 2);
         assert_eq!(series[1].time, instant("2025-05-01T13:35:00Z"));
@@ -270,6 +432,7 @@ mod tests {
             &mut series,
             bar("2025-05-01T13:31:00Z", "101", "104", "100", "103", 500),
             Timeframe::Min5,
+            false,
         );
         assert_eq!(series.len(), 1);
         assert_eq!(series[0].open, dec("100"));
@@ -293,6 +456,7 @@ mod tests {
             &mut series,
             bar("2025-05-01T13:35:00Z", "102", "103", "101", "102.5", 600),
             Timeframe::Min5,
+            false,
         );
         assert_eq!(series.len(), 2);
         assert_eq!(series[1].time, instant("2025-05-01T13:35:00Z"));
@@ -306,6 +470,7 @@ mod tests {
             &mut series,
             bar("2025-05-01T13:31:00Z", "101", "104", "100", "103", 150),
             Timeframe::Min1,
+            false,
         );
         assert_eq!(series.len(), 1);
         assert_eq!(series[0].high, dec("104"));
@@ -333,6 +498,7 @@ mod tests {
                 1_200,
             ),
             Timeframe::Day1,
+            false,
         );
         assert_eq!(series.len(), 1);
         assert_eq!(series[0].high, dec("210"));

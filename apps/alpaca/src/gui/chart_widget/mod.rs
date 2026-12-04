@@ -694,6 +694,17 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
         area.add_controller(click);
     }
 
+    {
+        // Keep the live candle countdown ticking even between trades.
+        let tick_area = area.clone();
+        glib::timeout_add_seconds_local(1, move || {
+            if tick_area.is_mapped() {
+                tick_area.queue_draw();
+            }
+            glib::ControlFlow::Continue
+        });
+    }
+
     area
 }
 

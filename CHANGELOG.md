@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.26.0 — 2026-12-04
+
+### Added
+
+- The live price tag now shows a second line with the time remaining in the
+  current candle, for example `10h 22m left`. Crypto daily, weekly, and
+  monthly candles count down to their UTC boundary, equity daily candles count
+  down to the next weekday 16:00 ET close, and intraday candles count down to
+  the next bar boundary. The tag updates every second even when no trade
+  arrives.
+
+### Fixed
+
+- Crypto daily, weekly, and monthly candles now use UTC boundaries, matching
+  Alpaca's crypto bar timestamps. A live BTC/USD trade no longer creates a
+  duplicate daily candle, and weekly and monthly candles align to the same
+  UTC periods as the historical series. Equity candles keep their New York
+  boundaries.
+
 ## 0.25.3 — 2026-12-04
 
 ### Fixed
