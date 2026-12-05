@@ -20,6 +20,7 @@ pub(super) async fn run(
     initial_account_refresh_secs: u64,
     initial_quote_refresh_secs: u64,
     initial_chart_extended: bool,
+    initial_news: crate::gui::news::NewsPrefs,
     network: NetworkTap,
 ) {
     let mut watchlist: Vec<String> = Vec::new();
@@ -82,6 +83,7 @@ pub(super) async fn run(
             initial_account_refresh_secs,
             initial_quote_refresh_secs,
             initial_chart_extended,
+            initial_news.clone(),
             &network,
         )
         .await

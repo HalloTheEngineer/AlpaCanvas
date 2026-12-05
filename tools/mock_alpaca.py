@@ -326,6 +326,15 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def send_feed(self, body):
+        data = body.encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/rss+xml; charset=utf-8")
+        self.send_header("ETag", '"mock-v1"')
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
     def authorized(self):
         key_ok = (self.headers.get("APCA-API-KEY-ID") == EXPECTED_KEY
                   and self.headers.get("APCA-API-SECRET-KEY") == EXPECTED_SECRET)
@@ -350,6 +359,29 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urlparse(self.path)
+        if parsed.path == "/feed.xml":
+            if self.headers.get("If-None-Match") == '"mock-v1"':
+                self.send_response(304)
+                self.send_header("ETag", '"mock-v1"')
+                self.end_headers()
+                return
+            self.send_feed(
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<rss version="2.0"><channel><title>Mock Wire</title>'
+                '<link>http://127.0.0.1:8765</link>'
+                '<item><title>Mock feed: Apple raises guidance</title>'
+                '<description>AAPL guidance rose on strong services demand.</description>'
+                '<link>https://example.com/mock-feed/aapl</link>'
+                '<guid>mock-feed-aapl</guid><category>AAPL</category>'
+                '<pubDate>Fri, 05 Dec 2025 14:30:00 +0000</pubDate></item>'
+                '<item><title>Mock feed: index flows steady</title>'
+                '<description>SPY saw steady inflows.</description>'
+                '<link>https://example.com/mock-feed/spy</link>'
+                '<guid>mock-feed-spy</guid><category>SPY</category>'
+                '<pubDate>Fri, 05 Dec 2025 13:05:00 +0000</pubDate></item>'
+                '</channel></rss>'
+            )
+            return
         if parsed.path == "/oauth/authorize":
             qs = parse_qs(parsed.query)
             redirect = qs.get("redirect_uri", [""])[0]

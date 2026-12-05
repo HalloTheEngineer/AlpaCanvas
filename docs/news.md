@@ -1,58 +1,91 @@
 # News
 
-AlpaCanvas has a read-only news view that merges headlines from two providers.
-Nothing here submits orders or changes account data.
+AlpaCanvas has a read-only news view that merges headlines from Alpaca,
+public TradingView, and your own RSS/Atom feeds. Nothing here submits orders
+or changes account data.
 
 ## Open the news view
 
 Click the document icon in the top bar, or run `alpa gui` and open **News**.
 The dialog fetches headlines when it opens and whenever you press **Refresh**.
+The gear button opens feed and notification settings.
 
 Controls:
 
 - **Scope**: `Selected symbol` or `Watchlist symbols`. The selected symbol is
   always first; TradingView news covers at most the first three symbols because
   its public endpoint is per symbol. Alpaca news accepts the whole set in one
-  request, up to 50 symbols.
-- **Sources**: `All sources`, `Alpaca`, or `TradingView`.
+  request, up to 50 symbols. RSS feeds are feed-wide.
+- **Sources**: `All sources`, `Alpaca`, `TradingView`, or `RSS feeds`.
 - **Filter**: case-insensitive keyword over headlines, summaries, and symbols.
 - **Refresh** and **Mark all read**.
 
 Click a story to mark it read and open its link in the default browser. Read
 ids are stored in `news-read.json` under the config directory and capped at
 1,000 entries. Provider filters are local to the open dialog and are not
-persisted.
+persisted. Refreshing keeps stories from providers that returned no new items.
 
 ## Providers
 
 - **Alpaca**: `GET /v1beta1/news` through the configured data URL. It needs
   working Alpaca credentials and may be unavailable on plans without news
-  entitlements. If it fails, TradingView stories still load.
+  entitlements. If it fails, the other providers still load.
 - **TradingView**: the public
   `news-headlines.tradingview.com/v2/headlines` endpoint. A plain symbol is
   resolved through TradingView's public symbol search first, because the news
   endpoint needs an exchange-qualified symbol such as `NASDAQ:AAPL` or
   `CRYPTO:BTCUSD`. No sign-in is required. This is an unofficial source and
   may be delayed; `permission: pro` stories are marked with `PRO`.
+- **RSS/Atom**: add http or https feed URLs in Settings → News → Feeds and
+  notifications. Feed titles, links, summaries, categories, and publication
+  dates are normalized into the same story model. The parser also accepts JSON
+  Feed. Markup is stripped and summaries are truncated. Up to 50 feeds and 50
+  stories per feed are kept. Embedded credentials and non-http schemes are
+  rejected. Responses are capped at 2 MiB and 15 seconds.
 
 Stories are deduplicated by provider id or canonical URL, with related symbols
 merged onto the surviving story. Provider failures are reported in the dialog
-status line and never discard results from the other provider. TradingView news
-requests appear in the developer network panel as **TradingView HTTP** traffic.
+status line and never discard results from another provider. TradingView and
+feed traffic appear in the developer network panel as **TradingView HTTP** and
+**Feed HTTP**.
+
+## Background refresh and notifications
+
+When desktop notifications are enabled, AlpaCanvas polls news in the background
+every 2–30 minutes (5 minutes by default) while the window is active. Feeds that
+send an `ETag` are revalidated with `If-None-Match`; a `304` returns no stories.
+Only stories not seen on a previous refresh can trigger a notification.
+On first launch, existing stories are marked seen silently, so there is no
+backlog burst.
+
+Notifications are **off by default**. Settings → News → Feeds and notifications
+offers:
+
+- Desktop notifications on/off.
+- Refresh interval, minimum gap between notifications (15–900 seconds), and a rolling hourly cap (1–30).
+- Quiet hours in local system time. Multiple new stories are combined into a single notification.
+- Scope (selected symbol or watchlist), keyword, and provider switches.
+- **Send test notification**.
+
+Notifications are delivered only while AlpaCanvas is running. There is no
+background daemon.
 
 ## CLI
 
 ```bash
 alpa news AAPL --source alpaca --limit 10 --json
 alpa news AAPL --source tradingview --limit 10
-alpa news AAPL --source all
-alpa news --source tradingview --limit 5   # global headlines
+alpa news --source all
+alpa news --source rss --feed https://example.com/feed.xml --limit 10
+alpa news --source rss                      # configured feeds
+alpa news --source rss --limit 5            # global feed headlines
 ```
 
-`--source` accepts `all`, `alpaca`, `tradingview` (also `tv`). JSON output
-is an array of normalized story objects, so it composes with the other `alpa`
-probes. Without a symbol, Alpaca returns market-wide news and TradingView
-returns global headlines.
+ga`--source` accepts `all`, `alpaca`, `tradingview` (also `tv`), and
+`rss`. Repeatable `--feed URL` overrides configured feeds for one probe.
+JSON output is an array of normalized story objects, so it composes with the
+other `alpa` probes. Without a symbol, Alpaca returns market-wide news and
+TradingView returns global headlines.
 
 ## Limitations
 
@@ -60,4 +93,4 @@ returns global headlines.
   headlines per request.
 - Story bodies are not exposed as JSON. The view links out to the publisher or
   the TradingView story page.
-- RSS/Atom feeds and native notifications are not included yet.
+- Private TradingView account news is not included; it depends on entitlements.

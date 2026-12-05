@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.31.0 — 2026-12-05
+
+### Added
+
+- RSS/Atom feeds in the News view. Add feed URLs in Settings, filter by source with **RSS feeds**, and enable/disable individual feeds. The parser also accepts JSON Feed.
+- Background news polling with a configurable interval (2–30 minutes, default 5). Provider failures stay isolated and unchanged feeds are skipped with ETag/If-None-Match.
+- Opt-in desktop notifications for new matching stories, with burst coalescing, a minimum gap, an hourly cap, quiet hours in local time, and a test notification.
+- `alpa news --source rss` and repeatable `--feed URL` for ad-hoc feed probes.
+- A **Feed HTTP** source in the developer network panel.
+
+### Improved
+
+- Refreshing the News view keeps stories from providers that return no new items, instead of replacing the list with only the latest response.
+- Stories already present on first launch are marked seen silently, so enabling notifications does not replay old headlines.
+- Split the oversized engine session loop into smaller included files and removed the last 800-line allowlist entry.
+
+### Notes
+
+- Notifications are off by default and only deliver while AlpaCanvas is running.
+- TradingView news remains unofficial and may be delayed. Private TradingView account news is still deferred.
+- No order entry. AlpaCanvas remains read-only.
+
 ## 0.30.0 — 2026-12-05
 
 ### Added

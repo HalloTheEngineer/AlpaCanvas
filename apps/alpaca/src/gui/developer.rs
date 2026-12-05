@@ -300,6 +300,7 @@ fn render_requests(
                 NetworkSource::HttpTrading
                     | NetworkSource::HttpMarketData
                     | NetworkSource::TradingViewHttp
+                    | NetworkSource::FeedHttp
             ) && (!errors_only || event.status.unwrap_or(0) >= 400 || event.error.is_some())
                 && (needle.is_empty()
                     || event.summary().to_ascii_lowercase().contains(&needle)

@@ -2,6 +2,7 @@
 
 use super::engine::{DEFAULT_SYMBOL, DEFAULT_TIMEFRAME};
 use super::keybinds::Keybinds;
+use super::news::NewsPrefs;
 use alpa_client::{Paths, ResolveOptions};
 use alpa_domain::{EquityRange, Feed, PortfolioRange, Timeframe};
 use alpa_indicators::IndicatorConfig;
@@ -134,6 +135,7 @@ pub struct UiState {
     pub keybinds: Keybinds,
     pub theme: String,
     pub indicators: Vec<IndicatorConfig>,
+    pub news: NewsPrefs,
 }
 
 impl Default for UiState {
@@ -160,6 +162,7 @@ impl Default for UiState {
             keybinds: Keybinds::default(),
             theme: "dark".to_string(),
             indicators: Vec::new(),
+            news: NewsPrefs::default(),
         }
     }
 }
@@ -215,6 +218,8 @@ struct UiFile {
     theme: Option<String>,
     #[serde(default)]
     indicators: Vec<IndicatorConfig>,
+    #[serde(default)]
+    news: Option<NewsPrefs>,
 }
 
 pub fn load(options: &ResolveOptions) -> UiState {
@@ -352,6 +357,9 @@ pub fn load(options: &ResolveOptions) -> UiState {
         warn!(warning = %warning, "indicator configuration");
     }
     state.indicators = normalized.indicators;
+    if let Some(news) = file.news {
+        state.news = news.normalize();
+    }
     state
 }
 
@@ -377,6 +385,7 @@ pub fn save(
     keybinds: &Keybinds,
     theme: &str,
     indicators: &[IndicatorConfig],
+    news: &NewsPrefs,
 ) -> Result<(), String> {
     let paths = Paths::discover(options.config_dir.clone(), options.env.config_dir.clone());
     paths.ensure().map_err(|error| error.to_string())?;
@@ -453,6 +462,7 @@ pub fn save(
         keybinds: Some(keybinds.to_map()),
         theme: Some(theme.to_string()),
         indicators: alpa_indicators::normalize(indicators.to_vec()).indicators,
+        news: Some(news.clone().normalize()),
     };
     let body = toml::to_string(&file).map_err(|error| error.to_string())?;
     let path = paths.root().join("ui.toml");

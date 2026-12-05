@@ -141,6 +141,8 @@ pub struct AppState {
     pub news_loading: bool,
     pub news_updated: Option<chrono::DateTime<chrono::Utc>>,
     pub news_read: news::NewsStore,
+    pub news_prefs: news::NewsPrefs,
+    pub news_notifier: news_notify::Notifier,
     pub watchlists: Vec<ui_state::Watchlist>,
     pub timeframe: Timeframe,
     pub assets: Vec<Asset>,

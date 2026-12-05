@@ -21,6 +21,8 @@ mod layout;
 mod login;
 mod logos;
 mod news;
+mod news_notify;
+mod news_settings;
 mod news_ui;
 mod performance;
 mod persist;
@@ -195,6 +197,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         ui_state.account_refresh_secs,
         ui_state.quote_refresh_secs,
         ui_state.chart_extended_hours,
+        ui_state.news.clone(),
         network.tap(),
     );
     let next_watch_id = ui_state
@@ -212,6 +215,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         news_loading: false,
         news_updated: None,
         news_read: news::NewsStore::load(&login_options),
+        news_prefs: ui_state.news.clone(),
+        news_notifier: news_notify::Notifier::default(),
         watchlists: ui_state.watchlists.clone(),
         timeframe: initial_timeframe,
         assets,
@@ -269,6 +274,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     }));
 
     dev_actions::install(app, &window, &state, &dev_options);
+    news_notify::set_app(app);
+    news_notify::install_timer(&state);
 
     {
         let commands = state.borrow().commands.clone();

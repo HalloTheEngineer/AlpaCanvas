@@ -1,2 +1,1 @@
 # Temporary allowlist for the phased file-size restructure.
-apps/alpaca/src/gui/engine/session.rs

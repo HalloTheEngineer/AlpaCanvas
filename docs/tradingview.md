@@ -211,5 +211,6 @@ Not included:
 ## Next steps
 
 Public headlines are available in the News view and `alpa news --source
-tradingview`. Private account news still depends on entitlements. The next
-TradingView-side milestones are native news notifications and the scanner.
+tradingview`. Private account news still depends on entitlements. Native news
+notifications and RSS feeds shipped in 0.31.0; the scanner is the next
+TradingView-side milestone.

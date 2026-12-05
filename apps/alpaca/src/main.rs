@@ -20,6 +20,7 @@ enum NewsSourceArg {
     Alpaca,
     #[value(alias = "tradingview", alias = "tv")]
     TradingView,
+    Rss,
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -205,6 +206,9 @@ enum Command {
         source: NewsSourceArg,
         #[arg(long, default_value_t = 30)]
         limit: u32,
+        /// RSS or Atom feed URL; repeatable, otherwise configured feeds are used
+        #[arg(long = "feed")]
+        feeds: Vec<String>,
     },
 
     /// Check read-only access end to end
@@ -458,17 +462,21 @@ async fn run(cli: Cli) -> Result<(), Error> {
             symbol,
             source,
             limit,
+            feeds,
         } => {
-            let (alpaca, tradingview) = match source {
-                NewsSourceArg::All => (true, true),
-                NewsSourceArg::Alpaca => (true, false),
-                NewsSourceArg::TradingView => (false, true),
+            let (alpaca, tradingview, rss) = match source {
+                NewsSourceArg::All => (true, true, true),
+                NewsSourceArg::Alpaca => (true, false, false),
+                NewsSourceArg::TradingView => (false, true, false),
+                NewsSourceArg::Rss => (false, false, true),
             };
             commands::news(
                 &options,
                 symbol.as_deref(),
                 alpaca,
                 tradingview,
+                rss,
+                &feeds,
                 limit,
                 json,
             )

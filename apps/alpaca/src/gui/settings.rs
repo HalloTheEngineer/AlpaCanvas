@@ -395,6 +395,23 @@ pub(crate) fn open_settings(
 
     body.append(&theme_settings::appearance(parent, &dialog, state, options));
 
+    body.append(&section_label("NEWS"));
+    let news_settings = Button::with_label("Feeds and notifications…");
+    news_settings.set_valign(gtk4::Align::Center);
+    {
+        let parent = parent.clone();
+        let st = state.clone();
+        let opts = options.clone();
+        news_settings.connect_clicked(move |_| {
+            super::news_settings::open(&parent, &st, &opts);
+        });
+    }
+    body.append(&settings_row(
+        "News",
+        "RSS/Atom feeds, background refresh, and opt-in desktop notifications.",
+        &news_settings,
+    ));
+
     body.append(&section_label("CACHE"));
     let cache = alpa_client::BarsCache::discover();
     let cache_summary = Label::new(Some(&cache_stats_text(&cache)));

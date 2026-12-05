@@ -1,4 +1,7 @@
 //! Engine session orchestration and command loop.
+//!
+//! The large tick and command blocks are included from session/*.rs so each
+//! file stays under the repository line limit while sharing this scope.
 
 use super::account::{refresh_account, serve_benchmark, serve_equity};
 use super::bars::{
@@ -43,6 +46,7 @@ pub(super) async fn session(
     initial_account_refresh_secs: u64,
     initial_quote_refresh_secs: u64,
     initial_chart_extended: bool,
+    initial_news: crate::gui::news::NewsPrefs,
     network: &NetworkTap,
 ) -> Outcome {
     let mut symbol = initial_symbol;
@@ -63,6 +67,11 @@ pub(super) async fn session(
     let mut refresh_secs = initial_refresh_secs;
     let mut account_refresh_secs = initial_account_refresh_secs;
     let mut quote_refresh_secs = initial_quote_refresh_secs;
+    let mut news_prefs = initial_news.normalize();
+    let feed_client = reqwest::Client::new();
+    let mut feed_etags = HashMap::new();
+    let mut last_news = Instant::now() - Duration::from_secs(news_prefs.poll_secs);
+    let mut last_news_articles: Vec<alpa_domain::NewsArticle> = Vec::new();
     let mut cache: HashMap<(String, Timeframe, Feed), CachedSeries> = HashMap::new();
     let disk_cache = BarsCache::discover();
     let mut quotes = QuoteCache::default();
@@ -285,865 +294,92 @@ pub(super) async fn session(
 
     loop {
         tokio::select! {
-            _ = ticker.tick() => {
-                if streams.is_finished() {
-                    restart_streams(
-                        &mut streams,
-                        client,
-                        source,
-                        &symbol,
-                        symbol_ok,
-                        watchlist.as_slice(),
-                        &position_symbols,
-                        feed,
-                        updates,
-                    );
-                }
-
-                tv_live.apply(
-                    updates,
-                    Some(TvChartRequest {
-            symbol: symbol.clone(),
-            timeframe,
-            extended: chart_extended,
-        }),
-                    &quote_symbols(&symbol, watchlist),
-                    source == MarketDataSource::TradingView,
-                );
-
-                if tv.take_session_lost() {
-                    let _ = crate::tv_session::clear(options);
-                    let _ = updates
-                        .send(Update::TradingViewAccount { account: None })
-                        .await;
-                }
-
-                if !active {
-                    continue;
-                }
-
-                if last_account.elapsed()
-                    >= account_interval(market_open, account_refresh_secs)
-                {
-                    let before = position_symbols.clone();
-                    if refresh_account(
-                        client,
-                        updates,
-                        &mut snapshot,
-                        &mut account_id,
-                        &mut market_open,
-                        &mut position_symbols,
-                    )
-                    .await
-                        == Step::Retry
-                    {
-                        return Outcome::Retry;
-                    }
-                    if before != position_symbols {
-                        restart_streams(
-                            &mut streams,
-                            client,
-                            source,
-                            &symbol,
-                            symbol_ok,
-                            watchlist.as_slice(),
-                            &position_symbols,
-                            feed,
-                            updates,
-                        );
-                    }
-                    last_account = Instant::now();
-                }
-
-                let session_live = market_open || extended_hours_active(Utc::now());
-                let selected_live = session_live || Market::from_symbol(&symbol).is_crypto();
-                // Live bars keep the TradingView chart current; the periodic
-                // fetch is a slower reconciliation pass.
-                let chart_every = if source == MarketDataSource::TradingView {
-                    full_bars_interval(selected_live)
-                } else {
-                    refresh_interval(selected_live, refresh_secs)
-                };
-                if last_refresh.elapsed() >= chart_every {
-                    let key = (symbol.clone(), timeframe, feed);
-                    let full = cache
-                        .get(&key)
-                        .map(|series| series.full_at.elapsed() >= full_bars_interval(selected_live))
-                        .unwrap_or(true);
-                    let was_ok = symbol_ok;
-                    {
-                        let mut market = MarketRefresh {
-                            source,
-                            tv: &mut tv,
-                        };
-                        if refresh_bars(
-                            &mut market,
-                            client,
-                            updates,
-                            RefreshTarget { symbol: &symbol, timeframe, feed },
-                            &mut cache,
-                            full,
-                            &disk_cache,
-                            &mut symbol_ok,
-                            &mut invalid_symbols,
-                        )
-                        .await
-                            == Step::Retry
-                        {
-                            return Outcome::Retry;
-                        }
-                    }
-                    if was_ok != symbol_ok {
-                        restart_streams(
-                            &mut streams,
-                            client,
-                            source,
-                            &symbol,
-                            symbol_ok,
-                            watchlist.as_slice(),
-                            &position_symbols,
-                            feed,
-                            updates,
-                        );
-                    }
-                    last_refresh = Instant::now();
-                }
-
-                let quotes_live = session_live || any_crypto(&symbol, watchlist);
-                // TradingView quotes stream over the live socket; keep polling
-                // only for Alpaca, plus the one-shot refreshes on selection and
-                // watchlist changes.
-                if source == MarketDataSource::Alpaca
-                    && last_quotes.elapsed() >= quote_interval(quotes_live, quote_refresh_secs)
-                {
-                    let mut market = MarketRefresh {
-                        source,
-                        tv: &mut tv,
-                    };
-                    refresh_market_quotes(
-                        &mut market,
-                        client,
-                        updates,
-                        &mut quotes,
-                        watchlist.as_slice(),
-                        feed,
-                        market_open,
-                        &invalid_symbols,
-                    )
-                    .await;
-                    last_quotes = Instant::now();
-                }
-
-                if equity_visible
-                    && last_equity.elapsed() >= equity_interval(market_open, refresh_secs)
-                {
-                    if serve_equity(
-                        client,
-                        updates,
-                        equity_range, equity_reporting,
-                        market_open,
-                        refresh_secs,
-                        false,
-                        &mut equity_memory,
-                        &equity_cache,
-                        &mut account_id,
-                    )
-                    .await
-                        == Step::Retry
-                    {
-                        return Outcome::Retry;
-                    }
-                    last_equity = Instant::now();
-                }
-
-                if equity_visible
-                    && benchmark_visible
-                    && last_benchmark.elapsed() >= equity_interval(market_open, refresh_secs)
-                {
-                    if serve_benchmark(
-                        client,
-                        updates,
-                        equity_range,
-                        equity_reporting,
-                        market_open,
-                        refresh_secs,
-                        false,
-                        &equity_memory,
-                        &mut benchmark_memory,
-                        feed,
-                    )
-                    .await
-                        == Step::Retry
-                    {
-                        return Outcome::Retry;
-                    }
-                    last_benchmark = Instant::now();
-                }
-            }
-            command = commands.recv() => {
-                match command {
-                    Ok(Command::Select { symbol: next_symbol, timeframe: next_timeframe }) => {
-                        if next_symbol != symbol {
-                            streams.abort();
-                        }
-                        symbol = next_symbol;
-                        timeframe = next_timeframe;
-                        let _ = updates
-                            .send(Update::Loading {
-                                symbol: symbol.clone(),
-                                timeframe,
-                            })
-                            .await;
-
-                        let known_invalid = invalid_symbols
-                            .get(&symbol)
-                            .is_some_and(|at| at.elapsed() < Duration::from_secs(INVALID_SYMBOL_SECS));
-                        let known_asset = known_assets
-                            .as_ref()
-                            .is_none_or(|symbols| symbols.contains(&symbol));
-                        if source == MarketDataSource::Alpaca && (known_invalid || !known_asset) {
-                            symbol_ok = false;
-                            send_symbol_not_found(updates, &symbol).await;
-                            restart_streams(
-                                &mut streams,
-                                client,
-                                source,
-                                &symbol,
-                                false,
-                                watchlist.as_slice(),
-                                &position_symbols,
-                                feed,
-                                updates,
-                            );
-                            continue;
-                        }
-                        symbol_ok = true;
-
-                        let selected_live =
-                            market_open || Market::from_symbol(&symbol).is_crypto();
-                        let key = (symbol.clone(), timeframe, feed);
-                        let mut served = false;
-                        if source == MarketDataSource::Alpaca {
-                            let memory = cache
-                                .get(&key)
-                                .filter(|series| {
-                                    series.updated_at.elapsed()
-                                        <= cache_ttl(timeframe, selected_live)
-                                })
-                                .map(|series| series.bars.clone());
-                            if let Some(bars) = memory {
+        _ = ticker.tick() => include!("session/tick.rs"),
+                    command = commands.recv() => {
+                        match command {
+                            Ok(Command::Select { symbol: next_symbol, timeframe: next_timeframe }) => {
+                                if next_symbol != symbol {
+                                    streams.abort();
+                                }
+                                symbol = next_symbol;
+                                timeframe = next_timeframe;
                                 let _ = updates
-                                    .send(Update::Bars {
+                                    .send(Update::Loading {
                                         symbol: symbol.clone(),
                                         timeframe,
-                                        bars,
-                                        at: Utc::now(),
-                                        cached: true,
                                     })
                                     .await;
-                                served = true;
-                            } else {
-                                let bar_key =
-                                    BarKey::new(&symbol, timeframe, feed, Adjustment::All);
-                                if let Some((series, fetched_at, fresh)) =
-                                    load_disk_series(&disk_cache, &bar_key, selected_live)
-                                {
-                                    let bars = series.bars.clone();
-                                    cache.insert(key.clone(), series);
-                                    let _ = updates
-                                        .send(Update::Bars {
-                                            symbol: symbol.clone(),
-                                            timeframe,
-                                            bars,
-                                            at: fetched_at,
-                                            cached: true,
+
+                                let known_invalid = invalid_symbols
+                                    .get(&symbol)
+                                    .is_some_and(|at| at.elapsed() < Duration::from_secs(INVALID_SYMBOL_SECS));
+                                let known_asset = known_assets
+                                    .as_ref()
+                                    .is_none_or(|symbols| symbols.contains(&symbol));
+                                if source == MarketDataSource::Alpaca && (known_invalid || !known_asset) {
+                                    symbol_ok = false;
+                                    send_symbol_not_found(updates, &symbol).await;
+                                    restart_streams(
+                                        &mut streams,
+                                        client,
+                                        source,
+                                        &symbol,
+                                        false,
+                                        watchlist.as_slice(),
+                                        &position_symbols,
+                                        feed,
+                                        updates,
+                                    );
+                                    continue;
+                                }
+                                symbol_ok = true;
+
+                                let selected_live =
+                                    market_open || Market::from_symbol(&symbol).is_crypto();
+                                let key = (symbol.clone(), timeframe, feed);
+                                let mut served = false;
+                                if source == MarketDataSource::Alpaca {
+                                    let memory = cache
+                                        .get(&key)
+                                        .filter(|series| {
+                                            series.updated_at.elapsed()
+                                                <= cache_ttl(timeframe, selected_live)
                                         })
-                                        .await;
-                                    served = fresh;
+                                        .map(|series| series.bars.clone());
+                                    if let Some(bars) = memory {
+                                        let _ = updates
+                                            .send(Update::Bars {
+                                                symbol: symbol.clone(),
+                                                timeframe,
+                                                bars,
+                                                at: Utc::now(),
+                                                cached: true,
+                                            })
+                                            .await;
+                                        served = true;
+                                    } else {
+                                        let bar_key =
+                                            BarKey::new(&symbol, timeframe, feed, Adjustment::All);
+                                        if let Some((series, fetched_at, fresh)) =
+                                            load_disk_series(&disk_cache, &bar_key, selected_live)
+                                        {
+                                            let bars = series.bars.clone();
+                                            cache.insert(key.clone(), series);
+                                            let _ = updates
+                                                .send(Update::Bars {
+                                                    symbol: symbol.clone(),
+                                                    timeframe,
+                                                    bars,
+                                                    at: fetched_at,
+                                                    cached: true,
+                                                })
+                                                .await;
+                                            served = fresh;
+                                        }
+                                    }
                                 }
-                            }
-                        }
 
-                        if !served {
-                            let mut market = MarketRefresh {
-                                source,
-                                tv: &mut tv,
-                            };
-                            if refresh_bars(
-                                &mut market,
-                                client,
-                                updates,
-                                RefreshTarget { symbol: &symbol, timeframe, feed },
-                                &mut cache,
-                                true,
-                                &disk_cache,
-                                &mut symbol_ok,
-                                &mut invalid_symbols,
-                            )
-                            .await
-                                == Step::Retry
-                            {
-                                return Outcome::Retry;
-                            }
-                            last_refresh = Instant::now();
-                        }
-
-                        restart_streams(
-                            &mut streams,
-                            client,
-                            source,
-                            &symbol,
-                            symbol_ok,
-                            watchlist.as_slice(),
-                            &position_symbols,
-                            feed,
-                            updates,
-                        );
-                        tv_live.apply(
-                            updates,
-                            Some(TvChartRequest {
-            symbol: symbol.clone(),
-            timeframe,
-            extended: chart_extended,
-        }),
-                            &quote_symbols(&symbol, watchlist),
-                            source == MarketDataSource::TradingView,
-                        );
-                    }
-                    Ok(Command::SetChartExtended { extended }) => {
-                        if extended != chart_extended {
-                            chart_extended = extended;
-                            tv.set_extended(extended);
-                            if source == MarketDataSource::TradingView {
-                                cache.clear();
-                                let _ = updates
-                                    .send(Update::Loading {
-                                        symbol: symbol.clone(),
-                                        timeframe,
-                                    })
-                                    .await;
-                                let mut market = MarketRefresh {
-                                    source,
-                                    tv: &mut tv,
-                                };
-                                if refresh_bars(
-                                    &mut market,
-                                    client,
-                                    updates,
-                                    RefreshTarget {
-                                        symbol: &symbol,
-                                        timeframe,
-                                        feed,
-                                    },
-                                    &mut cache,
-                                    true,
-                                    &disk_cache,
-                                    &mut symbol_ok,
-                                    &mut invalid_symbols,
-                                )
-                                .await
-                                    == Step::Retry
-                                {
-                                    return Outcome::Retry;
-                                }
-                                last_refresh = Instant::now();
-                            }
-                        }
-                    }
-                    Ok(Command::ReloadTradingViewSession { session }) => {
-                        tv.set_session(session.clone());
-                        tv_live.set_session(session);
-                        tv_live.stop();
-                        if source == MarketDataSource::TradingView {
-                            cache.clear();
-                            quotes.reset(feed);
-                            let _ = updates
-                                .send(Update::Loading {
-                                    symbol: symbol.clone(),
-                                    timeframe,
-                                })
-                                .await;
-                            {
-                                let mut market = MarketRefresh {
-                                    source,
-                                    tv: &mut tv,
-                                };
-                                if refresh_bars(
-                                    &mut market,
-                                    client,
-                                    updates,
-                                    RefreshTarget {
-                                        symbol: &symbol,
-                                        timeframe,
-                                        feed,
-                                    },
-                                    &mut cache,
-                                    true,
-                                    &disk_cache,
-                                    &mut symbol_ok,
-                                    &mut invalid_symbols,
-                                )
-                                .await
-                                    == Step::Retry
-                                {
-                                    return Outcome::Retry;
-                                }
-                            }
-                            {
-                                let mut market = MarketRefresh {
-                                    source,
-                                    tv: &mut tv,
-                                };
-                                refresh_market_quotes(
-                                    &mut market,
-                                    client,
-                                    updates,
-                                    &mut quotes,
-                                    watchlist.as_slice(),
-                                    feed,
-                                    market_open,
-                                    &invalid_symbols,
-                                )
-                                .await;
-                            }
-                            last_refresh = Instant::now();
-                            last_quotes = Instant::now();
-                        }
-                    }
-                    Ok(Command::Refresh) => {
-                        let was_ok = symbol_ok;
-                        {
-                            let mut market = MarketRefresh {
-                                source,
-                                tv: &mut tv,
-                            };
-                            if refresh_bars(
-                                &mut market,
-                                client,
-                                updates,
-                                RefreshTarget { symbol: &symbol, timeframe, feed },
-                                &mut cache,
-                                true,
-                                &disk_cache,
-                                &mut symbol_ok,
-                                &mut invalid_symbols,
-                            )
-                            .await
-                                == Step::Retry
-                            {
-                                return Outcome::Retry;
-                            }
-                        }
-                        let positions_before = position_symbols.clone();
-                        if refresh_account(
-                            client,
-                            updates,
-                            &mut snapshot,
-                            &mut account_id,
-                            &mut market_open,
-                            &mut position_symbols,
-                        )
-                        .await
-                            == Step::Retry
-                        {
-                            return Outcome::Retry;
-                        }
-                        last_account = Instant::now();
-                        if was_ok != symbol_ok || positions_before != position_symbols {
-                            restart_streams(
-                                &mut streams,
-                                client,
-                                source,
-                                &symbol,
-                                symbol_ok,
-                                watchlist.as_slice(),
-                                &position_symbols,
-                                feed,
-                                updates,
-                            );
-                        }
-                        {
-                            let mut market = MarketRefresh {
-                                source,
-                                tv: &mut tv,
-                            };
-                            refresh_market_quotes(
-                                &mut market,
-                                client,
-                                updates,
-                                &mut quotes,
-                                watchlist.as_slice(),
-                                feed,
-                                market_open,
-                                &invalid_symbols,
-                            )
-                            .await;
-                        }
-                        if equity_visible
-                            && serve_equity(
-                                client,
-                                updates,
-                                equity_range, equity_reporting,
-                                market_open,
-                                refresh_secs,
-                                true,
-                                &mut equity_memory,
-                                &equity_cache,
-                                &mut account_id,
-                            )
-                            .await
-                                == Step::Retry
-                        {
-                            return Outcome::Retry;
-                        }
-                        if equity_visible
-                            && benchmark_visible
-                            && serve_benchmark(
-                                client,
-                                updates,
-                                equity_range,
-                                equity_reporting,
-                                market_open,
-                                refresh_secs,
-                                true,
-                                &equity_memory,
-                                &mut benchmark_memory,
-                                feed,
-                            )
-                            .await
-                                == Step::Retry
-                        {
-                            return Outcome::Retry;
-                        }
-                        last_refresh = Instant::now();
-                        last_quotes = Instant::now();
-                        last_equity = Instant::now();
-                        last_benchmark = Instant::now();
-                    }
-                    Ok(Command::SetWatchlist { symbols }) => {
-                        let mut next = symbols
-                            .into_iter()
-                            .map(|value| value.trim().to_ascii_uppercase())
-                            .filter(|value| !value.is_empty())
-                            .collect::<Vec<_>>();
-                        next.sort();
-                        next.dedup();
-                        if next != *watchlist {
-                            *watchlist = next;
-                            restart_streams(
-                                &mut streams,
-                                client,
-                                source,
-                                &symbol,
-                                symbol_ok,
-                                watchlist.as_slice(),
-                                &position_symbols,
-                                feed,
-                                updates,
-                            );
-                            let mut market = MarketRefresh {
-                                source,
-                                tv: &mut tv,
-                            };
-                            refresh_market_quotes(
-                                &mut market,
-                                client,
-                                updates,
-                                &mut quotes,
-                                watchlist.as_slice(),
-                                feed,
-                                market_open,
-                                &invalid_symbols,
-                            )
-                            .await;
-                            last_quotes = Instant::now();
-                        }
-                    }
-                    Ok(Command::RefreshQuotes) => {
-                        let mut market = MarketRefresh {
-                            source,
-                            tv: &mut tv,
-                        };
-                        refresh_market_quotes(
-                            &mut market,
-                            client,
-                            updates,
-                            &mut quotes,
-                            watchlist.as_slice(),
-                            feed,
-                            market_open,
-                            &invalid_symbols,
-                        )
-                        .await;
-                        last_quotes = Instant::now();
-                        tv_live.apply(
-                            updates,
-                            Some(TvChartRequest {
-            symbol: symbol.clone(),
-            timeframe,
-            extended: chart_extended,
-        }),
-                            &quote_symbols(&symbol, watchlist),
-                            source == MarketDataSource::TradingView,
-                        );
-                    }
-                    Ok(Command::RefreshNews { symbols }) => {
-                        news::refresh(client, &mut tv, updates, network, &symbols).await;
-                    }
-                    Ok(Command::SetActive(next)) => {
-                        if next && !active {
-                            let selected_live =
-                                market_open || Market::from_symbol(&symbol).is_crypto();
-                            let key = (symbol.clone(), timeframe, feed);
-                            let full = cache
-                                .get(&key)
-                                .map(|series| {
-                                    series.full_at.elapsed()
-                                        >= full_bars_interval(selected_live)
-                                })
-                                .unwrap_or(true);
-                            let was_ok = symbol_ok;
-                            {
-                                let mut market = MarketRefresh {
-                                    source,
-                                    tv: &mut tv,
-                                };
-                                if refresh_bars(
-                                    &mut market,
-                                    client,
-                                    updates,
-                                    RefreshTarget { symbol: &symbol, timeframe, feed },
-                                    &mut cache,
-                                    full,
-                                    &disk_cache,
-                                    &mut symbol_ok,
-                                    &mut invalid_symbols,
-                                )
-                                .await
-                                    == Step::Retry
-                                {
-                                    return Outcome::Retry;
-                                }
-                            }
-                            let positions_before = position_symbols.clone();
-                            if refresh_account(
-                                client,
-                                updates,
-                                &mut snapshot,
-                                &mut account_id,
-                                &mut market_open,
-                                &mut position_symbols,
-                            )
-                            .await
-                                == Step::Retry
-                            {
-                                return Outcome::Retry;
-                            }
-                            last_account = Instant::now();
-                            if was_ok != symbol_ok || positions_before != position_symbols {
-                                restart_streams(
-                                    &mut streams,
-                                    client,
-                                    source,
-                                    &symbol,
-                                    symbol_ok,
-                                    watchlist.as_slice(),
-                                    &position_symbols,
-                                    feed,
-                                    updates,
-                                );
-                            }
-                            {
-                                let mut market = MarketRefresh {
-                                    source,
-                                    tv: &mut tv,
-                                };
-                                refresh_market_quotes(
-                                    &mut market,
-                                    client,
-                                    updates,
-                                    &mut quotes,
-                                    watchlist.as_slice(),
-                                    feed,
-                                    market_open,
-                                    &invalid_symbols,
-                                )
-                                .await;
-                            }
-                            if equity_visible
-                                && serve_equity(
-                                    client,
-                                    updates,
-                                    equity_range, equity_reporting,
-                                    market_open,
-                                    refresh_secs,
-                                    false,
-                                    &mut equity_memory,
-                                    &equity_cache,
-                                    &mut account_id,
-                                )
-                                .await
-                                    == Step::Retry
-                            {
-                                return Outcome::Retry;
-                            }
-                            if equity_visible
-                                && benchmark_visible
-                                && serve_benchmark(
-                                    client,
-                                    updates,
-                                    equity_range,
-                                    equity_reporting,
-                                    market_open,
-                                    refresh_secs,
-                                    false,
-                                    &equity_memory,
-                                    &mut benchmark_memory,
-                                    feed,
-                                )
-                                .await
-                                    == Step::Retry
-                            {
-                                return Outcome::Retry;
-                            }
-                            last_refresh = Instant::now();
-                            last_quotes = Instant::now();
-                            last_equity = Instant::now();
-                            last_benchmark = Instant::now();
-                        }
-                        active = next;
-                    }
-                    Ok(Command::SetSettings {
-                        feed: next_feed,
-                        market_data: next_source,
-                        refresh_secs: next_refresh_secs,
-                        account_refresh_secs: next_account_secs,
-                        quote_refresh_secs: next_quote_secs,
-                    }) => {
-                        let next_feed = match next_feed {
-                            Feed::Sip => Feed::Sip,
-                            _ => Feed::Iex,
-                        };
-                        let next_refresh_secs = next_refresh_secs.max(10);
-                        let next_account_secs = next_account_secs.max(5);
-                        let next_quote_secs = next_quote_secs.max(5);
-                        if next_source != source {
-                            source = next_source;
-                            cache.clear();
-                            quotes.reset(feed);
-                            benchmark_memory.clear();
-                            streams.abort();
-                            tv.reset();
-                            tv_live.stop();
-                            let _ = updates
-                                .send(Update::Settings {
-                                    feed,
-                                    market_data: source,
-                                })
-                                .await;
-                            let _ = updates
-                                .send(Update::Loading {
-                                    symbol: symbol.clone(),
-                                    timeframe,
-                                })
-                                .await;
-                            {
-                                let mut market = MarketRefresh {
-                                    source,
-                                    tv: &mut tv,
-                                };
-                                if refresh_bars(
-                                    &mut market,
-                                    client,
-                                    updates,
-                                    RefreshTarget {
-                                        symbol: &symbol,
-                                        timeframe,
-                                        feed,
-                                    },
-                                    &mut cache,
-                                    true,
-                                    &disk_cache,
-                                    &mut symbol_ok,
-                                    &mut invalid_symbols,
-                                )
-                                .await
-                                    == Step::Retry
-                                {
-                                    return Outcome::Retry;
-                                }
-                            }
-                            restart_streams(
-                                &mut streams,
-                                client,
-                                source,
-                                &symbol,
-                                symbol_ok,
-                                watchlist.as_slice(),
-                                &position_symbols,
-                                feed,
-                                updates,
-                            );
-                            {
-                                let mut market = MarketRefresh {
-                                    source,
-                                    tv: &mut tv,
-                                };
-                                refresh_market_quotes(
-                                    &mut market,
-                                    client,
-                                    updates,
-                                    &mut quotes,
-                                    watchlist.as_slice(),
-                                    feed,
-                                    market_open,
-                                    &invalid_symbols,
-                                )
-                                .await;
-                            }
-                            if equity_visible
-                                && benchmark_visible
-                                && serve_benchmark(
-                                    client,
-                                    updates,
-                                    equity_range,
-                                    equity_reporting,
-                                    market_open,
-                                    refresh_secs,
-                                    true,
-                                    &equity_memory,
-                                    &mut benchmark_memory,
-                                    feed,
-                                )
-                                .await
-                                    == Step::Retry
-                            {
-                                return Outcome::Retry;
-                            }
-                            last_refresh = Instant::now();
-                            last_quotes = Instant::now();
-                            last_benchmark = Instant::now();
-                        }
-                        if next_feed != feed {
-                            feed = next_feed;
-                            benchmark_memory.clear();
-                            if source == MarketDataSource::Alpaca {
-                                cache.clear();
-                                quotes.reset(feed);
-                                streams.abort();
-                                let _ = updates
-                                    .send(Update::Settings {
-                                        feed,
-                                        market_data: source,
-                                    })
-                                    .await;
-                                let _ = updates
-                                    .send(Update::Loading {
-                                        symbol: symbol.clone(),
-                                        timeframe,
-                                    })
-                                    .await;
-                                {
+                                if !served {
                                     let mut market = MarketRefresh {
                                         source,
                                         tv: &mut tv,
@@ -1152,11 +388,7 @@ pub(super) async fn session(
                                         &mut market,
                                         client,
                                         updates,
-                                        RefreshTarget {
-                                            symbol: &symbol,
-                                            timeframe,
-                                            feed,
-                                        },
+                                        RefreshTarget { symbol: &symbol, timeframe, feed },
                                         &mut cache,
                                         true,
                                         &disk_cache,
@@ -1168,7 +400,9 @@ pub(super) async fn session(
                                     {
                                         return Outcome::Retry;
                                     }
+                                    last_refresh = Instant::now();
                                 }
+
                                 restart_streams(
                                     &mut streams,
                                     client,
@@ -1180,7 +414,139 @@ pub(super) async fn session(
                                     feed,
                                     updates,
                                 );
-                                {
+                                tv_live.apply(
+                                    updates,
+                                    Some(TvChartRequest {
+                    symbol: symbol.clone(),
+                    timeframe,
+                    extended: chart_extended,
+                }),
+                                    &quote_symbols(&symbol, watchlist),
+                                    source == MarketDataSource::TradingView,
+                                );
+                            }
+                            Ok(Command::SetChartExtended { extended }) => {
+                                if extended != chart_extended {
+                                    chart_extended = extended;
+                                    tv.set_extended(extended);
+                                    if source == MarketDataSource::TradingView {
+                                        cache.clear();
+                                        let _ = updates
+                                            .send(Update::Loading {
+                                                symbol: symbol.clone(),
+                                                timeframe,
+                                            })
+                                            .await;
+                                        let mut market = MarketRefresh {
+                                            source,
+                                            tv: &mut tv,
+                                        };
+                                        if refresh_bars(
+                                            &mut market,
+                                            client,
+                                            updates,
+                                            RefreshTarget {
+                                                symbol: &symbol,
+                                                timeframe,
+                                                feed,
+                                            },
+                                            &mut cache,
+                                            true,
+                                            &disk_cache,
+                                            &mut symbol_ok,
+                                            &mut invalid_symbols,
+                                        )
+                                        .await
+                                            == Step::Retry
+                                        {
+                                            return Outcome::Retry;
+                                        }
+                                        last_refresh = Instant::now();
+                                    }
+                                }
+                            }
+                            Ok(Command::ReloadTradingViewSession { session }) => {
+                                tv.set_session(session.clone());
+                                tv_live.set_session(session);
+                                tv_live.stop();
+                                if source == MarketDataSource::TradingView {
+                                    cache.clear();
+                                    quotes.reset(feed);
+                                    let _ = updates
+                                        .send(Update::Loading {
+                                            symbol: symbol.clone(),
+                                            timeframe,
+                                        })
+                                        .await;
+                                    {
+                                        let mut market = MarketRefresh {
+                                            source,
+                                            tv: &mut tv,
+                                        };
+                                        if refresh_bars(
+                                            &mut market,
+                                            client,
+                                            updates,
+                                            RefreshTarget {
+                                                symbol: &symbol,
+                                                timeframe,
+                                                feed,
+                                            },
+                                            &mut cache,
+                                            true,
+                                            &disk_cache,
+                                            &mut symbol_ok,
+                                            &mut invalid_symbols,
+                                        )
+                                        .await
+                                            == Step::Retry
+                                        {
+                                            return Outcome::Retry;
+                                        }
+                                    }
+                                    {
+                                        let mut market = MarketRefresh {
+                                            source,
+                                            tv: &mut tv,
+                                        };
+                                        refresh_market_quotes(
+                                            &mut market,
+                                            client,
+                                            updates,
+                                            &mut quotes,
+                                            watchlist.as_slice(),
+                                            feed,
+                                            market_open,
+                                            &invalid_symbols,
+                                        )
+                                        .await;
+                                    }
+                                    last_refresh = Instant::now();
+                                    last_quotes = Instant::now();
+                                }
+                            }
+        Ok(Command::Refresh) => include!("session/refresh.rs"),
+                            Ok(Command::SetWatchlist { symbols }) => {
+                                let mut next = symbols
+                                    .into_iter()
+                                    .map(|value| value.trim().to_ascii_uppercase())
+                                    .filter(|value| !value.is_empty())
+                                    .collect::<Vec<_>>();
+                                next.sort();
+                                next.dedup();
+                                if next != *watchlist {
+                                    *watchlist = next;
+                                    restart_streams(
+                                        &mut streams,
+                                        client,
+                                        source,
+                                        &symbol,
+                                        symbol_ok,
+                                        watchlist.as_slice(),
+                                        &position_symbols,
+                                        feed,
+                                        updates,
+                                    );
                                     let mut market = MarketRefresh {
                                         source,
                                         tv: &mut tv,
@@ -1196,106 +562,119 @@ pub(super) async fn session(
                                         &invalid_symbols,
                                     )
                                     .await;
+                                    last_quotes = Instant::now();
                                 }
-                                last_refresh = Instant::now();
+                            }
+                            Ok(Command::RefreshQuotes) => {
+                                let mut market = MarketRefresh {
+                                    source,
+                                    tv: &mut tv,
+                                };
+                                refresh_market_quotes(
+                                    &mut market,
+                                    client,
+                                    updates,
+                                    &mut quotes,
+                                    watchlist.as_slice(),
+                                    feed,
+                                    market_open,
+                                    &invalid_symbols,
+                                )
+                                .await;
                                 last_quotes = Instant::now();
-                            } else {
-                                let _ = updates
-                                    .send(Update::Settings {
-                                        feed,
-                                        market_data: source,
-                                    })
-                                    .await;
-                            }
-                            if equity_visible
-                                && benchmark_visible
-                                && serve_benchmark(
-                                    client,
+                                tv_live.apply(
                                     updates,
-                                    equity_range,
-                                    equity_reporting,
-                                    market_open,
-                                    refresh_secs,
-                                    true,
-                                    &equity_memory,
-                                    &mut benchmark_memory,
-                                    feed,
-                                )
-                                .await
-                                    == Step::Retry
-                            {
-                                return Outcome::Retry;
+                                    Some(TvChartRequest {
+                    symbol: symbol.clone(),
+                    timeframe,
+                    extended: chart_extended,
+                }),
+                                    &quote_symbols(&symbol, watchlist),
+                                    source == MarketDataSource::TradingView,
+                                );
                             }
-                            last_benchmark = Instant::now();
-                        }
-                        if next_refresh_secs != refresh_secs {
-                            refresh_secs = next_refresh_secs;
-                            last_refresh = Instant::now();
-                        }
-                        if next_account_secs != account_refresh_secs {
-                            account_refresh_secs = next_account_secs;
-                            last_account = Instant::now();
-                        }
-                        if next_quote_secs != quote_refresh_secs {
-                            quote_refresh_secs = next_quote_secs;
-                            last_quotes = Instant::now();
-                        }
-                    }
-                    Ok(Command::SetEquityView {
-                        visible,
-                        range,
-                        reporting,
-                        benchmark,
-                    }) => {
-                        equity_visible = visible;
-                        benchmark_visible = benchmark && visible;
-                        if visible {
-                            equity_range = range;
-                            equity_reporting = reporting;
-                            if serve_equity(
-                                client,
-                                updates,
+                            Ok(Command::RefreshNews { symbols }) => {
+                                last_news_articles = news::refresh(
+                                    client,
+                                    &mut tv,
+                                    updates,
+                                    network,
+                                    &feed_client,
+                                    &mut feed_etags,
+                                    &symbols,
+                                    &news_prefs,
+                                    &last_news_articles,
+                                )
+                                .await;
+                            }
+                            Ok(Command::SetNews { prefs }) => {
+                                news_prefs = prefs.normalize();
+                                last_news =
+                                    Instant::now() - Duration::from_secs(news_prefs.poll_secs);
+                            }
+        Ok(Command::SetActive(next)) => include!("session/active.rs"),
+        Ok(Command::SetSettings {
+            feed: next_feed,
+            market_data: next_source,
+            refresh_secs: next_refresh_secs,
+            account_refresh_secs: next_account_secs,
+            quote_refresh_secs: next_quote_secs,
+        }) => include!("session/settings.rs"),
+                            Ok(Command::SetEquityView {
+                                visible,
                                 range,
-                                equity_reporting,
-                                market_open,
-                                refresh_secs,
-                                false,
-                                &mut equity_memory,
-                                &equity_cache,
-                                &mut account_id,
-                            )
-                            .await
-                                == Step::Retry
-                            {
-                                return Outcome::Retry;
+                                reporting,
+                                benchmark,
+                            }) => {
+                                equity_visible = visible;
+                                benchmark_visible = benchmark && visible;
+                                if visible {
+                                    equity_range = range;
+                                    equity_reporting = reporting;
+                                    if serve_equity(
+                                        client,
+                                        updates,
+                                        range,
+                                        equity_reporting,
+                                        market_open,
+                                        refresh_secs,
+                                        false,
+                                        &mut equity_memory,
+                                        &equity_cache,
+                                        &mut account_id,
+                                    )
+                                    .await
+                                        == Step::Retry
+                                    {
+                                        return Outcome::Retry;
+                                    }
+                                    last_equity = Instant::now();
+                                    if benchmark_visible
+                                        && serve_benchmark(
+                                            client,
+                                            updates,
+                                            range,
+                                            reporting,
+                                            market_open,
+                                            refresh_secs,
+                                            false,
+                                            &equity_memory,
+                                            &mut benchmark_memory,
+                                            feed,
+                                        )
+                                        .await
+                                            == Step::Retry
+                                    {
+                                        return Outcome::Retry;
+                                    }
+                                    last_benchmark = Instant::now();
+                                }
                             }
-                            last_equity = Instant::now();
-                            if benchmark_visible
-                                && serve_benchmark(
-                                    client,
-                                    updates,
-                                    range,
-                                    reporting,
-                                    market_open,
-                                    refresh_secs,
-                                    false,
-                                    &equity_memory,
-                                    &mut benchmark_memory,
-                                    feed,
-                                )
-                                .await
-                                    == Step::Retry
-                            {
-                                return Outcome::Retry;
-                            }
-                            last_benchmark = Instant::now();
+                            Ok(Command::Retry) => {}
+                            Ok(Command::Reauthenticate) => return Outcome::Retry,
+                            Ok(Command::Stop) | Err(_) => return Outcome::Stop,
                         }
                     }
-                    Ok(Command::Retry) => {}
-                    Ok(Command::Reauthenticate) => return Outcome::Retry,
-                    Ok(Command::Stop) | Err(_) => return Outcome::Stop,
                 }
-            }
-        }
     }
 }

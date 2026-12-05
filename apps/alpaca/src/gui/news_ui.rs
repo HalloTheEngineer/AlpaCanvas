@@ -38,7 +38,7 @@ pub(crate) fn open(
     body.append(&title);
 
     let detail = Label::new(Some(
-        "Headlines from Alpaca and TradingView. TradingView news is unofficial and may be delayed; Alpaca news depends on the account plan.",
+        "Headlines from Alpaca, TradingView, and your RSS feeds. TradingView news is unofficial and may be delayed; Alpaca news depends on the account plan.",
     ));
     detail.add_css_class("settings-row-detail");
     detail.set_xalign(0.0);
@@ -53,6 +53,7 @@ pub(crate) fn open(
         NewsProviderFilter::All.label(),
         NewsProviderFilter::Alpaca.label(),
         NewsProviderFilter::TradingView.label(),
+        NewsProviderFilter::Rss.label(),
     ]);
     provider.set_valign(gtk4::Align::Center);
     let keyword = Entry::new();
@@ -60,12 +61,23 @@ pub(crate) fn open(
     keyword.set_hexpand(true);
     let refresh = Button::with_label("Refresh");
     let mark_all = Button::with_label("Mark all read");
+    let settings_button = Button::from_icon_name("preferences-system-symbolic");
+    settings_button.set_tooltip_text(Some("Feeds and notifications"));
     controls.append(&scope);
     controls.append(&provider);
     controls.append(&keyword);
     controls.append(&refresh);
     controls.append(&mark_all);
+    controls.append(&settings_button);
     body.append(&controls);
+    {
+        let parent = parent.clone();
+        let st = state.clone();
+        let opts = options.clone();
+        settings_button.connect_clicked(move |_| {
+            super::news_settings::open(&parent, &st, &opts);
+        });
+    }
 
     let status = Label::new(None);
     status.add_css_class("settings-row-detail");
@@ -102,6 +114,7 @@ pub(crate) fn open(
             let provider_value = match provider.selected() {
                 1 => NewsProviderFilter::Alpaca,
                 2 => NewsProviderFilter::TradingView,
+                3 => NewsProviderFilter::Rss,
                 _ => NewsProviderFilter::All,
             };
             let needle = keyword.text().to_string();
@@ -299,6 +312,7 @@ pub(crate) fn open(
             let filter = match provider.selected() {
                 1 => NewsProviderFilter::Alpaca,
                 2 => NewsProviderFilter::TradingView,
+                3 => NewsProviderFilter::Rss,
                 _ => NewsProviderFilter::All,
             };
             {

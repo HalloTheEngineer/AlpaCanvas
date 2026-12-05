@@ -142,6 +142,9 @@ pub enum Command {
     RefreshNews {
         symbols: Vec<String>,
     },
+    SetNews {
+        prefs: crate::gui::news::NewsPrefs,
+    },
     SetActive(bool),
     SetSettings {
         feed: Feed,

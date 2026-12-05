@@ -52,6 +52,7 @@ fn round_trips_watchlist_selection_and_timeframe() {
         &Keybinds::default(),
         "dark",
         &[],
+        &NewsPrefs::default(),
     )
     .unwrap();
 
@@ -111,6 +112,7 @@ fn round_trips_multiple_named_watchlists() {
         &Keybinds::default(),
         "dark",
         &[],
+        &NewsPrefs::default(),
     )
     .unwrap();
     let raw = std::fs::read_to_string(dir.path().join("ui.toml")).unwrap();
@@ -169,6 +171,7 @@ fn round_trips_custom_keybinds() {
         &keybinds,
         "catppuccin-mocha",
         &[],
+        &NewsPrefs::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -223,6 +226,7 @@ fn empty_and_duplicate_list_names_are_dropped() {
         &Keybinds::default(),
         "dark",
         &[],
+        &NewsPrefs::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -267,6 +271,7 @@ fn invalid_and_duplicate_symbols_are_dropped() {
         &Keybinds::default(),
         "dark",
         &[],
+        &NewsPrefs::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -298,6 +303,7 @@ fn legacy_crypto_dash_symbols_are_normalized() {
         &Keybinds::default(),
         "dark",
         &[],
+        &NewsPrefs::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -333,6 +339,7 @@ fn selection_outside_watchlists_is_preserved() {
         &Keybinds::default(),
         "dark",
         &[],
+        &NewsPrefs::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -364,6 +371,7 @@ fn invalid_selection_falls_back_to_first_symbol() {
         &Keybinds::default(),
         "dark",
         &[],
+        &NewsPrefs::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -395,6 +403,7 @@ fn unsupported_timeframe_falls_back_to_default() {
         &Keybinds::default(),
         "dark",
         &[],
+        &NewsPrefs::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -477,6 +486,7 @@ fn state_file_is_owner_only() {
         &Keybinds::default(),
         "dark",
         &[],
+        &NewsPrefs::default(),
     )
     .unwrap();
     let mode = std::fs::metadata(dir.path().join("ui.toml"))
@@ -520,6 +530,7 @@ fn round_trips_indicator_configs_and_skips_invalid_entries() {
         &Keybinds::default(),
         "dark",
         std::slice::from_ref(&indicator),
+        &NewsPrefs::default(),
     )
     .unwrap();
     let state = load(&options);

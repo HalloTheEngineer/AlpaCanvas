@@ -512,7 +512,7 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
             articles,
             errors,
             at,
-        } => news::apply_update(state, articles, errors, at),
+        } => news::apply_update(state, &ui.options, articles, errors, at),
         Update::Snapshot(snapshot) => {
             {
                 let mut state = state.borrow_mut();

@@ -17,6 +17,7 @@ gui = ["dep:gtk4", "dep:pangocairo", "dep:alpa-chart", "dep:alpa-theme", "dep:al
 alpa-client = { path = "../../crates/alpaca" }
 alpa-domain = { path = "../../crates/domain" }
 alpa-tradingview = { workspace = true }
+alpa-feeds = { path = "../../crates/feeds" }
 alpa-chart = { workspace = true, optional = true }
 alpa-theme = { workspace = true, optional = true }
 alpa-indicators = { workspace = true, optional = true }
