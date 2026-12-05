@@ -4,7 +4,7 @@ use super::engine::{DEFAULT_SYMBOL, DEFAULT_TIMEFRAME};
 use super::keybinds::Keybinds;
 use super::news::NewsPrefs;
 use alpa_client::{Paths, ResolveOptions};
-use alpa_domain::{EquityRange, Feed, PortfolioRange, Timeframe};
+use alpa_domain::{EquityRange, Feed, PortfolioRange, SavedScreen, Timeframe, MAX_SAVED_SCREENS};
 use alpa_indicators::IndicatorConfig;
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
@@ -136,6 +136,7 @@ pub struct UiState {
     pub theme: String,
     pub indicators: Vec<IndicatorConfig>,
     pub news: NewsPrefs,
+    pub screens: Vec<SavedScreen>,
 }
 
 impl Default for UiState {
@@ -163,6 +164,7 @@ impl Default for UiState {
             theme: "dark".to_string(),
             indicators: Vec::new(),
             news: NewsPrefs::default(),
+            screens: Vec::new(),
         }
     }
 }
@@ -220,6 +222,8 @@ struct UiFile {
     indicators: Vec<IndicatorConfig>,
     #[serde(default)]
     news: Option<NewsPrefs>,
+    #[serde(default)]
+    screens: Vec<SavedScreen>,
 }
 
 pub fn load(options: &ResolveOptions) -> UiState {
@@ -360,6 +364,7 @@ pub fn load(options: &ResolveOptions) -> UiState {
     if let Some(news) = file.news {
         state.news = news.normalize();
     }
+    state.screens = normalize_screens(file.screens);
     state
 }
 
@@ -386,6 +391,7 @@ pub fn save(
     theme: &str,
     indicators: &[IndicatorConfig],
     news: &NewsPrefs,
+    screens: &[SavedScreen],
 ) -> Result<(), String> {
     let paths = Paths::discover(options.config_dir.clone(), options.env.config_dir.clone());
     paths.ensure().map_err(|error| error.to_string())?;
@@ -463,10 +469,34 @@ pub fn save(
         theme: Some(theme.to_string()),
         indicators: alpa_indicators::normalize(indicators.to_vec()).indicators,
         news: Some(news.clone().normalize()),
+        screens: normalize_screens(screens.to_vec()),
     };
     let body = toml::to_string(&file).map_err(|error| error.to_string())?;
     let path = paths.root().join("ui.toml");
     write_atomic(&path, body.as_bytes()).map_err(|error| error.to_string())
+}
+
+fn normalize_screens(screens: Vec<SavedScreen>) -> Vec<SavedScreen> {
+    let mut output: Vec<SavedScreen> = Vec::new();
+    for screen in screens {
+        let Some(name) = SavedScreen::clean_name(&screen.name) else {
+            continue;
+        };
+        if output
+            .iter()
+            .any(|existing| existing.name.eq_ignore_ascii_case(&name))
+        {
+            continue;
+        }
+        output.push(SavedScreen {
+            name,
+            query: screen.query.normalize(),
+        });
+        if output.len() >= MAX_SAVED_SCREENS {
+            break;
+        }
+    }
+    output
 }
 
 fn load_watchlists(file: &UiFile) -> Vec<Watchlist> {

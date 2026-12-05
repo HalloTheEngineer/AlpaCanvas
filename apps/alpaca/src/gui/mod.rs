@@ -26,6 +26,8 @@ mod news_settings;
 mod news_ui;
 mod performance;
 mod persist;
+mod screener;
+mod screener_ui;
 mod search;
 mod search_tv;
 mod search_ui;
@@ -217,6 +219,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         news_read: news::NewsStore::load(&login_options),
         news_prefs: ui_state.news.clone(),
         news_notifier: news_notify::Notifier::default(),
+        screener: screener::ScreenerState::default(),
+        screens: ui_state.screens.clone(),
         watchlists: ui_state.watchlists.clone(),
         timeframe: initial_timeframe,
         assets,
@@ -320,6 +324,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         refresh_spinner,
         alerts_button,
         news_button,
+        screener_button,
         sign_in,
         settings_button,
         devtools_button,
@@ -440,6 +445,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
             news_ui::open(&parent, &st, &options);
         });
     }
+    screener_ui::wire(&screener_button, &watch_ctx);
     {
         let ctx = watch_ctx.clone();
         add_ticker.connect_clicked(move |_| {

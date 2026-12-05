@@ -16,6 +16,7 @@ thread_local! {
     static SETTINGS: RefCell<Option<gtk4::Window>> = const { RefCell::new(None) };
     static SETTINGS_REFRESH: RefCell<Option<Rc<dyn Fn()>>> = const { RefCell::new(None) };
     static SEARCH: RefCell<Option<gtk4::Entry>> = const { RefCell::new(None) };
+    static SCREENER: RefCell<Option<SearchActivation>> = const { RefCell::new(None) };
 }
 
 struct Handles {
@@ -29,6 +30,10 @@ pub(crate) struct EditorHandle {
     pub set_token: Rc<dyn Fn(Token, Color)>,
     pub save: Rc<dyn Fn(&str)>,
     pub cancel: Rc<dyn Fn()>,
+}
+
+pub(crate) fn register_screener(activation: SearchActivation) {
+    SCREENER.with(|slot| *slot.borrow_mut() = Some(activation));
 }
 
 pub(crate) fn enabled() -> bool {
@@ -94,6 +99,20 @@ pub(crate) fn install(
     });
     simple_action(app, "dev-open-news", || {
         with_handles(|handles| news_ui::open(&handles.window, &handles.state, &handles.options));
+    });
+    simple_action(app, "dev-open-screener", || {
+        with_handles(|handles| {
+            SCREENER.with(|slot| {
+                if let Some(activation) = slot.borrow().clone() {
+                    screener_ui::open(
+                        &handles.window,
+                        &handles.state,
+                        &activation,
+                        &handles.options,
+                    );
+                }
+            });
+        });
     });
     simple_action(app, "dev-open-news-settings", || {
         with_handles(|handles| {

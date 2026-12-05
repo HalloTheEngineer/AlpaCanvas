@@ -143,6 +143,8 @@ pub struct AppState {
     pub news_read: news::NewsStore,
     pub news_prefs: news::NewsPrefs,
     pub news_notifier: news_notify::Notifier,
+    pub screener: screener::ScreenerState,
+    pub screens: Vec<alpa_domain::SavedScreen>,
     pub watchlists: Vec<ui_state::Watchlist>,
     pub timeframe: Timeframe,
     pub assets: Vec<Asset>,

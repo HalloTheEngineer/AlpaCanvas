@@ -13,7 +13,7 @@ pub(crate) struct Cell {
 }
 
 impl Cell {
-    fn new(text: impl Into<String>, width: i32, right: bool) -> Self {
+    pub(crate) fn new(text: impl Into<String>, width: i32, right: bool) -> Self {
         Self {
             text: text.into(),
             width,
@@ -23,7 +23,7 @@ impl Cell {
         }
     }
 
-    fn symbol(text: impl Into<String>, width: i32) -> Self {
+    pub(crate) fn symbol(text: impl Into<String>, width: i32) -> Self {
         let text = text.into();
         Self {
             text: text.clone(),
@@ -34,7 +34,12 @@ impl Cell {
         }
     }
 
-    fn colored(text: impl Into<String>, width: i32, right: bool, color: impl Into<String>) -> Self {
+    pub(crate) fn colored(
+        text: impl Into<String>,
+        width: i32,
+        right: bool,
+        color: impl Into<String>,
+    ) -> Self {
         Self {
             text: text.into(),
             width,

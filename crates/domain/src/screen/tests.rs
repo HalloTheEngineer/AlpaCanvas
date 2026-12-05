@@ -1,0 +1,214 @@
+use super::*;
+
+fn filter(field: ScreenField, op: FilterOp, value: ScreenValue) -> ScreenFilter {
+    ScreenFilter { field, op, value }
+}
+
+#[test]
+fn parses_field_and_operation_aliases() {
+    assert_eq!(
+        ScreenField::parse("market cap"),
+        Some(ScreenField::MarketCap)
+    );
+    assert_eq!(ScreenField::parse("P/E"), Some(ScreenField::Pe));
+    assert_eq!(
+        ScreenField::parse("yield"),
+        Some(ScreenField::DividendYield)
+    );
+    assert_eq!(ScreenField::parse("nope"), None);
+    assert_eq!(FilterOp::parse(">"), Some(FilterOp::Greater));
+    assert_eq!(FilterOp::parse("below"), Some(FilterOp::Less));
+    assert_eq!(FilterOp::parse("range"), Some(FilterOp::Between));
+    assert_eq!(FilterOp::parse("nope"), None);
+}
+
+#[test]
+fn validates_filter_shapes() {
+    assert!(filter(
+        ScreenField::MarketCap,
+        FilterOp::Greater,
+        ScreenValue::number(1e9)
+    )
+    .validate()
+    .is_ok());
+    assert!(filter(
+        ScreenField::Pe,
+        FilterOp::Between,
+        ScreenValue::range(5.0, 25.0)
+    )
+    .validate()
+    .is_ok());
+    assert!(filter(
+        ScreenField::Pe,
+        FilterOp::Between,
+        ScreenValue::range(25.0, 5.0)
+    )
+    .validate()
+    .is_err());
+    assert!(filter(
+        ScreenField::Sector,
+        FilterOp::Equals,
+        ScreenValue::text("Finance")
+    )
+    .validate()
+    .is_ok());
+    assert!(filter(
+        ScreenField::Sector,
+        FilterOp::Greater,
+        ScreenValue::number(1.0)
+    )
+    .validate()
+    .is_err());
+    assert!(filter(
+        ScreenField::Price,
+        FilterOp::Equals,
+        ScreenValue::text("cheap")
+    )
+    .validate()
+    .is_err());
+    assert!(filter(
+        ScreenField::Price,
+        FilterOp::Greater,
+        ScreenValue::number(f64::NAN)
+    )
+    .validate()
+    .is_err());
+}
+
+#[test]
+fn normalizes_bounds_and_drops_bad_filters() {
+    let query = ScreenQuery {
+        filters: vec![
+            filter(
+                ScreenField::MarketCap,
+                FilterOp::Greater,
+                ScreenValue::number(1e9),
+            ),
+            filter(
+                ScreenField::Sector,
+                FilterOp::Greater,
+                ScreenValue::number(1.0),
+            ),
+        ],
+        limit: 9_999,
+        offset: 99_999,
+        ..ScreenQuery::default()
+    }
+    .normalize();
+    assert_eq!(query.filters.len(), 1);
+    assert_eq!(query.limit, MAX_SCREEN_LIMIT);
+    assert_eq!(query.offset, MAX_SCREEN_OFFSET);
+    assert!(query.validate().is_ok());
+}
+
+#[test]
+fn rejects_zero_limit() {
+    let query = ScreenQuery {
+        limit: 0,
+        ..ScreenQuery::default()
+    };
+    assert!(query.validate().is_err());
+}
+
+#[test]
+fn plain_symbols_and_chartability() {
+    let mut row = ScreenRow {
+        symbol: "NASDAQ:AAPL".to_string(),
+        ..ScreenRow::default()
+    };
+    assert_eq!(row.plain_symbol(), "AAPL");
+    assert!(row.chartable());
+    row.symbol = "NYSE:BRK.B".to_string();
+    assert_eq!(row.plain_symbol(), "BRK.B");
+    assert!(row.chartable());
+    row.symbol = "NYSE:BML/PL".to_string();
+    assert!(!row.chartable());
+    row.symbol = "OTC:ABCD".to_string();
+    assert!(row.chartable());
+    row.symbol = String::new();
+    assert!(!row.chartable());
+}
+
+#[test]
+fn saved_screen_names_are_trimmed_and_bounded() {
+    assert_eq!(
+        SavedScreen::clean_name("  Large caps  ").as_deref(),
+        Some("Large caps")
+    );
+    assert_eq!(SavedScreen::clean_name("   "), None);
+    assert_eq!(SavedScreen::clean_name("a\u{0}b"), Some("ab".to_string()));
+    assert_eq!(SavedScreen::clean_name(&"x".repeat(100)).unwrap().len(), 60);
+}
+
+#[test]
+fn parses_human_amounts() {
+    assert_eq!(parse_amount("").unwrap(), None);
+    assert_eq!(parse_amount("10b").unwrap(), Some(10e9));
+    assert_eq!(parse_amount(" 1.5M ").unwrap(), Some(1.5e6));
+    assert_eq!(parse_amount("$1,000").unwrap(), Some(1000.0));
+    assert_eq!(parse_amount("2e9").unwrap(), Some(2e9));
+    assert!(parse_amount("abc").is_err());
+    assert!(parse_amount("-5").is_err());
+}
+
+#[test]
+fn builds_range_and_one_sided_filters() {
+    let input = ScreenInput {
+        min_cap: Some(1e9),
+        max_cap: Some(5e11),
+        min_rsi: Some(20.0),
+        max_rsi: Some(40.0),
+        min_volume: Some(1e6),
+        max_pe: Some(25.0),
+        sector: Some("Finance".to_string()),
+        ..ScreenInput::new()
+    };
+    let query = build_query(&input);
+    assert!(query.validate().is_ok());
+    assert_eq!(query.filters.len(), 5);
+    assert!(query.filters.iter().any(|filter| {
+        filter.field == ScreenField::MarketCap
+            && filter.op == FilterOp::Between
+            && filter.value == ScreenValue::range(1e9, 5e11)
+    }));
+    assert!(query
+        .filters
+        .iter()
+        .any(|filter| filter.field == ScreenField::Rsi && filter.op == FilterOp::Between));
+    assert!(query.filters.iter().any(|filter| {
+        filter.field == ScreenField::Sector && filter.value == ScreenValue::text("Finance")
+    }));
+}
+
+#[test]
+fn swaps_inverted_bounds() {
+    let input = ScreenInput {
+        min_price: Some(50.0),
+        max_price: Some(10.0),
+        ..ScreenInput::new()
+    };
+    let query = build_query(&input);
+    assert!(query.filters.iter().any(|filter| {
+        filter.field == ScreenField::Price && filter.value == ScreenValue::range(10.0, 50.0)
+    }));
+}
+
+#[test]
+fn ignores_the_placeholder_sector() {
+    let input = ScreenInput {
+        sector: Some("Any sector".to_string()),
+        ..ScreenInput::new()
+    };
+    assert!(build_query(&input).filters.is_empty());
+}
+
+#[test]
+fn formats_compact_numbers() {
+    assert_eq!(format_amount(Some(1.5e12)), "1.50T");
+    assert_eq!(format_amount(Some(502.62e9)), "502.62B");
+    assert_eq!(format_amount(Some(34_402_399.0)), "34.40M");
+    assert_eq!(format_amount(None), "—");
+    assert_eq!(format_price(Some(345.876)), "$345.88");
+    assert_eq!(format_percent(Some(-0.28)), "-0.28%");
+    assert_eq!(format_percent(Some(1.2)), "+1.20%");
+}

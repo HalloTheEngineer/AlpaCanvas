@@ -29,6 +29,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.32.0" date="2026-12-05">
+      <description>
+        <p>Add a stock screener with fundamentals and technical filters, saved screens, chart drill-down, and an alpa screen CLI probe.</p>
+      </description>
+    </release>
     <release version="0.31.0" date="2026-12-05">
       <description>
         <p>Add RSS/Atom feeds, background news polling, and opt-in desktop notifications with quiet hours and rate limits.</p>

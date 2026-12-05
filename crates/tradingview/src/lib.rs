@@ -13,6 +13,7 @@ pub mod error;
 pub mod frame;
 mod market;
 mod news;
+mod screen;
 mod stream;
 mod transport;
 mod types;
@@ -25,6 +26,7 @@ pub use auth::{
 pub use error::{Result, TvError};
 pub use market::{search, TvClient, SEARCH_URL};
 pub use news::{headlines, news_symbol, NewsFeed, NEWS_URL};
+pub use screen::{scan, scanner_request, ScanResponse, SCANNER_URL};
 pub use stream::{TvStream, TvStreamEvent, DATA_URL};
 pub use types::{
     decimal_value, normalize_resolution, resolution_for, strip_highlights, Quote, SearchHit,

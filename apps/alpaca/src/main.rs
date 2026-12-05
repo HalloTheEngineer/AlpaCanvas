@@ -211,6 +211,49 @@ enum Command {
         feeds: Vec<String>,
     },
 
+    /// Screen US stocks by price, fundamentals, and technicals
+    Screen {
+        /// Minimum market cap, for example 10B or 1e9
+        #[arg(long)]
+        min_cap: Option<String>,
+        #[arg(long)]
+        max_cap: Option<String>,
+        #[arg(long)]
+        min_price: Option<f64>,
+        #[arg(long)]
+        max_price: Option<f64>,
+        /// Minimum volume, for example 1M
+        #[arg(long)]
+        min_volume: Option<String>,
+        #[arg(long)]
+        min_change: Option<f64>,
+        #[arg(long)]
+        max_change: Option<f64>,
+        #[arg(long)]
+        max_pe: Option<f64>,
+        #[arg(long)]
+        min_yield: Option<f64>,
+        #[arg(long)]
+        min_rsi: Option<f64>,
+        #[arg(long)]
+        max_rsi: Option<f64>,
+        #[arg(long)]
+        sector: Option<String>,
+        /// market_cap, price, change, volume, pe, rsi, dividend_yield, or symbol
+        #[arg(long, default_value = "market_cap")]
+        sort: String,
+        /// asc or desc
+        #[arg(long, default_value = "desc")]
+        order: String,
+        #[arg(long, default_value_t = 50)]
+        limit: usize,
+        #[arg(long, default_value_t = 0)]
+        offset: usize,
+        /// Extra filter as field:op:value, repeatable (for example pe:lt:25)
+        #[arg(long = "filter")]
+        filters: Vec<String>,
+    },
+
     /// Check read-only access end to end
     Verify {
         #[arg(long, default_value = "SPY")]
@@ -413,6 +456,49 @@ async fn run(cli: Cli) -> Result<(), Error> {
             .await
         }
         Command::Clock => commands::clock(&options, json).await,
+        Command::Screen {
+            min_cap,
+            max_cap,
+            min_price,
+            max_price,
+            min_volume,
+            min_change,
+            max_change,
+            max_pe,
+            min_yield,
+            min_rsi,
+            max_rsi,
+            sector,
+            sort,
+            order,
+            limit,
+            offset,
+            filters,
+        } => {
+            commands::screen(
+                commands::ScreenRequest {
+                    min_cap: min_cap.as_deref(),
+                    max_cap: max_cap.as_deref(),
+                    min_price,
+                    max_price,
+                    min_volume: min_volume.as_deref(),
+                    min_change,
+                    max_change,
+                    max_pe,
+                    min_yield,
+                    min_rsi,
+                    max_rsi,
+                    sector: sector.as_deref(),
+                    sort: &sort,
+                    order: &order,
+                    limit,
+                    offset,
+                },
+                &filters,
+                json,
+            )
+            .await
+        }
         Command::Verify {
             symbol,
             feed,

@@ -159,6 +159,9 @@ the supported Alpaca feed and the unofficial TradingView guest source.
 - The top-bar **News** button loads public TradingView headlines through a
   separate REST endpoint. It works with either market-data source and does not
   require an account session; see [`news.md`](news.md) for filters and limits.
+- The top-bar **Screener** button queries TradingView's public scanner for
+  fundamentals and technicals. It needs no sign-in and is labelled as
+  unofficial; see [`screener.md`](screener.md).
 - Settings shows the signed-in TradingView account and plan, or `Guest`, with
   **Sign in**, **Reload**, and **Sign out** buttons. Sign in launches the
   browser login in a subprocess and applies the new session when it returns.
@@ -205,12 +208,12 @@ Included:
 
 Not included:
 
-- Private account news, the scanner/screener, replay, and studies.
+- Private account news, replay, and studies.
 - Any order entry. AlpaCanvas remains read-only.
 
 ## Next steps
 
 Public headlines are available in the News view and `alpa news --source
-tradingview`. Private account news still depends on entitlements. Native news
-notifications and RSS feeds shipped in 0.31.0; the scanner is the next
-TradingView-side milestone.
+tradingview`. The public scanner powers the screener. Private account news
+still depends on entitlements. A local screener provider is the next step so
+TradingView is optional rather than the only scan source.

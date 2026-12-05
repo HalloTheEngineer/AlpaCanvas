@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.32.0 — 2026-12-05
+
+### Added
+
+- A **Stock screener** dialog with market cap, price, volume, change, P/E, dividend yield, RSI, and sector filters, plus sorting and 100-row paging.
+- Saved screens in `ui.toml`: name the current filters and reload them later, up to 20 screens.
+- Click-through from a scan result to the chart.
+- `alpa screen` with first-class filter flags, a generic repeatable `--filter field:op:value`, sorting, paging, and JSON output.
+- A provider-neutral screener model in `alpa-domain` and a TradingView scanner provider in `alpa-tradingview`, with scan traffic in the developer network panel.
+
+### Improved
+
+- Scans are limited to NASDAQ, NYSE, and AMEX, keeping ordinary stocks and ADRs while excluding preferred and depositary shares, funds, and OTC listings.
+- Reader-facing warning states that the scanner is unofficial and may be delayed.
+
+### Notes
+
+- The screener is always available and clearly labelled, unlike the opt-in TradingView chart feed. No credentials are required.
+- The screener is read-only and does not submit orders.
+
 ## 0.31.0 — 2026-12-05
 
 ### Added
