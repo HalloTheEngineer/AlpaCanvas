@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.36.1 — 2026-12-06
+
+### Fixed
+
+- Chart session annotations now follow recurring NYSE holidays. Holiday bars
+  are classified as closed, so shading and PRE/OPEN/POST markers no longer
+  use regular weekday windows on market holidays.
+- Scheduled early closes now end regular trading at 13:00 ET and after-hours
+  at 17:00 ET on July 3, the day after Thanksgiving, and Christmas Eve.
+- Weekend-observed holidays shift to the correct weekday, including the
+  New Year's Day rule that leaves the preceding Friday open.
+
+### Notes
+
+- The calendar covers recurring NYSE holidays and scheduled early closes,
+  including Juneteenth from 2022. Unscheduled closures such as national days
+  of mourning are not represented.
+- Data providers, account handling, and session behavior on normal days are
+  unchanged.
+
 ## 0.36.0 — 2026-12-06
 
 ### Added

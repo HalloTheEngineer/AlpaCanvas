@@ -1,0 +1,163 @@
+//! Recurring NYSE holidays and scheduled early closes.
+
+use chrono::{Datelike, Duration, NaiveDate, Weekday};
+
+/// True on weekdays that are not recurring NYSE holidays.
+pub(crate) fn is_trading_day(date: NaiveDate) -> bool {
+    !matches!(date.weekday(), Weekday::Sat | Weekday::Sun) && !is_holiday(date)
+}
+
+/// True when the regular session closes at 13:00 ET.
+pub(crate) fn is_early_close(date: NaiveDate) -> bool {
+    if !is_trading_day(date) {
+        return false;
+    }
+    let black_friday = thanksgiving(date.year()).map(|day| day + Duration::days(1));
+    (date.month() == 7 && date.day() == 3)
+        || Some(date) == black_friday
+        || (date.month() == 12 && date.day() == 24)
+}
+
+fn is_holiday(date: NaiveDate) -> bool {
+    let year = date.year();
+    let good_friday = easter_sunday(year).and_then(|day| day.checked_sub_signed(Duration::days(2)));
+    fixed_observed(year, 1, 1, false) == Some(date)
+        || nth_weekday(year, 1, Weekday::Mon, 3) == Some(date)
+        || nth_weekday(year, 2, Weekday::Mon, 3) == Some(date)
+        || good_friday == Some(date)
+        || last_weekday(year, 5, Weekday::Mon) == Some(date)
+        || (year >= 2022 && fixed_observed(year, 6, 19, true) == Some(date))
+        || fixed_observed(year, 7, 4, true) == Some(date)
+        || nth_weekday(year, 9, Weekday::Mon, 1) == Some(date)
+        || thanksgiving(year) == Some(date)
+        || fixed_observed(year, 12, 25, true) == Some(date)
+}
+
+fn thanksgiving(year: i32) -> Option<NaiveDate> {
+    nth_weekday(year, 11, Weekday::Thu, 4)
+}
+
+/// A fixed-date holiday, shifted to Friday or Monday for a weekend.
+///
+/// New Year's Day passes `false`: a Saturday January 1 does not close the
+/// preceding Friday.
+fn fixed_observed(year: i32, month: u32, day: u32, saturday_to_friday: bool) -> Option<NaiveDate> {
+    let date = NaiveDate::from_ymd_opt(year, month, day)?;
+    Some(match date.weekday() {
+        Weekday::Sat if saturday_to_friday => date - Duration::days(1),
+        Weekday::Sun => date + Duration::days(1),
+        _ => date,
+    })
+}
+
+fn nth_weekday(year: i32, month: u32, weekday: Weekday, n: u32) -> Option<NaiveDate> {
+    let first = NaiveDate::from_ymd_opt(year, month, 1)?;
+    let offset = (weekday.num_days_from_monday() + 7 - first.weekday().num_days_from_monday()) % 7;
+    NaiveDate::from_ymd_opt(year, month, 1 + offset + (n - 1) * 7)
+}
+
+fn last_weekday(year: i32, month: u32, weekday: Weekday) -> Option<NaiveDate> {
+    let first_next = if month == 12 {
+        NaiveDate::from_ymd_opt(year + 1, 1, 1)?
+    } else {
+        NaiveDate::from_ymd_opt(year, month + 1, 1)?
+    };
+    let last = first_next - Duration::days(1);
+    let offset = (last.weekday().num_days_from_monday() + 7 - weekday.num_days_from_monday()) % 7;
+    Some(last - Duration::days(offset as i64))
+}
+
+/// Gregorian Easter Sunday (Anonymous Gregorian algorithm).
+fn easter_sunday(year: i32) -> Option<NaiveDate> {
+    let a = year % 19;
+    let b = year / 100;
+    let c = year % 100;
+    let d = b / 4;
+    let e = b % 4;
+    let f = (b + 8) / 25;
+    let g = (b - f + 1) / 3;
+    let h = (19 * a + b - d - g + 15) % 30;
+    let i = c / 4;
+    let k = c % 4;
+    let l = (32 + 2 * e + 2 * i - h - k) % 7;
+    let m = (a + 11 * h + 22 * l) / 451;
+    let month = (h + l - 7 * m + 114) / 31;
+    let day = (h + l - 7 * m + 114) % 31 + 1;
+    NaiveDate::from_ymd_opt(year, month as u32, day as u32)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn date(year: i32, month: u32, day: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(year, month, day).unwrap()
+    }
+
+    #[test]
+    fn recurring_holidays_cover_2026() {
+        for day in [
+            date(2026, 1, 1),
+            date(2026, 1, 19),
+            date(2026, 2, 16),
+            date(2026, 4, 3),
+            date(2026, 5, 25),
+            date(2026, 6, 19),
+            date(2026, 7, 3),
+            date(2026, 9, 7),
+            date(2026, 11, 26),
+            date(2026, 12, 25),
+        ] {
+            assert!(!is_trading_day(day), "{day} should be a holiday");
+        }
+        assert!(is_trading_day(date(2026, 7, 2)));
+        assert!(is_trading_day(date(2026, 12, 24)));
+    }
+
+    #[test]
+    fn weekend_holidays_shift_to_weekdays() {
+        assert!(!is_trading_day(date(2020, 7, 3)));
+        assert!(!is_trading_day(date(2021, 7, 5)));
+        assert!(!is_trading_day(date(2021, 12, 24)));
+        assert!(!is_trading_day(date(2022, 6, 20)));
+        assert!(!is_trading_day(date(2022, 12, 26)));
+        assert!(!is_trading_day(date(2023, 1, 2)));
+    }
+
+    #[test]
+    fn new_years_saturday_keeps_friday_open() {
+        assert!(is_trading_day(date(2021, 12, 31)));
+        assert!(!is_trading_day(date(2022, 1, 1)));
+    }
+
+    #[test]
+    fn good_friday_follows_easter() {
+        for day in [
+            date(2023, 4, 7),
+            date(2024, 3, 29),
+            date(2025, 4, 18),
+            date(2026, 4, 3),
+        ] {
+            assert!(!is_trading_day(day), "{day} should be Good Friday");
+        }
+    }
+
+    #[test]
+    fn juneteenth_starts_in_2022() {
+        assert!(is_trading_day(date(2021, 6, 18)));
+        assert!(!is_trading_day(date(2023, 6, 19)));
+        assert!(!is_trading_day(date(2024, 6, 19)));
+    }
+
+    #[test]
+    fn scheduled_early_closes_are_detected() {
+        assert!(is_early_close(date(2024, 7, 3)));
+        assert!(is_early_close(date(2024, 11, 29)));
+        assert!(is_early_close(date(2024, 12, 24)));
+        assert!(is_early_close(date(2025, 11, 28)));
+        assert!(!is_early_close(date(2024, 7, 5)));
+        assert!(!is_early_close(date(2026, 7, 3)));
+        assert!(!is_early_close(date(2021, 12, 24)));
+        assert!(!is_early_close(date(2024, 11, 27)));
+    }
+}

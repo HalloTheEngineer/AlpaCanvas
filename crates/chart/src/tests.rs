@@ -219,6 +219,28 @@ fn layouts_extended_hour_session_bands() {
 }
 
 #[test]
+fn early_close_bars_use_short_sessions() {
+    let bars = vec![
+        bar("2024-11-29T17:00:00Z", 100.0, 101.0, 99.0, 100.5, 10),
+        bar("2024-11-29T18:30:00Z", 100.5, 102.0, 100.0, 101.5, 20),
+        bar("2024-11-29T22:30:00Z", 101.5, 103.0, 101.0, 102.5, 30),
+    ];
+    let layout = layout(&bars, 800.0, 600.0, Timeframe::Min5);
+    assert_eq!(layout.sessions[0], MarketSession::Regular);
+    assert_eq!(layout.sessions[1], MarketSession::AfterHours);
+    assert_eq!(layout.sessions[2], MarketSession::Closed);
+    assert_eq!(layout.session_bands.len(), 2);
+}
+
+#[test]
+fn holiday_bars_have_no_session_bands() {
+    let bars = vec![bar("2026-11-26T15:00:00Z", 100.0, 101.0, 99.0, 100.5, 10)];
+    let layout = layout(&bars, 800.0, 600.0, Timeframe::Min5);
+    assert_eq!(layout.sessions, vec![MarketSession::Closed]);
+    assert!(layout.session_bands.is_empty());
+}
+
+#[test]
 fn session_annotation_can_be_disabled_for_crypto() {
     let bars = vec![bar("2025-05-01T12:00:00Z", 100.0, 101.0, 99.0, 100.5, 10)];
     let layout = layout_with_range_sessions(&bars, 800.0, 600.0, Timeframe::Min5, None, false);

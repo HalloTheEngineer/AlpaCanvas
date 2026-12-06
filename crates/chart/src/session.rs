@@ -1,7 +1,8 @@
 //! US equity market-session classification and chart bands.
 
+use crate::calendar;
 use alpa_domain::{Bar, Timeframe};
-use chrono::{DateTime, Datelike, Timelike, Utc};
+use chrono::{DateTime, NaiveDate, Timelike, Utc};
 use chrono_tz::America::New_York;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,15 +63,26 @@ pub const fn is_intraday(timeframe: Timeframe) -> bool {
 
 pub fn session_at(time: DateTime<Utc>) -> MarketSession {
     let et = time.with_timezone(&New_York);
-    if matches!(et.weekday(), chrono::Weekday::Sat | chrono::Weekday::Sun) {
+    session_on(et.date_naive(), et.hour() as i32 * 60 + et.minute() as i32)
+}
+
+fn session_on(date: NaiveDate, minutes: i32) -> MarketSession {
+    if !calendar::is_trading_day(date) {
         return MarketSession::Closed;
     }
-    let minutes = et.hour() as i32 * 60 + et.minute() as i32;
-    match minutes {
-        240..=569 => MarketSession::PreMarket,
-        570..=959 => MarketSession::Regular,
-        960..=1199 => MarketSession::AfterHours,
-        _ => MarketSession::Closed,
+    let (regular_close, after_hours_close) = if calendar::is_early_close(date) {
+        (13 * 60, 17 * 60)
+    } else {
+        (16 * 60, 20 * 60)
+    };
+    if minutes < 240 || minutes >= after_hours_close {
+        MarketSession::Closed
+    } else if minutes < 570 {
+        MarketSession::PreMarket
+    } else if minutes < regular_close {
+        MarketSession::Regular
+    } else {
+        MarketSession::AfterHours
     }
 }
 
@@ -163,8 +175,12 @@ mod tests {
     use chrono::TimeZone;
 
     fn at(hour: u32, minute: u32) -> DateTime<Utc> {
+        at_on(2026, 12, 1, hour, minute)
+    }
+
+    fn at_on(year: i32, month: u32, day: u32, hour: u32, minute: u32) -> DateTime<Utc> {
         New_York
-            .with_ymd_and_hms(2026, 12, 1, hour, minute, 0)
+            .with_ymd_and_hms(year, month, day, hour, minute, 0)
             .single()
             .unwrap()
             .with_timezone(&Utc)
@@ -190,6 +206,46 @@ mod tests {
             .unwrap()
             .with_timezone(&Utc);
         assert_eq!(session_at(saturday), MarketSession::Closed);
+    }
+
+    #[test]
+    fn holidays_are_closed_all_day() {
+        for (month, day) in [(7, 3), (11, 26), (12, 25)] {
+            for hour in [4, 9, 13, 16, 19] {
+                assert_eq!(
+                    session_at(at_on(2026, month, day, hour, 0)),
+                    MarketSession::Closed
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn early_closes_end_regular_and_after_hours_early() {
+        assert_eq!(
+            session_at(at_on(2024, 11, 29, 9, 29)),
+            MarketSession::PreMarket
+        );
+        assert_eq!(
+            session_at(at_on(2024, 11, 29, 9, 30)),
+            MarketSession::Regular
+        );
+        assert_eq!(
+            session_at(at_on(2024, 11, 29, 12, 59)),
+            MarketSession::Regular
+        );
+        assert_eq!(
+            session_at(at_on(2024, 11, 29, 13, 0)),
+            MarketSession::AfterHours
+        );
+        assert_eq!(
+            session_at(at_on(2024, 11, 29, 16, 59)),
+            MarketSession::AfterHours
+        );
+        assert_eq!(
+            session_at(at_on(2024, 11, 29, 17, 0)),
+            MarketSession::Closed
+        );
     }
 
     #[test]

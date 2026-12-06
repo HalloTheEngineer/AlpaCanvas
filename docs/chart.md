@@ -59,8 +59,9 @@ when no trade arrives.
 - During pre-market or after-hours, if **Ext** is off (or the chart is on 1D),
   a dashed line marks the live quote price using the session color, so the
   current pre/post price is still visible when those bars are hidden.
-- Pre-market (04:00–09:30 ET) and after-hours (16:00–20:00 ET) are shaded and
-  their candles and volume are dimmed.
+- Pre-market (04:00–09:30 ET) and after-hours (16:00–20:00 ET, or
+  13:00–17:00 ET on early-close days) are shaded and their candles and volume
+  are dimmed.
 - Session boundaries and new trading days get separators and labels
   (`PRE`, `OPEN`, `POST`, and the date).
 - Bars remain equally spaced by index, so overnight and weekend gaps stay
@@ -68,8 +69,13 @@ when no trade arrives.
 - Intraday time-grid lines snap to round clock intervals (for example 10:00,
   11:00, or 10:30) rather than an arbitrary number of bars.
 - Ext is enabled by default and persisted in `ui.toml`.
-- Session classification uses New York local time, weekdays, and DST. Holidays
-  and early-close half-days use the same weekday windows for now.
+- Session classification uses New York local time, weekdays, DST, recurring
+  NYSE holidays, and scheduled early closes. On early-close days, regular
+  trading ends at 13:00 ET and after-hours ends at 17:00 ET.
+- The calendar covers recurring NYSE holidays — including Juneteenth from 2022
+  — and the scheduled early closes on July 3, the day after Thanksgiving, and
+  Christmas Eve. Unscheduled closures such as national days of mourning are
+  not represented.
 - Alpaca intraday bars include pre-market and after-hours trades for the IEX
   and SIP feeds, so the toggle filters what is drawn rather than what is
   fetched.

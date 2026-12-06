@@ -5,6 +5,7 @@
 //! unit-testable without a display.
 
 pub mod bars;
+mod calendar;
 pub mod equity;
 pub mod measure;
 pub mod panes;
