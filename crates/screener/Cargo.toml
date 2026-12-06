@@ -1,0 +1,18 @@
+[package]
+name = "alpa-screener"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+alpa-client = { path = "../alpaca" }
+alpa-domain = { path = "../domain" }
+alpa-indicators = { path = "../indicators" }
+chrono.workspace = true
+rust_decimal.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true

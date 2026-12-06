@@ -30,13 +30,14 @@ dependencies = [
 
 [[package]]
 name = "alpa"
-version = "0.32.0"
+version = "0.33.0"
 dependencies = [
  "alpa-chart",
  "alpa-client",
  "alpa-domain",
  "alpa-feeds",
  "alpa-indicators",
+ "alpa-screener",
  "alpa-theme",
  "alpa-tradingview",
  "async-channel",
@@ -60,7 +61,7 @@ dependencies = [
 
 [[package]]
 name = "alpa-chart"
-version = "0.32.0"
+version = "0.33.0"
 dependencies = [
  "alpa-domain",
  "chrono",
@@ -70,7 +71,7 @@ dependencies = [
 
 [[package]]
 name = "alpa-client"
-version = "0.32.0"
+version = "0.33.0"
 dependencies = [
  "alpa-domain",
  "chrono",
@@ -95,7 +96,7 @@ dependencies = [
 
 [[package]]
 name = "alpa-domain"
-version = "0.32.0"
+version = "0.33.0"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -106,7 +107,7 @@ dependencies = [
 
 [[package]]
 name = "alpa-feeds"
-version = "0.32.0"
+version = "0.33.0"
 dependencies = [
  "alpa-domain",
  "chrono",
@@ -122,7 +123,7 @@ dependencies = [
 
 [[package]]
 name = "alpa-indicators"
-version = "0.32.0"
+version = "0.33.0"
 dependencies = [
  "alpa-domain",
  "chrono",
@@ -133,8 +134,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "alpa-screener"
+version = "0.33.0"
+dependencies = [
+ "alpa-client",
+ "alpa-domain",
+ "alpa-indicators",
+ "chrono",
+ "rust_decimal",
+ "thiserror",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "alpa-theme"
-version = "0.32.0"
+version = "0.33.0"
 dependencies = [
  "serde",
  "toml",
@@ -142,7 +157,7 @@ dependencies = [
 
 [[package]]
 name = "alpa-tradingview"
-version = "0.32.0"
+version = "0.33.0"
 dependencies = [
  "alpa-domain",
  "base64 0.22.1",

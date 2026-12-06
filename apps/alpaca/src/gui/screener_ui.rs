@@ -1,12 +1,15 @@
 //! Stock screener dialog.
 
 use super::screener;
+use super::screener_view::{
+    self, apply_bounds, field, header_cells, parse_field, set_entry, SECTORS, SORT_FIELDS,
+};
 use super::search::SearchActivation;
-use super::tables::{table_grid, table_page, Cell};
+use super::tables::{table_grid, table_page};
 use super::*;
 use alpa_domain::{
-    build_query, format_amount, format_number, format_percent, format_price, parse_amount,
-    FilterOp, ScreenField, ScreenInput, ScreenQuery, ScreenSort, ScreenValue,
+    build_query, format_amount, FilterOp, ScreenField, ScreenInput, ScreenProvider, ScreenQuery,
+    ScreenSort, ScreenValue,
 };
 use gtk4::prelude::*;
 use gtk4::{Entry, Expression, StringList};
@@ -15,72 +18,6 @@ const PAGE_SIZE: usize = 100;
 
 thread_local! {
     static OPEN: RefCell<Option<gtk4::Window>> = const { RefCell::new(None) };
-}
-
-const SECTORS: [&str; 21] = [
-    "Any sector",
-    "Commercial Services",
-    "Communications",
-    "Consumer Durables",
-    "Consumer Non-Durables",
-    "Consumer Services",
-    "Distribution Services",
-    "Electronic Technology",
-    "Energy Minerals",
-    "Finance",
-    "Health Services",
-    "Health Technology",
-    "Industrial Services",
-    "Miscellaneous",
-    "Non-Energy Minerals",
-    "Process Industries",
-    "Producer Manufacturing",
-    "Retail Trade",
-    "Technology Services",
-    "Transportation",
-    "Utilities",
-];
-
-const SORT_FIELDS: [(ScreenField, &str); 8] = [
-    (ScreenField::MarketCap, "Market cap"),
-    (ScreenField::Price, "Price"),
-    (ScreenField::Change, "Change %"),
-    (ScreenField::Volume, "Volume"),
-    (ScreenField::Pe, "P/E"),
-    (ScreenField::Rsi, "RSI"),
-    (ScreenField::DividendYield, "Dividend yield"),
-    (ScreenField::Symbol, "Symbol"),
-];
-
-fn field(label: &str, entry: &Entry) -> gtk4::Box {
-    let row = gtk4::Box::new(Orientation::Horizontal, 5);
-    let name = Label::new(Some(label));
-    name.add_css_class("settings-row-detail");
-    name.set_xalign(0.0);
-    name.set_width_chars(10);
-    entry.set_width_chars(7);
-    entry.set_max_width_chars(9);
-    row.append(&name);
-    row.append(entry);
-    row
-}
-
-fn parse_field(entry: &Entry, label: &str) -> Result<Option<f64>, String> {
-    parse_amount(&entry.text()).map_err(|error| format!("{label}: {error}"))
-}
-
-fn header_cells() -> Vec<Cell> {
-    vec![
-        Cell::new("SYMBOL", 92, false),
-        Cell::new("NAME", 180, false),
-        Cell::new("PRICE", 76, true),
-        Cell::new("CHG%", 70, true),
-        Cell::new("VOLUME", 84, true),
-        Cell::new("MKT CAP", 84, true),
-        Cell::new("P/E", 56, true),
-        Cell::new("RSI", 52, true),
-        Cell::new("SECTOR", 148, false),
-    ]
 }
 
 pub(crate) fn open(
@@ -119,6 +56,31 @@ pub(crate) fn open(
         theme::warning_hex()
     ));
     body.append(&warning);
+
+    let provider_dd = DropDown::from_strings(&[
+        ScreenProvider::TradingView.label(),
+        ScreenProvider::Local.label(),
+    ]);
+    provider_dd.set_valign(gtk4::Align::Center);
+    provider_dd.set_selected(
+        if state.borrow().screener.provider == ScreenProvider::Local {
+            1
+        } else {
+            0
+        },
+    );
+    let provider_note = Label::new(None);
+    provider_note.add_css_class("settings-row-detail");
+    provider_note.set_xalign(0.0);
+    provider_note.set_wrap(true);
+    provider_note.set_hexpand(true);
+    let provider_row = gtk4::Box::new(Orientation::Horizontal, 8);
+    let provider_label = Label::new(Some("Provider"));
+    provider_label.add_css_class("settings-row-detail");
+    provider_row.append(&provider_label);
+    provider_row.append(&provider_dd);
+    provider_row.append(&provider_note);
+    body.append(&provider_row);
 
     let cap_min = Entry::new();
     cap_min.set_placeholder_text(Some("10B"));
@@ -394,14 +356,62 @@ pub(crate) fn open(
         }
     });
 
+    let apply_provider: Rc<dyn Fn(ScreenProvider)> = Rc::new({
+        let cap_min = cap_min.clone();
+        let cap_max = cap_max.clone();
+        let pe_max = pe_max.clone();
+        let yield_min = yield_min.clone();
+        let sector_dd = sector_dd.clone();
+        let sort_dd = sort_dd.clone();
+        let provider_note = provider_note.clone();
+        move |provider: ScreenProvider| {
+            let local = provider == ScreenProvider::Local;
+            for entry in [&cap_min, &cap_max, &pe_max, &yield_min] {
+                entry.set_sensitive(!local);
+                if local {
+                    entry.set_text("");
+                }
+            }
+            sector_dd.set_sensitive(!local);
+            if local {
+                sector_dd.set_selected(0);
+                let sort_field = SORT_FIELDS
+                    .get(sort_dd.selected() as usize)
+                    .map(|(field, _)| *field);
+                if sort_field.is_some_and(|field| {
+                    matches!(
+                        field,
+                        ScreenField::MarketCap
+                            | ScreenField::Pe
+                            | ScreenField::DividendYield
+                            | ScreenField::Sector
+                    )
+                }) {
+                    if let Some(index) = SORT_FIELDS
+                        .iter()
+                        .position(|(field, _)| *field == ScreenField::Volume)
+                    {
+                        sort_dd.set_selected(index as u32);
+                    }
+                }
+            }
+            provider_note.set_text(if local {
+                screener_view::LOCAL_NOTE
+            } else {
+                screener_view::TRADINGVIEW_NOTE
+            });
+        }
+    });
+
     let run_screen: Rc<dyn Fn()> = Rc::new({
         let state = state.clone();
+        let options = options.clone();
         let current_query = current_query.clone();
         let status = status.clone();
         move || match current_query() {
             Ok(query) => {
                 status.set_text("Scanning…");
-                screener::run(&state, query);
+                screener::run(&state, &options, query);
             }
             Err(error) => status.set_text(&error),
         }
@@ -419,13 +429,16 @@ pub(crate) fn open(
             while let Some(child) = list.first_child() {
                 list.remove(&child);
             }
-            let (result, loading, error, updated) = {
+            let (result, loading, error, updated, provider, universe, notice) = {
                 let screener = &state.borrow().screener;
                 (
                     screener.result.clone(),
                     screener.loading,
                     screener.error.clone(),
                     screener.updated,
+                    screener.provider,
+                    screener.universe,
+                    screener.notice.clone(),
                 )
             };
             let total = result.as_ref().map(|result| result.total).unwrap_or(0);
@@ -435,12 +448,22 @@ pub(crate) fn open(
             } else if let Some(error) = error {
                 status.set_text(&format!("Scan failed: {error}"));
             } else if let Some(updated) = updated {
-                status.set_text(&format!(
-                    "Updated {} ET · unofficial TradingView scanner",
+                let mut text = format!(
+                    "Updated {} ET · {}",
                     updated
                         .with_timezone(&chrono_tz::America::New_York)
-                        .format("%H:%M")
-                ));
+                        .format("%H:%M"),
+                    provider.label()
+                );
+                if provider == ScreenProvider::Local {
+                    if let Some(universe) = universe {
+                        text.push_str(&format!(" · {universe} symbols"));
+                    }
+                }
+                if let Some(notice) = notice {
+                    text.push_str(&format!(" · {notice}"));
+                }
+                status.set_text(&text);
             } else {
                 status.set_text("No scan yet.");
             }
@@ -465,38 +488,7 @@ pub(crate) fn open(
             }
             for (index, row) in rows.into_iter().enumerate() {
                 let chartable = row.chartable();
-                let color = if row.change.unwrap_or(0.0) >= 0.0 {
-                    theme::up_hex()
-                } else {
-                    theme::down_hex()
-                };
-                let cells = vec![
-                    Cell::symbol(row.plain_symbol(), 92),
-                    Cell::new(
-                        if row.name.is_empty() {
-                            "—".to_string()
-                        } else {
-                            row.name.clone()
-                        },
-                        180,
-                        false,
-                    ),
-                    Cell::new(format_price(row.price), 76, true),
-                    Cell::colored(format_percent(row.change), 70, true, color),
-                    Cell::new(format_amount(row.volume), 84, true),
-                    Cell::new(format_amount(row.market_cap), 84, true),
-                    Cell::new(format_number(row.pe), 56, true),
-                    Cell::new(format_number(row.rsi), 52, true),
-                    Cell::new(
-                        if row.sector.is_empty() {
-                            "—".to_string()
-                        } else {
-                            row.sector.clone()
-                        },
-                        148,
-                        false,
-                    ),
-                ];
+                let cells = screener_view::row_cells(&row);
                 let list_row = ListBoxRow::new();
                 list_row.set_widget_name(&row.symbol);
                 list_row.set_activatable(chartable);
@@ -523,6 +515,21 @@ pub(crate) fn open(
         });
     }
     {
+        let state = state.clone();
+        let cap_min = cap_min.clone();
+        let cap_max = cap_max.clone();
+        let price_min = price_min.clone();
+        let price_max = price_max.clone();
+        let volume_min = volume_min.clone();
+        let change_min = change_min.clone();
+        let change_max = change_max.clone();
+        let pe_max = pe_max.clone();
+        let yield_min = yield_min.clone();
+        let rsi_min = rsi_min.clone();
+        let rsi_max = rsi_max.clone();
+        let sector_dd = sector_dd.clone();
+        let sort_dd = sort_dd.clone();
+        let order_dd = order_dd.clone();
         let page_offset = page_offset.clone();
         let run_screen = run_screen.clone();
         reset_button.connect_clicked(move |_| {
@@ -542,7 +549,15 @@ pub(crate) fn open(
                 entry.set_text("");
             }
             sector_dd.set_selected(0);
-            sort_dd.set_selected(0);
+            let sort_index = if state.borrow().screener.provider == ScreenProvider::Local {
+                SORT_FIELDS
+                    .iter()
+                    .position(|(field, _)| *field == ScreenField::Volume)
+                    .unwrap_or(0)
+            } else {
+                0
+            };
+            sort_dd.set_selected(sort_index as u32);
             order_dd.set_selected(0);
             page_offset.set(0);
             run_screen();
@@ -597,7 +612,8 @@ pub(crate) fn open(
                 }
             };
             query.offset = 0;
-            match screener::save_screen(&state, &name_entry.text(), query) {
+            let provider = state.borrow().screener.provider;
+            match screener::save_screen(&state, &name_entry.text(), provider, query) {
                 Ok(()) => {
                     persist(&options, &state);
                     name_entry.set_text("");
@@ -634,22 +650,83 @@ pub(crate) fn open(
     }
     {
         let state = state.clone();
+        let options = options.clone();
         let status = status.clone();
         let populate = populate.clone();
+        let apply_provider = apply_provider.clone();
+        let provider_dd = provider_dd.clone();
         saved_dd.connect_selected_notify(move |dropdown| {
             let index = dropdown.selected() as usize;
             if index == 0 {
                 return;
             }
-            let query = state
+            let saved = state
                 .borrow()
                 .screens
                 .get(index - 1)
-                .map(|screen| screen.query.clone());
-            if let Some(query) = query {
+                .map(|screen| (screen.provider, screen.query.clone()));
+            if let Some((provider, query)) = saved {
+                state.borrow_mut().screener.provider = provider;
+                provider_dd.set_selected(if provider == ScreenProvider::Local {
+                    1
+                } else {
+                    0
+                });
+                apply_provider(provider);
                 populate(&query);
+                persist(&options, &state);
                 status.set_text("Loaded saved screen.");
-                screener::run(&state, query);
+                screener::run(&state, &options, query);
+            }
+        });
+    }
+    {
+        let state = state.clone();
+        let options = options.clone();
+        let status = status.clone();
+        let apply_provider = apply_provider.clone();
+        let run_screen = run_screen.clone();
+        provider_dd.connect_selected_notify(move |dropdown| {
+            let provider = if dropdown.selected() == 1 {
+                ScreenProvider::Local
+            } else {
+                ScreenProvider::TradingView
+            };
+            if state.borrow().screener.provider == provider {
+                return;
+            }
+            state.borrow_mut().screener.provider = provider;
+            apply_provider(provider);
+            persist(&options, &state);
+            status.set_text(&format!("Switched to {}.", provider.label()));
+            run_screen();
+        });
+    }
+    {
+        let state = state.clone();
+        let status = status.clone();
+        let sort_for_reset = sort_dd.clone();
+        sort_dd.connect_selected_notify(move |dropdown| {
+            if state.borrow().screener.provider != ScreenProvider::Local {
+                return;
+            }
+            let Some((field, _)) = SORT_FIELDS.get(dropdown.selected() as usize) else {
+                return;
+            };
+            if matches!(
+                field,
+                ScreenField::MarketCap
+                    | ScreenField::Pe
+                    | ScreenField::DividendYield
+                    | ScreenField::Sector
+            ) {
+                if let Some(index) = SORT_FIELDS
+                    .iter()
+                    .position(|(candidate, _)| *candidate == ScreenField::Volume)
+                {
+                    status.set_text("Local scans cannot sort by fundamentals; using volume.");
+                    sort_for_reset.set_selected(index as u32);
+                }
             }
         });
     }
@@ -672,6 +749,7 @@ pub(crate) fn open(
         OPEN.with(|slot| *slot.borrow_mut() = None);
     });
     rebuild_saved();
+    apply_provider(state.borrow().screener.provider);
     render();
     let has_result = state.borrow().screener.result.is_some();
     if !has_result {
@@ -699,38 +777,4 @@ pub(crate) fn wire(button: &Button, ctx: &WatchCtx) {
     button.connect_clicked(move |_| {
         open(&window, &state, &activation, &options);
     });
-}
-
-fn set_entry(entry: &Entry, text: String) {
-    entry.set_text(&text);
-}
-
-#[allow(clippy::too_many_arguments)]
-fn apply_bounds(
-    field: ScreenField,
-    low: f64,
-    high: f64,
-    cap_min: &Entry,
-    cap_max: &Entry,
-    price_min: &Entry,
-    price_max: &Entry,
-    change_min: &Entry,
-    change_max: &Entry,
-    rsi_min: &Entry,
-    rsi_max: &Entry,
-) {
-    let (min_entry, max_entry, is_amount) = match field {
-        ScreenField::MarketCap => (cap_min, cap_max, true),
-        ScreenField::Price => (price_min, price_max, false),
-        ScreenField::Change => (change_min, change_max, false),
-        ScreenField::Rsi => (rsi_min, rsi_max, false),
-        _ => return,
-    };
-    if is_amount {
-        set_entry(min_entry, format_amount(Some(low)));
-        set_entry(max_entry, format_amount(Some(high)));
-    } else {
-        set_entry(min_entry, format!("{low}"));
-        set_entry(max_entry, format!("{high}"));
-    }
 }

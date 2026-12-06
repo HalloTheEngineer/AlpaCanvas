@@ -8,11 +8,12 @@ members = [
     "crates/indicators",
     "crates/tradingview",
     "crates/feeds",
+    "crates/screener",
     "apps/alpaca",
 ]
 
 [workspace.package]
-version = "0.32.0"
+version = "0.33.0"
 edition = "2021"
 license = "MIT"
 rust-version = "1.89"
@@ -29,6 +30,7 @@ alpa-chart = { path = "crates/chart" }
 alpa-theme = { path = "crates/theme" }
 alpa-indicators = { path = "crates/indicators" }
 alpa-tradingview = { path = "crates/tradingview" }
+alpa-screener = { path = "crates/screener" }
 clap = { version = "4", features = ["derive", "env"] }
 dirs = "6"
 feed-rs = "3.1"

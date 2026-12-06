@@ -4,7 +4,9 @@ use super::engine::{DEFAULT_SYMBOL, DEFAULT_TIMEFRAME};
 use super::keybinds::Keybinds;
 use super::news::NewsPrefs;
 use alpa_client::{Paths, ResolveOptions};
-use alpa_domain::{EquityRange, Feed, PortfolioRange, SavedScreen, Timeframe, MAX_SAVED_SCREENS};
+use alpa_domain::{
+    EquityRange, Feed, PortfolioRange, SavedScreen, ScreenProvider, Timeframe, MAX_SAVED_SCREENS,
+};
 use alpa_indicators::IndicatorConfig;
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
@@ -137,6 +139,7 @@ pub struct UiState {
     pub indicators: Vec<IndicatorConfig>,
     pub news: NewsPrefs,
     pub screens: Vec<SavedScreen>,
+    pub screener_provider: ScreenProvider,
 }
 
 impl Default for UiState {
@@ -165,6 +168,7 @@ impl Default for UiState {
             indicators: Vec::new(),
             news: NewsPrefs::default(),
             screens: Vec::new(),
+            screener_provider: ScreenProvider::default(),
         }
     }
 }
@@ -224,6 +228,8 @@ struct UiFile {
     news: Option<NewsPrefs>,
     #[serde(default)]
     screens: Vec<SavedScreen>,
+    #[serde(default)]
+    screener_provider: Option<String>,
 }
 
 pub fn load(options: &ResolveOptions) -> UiState {
@@ -365,6 +371,11 @@ pub fn load(options: &ResolveOptions) -> UiState {
         state.news = news.normalize();
     }
     state.screens = normalize_screens(file.screens);
+    state.screener_provider = file
+        .screener_provider
+        .as_deref()
+        .and_then(ScreenProvider::parse)
+        .unwrap_or_default();
     state
 }
 
@@ -392,6 +403,7 @@ pub fn save(
     indicators: &[IndicatorConfig],
     news: &NewsPrefs,
     screens: &[SavedScreen],
+    screener_provider: ScreenProvider,
 ) -> Result<(), String> {
     let paths = Paths::discover(options.config_dir.clone(), options.env.config_dir.clone());
     paths.ensure().map_err(|error| error.to_string())?;
@@ -470,6 +482,7 @@ pub fn save(
         indicators: alpa_indicators::normalize(indicators.to_vec()).indicators,
         news: Some(news.clone().normalize()),
         screens: normalize_screens(screens.to_vec()),
+        screener_provider: Some(screener_provider.as_str().to_string()),
     };
     let body = toml::to_string(&file).map_err(|error| error.to_string())?;
     let path = paths.root().join("ui.toml");
@@ -491,6 +504,7 @@ fn normalize_screens(screens: Vec<SavedScreen>) -> Vec<SavedScreen> {
         output.push(SavedScreen {
             name,
             query: screen.query.normalize(),
+            provider: screen.provider,
         });
         if output.len() >= MAX_SAVED_SCREENS {
             break;

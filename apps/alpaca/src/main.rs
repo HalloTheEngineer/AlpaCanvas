@@ -158,6 +158,7 @@ enum TvCommand {
 }
 
 #[derive(Subcommand)]
+#[allow(clippy::large_enum_variant)]
 enum Command {
     /// Diagnose config, credentials, and connectivity
     Doctor,
@@ -240,8 +241,9 @@ enum Command {
         #[arg(long)]
         sector: Option<String>,
         /// market_cap, price, change, volume, pe, rsi, dividend_yield, or symbol
-        #[arg(long, default_value = "market_cap")]
-        sort: String,
+        /// (default: market_cap for tradingview, volume for local)
+        #[arg(long)]
+        sort: Option<String>,
         /// asc or desc
         #[arg(long, default_value = "desc")]
         order: String,
@@ -252,6 +254,15 @@ enum Command {
         /// Extra filter as field:op:value, repeatable (for example pe:lt:25)
         #[arg(long = "filter")]
         filters: Vec<String>,
+        /// tradingview (default) or local; local uses Alpaca data and indicators
+        #[arg(long, default_value = "tradingview")]
+        provider: String,
+        /// Extra symbols for a local scan (comma-separated)
+        #[arg(long, value_delimiter = ',')]
+        symbols: Vec<String>,
+        /// Market data feed for a local scan
+        #[arg(long, default_value = "iex")]
+        feed: String,
     },
 
     /// Check read-only access end to end
@@ -474,8 +485,12 @@ async fn run(cli: Cli) -> Result<(), Error> {
             limit,
             offset,
             filters,
+            provider,
+            symbols,
+            feed,
         } => {
             commands::screen(
+                &options,
                 commands::ScreenRequest {
                     min_cap: min_cap.as_deref(),
                     max_cap: max_cap.as_deref(),
@@ -489,10 +504,13 @@ async fn run(cli: Cli) -> Result<(), Error> {
                     min_rsi,
                     max_rsi,
                     sector: sector.as_deref(),
-                    sort: &sort,
+                    sort: sort.as_deref(),
                     order: &order,
                     limit,
                     offset,
+                    provider: &provider,
+                    symbols: &symbols,
+                    feed: &feed,
                 },
                 &filters,
                 json,

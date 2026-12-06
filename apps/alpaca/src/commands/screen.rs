@@ -1,10 +1,12 @@
 //! Stock screener CLI probe.
 
-use alpa_client::Error;
+use alpa_client::{AlpacaClient, Auth, Error, Paths, ResolveOptions};
 use alpa_domain::{
-    build_query, format_amount, format_number, format_percent, format_price, parse_amount,
-    FilterOp, ScreenField, ScreenFilter, ScreenInput, ScreenSort, ScreenValue,
+    build_query, format_amount, format_number, format_percent, format_price, parse_amount, Feed,
+    FilterOp, ScreenField, ScreenFilter, ScreenInput, ScreenProvider, ScreenResult, ScreenSort,
+    ScreenValue,
 };
+use serde::Deserialize;
 
 pub struct ScreenRequest<'a> {
     pub min_cap: Option<&'a str>,
@@ -19,19 +21,50 @@ pub struct ScreenRequest<'a> {
     pub min_rsi: Option<f64>,
     pub max_rsi: Option<f64>,
     pub sector: Option<&'a str>,
-    pub sort: &'a str,
+    pub sort: Option<&'a str>,
     pub order: &'a str,
     pub limit: usize,
     pub offset: usize,
+    pub provider: &'a str,
+    pub symbols: &'a [String],
+    pub feed: &'a str,
+}
+
+#[derive(Debug, Deserialize)]
+struct UiFile {
+    #[serde(default)]
+    watchlists: Vec<UiWatchlist>,
+}
+
+#[derive(Debug, Deserialize)]
+struct UiWatchlist {
+    #[serde(default)]
+    symbols: Vec<String>,
 }
 
 pub async fn screen(
+    options: &ResolveOptions,
     request: ScreenRequest<'_>,
     extra_filters: &[String],
     json: bool,
 ) -> Result<(), Error> {
-    let sort = ScreenField::parse(request.sort)
-        .ok_or_else(|| Error::Config(format!("unknown sort field: {}", request.sort)))?;
+    let provider = ScreenProvider::parse(request.provider)
+        .ok_or_else(|| Error::Config(format!("unknown provider: {}", request.provider)))?;
+    let sort = ScreenField::parse(
+        request
+            .sort
+            .unwrap_or(if provider == ScreenProvider::Local {
+                "volume"
+            } else {
+                "market_cap"
+            }),
+    )
+    .ok_or_else(|| {
+        Error::Config(format!(
+            "unknown sort field: {}",
+            request.sort.unwrap_or_default()
+        ))
+    })?;
     let descending = match request.order.trim().to_ascii_lowercase().as_str() {
         "asc" | "ascending" => false,
         "desc" | "descending" => true,
@@ -66,29 +99,63 @@ pub async fn screen(
         query.filters.push(parse_filter(raw)?);
     }
     let query = query.normalize();
-    query.validate().map_err(Error::Config)?;
+    query.validate_for(provider).map_err(Error::Config)?;
 
-    let response = alpa_tradingview::scan(&query)
-        .await
-        .map_err(|error| Error::Config(error.to_string()))?;
+    let result = match provider {
+        ScreenProvider::TradingView => {
+            let response = alpa_tradingview::scan(&query)
+                .await
+                .map_err(|error| Error::Config(error.to_string()))?;
+            response.result
+        }
+        ScreenProvider::Local => {
+            let feed = request.feed.parse::<Feed>().map_err(Error::Config)?;
+            let auth = Auth::resolve(options)?;
+            let client = AlpacaClient::new(auth)?;
+            let mut symbols = request.symbols.to_vec();
+            symbols.extend(watchlist_symbols(options));
+            match alpa_screener::scan(&client, &query, &symbols, feed).await {
+                Ok(scan) => {
+                    eprintln!(
+                        "local scan · {} symbols · {}",
+                        scan.universe,
+                        provider.label()
+                    );
+                    if let Some(notice) = scan.most_active_error {
+                        eprintln!("warning: {notice}");
+                    }
+                    scan.result
+                }
+                Err(alpa_screener::LocalError::Client(error)) => return Err(error),
+                Err(alpa_screener::LocalError::Config(message)) => {
+                    return Err(Error::Config(message))
+                }
+            }
+        }
+    };
+    print_result(&result, json)
+}
+
+fn print_result(result: &ScreenResult, json: bool) -> Result<(), Error> {
     if json {
         println!(
             "{}",
-            serde_json::to_string_pretty(&response.result)
+            serde_json::to_string_pretty(result)
                 .map_err(|error| Error::Config(error.to_string()))?
         );
         return Ok(());
     }
     println!(
-        "{} matches · {} rows · unofficial TradingView scanner",
-        response.result.total,
-        response.result.rows.len()
+        "{} matches · {} rows · {}",
+        result.total,
+        result.rows.len(),
+        result.provider.label()
     );
     println!(
         "{:<14} {:<28} {:>9} {:>8} {:>10} {:>7} {:>6} SECTOR",
         "SYMBOL", "NAME", "PRICE", "CHG%", "MKT CAP", "P/E", "RSI"
     );
-    for row in &response.result.rows {
+    for row in &result.rows {
         println!(
             "{:<14} {:<28} {:>9} {:>8} {:>10} {:>7} {:>6} {}",
             row.symbol,
@@ -151,6 +218,22 @@ fn parse_number(value: &str, raw: &str) -> Result<f64, Error> {
         .trim()
         .parse::<f64>()
         .map_err(|_| Error::Config(format!("invalid number in {raw:?}")))
+}
+
+fn watchlist_symbols(options: &ResolveOptions) -> Vec<String> {
+    let path = Paths::discover(options.config_dir.clone(), options.env.config_dir.clone())
+        .root()
+        .join("ui.toml");
+    let Ok(raw) = std::fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    let Ok(file) = toml::from_str::<UiFile>(&raw) else {
+        return Vec::new();
+    };
+    file.watchlists
+        .into_iter()
+        .flat_map(|watchlist| watchlist.symbols)
+        .collect()
 }
 
 fn truncate(value: &str, width: usize) -> String {

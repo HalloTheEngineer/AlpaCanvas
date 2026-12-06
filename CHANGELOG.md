@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.33.0 — 2026-12-06
+
+### Added
+
+- A **Local (Alpaca)** screener provider. It scans the selected symbol, watchlists, open positions, and Alpaca's top 100 most-active stocks, capped at 150 symbols.
+- Daily-bar RSI(14), SMA50, SMA200, and MACD(12,26,9) for local rows, with price and change from Alpaca snapshots and volume from the most-actives list.
+- A provider switch in the screener dialog, persisted in `ui.toml` and with every saved screen.
+- `alpa screen --provider local` with `--symbols` for extra tickers and `--feed` for the market-data feed.
+
+### Improved
+
+- Local mode disables fundamentals and sector filters and rejects unsupported filters or sorts with a clear message instead of dropping them silently.
+- Saved screens restore their provider, filters, and sort together.
+
+### Notes
+
+- TradingView remains the default provider, so existing screens behave as before.
+- The local universe is bounded by design and is technical-only. Market cap, P/E, dividend yield, sector, and recommendation data stay on TradingView.
+- No order entry. AlpaCanvas remains read-only.
+
 ## 0.32.0 — 2026-12-05
 
 ### Added

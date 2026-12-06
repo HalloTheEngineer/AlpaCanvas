@@ -1,0 +1,133 @@
+//! Local stock screener backed by Alpaca market data.
+//!
+//! A scan is bounded by design: the universe is the caller's symbols plus
+//! Alpaca's most-active stocks, so it stays at a few HTTP requests instead of
+//! walking the whole market. Technical fields come from daily bars through the
+//! native indicator engine; fundamentals are not available locally.
+
+mod evaluate;
+
+pub use evaluate::{
+    apply_query, build_universe, chartable_symbol, clean_symbols, metrics, MAX_LOCAL_UNIVERSE,
+};
+
+use alpa_client::{AlpacaClient, AssetCache, BarsQuery, MostActiveBy};
+use alpa_domain::{Feed, ScreenProvider, ScreenQuery, Timeframe};
+use std::collections::HashMap;
+
+pub const MOST_ACTIVE_TOP: u32 = 100;
+pub const BAR_LIMIT: u32 = 260;
+const SNAPSHOT_CHUNK: usize = 90;
+const BAR_CHUNK: usize = 50;
+
+#[derive(Debug, thiserror::Error)]
+pub enum LocalError {
+    #[error("{0}")]
+    Client(#[from] alpa_client::Error),
+    #[error("{0}")]
+    Config(String),
+}
+
+/// A completed local scan plus universe metadata for the status line.
+pub struct LocalScan {
+    pub result: alpa_domain::ScreenResult,
+    pub universe: usize,
+    pub most_active_error: Option<String>,
+}
+
+/// Scan the caller's symbols plus Alpaca's most-active stocks.
+pub async fn scan(
+    client: &AlpacaClient,
+    query: &ScreenQuery,
+    base_symbols: &[String],
+    feed: Feed,
+) -> Result<LocalScan, LocalError> {
+    query
+        .validate_for(ScreenProvider::Local)
+        .map_err(LocalError::Config)?;
+
+    let mut most_active_error = None;
+    let most_active = match client
+        .most_actives(MostActiveBy::Volume, MOST_ACTIVE_TOP)
+        .await
+    {
+        Ok(items) => items,
+        Err(error) => {
+            most_active_error = Some(format!("most actives unavailable: {error}"));
+            Vec::new()
+        }
+    };
+
+    let base = clean_symbols(base_symbols, MAX_LOCAL_UNIVERSE);
+    let universe = build_universe(&base, &most_active, MAX_LOCAL_UNIVERSE);
+    if universe.is_empty() {
+        return Err(LocalError::Config(
+            "no symbols to scan; add a watchlist or pass --symbols".to_string(),
+        ));
+    }
+
+    let symbols = universe
+        .iter()
+        .map(|symbol| alpa_domain::Symbol::from(symbol.as_str()))
+        .collect::<Vec<_>>();
+
+    let mut quotes = HashMap::new();
+    for chunk in symbols.chunks(SNAPSHOT_CHUNK) {
+        match client.snapshots(chunk, feed).await {
+            Ok(batch) => quotes.extend(batch),
+            Err(error) => tracing::debug!(%error, "screener snapshot batch failed"),
+        }
+    }
+
+    let bars_query = BarsQuery::recent(Timeframe::Day1, BAR_LIMIT, feed);
+    let mut series = HashMap::new();
+    for chunk in symbols.chunks(BAR_CHUNK) {
+        match client.bars_multi(chunk, &bars_query).await {
+            Ok(batch) => series.extend(batch),
+            Err(error) => tracing::debug!(%error, "screener bars batch failed"),
+        }
+    }
+
+    let names = asset_names();
+    let active_volume = most_active
+        .iter()
+        .map(|item| (item.symbol.clone(), item.volume))
+        .collect::<HashMap<_, _>>();
+
+    let mut rows = Vec::new();
+    for symbol in &universe {
+        let Some(bars) = series.get(symbol.as_str()) else {
+            continue;
+        };
+        if let Some(mut row) = metrics(
+            symbol,
+            bars,
+            quotes.get(symbol),
+            active_volume.get(symbol).copied(),
+        ) {
+            if let Some(name) = names.get(symbol) {
+                row.name = name.clone();
+            }
+            rows.push(row);
+        }
+    }
+
+    Ok(LocalScan {
+        result: apply_query(query, rows),
+        universe: universe.len(),
+        most_active_error,
+    })
+}
+
+fn asset_names() -> HashMap<String, String> {
+    AssetCache::discover()
+        .load()
+        .map(|cached| {
+            cached
+                .assets
+                .into_iter()
+                .map(|asset| (asset.symbol.to_ascii_uppercase(), asset.name))
+                .collect()
+        })
+        .unwrap_or_default()
+}

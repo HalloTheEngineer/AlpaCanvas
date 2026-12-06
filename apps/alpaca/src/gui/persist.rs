@@ -42,6 +42,7 @@ pub(crate) fn persist(options: &ResolveOptions, state: &Rc<RefCell<AppState>>) {
         &state.indicators,
         &state.news_prefs,
         &state.screens,
+        state.screener.provider,
     ) {
         tracing::warn!(%error, "saving desktop state failed");
     }

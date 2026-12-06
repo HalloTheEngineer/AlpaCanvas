@@ -11,6 +11,44 @@ pub const MAX_SCREEN_LIMIT: usize = 500;
 pub const MAX_SCREEN_OFFSET: usize = 10_000;
 pub const MAX_SAVED_SCREENS: usize = 20;
 
+/// Which engine answers a screen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ScreenProvider {
+    #[default]
+    TradingView,
+    Local,
+}
+
+impl ScreenProvider {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::TradingView => "TradingView",
+            Self::Local => "Local (Alpaca)",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value
+            .trim()
+            .to_ascii_lowercase()
+            .replace(['-', '_'], "")
+            .as_str()
+        {
+            "tradingview" | "tv" => Some(Self::TradingView),
+            "local" | "alpaca" => Some(Self::Local),
+            _ => None,
+        }
+    }
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::TradingView => "tradingview",
+            Self::Local => "local",
+        }
+    }
+}
+
 /// A column the screener can filter or sort by.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -255,6 +293,42 @@ impl ScreenQuery {
         self
     }
 
+    /// Validate for a specific provider. The local engine cannot evaluate
+    /// fundamentals or sector filters, so those are rejected up front.
+    pub fn validate_for(&self, provider: ScreenProvider) -> Result<(), String> {
+        self.validate()?;
+        if provider == ScreenProvider::Local {
+            for filter in &self.filters {
+                if matches!(
+                    filter.field,
+                    ScreenField::MarketCap
+                        | ScreenField::Pe
+                        | ScreenField::DividendYield
+                        | ScreenField::Sector
+                ) {
+                    return Err(format!(
+                        "{} is not available in the local screener",
+                        filter.field.label()
+                    ));
+                }
+            }
+            if matches!(
+                self.sort.field,
+                ScreenField::MarketCap
+                    | ScreenField::Pe
+                    | ScreenField::DividendYield
+                    | ScreenField::Sector
+                    | ScreenField::Recommendation
+            ) {
+                return Err(format!(
+                    "sorting by {} is not available in the local screener",
+                    self.sort.field.label()
+                ));
+            }
+        }
+        Ok(())
+    }
+
     pub fn validate(&self) -> Result<(), String> {
         if self.filters.len() > MAX_SCREEN_FILTERS {
             return Err(format!("at most {MAX_SCREEN_FILTERS} filters are allowed"));
@@ -329,6 +403,8 @@ pub struct ScreenResult {
     pub total: usize,
     #[serde(default)]
     pub rows: Vec<ScreenRow>,
+    #[serde(default)]
+    pub provider: ScreenProvider,
 }
 
 /// A named query the user can re-run later.
@@ -336,6 +412,8 @@ pub struct ScreenResult {
 pub struct SavedScreen {
     pub name: String,
     pub query: ScreenQuery,
+    #[serde(default)]
+    pub provider: ScreenProvider,
 }
 
 impl SavedScreen {

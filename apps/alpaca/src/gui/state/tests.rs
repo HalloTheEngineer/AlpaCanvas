@@ -2,7 +2,8 @@ use super::*;
 use crate::gui::keybinds::{Action, Binding};
 use alpa_client::{Backend, EnvSnapshot};
 use alpa_domain::{
-    FilterOp, SavedScreen, ScreenField, ScreenFilter, ScreenQuery, ScreenSort, ScreenValue,
+    FilterOp, SavedScreen, ScreenField, ScreenFilter, ScreenProvider, ScreenQuery, ScreenSort,
+    ScreenValue,
 };
 use std::path::PathBuf;
 
@@ -57,6 +58,7 @@ fn round_trips_watchlist_selection_and_timeframe() {
         &[],
         &NewsPrefs::default(),
         &[],
+        ScreenProvider::default(),
     )
     .unwrap();
 
@@ -118,6 +120,7 @@ fn round_trips_multiple_named_watchlists() {
         &[],
         &NewsPrefs::default(),
         &[],
+        ScreenProvider::default(),
     )
     .unwrap();
     let raw = std::fs::read_to_string(dir.path().join("ui.toml")).unwrap();
@@ -178,6 +181,7 @@ fn round_trips_custom_keybinds() {
         &[],
         &NewsPrefs::default(),
         &[],
+        ScreenProvider::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -234,6 +238,7 @@ fn empty_and_duplicate_list_names_are_dropped() {
         &[],
         &NewsPrefs::default(),
         &[],
+        ScreenProvider::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -280,6 +285,7 @@ fn invalid_and_duplicate_symbols_are_dropped() {
         &[],
         &NewsPrefs::default(),
         &[],
+        ScreenProvider::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -313,6 +319,7 @@ fn legacy_crypto_dash_symbols_are_normalized() {
         &[],
         &NewsPrefs::default(),
         &[],
+        ScreenProvider::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -350,6 +357,7 @@ fn selection_outside_watchlists_is_preserved() {
         &[],
         &NewsPrefs::default(),
         &[],
+        ScreenProvider::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -383,6 +391,7 @@ fn invalid_selection_falls_back_to_first_symbol() {
         &[],
         &NewsPrefs::default(),
         &[],
+        ScreenProvider::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -416,6 +425,7 @@ fn unsupported_timeframe_falls_back_to_default() {
         &[],
         &NewsPrefs::default(),
         &[],
+        ScreenProvider::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -500,6 +510,7 @@ fn state_file_is_owner_only() {
         &[],
         &NewsPrefs::default(),
         &[],
+        ScreenProvider::default(),
     )
     .unwrap();
     let mode = std::fs::metadata(dir.path().join("ui.toml"))
@@ -545,6 +556,7 @@ fn round_trips_indicator_configs_and_skips_invalid_entries() {
         std::slice::from_ref(&indicator),
         &NewsPrefs::default(),
         &[],
+        ScreenProvider::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -571,6 +583,7 @@ fn round_trips_saved_screens() {
     let options = options(dir.path());
     let screen = SavedScreen {
         name: "Large caps".to_string(),
+        provider: alpa_domain::ScreenProvider::TradingView,
         query: ScreenQuery {
             filters: vec![ScreenFilter {
                 field: ScreenField::MarketCap,
@@ -608,6 +621,7 @@ fn round_trips_saved_screens() {
         &[],
         &NewsPrefs::default(),
         std::slice::from_ref(&screen),
+        ScreenProvider::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -627,6 +641,7 @@ fn saved_screens_are_capped_and_deduplicated() {
         .map(|index| SavedScreen {
             name: format!("Screen {index}"),
             query: ScreenQuery::default(),
+            provider: alpa_domain::ScreenProvider::TradingView,
         })
         .collect::<Vec<_>>();
     save(
@@ -652,6 +667,7 @@ fn saved_screens_are_capped_and_deduplicated() {
         &[],
         &NewsPrefs::default(),
         &screens,
+        ScreenProvider::default(),
     )
     .unwrap();
     let state = load(&options);

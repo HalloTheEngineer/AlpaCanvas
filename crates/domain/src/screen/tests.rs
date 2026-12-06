@@ -212,3 +212,69 @@ fn formats_compact_numbers() {
     assert_eq!(format_percent(Some(-0.28)), "-0.28%");
     assert_eq!(format_percent(Some(1.2)), "+1.20%");
 }
+
+#[test]
+fn provider_parses_and_defaults_to_tradingview() {
+    assert_eq!(ScreenProvider::default(), ScreenProvider::TradingView);
+    assert_eq!(
+        ScreenProvider::parse("tv"),
+        Some(ScreenProvider::TradingView)
+    );
+    assert_eq!(
+        ScreenProvider::parse("trading_view"),
+        Some(ScreenProvider::TradingView)
+    );
+    assert_eq!(ScreenProvider::parse("alpaca"), Some(ScreenProvider::Local));
+    assert_eq!(ScreenProvider::parse("local"), Some(ScreenProvider::Local));
+    assert_eq!(ScreenProvider::parse("nope"), None);
+}
+
+#[test]
+fn local_rejects_fundamentals_and_unsupported_sorts() {
+    let query = ScreenQuery {
+        filters: vec![filter(
+            ScreenField::MarketCap,
+            FilterOp::Greater,
+            ScreenValue::number(1e9),
+        )],
+        ..ScreenQuery::default()
+    };
+    assert!(query.validate_for(ScreenProvider::TradingView).is_ok());
+    assert!(query.validate_for(ScreenProvider::Local).is_err());
+
+    let query = ScreenQuery {
+        sort: ScreenSort {
+            field: ScreenField::MarketCap,
+            descending: true,
+        },
+        ..ScreenQuery::default()
+    };
+    assert!(query.validate_for(ScreenProvider::Local).is_err());
+
+    let query = ScreenQuery {
+        filters: vec![filter(
+            ScreenField::Price,
+            FilterOp::Greater,
+            ScreenValue::number(5.0),
+        )],
+        sort: ScreenSort {
+            field: ScreenField::Price,
+            descending: true,
+        },
+        ..ScreenQuery::default()
+    };
+    assert!(query.validate_for(ScreenProvider::Local).is_ok());
+}
+
+#[test]
+fn legacy_saved_screens_default_to_tradingview() {
+    let raw = r#"{"name":"Legacy","query":{"filters":[],"sort":{"field":"price","descending":true},"limit":10,"offset":0}}"#;
+    let screen: SavedScreen = serde_json::from_str(raw).unwrap();
+    assert_eq!(screen.provider, ScreenProvider::TradingView);
+}
+
+#[test]
+fn screen_results_default_to_tradingview_when_provider_is_missing() {
+    let result: ScreenResult = serde_json::from_str(r#"{"total":0,"rows":[]}"#).unwrap();
+    assert_eq!(result.provider, ScreenProvider::TradingView);
+}

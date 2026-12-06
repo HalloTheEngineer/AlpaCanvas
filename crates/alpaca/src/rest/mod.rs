@@ -3,14 +3,18 @@
 mod market_data;
 mod news;
 mod portfolio;
+mod screener;
 mod trading;
 
 #[cfg(test)]
 mod news_tests;
 #[cfg(test)]
+mod screener_tests;
+#[cfg(test)]
 mod tests;
 
 pub use market_data::{BarsQuery, QuoteSnapshot};
+pub use screener::{MostActive, MostActiveBy};
 
 use crate::{
     auth::Auth,

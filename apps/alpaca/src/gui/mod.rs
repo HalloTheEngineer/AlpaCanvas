@@ -28,6 +28,7 @@ mod performance;
 mod persist;
 mod screener;
 mod screener_ui;
+mod screener_view;
 mod search;
 mod search_tv;
 mod search_ui;
@@ -219,7 +220,10 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         news_read: news::NewsStore::load(&login_options),
         news_prefs: ui_state.news.clone(),
         news_notifier: news_notify::Notifier::default(),
-        screener: screener::ScreenerState::default(),
+        screener: screener::ScreenerState {
+            provider: ui_state.screener_provider,
+            ..Default::default()
+        },
         screens: ui_state.screens.clone(),
         watchlists: ui_state.watchlists.clone(),
         timeframe: initial_timeframe,

@@ -190,7 +190,11 @@ fn parse_result(value: &Value) -> Result<ScreenResult> {
         .and_then(Value::as_array)
         .map(|data| data.iter().filter_map(parse_row).collect())
         .unwrap_or_default();
-    Ok(ScreenResult { total, rows })
+    Ok(ScreenResult {
+        total,
+        rows,
+        provider: alpa_domain::ScreenProvider::TradingView,
+    })
 }
 
 fn parse_row(value: &Value) -> Option<ScreenRow> {

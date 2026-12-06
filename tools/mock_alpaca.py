@@ -449,6 +449,23 @@ class Handler(BaseHTTPRequestHandler):
                 "bars": {symbol: crypto_bars(symbol, qs) for symbol in symbols if is_known(symbol)},
                 "next_page_token": None,
             }
+        elif parsed.path == "/v1beta1/screener/stocks/most-actives":
+            qs = parse_qs(parsed.query)
+            top = min(int(qs.get("top", ["10"])[0]), 100)
+            items = [
+                {
+                    "symbol": symbol,
+                    "volume": 200_000_000 - index * 7_500_000,
+                    "trade_count": 900_000 - index * 30_000,
+                }
+                for index, symbol in enumerate(ASSET_NAMES)
+                if symbol in BARS_BY_SYMBOL
+            ]
+            now = datetime.datetime.now(datetime.timezone.utc)
+            body = {
+                "most_actives": items[:top],
+                "last_updated": now.isoformat().replace("+00:00", "Z"),
+            }
         elif parsed.path == "/v1beta1/news":
             qs = parse_qs(parsed.query)
             wanted = [s for s in qs.get("symbols", [""])[0].split(",") if s]
