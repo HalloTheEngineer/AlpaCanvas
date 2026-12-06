@@ -19,6 +19,8 @@ saved with the indicator.
 
 ![Styled script plots and a crossover marker](pine-styles.png)
 
+![Bollinger band fill and RSI levels](pine-bands.png)
+
 ## Adding a script
 
 Open the indicator manager with the chart-toolbar indicator button, choose
@@ -94,11 +96,13 @@ for float inputs when editing TOML by hand.
 
 ## Plot styles
 
-`plot()` accepts optional `style`, `color`, and `width` arguments:
+`plot()` accepts optional `style`, `color`, `width`, and `offset`
+arguments:
 
 ```pine
 plot(fast, title="Fast", color=color.teal, width=2)
 plot(slow, title="Slow", color=color.orange, style=plot.style_stepline)
+plot(fast, title="Shifted", offset=1)
 ```
 
 | Style | Result |
@@ -114,11 +118,54 @@ The named colors are `color.red`, `color.green`, `color.blue`,
 `color.teal`, and `color.white`.
 
 - `width` must be a constant from 0.5 to 4.0.
+- `offset` must be a constant whole number from -500 to 500. Positive values
+  move the line to later bars; negative values move it to earlier bars.
+  Values shifted past either edge of the chart are dropped.
 - Styles and colors are constants; they cannot be computed or read from
   inputs.
 - Without `color`, the first plot uses the instance color and later plots use
   theme series colors.
 - Without `style`, plots are plain lines.
+
+## Levels
+
+`hline()` draws a horizontal level at a constant price:
+
+```pine
+plot(rsi(close, 14))
+hline(70, title="Overbought", color=color.red, style=hline.style_dashed)
+hline(30, title="Oversold", color=color.green, style=hline.style_dashed)
+```
+
+- `price` must be a constant number; a leading minus is allowed.
+- `style` is `hline.style_solid`, `hline.style_dashed`, or
+  `hline.style_dotted`.
+- `color` uses the same named palette as `plot()`, and `width` follows the
+  same 0.5–4.0 range.
+- Levels work in price overlays and separate panes. They do not add a numeric
+  value to the chart legend.
+- Levels share the four-drawing limit with plots, markers, and fills.
+
+## Band fills
+
+`fill()` shades the area between two series:
+
+```pine
+basis = sma(close, 20)
+dev = 2 * stdev(close, 20)
+upper = basis + dev
+lower = basis - dev
+plot(upper, color=color.blue)
+plot(lower, color=color.blue)
+plot(basis, color=color.gray)
+fill(upper, lower, color=color.blue)
+```
+
+- The engine takes two series expressions, unlike Pine's plot references.
+- `color` uses the named palette and is drawn with a fixed translucent alpha.
+- Fills work in price overlays and separate panes. They do not add a numeric
+  value to the chart legend.
+- A fill counts as one drawing.
 
 ## Markers
 
@@ -141,6 +188,8 @@ plotshape(crossover(fast, slow), title="Cross up",
 - `location` is `location.abovebar` or `location.belowbar`.
 - A marker is drawn when the condition is greater than zero and not `na`.
 - `color` uses the same named palette as `plot()`.
+- `offset` follows the same -500 to 500 range as `plot()`. A shifted marker
+  anchors to the high or low of the bar where it is drawn.
 - Markers do not add a numeric value to the chart legend.
 
 ## Language
@@ -151,10 +200,14 @@ A script is a sequence of statements separated by newlines:
 - `name = expression` — bind a series to a name. Each name may be assigned
   only once; reassignment with `:=` is rejected.
 - `name = input.*(...)` — declare a typed input (see [Inputs](#inputs)).
-- `plot(expression, title="Name", style=, color=, width=)` — draw one
-  series. See [Plot styles](#plot-styles).
-- `plotshape(condition, title="Name", style=, location=, color=)` — draw
-  markers where the condition is true. See [Markers](#markers).
+- `plot(expression, title="Name", style=, color=, width=, offset=)` — draw
+  one series. See [Plot styles](#plot-styles).
+- `plotshape(condition, title="Name", style=, location=, color=, offset=)` —
+  draw markers where the condition is true. See [Markers](#markers).
+- `hline(price, title="Name", style=, color=, width=)` — draw a constant
+  horizontal level. See [Levels](#levels).
+- `fill(upper, lower, color=)` — shade the area between two series. See
+  [Band fills](#band-fills).
 
 `//` starts a comment that runs to the end of the line. Literals are decimal
 numbers, `true`, `false`, `na`, and strings in titles. Strings cannot be used
@@ -200,6 +253,11 @@ through the expression, and the ternary yields `na` when its condition is
 | `sum(source, length)` | Sum of the window |
 | `atr(length)` | Average true range from high, low, and close |
 | `change(source, length=1)` | Difference from `length` bars ago |
+| `stdev(source, length)` | Population standard deviation of the window |
+| `barssince(condition)` | Bars since the condition was last true |
+| `valuewhen(condition, source, occurrence=0)` | Source value at an earlier true condition |
+| `rising(source, length)` | `1` when the source is above its value `length` bars ago |
+| `falling(source, length)` | `1` when the source is below its value `length` bars ago |
 | `crossover(a, b)` | `1` when `a` crosses above `b`, otherwise `0` |
 | `crossunder(a, b)` | `1` when `a` crosses below `b`, otherwise `0` |
 | `nz(source, replacement=0)` | `replacement` where `source` is `na` |
@@ -218,6 +276,13 @@ Warm-up bars produce `na` and are not drawn:
 - `rsi` seeds after `length` price changes.
 - `atr` needs the previous close and seeds after `length` true ranges.
 - `change` needs `length` prior bars.
+- `stdev` needs `length` values and uses the population deviation.
+- `barssince` is `na` until the first true condition, then counts from
+  zero and resets on every true bar.
+- `valuewhen` is `na` until the requested occurrence exists. The occurrence
+  is a constant from 0 to 10.
+- `rising` and `falling` produce `0` during warm-up or when either side is
+  `na`.
 
 ### Examples
 
@@ -231,11 +296,13 @@ plot(fast, title="Fast")
 plot(slow, title="Slow")
 ```
 
-A separate RSI pane:
+A separate RSI pane with levels:
 
 ```pine
 indicator("RSI 14", overlay=false)
 plot(rsi(close, 14))
+hline(70, title="Overbought", color=color.red, style=hline.style_dashed)
+hline(30, title="Oversold", color=color.green, style=hline.style_dashed)
 ```
 
 Mark bars where price is above its 20-bar average:
@@ -243,6 +310,20 @@ Mark bars where price is above its 20-bar average:
 ```pine
 indicator("Above SMA 20", overlay=false)
 plot(close > sma(close, 20) ? 1 : 0)
+```
+
+A Bollinger band fill:
+
+```pine
+indicator("Bollinger bands", overlay=true)
+basis = sma(close, 20)
+dev = 2 * stdev(close, 20)
+upper = basis + dev
+lower = basis - dev
+plot(upper, color=color.blue)
+plot(lower, color=color.blue)
+plot(basis, color=color.gray)
+fill(upper, lower, color=color.blue)
 ```
 
 A styled trend overlay with crossover markers:
@@ -263,14 +344,16 @@ plotshape(crossover(fast, slow), title="Cross up",
 - Source is capped at **8 KiB**, **500 expression nodes**, and
   **50 million** approximate series operations per evaluation. A script may
   declare at most **12 inputs**.
-- A script may draw at most **4 plots and markers combined**. The manager
-  keeps at most 16 indicators and 4 visible separate panes across native and
-  script entries.
+- A script may draw at most **4 plots, markers, levels, and fills
+  combined**. The manager keeps at most 16 indicators and 4 visible separate
+  panes across native and script entries.
+- Plot and marker offsets are limited to **-500 to 500** bars.
 - There are no user-defined functions, loops, `if`/`var` statements,
-  arrays, matrices, objects, tables, labels, lines, boxes, `input.string`,
-  `input.color`, `input.timeframe`, `input.symbol`, `security()`,
-  `request.*()`, strategies, alerts, `plotchar`, or recursion. Use a
-  ternary instead of `if`.
+  arrays, matrices, objects, tables, labels, lines, boxes, `bgcolor`,
+  `barcolor`, `input.string`, `input.color`, `input.timeframe`,
+  `input.symbol`, `security()`, `request.*()`, strategies, alerts,
+  `plotchar`, or recursion. Use a ternary instead of `if`.
+- `fill()` takes two series expressions rather than Pine plot handles.
 - Scripts only see the chart's loaded bars. They cannot fetch other symbols or
   timeframes, read files, or persist state between evaluations.
 

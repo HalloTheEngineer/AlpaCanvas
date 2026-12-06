@@ -3,8 +3,8 @@
 AlpaCanvas computes indicators in Rust from the bars the chart is currently
 showing. Overlays are painted on the price pane; oscillators get their own
 stacked panes below it. Nine built-in families cover common studies, and a
-sandboxed Pine-like script type adds custom plots and typed input controls.
-There is no Python sidecar.
+sandboxed Pine-like script type adds custom plots, markers, horizontal
+levels, band fills, and typed input controls. There is no Python sidecar.
 
 ![Indicators on the AAPL 5-minute chart](indicators.png)
 
@@ -69,10 +69,12 @@ bar set.
 
 **Script** compiles a sandboxed Pine-like subset from the indicator editor.
 Scripts can use price and volume series, arithmetic, series history, ternaries,
-and a fixed set of technical functions, then draw up to four plots or markers.
-`plot()` accepts per-plot colors, widths, and line/step/histogram/cross/circle
-styles. `plotshape()` adds circle, square, triangle, or cross markers above or
-below price bars on overlays. The optional
+and a fixed set of technical functions, then draw up to four plots, markers,
+levels, or fills. `plot()` accepts per-plot colors, widths, offsets, and
+line/step/histogram/cross/circle styles. `plotshape()` adds circle, square,
+triangle, or cross markers above or below price bars on overlays. `hline()`
+draws solid, dashed, or dotted levels, and `fill()` shades a band between two
+series. The optional
 `indicator("Title", overlay=true|false)` call supplies the label and chooses
 the price pane or a separate pane.
 

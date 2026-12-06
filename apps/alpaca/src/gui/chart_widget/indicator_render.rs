@@ -3,8 +3,8 @@
 use super::indicator_cache::with_outputs;
 use super::*;
 use alpa_indicators::{
-    IndicatorConfig, LineRole, LineStyle, LineValues, MarkerLocation, Output, Pane, PlotColor,
-    PlotStyle, ShapeStyle,
+    FillValues, HLineStyle, IndicatorConfig, LineRole, LineStyle, LineValues, MarkerLocation,
+    Output, Pane, PlotColor, PlotStyle, ShapeStyle,
 };
 
 #[derive(Clone, Copy)]
@@ -83,9 +83,27 @@ fn draw_overlay(
 ) {
     let layout = view.layout;
     let base = indicator_color(config, index);
+    let map = |value| layout.price_to_y(value);
     let _ = cr.save();
     cr.rectangle(layout.plot.x, layout.plot.y, layout.plot.w, layout.plot.h);
     cr.clip();
+    for fill in &output.fills {
+        draw_fill(cr, view, fill, fill_color(fill, base), map);
+    }
+    for line in &output.lines {
+        if let LineStyle::Level(style) = line.style {
+            let width = line.width.unwrap_or(config.width);
+            draw_level(
+                cr,
+                layout.plot.x,
+                layout.plot.right(),
+                map(line.values.first().copied().flatten().unwrap_or(0.0)),
+                line_color(line, base, index),
+                width,
+                style,
+            );
+        }
+    }
     for line in &output.lines {
         let (color, alpha, width) = if line.color == PlotColor::Theme
             && matches!(line.role, LineRole::Upper | LineRole::Lower)
@@ -98,7 +116,6 @@ fn draw_overlay(
                 line.width.unwrap_or(config.width),
             )
         };
-        let map = |value| layout.price_to_y(value);
         match line.style {
             LineStyle::Plot(PlotStyle::Line) => {
                 draw_values(cr, view, &line.values, color, alpha, width, map);
@@ -118,6 +135,7 @@ fn draw_overlay(
             LineStyle::Shape(shape) => {
                 draw_shapes(cr, view, bars, &line.values, shape, line.location, color);
             }
+            LineStyle::Level(_) => {}
         }
     }
     let _ = cr.restore();
@@ -147,6 +165,24 @@ fn draw_pane(
     let _ = cr.save();
     cr.rectangle(pane.x, pane.y, pane.w, pane.h);
     cr.clip();
+    for fill in &output.fills {
+        draw_fill(cr, view, fill, fill_color(fill, base), map);
+    }
+    for line in &output.lines {
+        if let LineStyle::Level(style) = line.style {
+            let width = line.width.unwrap_or(config.width);
+            let value = line.values.first().copied().flatten().unwrap_or(0.0);
+            draw_level(
+                cr,
+                pane.x,
+                pane.right(),
+                map(value),
+                line_color(line, base, index),
+                width,
+                style,
+            );
+        }
+    }
 
     if config.params.kind() == alpa_indicators::IndicatorKind::Macd {
         let zero = map(0.0);
@@ -197,6 +233,7 @@ fn draw_pane(
                 draw_marks(cr, view, &line.values, color, width, MarkKind::Circle, map);
             }
             LineStyle::Shape(_) => {}
+            LineStyle::Level(_) => {}
         }
     }
     let _ = cr.restore();
@@ -240,13 +277,35 @@ fn pane_range(
     if let Some((lo, hi)) = output.range {
         return (lo, hi);
     }
-    let end = (start + visible).min(output.lines.first().map_or(0, |line| line.values.len()));
+    let length = output
+        .lines
+        .iter()
+        .map(|line| line.values.len())
+        .chain(
+            output
+                .fills
+                .iter()
+                .map(|fill| fill.upper.len().max(fill.lower.len())),
+        )
+        .max()
+        .unwrap_or(0);
+    let end = (start + visible).min(length);
     let mut lo = f64::INFINITY;
     let mut hi = f64::NEG_INFINITY;
     for line in &output.lines {
         for value in line.values[start.min(end)..end].iter().flatten() {
             lo = lo.min(*value);
             hi = hi.max(*value);
+        }
+    }
+    for fill in &output.fills {
+        for values in [&fill.upper, &fill.lower] {
+            let from = start.min(end).min(values.len());
+            let to = end.min(values.len());
+            for value in values[from..to].iter().flatten() {
+                lo = lo.min(*value);
+                hi = hi.max(*value);
+            }
         }
     }
     if config.params.kind() == alpa_indicators::IndicatorKind::Macd {
@@ -319,6 +378,91 @@ fn draw_step_values(
         previous = Some(y);
     }
     let _ = cr.stroke();
+}
+
+fn draw_fill(
+    cr: &cairo::Context,
+    view: SeriesView<'_>,
+    fill: &FillValues,
+    color: (f64, f64, f64),
+    map: impl Fn(f64) -> f64,
+) {
+    cr.set_source_rgba(color.0, color.1, color.2, 0.16);
+    let mut segment = Vec::new();
+    for local in 0..view.layout.bar_count {
+        let global = view.start + local;
+        let present = fill
+            .upper
+            .get(global)
+            .copied()
+            .flatten()
+            .zip(fill.lower.get(global).copied().flatten())
+            .is_some();
+        if present {
+            segment.push(local);
+        } else {
+            fill_segment(cr, view, fill, &segment, &map);
+            segment.clear();
+        }
+    }
+    fill_segment(cr, view, fill, &segment, &map);
+}
+
+fn fill_segment(
+    cr: &cairo::Context,
+    view: SeriesView<'_>,
+    fill: &FillValues,
+    segment: &[usize],
+    map: &impl Fn(f64) -> f64,
+) {
+    if segment.len() < 2 {
+        return;
+    }
+    cr.new_path();
+    for (position, local) in segment.iter().copied().enumerate() {
+        let upper = fill.upper[view.start + local].unwrap_or(0.0);
+        let x = view.x(local);
+        let y = map(upper);
+        if position == 0 {
+            cr.move_to(x, y);
+        } else {
+            cr.line_to(x, y);
+        }
+    }
+    for local in segment.iter().rev().copied() {
+        let lower = fill.lower[view.start + local].unwrap_or(0.0);
+        cr.line_to(view.x(local), map(lower));
+    }
+    cr.close_path();
+    let _ = cr.fill();
+}
+
+fn draw_level(
+    cr: &cairo::Context,
+    from: f64,
+    to: f64,
+    y: f64,
+    color: (f64, f64, f64),
+    width: f64,
+    style: HLineStyle,
+) {
+    cr.set_source_rgba(color.0, color.1, color.2, 1.0);
+    cr.set_line_width(width.max(0.5));
+    let dash: &[f64] = match style {
+        HLineStyle::Solid => &[],
+        HLineStyle::Dashed => &[8.0, 5.0],
+        HLineStyle::Dotted => &[2.0, 4.0],
+    };
+    cr.set_dash(dash, 0.0);
+    cr.new_path();
+    cr.move_to(from, y);
+    cr.line_to(to, y);
+    let _ = cr.stroke();
+    cr.set_dash(&[], 0.0);
+}
+
+fn fill_color(fill: &FillValues, base: (f64, f64, f64)) -> (f64, f64, f64) {
+    named_color(fill.color).unwrap_or(base)
 }
 
 #[derive(Clone, Copy)]
@@ -541,7 +685,10 @@ fn legend_text(
     let global = view.start + index;
     let mut values = Vec::new();
     for line in &output.lines {
-        if matches!(line.role, LineRole::Histogram | LineRole::Shape(_)) {
+        if matches!(
+            line.role,
+            LineRole::Histogram | LineRole::Shape(_) | LineRole::Level(_)
+        ) {
             continue;
         }
         if let Some(Some(value)) = line.values.get(global) {

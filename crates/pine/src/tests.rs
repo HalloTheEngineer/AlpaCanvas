@@ -1,8 +1,8 @@
 use super::*;
 use alpa_domain::Bar;
 use alpa_indicators::{
-    IndicatorConfig, IndicatorKind, IndicatorParams, LineRole, LineStyle, MarkerLocation, Pane,
-    PlotColor, PlotStyle, ScriptInputValue, ShapeStyle,
+    HLineStyle, IndicatorConfig, IndicatorKind, IndicatorParams, LineRole, LineStyle,
+    MarkerLocation, Pane, PlotColor, PlotStyle, ScriptInputValue, ShapeStyle,
 };
 use chrono::{DateTime, Utc};
 use rust_decimal::prelude::FromPrimitive;
@@ -66,6 +66,9 @@ fn metadata_and_plot_count() {
     let program = compile("plot(close)").unwrap();
     assert_eq!(program.meta.title, None);
     assert!(program.meta.overlay);
+    let program = compile("plot(close)\nhline(1)\nfill(close, close)").unwrap();
+    assert_eq!(program.plot_count(), 1);
+    assert_eq!(program.drawing_count(), 3);
 }
 
 #[test]
@@ -220,6 +223,152 @@ fn plotshape_can_be_the_only_drawing() {
     assert_eq!(output.lines[0].role, LineRole::Shape(0));
     assert_eq!(output.lines[0].style, LineStyle::Shape(ShapeStyle::Circle));
     assert_eq!(output.lines[0].location, MarkerLocation::AboveBar);
+}
+
+#[test]
+fn hline_draws_constant_levels() {
+    let output = run(
+        "indicator(\"Levels\")\n\
+         plot(close)\n\
+         hline(70, title=\"Over\", color=color.red, style=hline.style_dashed, width=2)\n\
+         hline(-5)",
+        &[1.0, 2.0, 3.0],
+    );
+    let over = output
+        .lines
+        .iter()
+        .find(|line| line.role == LineRole::Level(0))
+        .expect("first level");
+    assert_eq!(over.style, LineStyle::Level(HLineStyle::Dashed));
+    assert_eq!(over.color, PlotColor::Red);
+    assert_eq!(over.width, Some(2.0));
+    assert_values(&over.values, &[Some(70.0), Some(70.0), Some(70.0)]);
+    let floor = output
+        .lines
+        .iter()
+        .find(|line| line.role == LineRole::Level(1))
+        .expect("second level");
+    assert_eq!(floor.style, LineStyle::Level(HLineStyle::Solid));
+    assert_eq!(floor.color, PlotColor::Theme);
+    assert_values(&floor.values, &[Some(-5.0), Some(-5.0), Some(-5.0)]);
+
+    let output = run("hline(5)", &[1.0, 2.0]);
+    assert_eq!(output.lines.len(), 1);
+    assert_eq!(output.lines[0].role, LineRole::Level(0));
+}
+
+#[test]
+fn fill_bands_two_series() {
+    let output = run(
+        "indicator(\"Band\")\nplot(close)\nfill(close + 1, close - 1, color=color.blue)",
+        &[1.0, 2.0, 3.0],
+    );
+    assert_eq!(output.fills.len(), 1);
+    assert_eq!(output.fills[0].color, PlotColor::Blue);
+    assert_values(&output.fills[0].upper, &[Some(2.0), Some(3.0), Some(4.0)]);
+    assert_values(&output.fills[0].lower, &[Some(0.0), Some(1.0), Some(2.0)]);
+}
+
+#[test]
+fn fill_can_be_the_only_drawing() {
+    let output = run("fill(close + 1, close - 1)", &[1.0, 2.0]);
+    assert!(output.lines.is_empty());
+    assert_eq!(output.fills.len(), 1);
+    assert_eq!(output.fills[0].color, PlotColor::Theme);
+}
+
+#[test]
+fn offset_shifts_plots_and_markers() {
+    let output = run(
+        "plot(close, offset=1)\nplotshape(close > 1.5, offset=-1)",
+        &[1.0, 2.0, 3.0, 4.0],
+    );
+    assert_values(
+        &values(&output, 0),
+        &[None, Some(1.0), Some(2.0), Some(3.0)],
+    );
+    let shapes = output
+        .lines
+        .iter()
+        .find(|line| line.role == LineRole::Shape(0))
+        .expect("shape line");
+    assert_values(&shapes.values, &[Some(1.0), Some(1.0), Some(1.0), None]);
+}
+
+#[test]
+fn stdev_barssince_valuewhen_and_direction() {
+    let output = run("plot(stdev(close, 3))", &[1.0, 2.0, 3.0, 4.0, 5.0]);
+    let deviation = (2.0f64 / 3.0).sqrt();
+    assert_values(
+        &values(&output, 0),
+        &[
+            None,
+            None,
+            Some(deviation),
+            Some(deviation),
+            Some(deviation),
+        ],
+    );
+
+    let output = run("plot(barssince(close > 2))", &[1.0, 2.0, 3.0, 4.0, 2.0]);
+    assert_values(
+        &values(&output, 0),
+        &[None, None, Some(0.0), Some(0.0), Some(1.0)],
+    );
+
+    let output = run(
+        "plot(valuewhen(close > 2, close))",
+        &[1.0, 2.0, 3.0, 4.0, 2.0],
+    );
+    assert_values(
+        &values(&output, 0),
+        &[None, None, Some(3.0), Some(4.0), Some(4.0)],
+    );
+    let output = run(
+        "plot(ta.valuewhen(close > 2, close, occurrence=1))",
+        &[1.0, 2.0, 3.0, 4.0, 2.0],
+    );
+    assert_values(
+        &values(&output, 0),
+        &[None, None, None, Some(3.0), Some(3.0)],
+    );
+
+    let output = run("plot(rising(close, 2))", &[3.0, 2.0, 1.0, 2.0]);
+    assert_values(
+        &values(&output, 0),
+        &[Some(0.0), Some(0.0), Some(0.0), Some(0.0)],
+    );
+    let output = run("plot(falling(close, 2))", &[3.0, 2.0, 1.0, 2.0]);
+    assert_values(
+        &values(&output, 0),
+        &[Some(0.0), Some(0.0), Some(1.0), Some(0.0)],
+    );
+}
+
+#[test]
+fn hline_fill_and_offset_errors_are_specific() {
+    for (source, expected) in [
+        ("hline(close)\nplot(close)", "constant number"),
+        ("hline(70, style=plot.style_line)", "hline style"),
+        ("hline(70, width=9)", "between 0.5 and 4.0"),
+        ("fill(close)", "lower series"),
+        (
+            "fill(close, close, color=close)",
+            "color must be a constant",
+        ),
+        ("plot(close, offset=1.5)", "whole number"),
+        ("plot(close, offset=501)", "between -500 and 500"),
+        ("plotshape(close, offset=nope)", "whole number"),
+    ] {
+        let error = compile(source).unwrap_err();
+        assert!(
+            error.message.contains(expected),
+            "{source}: {error} (expected {expected})"
+        );
+    }
+    let error =
+        compile("plot(close)\nplot(close)\nplot(close)\nhline(1)\nfill(close, close)").unwrap_err();
+    assert!(error.message.contains("at most"), "{error}");
 }
 
 #[test]

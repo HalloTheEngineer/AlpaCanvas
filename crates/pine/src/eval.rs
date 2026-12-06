@@ -6,7 +6,7 @@ use crate::diagnostics::{Diagnostic, Result};
 use crate::{Program, Series, MAX_OPERATIONS};
 use alpa_domain::Bar;
 use alpa_indicators::{
-    LineRole, LineStyle, LineValues, MarkerLocation, Output, Pane, ScriptInputValue,
+    FillValues, LineRole, LineStyle, LineValues, MarkerLocation, Output, Pane, ScriptInputValue,
 };
 use std::collections::{BTreeMap, HashMap};
 
@@ -22,6 +22,8 @@ pub fn evaluate_with_inputs(
     let mut context = Context::new(bars, inputs);
     let mut plots = Vec::new();
     let mut shapes = Vec::new();
+    let mut levels = Vec::new();
+    let mut fills = Vec::new();
     for statement in &program.statements {
         match statement {
             Stmt::Indicator { .. } => {}
@@ -69,13 +71,19 @@ pub fn evaluate_with_inputs(
                         1,
                     ));
                 }
-                plots.push((values, options.style, options.color, options.width));
+                plots.push((
+                    shift_series(values, options.offset),
+                    options.style,
+                    options.color,
+                    options.width,
+                ));
             }
             Stmt::PlotShape {
                 series,
                 shape,
                 location,
                 color,
+                offset,
                 line,
                 ..
             } => {
@@ -87,18 +95,48 @@ pub fn evaluate_with_inputs(
                         1,
                     ));
                 }
-                shapes.push((values, *shape, *location, *color));
+                shapes.push((shift_series(values, *offset), *shape, *location, *color));
+            }
+            Stmt::HLine {
+                price,
+                style,
+                color,
+                width,
+                ..
+            } => {
+                levels.push((*price, *style, *color, *width));
+            }
+            Stmt::Fill {
+                upper,
+                lower,
+                color,
+                line,
+            } => {
+                let upper_values = context.eval(upper)?;
+                let lower_values = context.eval(lower)?;
+                if upper_values.len() != bars.len() || lower_values.len() != bars.len() {
+                    return Err(Diagnostic::new(
+                        "fill series is not aligned with the chart bars",
+                        *line,
+                        1,
+                    ));
+                }
+                fills.push(FillValues {
+                    upper: upper_values,
+                    lower: lower_values,
+                    color: *color,
+                });
             }
         }
     }
-    if plots.is_empty() && shapes.is_empty() {
+    if plots.is_empty() && shapes.is_empty() && levels.is_empty() && fills.is_empty() {
         return Err(Diagnostic::new(
-            "script must contain at least one plot() or plotshape()",
+            "script must contain at least one plot(), plotshape(), hline(), or fill()",
             1,
             1,
         ));
     }
-    let mut lines = Vec::with_capacity(plots.len() + shapes.len());
+    let mut lines = Vec::with_capacity(plots.len() + shapes.len() + levels.len());
     for (index, (values, style, color, width)) in plots.into_iter().enumerate() {
         lines.push(LineValues {
             role: LineRole::Plot(index as u8),
@@ -119,6 +157,16 @@ pub fn evaluate_with_inputs(
             location,
         });
     }
+    for (index, (price, style, color, width)) in levels.into_iter().enumerate() {
+        lines.push(LineValues {
+            role: LineRole::Level(index as u8),
+            values: vec![Some(price); bars.len()],
+            style: LineStyle::Level(style),
+            color,
+            width,
+            location: MarkerLocation::AboveBar,
+        });
+    }
     Ok(Output {
         pane: if program.meta.overlay {
             Pane::Overlay
@@ -127,7 +175,23 @@ pub fn evaluate_with_inputs(
         },
         range: None,
         lines,
+        fills,
     })
+}
+
+fn shift_series(values: Series, offset: i32) -> Series {
+    if offset == 0 {
+        return values;
+    }
+    let length = values.len();
+    let mut shifted = vec![None; length];
+    for (index, value) in values.into_iter().enumerate() {
+        let target = index as i64 + i64::from(offset);
+        if target >= 0 && target < length as i64 {
+            shifted[target as usize] = value;
+        }
+    }
+    shifted
 }
 
 struct Context<'a> {
@@ -348,6 +412,49 @@ impl<'a> Context<'a> {
                 };
                 self.tick(source.len(), line, column)?;
                 Ok(builtins::change(&source, length))
+            }
+            "stdev" => {
+                reject_unknown(args, &["source", "length"], name, line, column)?;
+                let source = self.source_arg(args, name, line, column)?;
+                let length = self.length_arg(args, 1, name, line, column)?;
+                self.tick(source.len(), line, column)?;
+                Ok(builtins::stdev(&source, length))
+            }
+            "barssince" => {
+                reject_unknown(args, &["condition"], name, line, column)?;
+                let condition = self.series_arg(args, 0, "condition", name, line, column)?;
+                self.tick(condition.len(), line, column)?;
+                Ok(builtins::barssince(&condition))
+            }
+            "valuewhen" => {
+                reject_unknown(
+                    args,
+                    &["condition", "source", "occurrence"],
+                    name,
+                    line,
+                    column,
+                )?;
+                let condition = self.series_arg(args, 0, "condition", name, line, column)?;
+                let source = self.series_arg(args, 1, "source", name, line, column)?;
+                let occurrence = if has_arg(args, 2, "occurrence") {
+                    let expr = arg(args, 2, "occurrence").expect("checked");
+                    self.constant_usize(expr, "occurrence", 0, 10, line, column)?
+                } else {
+                    0
+                };
+                self.tick(condition.len().max(source.len()), line, column)?;
+                Ok(builtins::valuewhen(&condition, &source, occurrence))
+            }
+            "rising" | "falling" => {
+                reject_unknown(args, &["source", "length"], name, line, column)?;
+                let source = self.source_arg(args, name, line, column)?;
+                let length = self.length_arg(args, 1, name, line, column)?;
+                self.tick(source.len(), line, column)?;
+                Ok(if name == "rising" {
+                    builtins::rising(&source, length)
+                } else {
+                    builtins::falling(&source, length)
+                })
             }
             "crossover" | "crossunder" => {
                 reject_unknown(args, &["a", "b"], name, line, column)?;

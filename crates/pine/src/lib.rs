@@ -2,10 +2,10 @@
 //!
 //! The engine is deliberately not a Pine interpreter. It supports a
 //! side-effect-free, vectorized subset: assignments, arithmetic, ternaries,
-//! series history, common technical functions, and plot statements. Plots can
-//! carry per-line colors and styles, and markers can be placed above or below
-//! price bars. There are no loops, arrays, account calls, security requests,
-//! or I/O.
+//! series history, common technical functions, and drawing statements. Plots
+//! can carry per-line colors and styles, markers can be placed above or below
+//! price bars, and bands and horizontal levels can be filled or drawn. There
+//! are no loops, arrays, account calls, security requests, or I/O.
 
 mod ast;
 mod builtins;
@@ -26,7 +26,7 @@ use std::collections::BTreeMap;
 
 /// Maximum source size accepted by the engine and the indicator config.
 pub const MAX_SOURCE_BYTES: usize = alpa_indicators::MAX_SCRIPT_BYTES;
-/// Maximum number of plot() and plotshape() drawings in one script.
+/// Maximum number of plot(), plotshape(), hline(), and fill() drawings in one script.
 pub const MAX_SCRIPT_PLOTS: usize = 4;
 /// Maximum number of expression nodes in one script.
 pub const MAX_AST_NODES: usize = 500;
@@ -43,10 +43,27 @@ pub struct Program {
 }
 
 impl Program {
+    /// Number of plot() statements.
     pub fn plot_count(&self) -> usize {
         self.statements
             .iter()
             .filter(|statement| matches!(statement, ast::Stmt::Plot { .. }))
+            .count()
+    }
+
+    /// Number of plot(), plotshape(), hline(), and fill() drawings.
+    pub fn drawing_count(&self) -> usize {
+        self.statements
+            .iter()
+            .filter(|statement| {
+                matches!(
+                    statement,
+                    ast::Stmt::Plot { .. }
+                        | ast::Stmt::PlotShape { .. }
+                        | ast::Stmt::HLine { .. }
+                        | ast::Stmt::Fill { .. }
+                )
+            })
             .count()
     }
 }

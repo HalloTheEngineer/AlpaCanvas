@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.38.0 — 2026-12-06
+
+### Added
+
+- `hline()` horizontal levels in price overlays and separate panes, with
+  solid, dashed, and dotted styles, named colors, and widths.
+- `fill()` translucent bands between two series, with a named color.
+- `offset=` on `plot()` and `plotshape()` calls from -500 to 500 bars.
+- `stdev()`, `barssince()`, `valuewhen()`, `rising()`, and `falling()`
+  series functions, with `ta.` aliases.
+- Documentation and examples for RSI levels and Bollinger band fills.
+
+### Improved
+
+- Levels, fills, plots, and markers share the four-drawing cap; levels and
+  fills do not add numeric legend values.
+- Constant level prices, offsets, styles, and colors are validated at compile
+  time.
+- Offset series are clipped at the chart edges, and shifted markers anchor to
+  the bar where they are drawn.
+
+### Notes
+
+- `fill()` takes two series expressions rather than Pine plot handles.
+- Marker text and size, `bgcolor`, `barcolor`, `plotchar`, hex colors, and
+  `color.new` remain unsupported.
+- Scripts remain sandboxed and read-only: no loops, arrays, `security()`,
+  strategies, alerts, recursion, or order entry.
+
 ## 0.37.0 — 2026-12-06
 
 ### Added

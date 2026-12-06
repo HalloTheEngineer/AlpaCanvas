@@ -9,8 +9,8 @@ pub mod config;
 pub mod input;
 
 pub use calc::{
-    compute, Incremental, LineRole, LineStyle, LineValues, MarkerLocation, Output, PlotColor,
-    PlotStyle, ShapeStyle,
+    compute, FillValues, HLineStyle, Incremental, LineRole, LineStyle, LineValues, MarkerLocation,
+    Output, PlotColor, PlotStyle, ShapeStyle,
 };
 pub use config::{valid_hex, IndicatorConfig, IndicatorKind, IndicatorParams, Pane};
 pub use input::ScriptInputValue;

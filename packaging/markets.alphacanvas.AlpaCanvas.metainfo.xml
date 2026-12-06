@@ -29,6 +29,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.38.0" date="2026-12-06">
+      <description>
+        <p>Add hline levels, translucent fill bands, plot and marker offsets, and stdev, barssince, valuewhen, rising, and falling functions to sandboxed Pine-like scripts.</p>
+      </description>
+    </release>
     <release version="0.37.0" date="2026-12-06">
       <description>
         <p>Add per-plot colors, widths, and line/step/histogram/cross/circle styles to sandboxed Pine-like scripts, plus plotshape markers above or below price bars.</p>

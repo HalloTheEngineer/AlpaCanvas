@@ -23,6 +23,8 @@ pub enum LineRole {
     Plot(u8),
     /// Markers produced by a script's plotshape() call, numbered from zero.
     Shape(u8),
+    /// A horizontal level produced by a script's hline() call, numbered from zero.
+    Level(u8),
 }
 
 /// A named color available to script plots and markers.
@@ -53,6 +55,15 @@ pub enum PlotStyle {
     Circles,
 }
 
+/// How a horizontal level is drawn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum HLineStyle {
+    #[default]
+    Solid,
+    Dashed,
+    Dotted,
+}
+
 /// A marker shape for plotshape().
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ShapeStyle {
@@ -76,6 +87,7 @@ pub enum MarkerLocation {
 pub enum LineStyle {
     Plot(PlotStyle),
     Shape(ShapeStyle),
+    Level(HLineStyle),
 }
 
 impl Default for LineStyle {
@@ -109,10 +121,18 @@ impl LineValues {
 }
 
 #[derive(Clone, Debug)]
+pub struct FillValues {
+    pub upper: Vec<Option<f64>>,
+    pub lower: Vec<Option<f64>>,
+    pub color: PlotColor,
+}
+
+#[derive(Clone, Debug)]
 pub struct Output {
     pub pane: Pane,
     pub range: Option<(f64, f64)>,
     pub lines: Vec<LineValues>,
+    pub fills: Vec<FillValues>,
 }
 
 impl Output {
@@ -547,6 +567,7 @@ impl Incremental {
             pane: self.params.pane(),
             range: fixed_range(&self.params),
             lines: self.lines.clone(),
+            fills: Vec::new(),
         }
     }
 }

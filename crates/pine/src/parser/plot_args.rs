@@ -1,8 +1,8 @@
 //! Compile-time constant parsing for plot and plotshape arguments.
 
-use crate::ast::Expr;
+use crate::ast::{Expr, UnaryOp};
 use crate::diagnostics::{Diagnostic, Result};
-use alpa_indicators::{MarkerLocation, PlotColor, PlotStyle, ShapeStyle};
+use alpa_indicators::{HLineStyle, MarkerLocation, PlotColor, PlotStyle, ShapeStyle};
 
 pub(super) fn plot_style_arg(expr: &Expr, line: usize, column: usize) -> Result<PlotStyle> {
     let Expr::Ident { name, line, column } = expr else {
@@ -149,4 +149,103 @@ pub(super) fn marker_location_arg(
             *column,
         )),
     }
+}
+
+pub(super) fn hline_style_arg(expr: &Expr, line: usize, column: usize) -> Result<HLineStyle> {
+    let Expr::Ident { name, line, column } = expr else {
+        return Err(Diagnostic::new(
+            "hline style must be a constant such as hline.style_solid",
+            line,
+            column,
+        ));
+    };
+    if !name.starts_with("hline.style_") {
+        return Err(Diagnostic::new(
+            "hline style must be a constant such as hline.style_solid",
+            *line,
+            *column,
+        ));
+    }
+    match name.as_str() {
+        "hline.style_solid" => Ok(HLineStyle::Solid),
+        "hline.style_dashed" => Ok(HLineStyle::Dashed),
+        "hline.style_dotted" => Ok(HLineStyle::Dotted),
+        _ => Err(Diagnostic::new(
+            format!(
+                "unsupported hline style '{name}'; use hline.style_solid, hline.style_dashed, or hline.style_dotted"
+            ),
+            *line,
+            *column,
+        )),
+    }
+}
+
+pub(super) fn price_arg(expr: &Expr, line: usize, column: usize) -> Result<f64> {
+    let value = match expr {
+        Expr::Number(value) => *value,
+        Expr::Unary {
+            op: UnaryOp::Negate,
+            expr,
+            ..
+        } => match expr.as_ref() {
+            Expr::Number(value) => -*value,
+            _ => {
+                return Err(Diagnostic::new(
+                    "hline price must be a constant number",
+                    line,
+                    column,
+                ));
+            }
+        },
+        _ => {
+            return Err(Diagnostic::new(
+                "hline price must be a constant number",
+                line,
+                column,
+            ));
+        }
+    };
+    if !value.is_finite() {
+        return Err(Diagnostic::new(
+            "hline price must be a finite number",
+            line,
+            column,
+        ));
+    }
+    Ok(value)
+}
+
+pub(super) fn offset_arg(expr: &Expr, line: usize, column: usize) -> Result<i32> {
+    let value = match expr {
+        Expr::Number(value) => *value,
+        Expr::Unary {
+            op: UnaryOp::Negate,
+            expr,
+            ..
+        } => match expr.as_ref() {
+            Expr::Number(value) => -*value,
+            _ => {
+                return Err(Diagnostic::new(
+                    "offset must be a whole number between -500 and 500",
+                    line,
+                    column,
+                ));
+            }
+        },
+        _ => {
+            return Err(Diagnostic::new(
+                "offset must be a whole number between -500 and 500",
+                line,
+                column,
+            ));
+        }
+    };
+    if !value.is_finite() || value.fract() != 0.0 || !(-500.0..=500.0).contains(&value) {
+        return Err(Diagnostic::new(
+            "offset must be a whole number between -500 and 500",
+            line,
+            column,
+        ));
+    }
+    Ok(value as i32)
 }

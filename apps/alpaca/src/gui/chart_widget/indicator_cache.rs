@@ -159,6 +159,7 @@ fn empty_output(config: &IndicatorConfig) -> Output {
         pane: config.pane(),
         range: None,
         lines: Vec::new(),
+        fills: Vec::new(),
     }
 }
 

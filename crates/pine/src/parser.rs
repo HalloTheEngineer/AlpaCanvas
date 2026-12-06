@@ -1,19 +1,16 @@
 //! Recursive-descent parser for the supported Pine subset.
 
-use crate::ast::{Arg, BinaryOp, Expr, Meta, PlotOptions, Script, Stmt, UnaryOp};
+use crate::ast::{Arg, BinaryOp, Expr, Meta, Script, Stmt, UnaryOp};
 use crate::diagnostics::{Diagnostic, Result};
 use crate::input::MAX_SCRIPT_INPUTS;
 use crate::lexer::{Token, TokenKind};
-use crate::{MAX_AST_NODES, MAX_SCRIPT_PLOTS};
-use alpa_indicators::{MarkerLocation, PlotColor, PlotStyle, ShapeStyle};
+use crate::MAX_AST_NODES;
 use std::collections::BTreeSet;
 
+mod drawings;
 mod input;
 mod plot_args;
 use self::input::{find_input_call, input_definition};
-use self::plot_args::{
-    marker_location_arg, plot_color_arg, plot_style_arg, plot_width_arg, shape_style_arg,
-};
 
 const UNSUPPORTED: &[&str] = &[
     "for",
@@ -97,7 +94,9 @@ impl Parser {
             self.terminator()?;
         }
         if self.plots == 0 {
-            return Err(self.error_here("script must contain at least one plot() or plotshape()"));
+            return Err(self.error_here(
+                "script must contain at least one plot(), plotshape(), hline(), or fill()",
+            ));
         }
         if let Some((line, column)) = self.shape_line {
             if !meta.overlay {
@@ -130,6 +129,12 @@ impl Parser {
             if name == "plotshape" && matches!(self.peek_kind(1), TokenKind::LParen) {
                 return self.plotshape_statement().map(Some);
             }
+            if name == "hline" && matches!(self.peek_kind(1), TokenKind::LParen) {
+                return self.hline_statement().map(Some);
+            }
+            if name == "fill" && matches!(self.peek_kind(1), TokenKind::LParen) {
+                return self.fill_statement().map(Some);
+            }
             if matches!(self.peek_kind(1), TokenKind::Colon) {
                 return Err(Diagnostic::new(
                     "reassignment ':=' is not supported in this subset",
@@ -141,7 +146,7 @@ impl Parser {
 
         let TokenKind::Ident(name) = token.kind else {
             return Err(Diagnostic::new(
-                "expected an assignment, indicator(), plot(), or plotshape()",
+                "expected an assignment, indicator(), plot(), plotshape(), hline(), or fill()",
                 token.line,
                 token.column,
             ));
@@ -245,159 +250,6 @@ impl Parser {
             overlay,
             line: token.line,
         })
-    }
-
-    fn plot_statement(&mut self) -> Result<Stmt> {
-        let token = self.advance();
-        let args = self.arguments()?;
-        let mut series = None;
-        let mut title = None;
-        let mut style = PlotStyle::Line;
-        let mut color = PlotColor::Theme;
-        let mut width = None;
-        let mut positional = 0usize;
-        for arg in args {
-            match arg.name.as_deref() {
-                Some("series") => series = Some(arg.value),
-                Some("title") => title = Some(string_arg(arg.value, token.line)?),
-                Some("style") => {
-                    style = plot_style_arg(&arg.value, token.line, token.column)?;
-                }
-                Some("color") => {
-                    color = plot_color_arg(&arg.value, token.line, token.column)?;
-                }
-                Some("width") => {
-                    width = Some(plot_width_arg(&arg.value, token.line, token.column)?);
-                }
-                Some(other) => {
-                    return Err(Diagnostic::new(
-                        format!("plot() does not support the '{other}' argument"),
-                        token.line,
-                        token.column,
-                    ));
-                }
-                None => {
-                    if positional == 0 {
-                        series = Some(arg.value);
-                    } else {
-                        return Err(Diagnostic::new(
-                            "plot() accepts only one positional series",
-                            token.line,
-                            token.column,
-                        ));
-                    }
-                    positional += 1;
-                }
-            }
-        }
-        let Some(series) = series else {
-            return Err(Diagnostic::new(
-                "plot() needs a series argument",
-                token.line,
-                token.column,
-            ));
-        };
-        if let Some((line, column)) = find_input_call(&series) {
-            return Err(Diagnostic::new(
-                "input.* declarations must be assigned at the top level",
-                line,
-                column,
-            ));
-        }
-        self.count_drawing(token.line, token.column)?;
-        Ok(Stmt::Plot {
-            series,
-            title,
-            options: PlotOptions {
-                style,
-                color,
-                width,
-            },
-            line: token.line,
-        })
-    }
-
-    fn plotshape_statement(&mut self) -> Result<Stmt> {
-        let token = self.advance();
-        let args = self.arguments()?;
-        let mut series = None;
-        let mut title = None;
-        let mut shape = ShapeStyle::Circle;
-        let mut location = MarkerLocation::AboveBar;
-        let mut color = PlotColor::Theme;
-        let mut positional = 0usize;
-        for arg in args {
-            match arg.name.as_deref() {
-                Some("series") => series = Some(arg.value),
-                Some("title") => title = Some(string_arg(arg.value, token.line)?),
-                Some("style") => {
-                    shape = shape_style_arg(&arg.value, token.line, token.column)?;
-                }
-                Some("location") => {
-                    location = marker_location_arg(&arg.value, token.line, token.column)?;
-                }
-                Some("color") => {
-                    color = plot_color_arg(&arg.value, token.line, token.column)?;
-                }
-                Some(other) => {
-                    return Err(Diagnostic::new(
-                        format!("plotshape() does not support the '{other}' argument"),
-                        token.line,
-                        token.column,
-                    ));
-                }
-                None => {
-                    if positional == 0 {
-                        series = Some(arg.value);
-                    } else {
-                        return Err(Diagnostic::new(
-                            "plotshape() accepts only one positional series",
-                            token.line,
-                            token.column,
-                        ));
-                    }
-                    positional += 1;
-                }
-            }
-        }
-        let Some(series) = series else {
-            return Err(Diagnostic::new(
-                "plotshape() needs a condition",
-                token.line,
-                token.column,
-            ));
-        };
-        if let Some((line, column)) = find_input_call(&series) {
-            return Err(Diagnostic::new(
-                "input.* declarations must be assigned at the top level",
-                line,
-                column,
-            ));
-        }
-        self.count_drawing(token.line, token.column)?;
-        if self.shape_line.is_none() {
-            self.shape_line = Some((token.line, token.column));
-        }
-        Ok(Stmt::PlotShape {
-            series,
-            title,
-            shape,
-            location,
-            color,
-            line: token.line,
-        })
-    }
-
-    fn count_drawing(&mut self, line: usize, column: usize) -> Result<()> {
-        self.plots += 1;
-        if self.plots > MAX_SCRIPT_PLOTS {
-            return Err(Diagnostic::new(
-                format!("at most {MAX_SCRIPT_PLOTS} plot() or plotshape() calls are supported"),
-                line,
-                column,
-            ));
-        }
-        Ok(())
     }
 
     fn arguments(&mut self) -> Result<Vec<Arg>> {

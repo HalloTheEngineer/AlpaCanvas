@@ -353,6 +353,114 @@ pub(crate) fn map_binary(
         .collect()
 }
 
+pub(crate) fn stdev(source: &[Option<f64>], period: usize) -> Series {
+    let period = period.max(1);
+    let mut output = Vec::with_capacity(source.len());
+    let mut window: VecDeque<f64> = VecDeque::with_capacity(period);
+    let mut total = 0.0;
+    let mut total_squared = 0.0;
+    for value in source {
+        match value.filter(|value| value.is_finite()) {
+            Some(value) => {
+                window.push_back(value);
+                total += value;
+                total_squared += value * value;
+                if window.len() > period {
+                    if let Some(old) = window.pop_front() {
+                        total -= old;
+                        total_squared -= old * old;
+                    }
+                }
+            }
+            None => {
+                window.clear();
+                total = 0.0;
+                total_squared = 0.0;
+            }
+        }
+        if window.len() == period {
+            let mean = total / period as f64;
+            let variance = (total_squared / period as f64 - mean * mean).max(0.0);
+            output.push(finite(Some(variance.sqrt())));
+        } else {
+            output.push(None);
+        }
+    }
+    output
+}
+
+pub(crate) fn barssince(condition: &[Option<f64>]) -> Series {
+    let mut output = Vec::with_capacity(condition.len());
+    let mut since: Option<usize> = None;
+    for value in condition {
+        if value.is_some_and(|value| value > 0.0) {
+            since = Some(0);
+            output.push(Some(0.0));
+        } else if let Some(count) = since {
+            let next = count + 1;
+            since = Some(next);
+            output.push(Some(next as f64));
+        } else {
+            output.push(None);
+        }
+    }
+    output
+}
+
+pub(crate) fn valuewhen(
+    condition: &[Option<f64>],
+    source: &[Option<f64>],
+    occurrence: usize,
+) -> Series {
+    let length = condition.len().min(source.len());
+    let mut output = Vec::with_capacity(condition.len());
+    let mut history: VecDeque<Option<f64>> = VecDeque::with_capacity(occurrence + 1);
+    for index in 0..length {
+        if condition[index].is_some_and(|value| value > 0.0) {
+            history.push_front(source[index].filter(|value| value.is_finite()));
+            if history.len() > occurrence + 1 {
+                history.pop_back();
+            }
+        }
+        output.push(history.get(occurrence).copied().flatten());
+    }
+    while output.len() < condition.len() {
+        output.push(None);
+    }
+    output
+}
+
+pub(crate) fn rising(source: &[Option<f64>], period: usize) -> Series {
+    direction(source, period, true)
+}
+
+pub(crate) fn falling(source: &[Option<f64>], period: usize) -> Series {
+    direction(source, period, false)
+}
+
+fn direction(source: &[Option<f64>], period: usize, rising: bool) -> Series {
+    let period = period.max(1);
+    let mut output = Vec::with_capacity(source.len());
+    for index in 0..source.len() {
+        if index < period {
+            output.push(Some(0.0));
+            continue;
+        }
+        output.push(match (source[index], source[index - period]) {
+            (Some(current), Some(previous)) => {
+                let is_direction = if rising {
+                    current > previous
+                } else {
+                    current < previous
+                };
+                Some(if is_direction { 1.0 } else { 0.0 })
+            }
+            _ => Some(0.0),
+        });
+    }
+    output
+}
+
 pub(crate) fn decimal(value: rust_decimal::Decimal) -> Option<f64> {
     value.to_f64().filter(|value| value.is_finite())
 }
