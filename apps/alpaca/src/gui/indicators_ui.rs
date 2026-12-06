@@ -251,7 +251,7 @@ fn edit_indicator(
         theme::series_hex(index.unwrap_or_else(|| state.borrow().indicators.len()))
     });
 
-    let frame = chrome::dialog(parent, "Indicator", 460, 520, false, true, false);
+    let frame = chrome::dialog(parent, "Indicator", 560, 660, false, true, false);
     let dialog = frame.window.clone();
     let body = gtk4::Box::new(Orientation::Vertical, 8);
     body.add_css_class("settings-body");
@@ -282,6 +282,43 @@ fn edit_indicator(
             .unwrap_or(0) as u32,
     );
     body.append(&settings_row("Type", "Indicator family.", &kind));
+
+    let default_script = match IndicatorKind::Script.default_config().params {
+        IndicatorParams::Script { source, .. } => source,
+        _ => String::new(),
+    };
+    let initial_script = match &base.params {
+        IndicatorParams::Script { source, .. } => source.clone(),
+        _ => default_script.clone(),
+    };
+    let script_buffer = gtk4::TextBuffer::new(None);
+    script_buffer.set_text(&initial_script);
+    let script_view = gtk4::TextView::with_buffer(&script_buffer);
+    script_view.set_monospace(true);
+    script_view.set_wrap_mode(gtk4::WrapMode::None);
+    script_view.set_top_margin(6);
+    script_view.set_bottom_margin(6);
+    script_view.set_left_margin(8);
+    script_view.set_right_margin(8);
+    let script_scroll = gtk4::ScrolledWindow::new();
+    script_scroll.set_policy(gtk4::PolicyType::Automatic, gtk4::PolicyType::Automatic);
+    script_scroll.set_min_content_height(220);
+    script_scroll.set_hexpand(true);
+    script_scroll.set_child(Some(&script_view));
+    let script_box = gtk4::Box::new(Orientation::Vertical, 3);
+    let script_name = Label::new(Some("Script"));
+    script_name.add_css_class("settings-row-title");
+    script_name.set_xalign(0.0);
+    let script_hint = Label::new(Some(
+        "Pine-like subset. Use indicator(), assignments, plot(), and the built-in series and functions. No loops, inputs, security, or strategy.",
+    ));
+    script_hint.add_css_class("settings-row-detail");
+    script_hint.set_xalign(0.0);
+    script_hint.set_wrap(true);
+    script_box.append(&script_name);
+    script_box.append(&script_hint);
+    script_box.append(&script_scroll);
+    body.append(&script_box);
 
     let period = spin(2.0, 500.0, 1.0, period_value(&base.params).unwrap_or(20.0));
     let fast = spin(2.0, 500.0, 1.0, macd_value(&base.params, 0).unwrap_or(12.0));
@@ -323,7 +360,9 @@ fn edit_indicator(
         let period_row = period_row.clone();
         let macd_row = macd_row.clone();
         let deviation_row = deviation_row.clone();
+        let script_box = script_box.clone();
         move |kind: IndicatorKind| {
+            script_box.set_visible(kind == IndicatorKind::Script);
             period_row.set_visible(matches!(
                 kind,
                 IndicatorKind::Sma
@@ -397,39 +436,82 @@ fn edit_indicator(
         let visible = visible.clone();
         let status = status.clone();
         let existing = existing.clone();
+        let script_buffer = script_buffer.clone();
         save.connect_clicked(move |_| {
             let Some(kind) = IndicatorKind::ALL.get(kind.selected() as usize).copied() else {
                 return;
             };
-            let params = match kind {
-                IndicatorKind::Sma => IndicatorParams::Sma {
-                    period: period.value_as_int() as usize,
-                },
-                IndicatorKind::Ema => IndicatorParams::Ema {
-                    period: period.value_as_int() as usize,
-                },
-                IndicatorKind::Wma => IndicatorParams::Wma {
-                    period: period.value_as_int() as usize,
-                },
-                IndicatorKind::Vwap => IndicatorParams::Vwap,
-                IndicatorKind::Rsi => IndicatorParams::Rsi {
-                    period: period.value_as_int() as usize,
-                },
-                IndicatorKind::Macd => IndicatorParams::Macd {
-                    fast: fast.value_as_int() as usize,
-                    slow: slow.value_as_int() as usize,
-                    signal: signal.value_as_int() as usize,
-                },
-                IndicatorKind::Bollinger => IndicatorParams::Bollinger {
-                    period: period.value_as_int() as usize,
-                    deviations: deviations.value(),
-                },
-                IndicatorKind::Atr => IndicatorParams::Atr {
-                    period: period.value_as_int() as usize,
-                },
-                IndicatorKind::VolumeMa => IndicatorParams::VolumeMa {
-                    period: period.value_as_int() as usize,
-                },
+            let (params, label) = if kind == IndicatorKind::Script {
+                let (start, end) = script_buffer.bounds();
+                let source = script_buffer.text(&start, &end, false).to_string();
+                let program = match alpa_pine::compile(&source) {
+                    Ok(program) => program,
+                    Err(error) => {
+                        status.set_text(&error.to_string());
+                        return;
+                    }
+                };
+                let bars = {
+                    let state = state.borrow();
+                    state
+                        .bars
+                        .get(&(state.selected.clone(), state.timeframe))
+                        .cloned()
+                };
+                if let Some(bars) = bars {
+                    if let Err(error) = alpa_pine::evaluate(&program, &bars) {
+                        status.set_text(&error.to_string());
+                        return;
+                    }
+                }
+                let title = program
+                    .meta
+                    .title
+                    .clone()
+                    .filter(|title| !title.trim().is_empty());
+                (
+                    IndicatorParams::Script {
+                        source,
+                        overlay: program.meta.overlay,
+                    },
+                    title,
+                )
+            } else {
+                let params = match kind {
+                    IndicatorKind::Sma => IndicatorParams::Sma {
+                        period: period.value_as_int() as usize,
+                    },
+                    IndicatorKind::Ema => IndicatorParams::Ema {
+                        period: period.value_as_int() as usize,
+                    },
+                    IndicatorKind::Wma => IndicatorParams::Wma {
+                        period: period.value_as_int() as usize,
+                    },
+                    IndicatorKind::Vwap => IndicatorParams::Vwap,
+                    IndicatorKind::Rsi => IndicatorParams::Rsi {
+                        period: period.value_as_int() as usize,
+                    },
+                    IndicatorKind::Macd => IndicatorParams::Macd {
+                        fast: fast.value_as_int() as usize,
+                        slow: slow.value_as_int() as usize,
+                        signal: signal.value_as_int() as usize,
+                    },
+                    IndicatorKind::Bollinger => IndicatorParams::Bollinger {
+                        period: period.value_as_int() as usize,
+                        deviations: deviations.value(),
+                    },
+                    IndicatorKind::Atr => IndicatorParams::Atr {
+                        period: period.value_as_int() as usize,
+                    },
+                    IndicatorKind::VolumeMa => IndicatorParams::VolumeMa {
+                        period: period.value_as_int() as usize,
+                    },
+                    IndicatorKind::Script => unreachable!(),
+                };
+                (
+                    params,
+                    existing.as_ref().and_then(|config| config.label.clone()),
+                )
             };
             let config = IndicatorConfig {
                 id: existing
@@ -437,7 +519,7 @@ fn edit_indicator(
                     .map(|config| config.id.clone())
                     .unwrap_or_default(),
                 params,
-                label: existing.as_ref().and_then(|config| config.label.clone()),
+                label,
                 color: Some(hex(color_button.rgba())),
                 width: width.value(),
                 visible: visible.is_active(),

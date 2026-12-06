@@ -2,7 +2,8 @@
 
 AlpaCanvas computes indicators in Rust from the bars the chart is currently
 showing. Overlays are painted on the price pane; oscillators get their own
-stacked panes below it. There is no Pine script or Python sidecar.
+stacked panes below it. Nine built-in families cover common studies, and a
+sandboxed Pine-like script type adds custom plots. There is no Python sidecar.
 
 ![Indicators on the AAPL 5-minute chart](indicators.png)
 
@@ -11,7 +12,7 @@ stacked panes below it. There is no Pine script or Python sidecar.
 Open the manager with the indicator button in the chart toolbar (the bar-chart
 icon, left of the timeframe buttons).
 
-![Indicator manager with all nine families](indicators-manager.png)
+![Indicator manager with all nine built-in families](indicators-manager.png)
 
 Each row has a visibility checkbox, the indicator name, its `overlay` or
 `pane` placement, **Edit**, move up/down, and delete. **Add indicator…** opens
@@ -19,8 +20,9 @@ the editor; **Done** closes the manager.
 
 The editor exposes:
 
-- **Type** — one of the nine families. Changing it resets the parameter fields
-  to that family's defaults.
+- **Type** — one of the nine built-in families or **Script**. Changing a
+  built-in type resets the parameter fields to that family's defaults; choosing
+  **Script** shows the code editor.
 - **Period** — 2–500 bars.
 - **MACD periods** — fast, slow, and signal; fast must be shorter than slow.
 - **Deviations** — Bollinger width, 0.1–10.
@@ -60,11 +62,24 @@ Warm-up bars return no value and are not drawn; the series resumes once enough
 bars exist. Changing symbol, timeframe, or **Ext** recomputes from the displayed
 bar set.
 
+## Script indicators
+
+**Script** compiles a sandboxed Pine-like subset from the indicator editor.
+Scripts can use price and volume series, arithmetic, series history, ternaries,
+and a fixed set of technical functions, then draw up to four plots. The
+optional `indicator("Title", overlay=true|false)` call supplies the label and
+chooses the price pane or a separate pane.
+
+See [`docs/pine.md`](pine.md) for the language, function list, limits,
+examples, and persistence format. Scripts are validated with line and column
+errors and are read-only; they cannot fetch data or place orders.
+
 ## Panes and layout
 
-- Overlays (SMA, EMA, WMA, VWAP, Bollinger) share the price pane.
-- RSI, MACD, ATR, and Volume MA each get a fixed stacked pane under the price
-  and volume chart, in manager order.
+- Native overlays (SMA, EMA, WMA, VWAP, Bollinger) and scripts with
+  `overlay=true` share the price pane.
+- RSI, MACD, ATR, Volume MA, and scripts with `overlay=false` each get a fixed
+  stacked pane under the price and volume chart, in manager order.
 - At most **four visible separate-pane indicators** are allowed. Hiding a pane
   frees its slot; overlays do not count against this limit.
 - Up to **16 indicator instances** can be configured in total.
@@ -75,11 +90,12 @@ bar set.
 
 ## Live updates
 
-Incremental calculators keep the state before the latest bar, so a forming bar
-can be replaced without recomputing the full series. Live trades and REST
-reconciliation update candles in place; the indicator cache detects whether the
-bar set was appended, its last bar replaced, or rebuilt, and recomputes only
-what changed.
+Native incremental calculators keep the state before the latest bar, so a
+forming bar can be replaced without recomputing the full series. Scripts are
+compiled once per configuration and re-evaluated against the displayed bars
+when the last bar changes. Live trades and REST reconciliation update candles
+in place; the indicator cache detects whether the bar set was appended, its
+last bar replaced, or rebuilt, and recomputes only what changed.
 
 ## Persistence
 
@@ -102,14 +118,31 @@ signal = 9
 color = "#89b4fa"
 width = 1.5
 visible = true
+
+[[indicators]]
+id = "script"
+kind = "script"
+source = """
+indicator("SMA 20", overlay=true)
+plot(sma(close, 20), title="SMA 20")"""
+overlay = true
+label = "SMA 20"
+color = "#2dd4bf"
+width = 1.5
+visible = true
 ```
 
-- `kind` selects the family; the remaining keys are that family's parameters.
-- `label` is optional and defaults to the family name with its periods.
+- `kind` selects the family or `script`; the remaining keys are that type's
+  parameters.
+- For scripts, `source` holds the text and `overlay` mirrors
+  `indicator()`; see [`docs/pine.md`](pine.md).
+- `label` is optional and defaults to the family name with its periods, or
+  **Script** for a script without a title.
 - `color` is optional; without it each instance follows the active theme's
   series color for its position.
 - `id` is optional. Missing or duplicate IDs are replaced with a slug such as
   `rsi-14` or `rsi-14-2`, so saved instances stay addressable.
 - Invalid entries (malformed parameters, out-of-range values, bad colors, too
-  many panes) are skipped while loading, and a warning is logged. Unknown keys
-  are ignored, and the rest of the list survives intact.
+  many panes, scripts that no longer compile) are skipped while loading, and a
+  warning is logged. Unknown keys are ignored, and the rest of the list
+  survives intact.

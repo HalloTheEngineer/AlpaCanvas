@@ -24,6 +24,7 @@ crates/
   alpaca/        auth, REST, websockets, caches, network monitor
   chart/         pure chart geometry and formatting
   indicators/    pure technical-indicator math and configuration
+  pine/          sandboxed Pine-like script compiler and evaluator
   tradingview/   experimental unofficial guest protocol probe
 ```
 
@@ -36,7 +37,8 @@ crates/
 4. `gui::updates` applies those messages to `AppState` and the widgets.
 5. User actions send `Command` messages back to the engine.
 6. `crates/chart` computes geometry only; `crates/indicators` computes
-   indicator series; `gui/chart_widget` paints both.
+   native indicator series and `crates/pine` evaluates script series;
+   `gui/chart_widget` paints both.
 7. `crates/alpaca/network` records bounded, sanitized HTTP/WebSocket events;
    `gui/developer` renders them in the developer panel.
 
@@ -47,6 +49,8 @@ crates/
 - `crates/chart` owns scale/layout/hit-testing math.
 - `crates/indicators` owns indicator math and config validation, with no I/O
   or GTK.
+- `crates/pine` owns the sandboxed script language. It has no I/O, network,
+  or GTK access.
 - `crates/tradingview` owns the experimental guest protocol probe; it is not
   the default market-data path.
 - `apps/alpaca` owns terminal and GTK presentation.

@@ -19,6 +19,8 @@ pub enum LineRole {
     Upper,
     Middle,
     Lower,
+    /// A line produced by a script's plot() call, numbered from zero.
+    Plot(u8),
 }
 
 #[derive(Clone, Debug)]
@@ -130,6 +132,8 @@ enum Calculator {
         window: VecDeque<f64>,
         sum: f64,
     },
+    /// Script output is evaluated by the Pine engine, not by this calculator.
+    Script,
 }
 
 impl Calculator {
@@ -183,6 +187,7 @@ impl Calculator {
                 window: VecDeque::with_capacity(*period),
                 sum: 0.0,
             },
+            IndicatorParams::Script { .. } => Self::Script,
         }
     }
 
@@ -359,6 +364,7 @@ impl Calculator {
                 }
                 vec![*value]
             }
+            Self::Script => vec![None],
             Self::VolumeMa {
                 period,
                 window,
@@ -388,6 +394,7 @@ fn line_roles(params: &IndicatorParams) -> Vec<LineRole> {
         IndicatorParams::Bollinger { .. } => {
             vec![LineRole::Upper, LineRole::Middle, LineRole::Lower]
         }
+        IndicatorParams::Script { .. } => vec![LineRole::Plot(0)],
         _ => vec![LineRole::Main],
     }
 }

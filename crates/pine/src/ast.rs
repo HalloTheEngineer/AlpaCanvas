@@ -1,0 +1,119 @@
+//! Abstract syntax tree for the supported Pine subset.
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Meta {
+    pub title: Option<String>,
+    pub overlay: bool,
+}
+
+impl Default for Meta {
+    fn default() -> Self {
+        Self {
+            title: None,
+            overlay: true,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Stmt {
+    Indicator {
+        title: Option<String>,
+        overlay: bool,
+        line: usize,
+    },
+    Assign {
+        name: String,
+        expr: Expr,
+        line: usize,
+    },
+    Plot {
+        series: Expr,
+        title: Option<String>,
+        line: usize,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UnaryOp {
+    Negate,
+    Not,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BinaryOp {
+    Add,
+    Subtract,
+    Multiply,
+    Divide,
+    Remainder,
+    Equal,
+    NotEqual,
+    Less,
+    LessEqual,
+    Greater,
+    GreaterEqual,
+    And,
+    Or,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Expr {
+    Number(f64),
+    String {
+        value: String,
+        line: usize,
+        column: usize,
+    },
+    Bool(bool),
+    Na,
+    Ident {
+        name: String,
+        line: usize,
+        column: usize,
+    },
+    Unary {
+        op: UnaryOp,
+        expr: Box<Expr>,
+        line: usize,
+        column: usize,
+    },
+    Binary {
+        op: BinaryOp,
+        left: Box<Expr>,
+        right: Box<Expr>,
+        line: usize,
+        column: usize,
+    },
+    Ternary {
+        condition: Box<Expr>,
+        when_true: Box<Expr>,
+        when_false: Box<Expr>,
+        line: usize,
+        column: usize,
+    },
+    Call {
+        name: String,
+        args: Vec<Arg>,
+        line: usize,
+        column: usize,
+    },
+    Index {
+        series: Box<Expr>,
+        offset: Box<Expr>,
+        line: usize,
+        column: usize,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Arg {
+    pub name: Option<String>,
+    pub value: Expr,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Script {
+    pub meta: Meta,
+    pub statements: Vec<Stmt>,
+}

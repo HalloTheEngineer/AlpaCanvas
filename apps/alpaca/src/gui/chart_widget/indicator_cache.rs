@@ -2,10 +2,11 @@
 //!
 //! The cache compares cheap bar fingerprints so live trades only replace the
 //! last point, appends only add one point, and real history changes trigger a
-//! rebuild.
+//! rebuild. Script indicators are compiled once per configuration and
+//! re-evaluated against the displayed bars when the last bar changes.
 
 use super::*;
-use alpa_indicators::{Incremental, IndicatorConfig, Output};
+use alpa_indicators::{Incremental, IndicatorConfig, IndicatorParams, Output};
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 
@@ -24,11 +25,17 @@ struct Fingerprint {
     last: u64,
 }
 
+enum Runtime {
+    Native(Box<Incremental>),
+    Script(alpa_pine::Program),
+    Failed,
+}
+
 #[derive(Default)]
 struct Cache {
     key: Option<Key>,
     configs: Vec<IndicatorConfig>,
-    indicators: Vec<Incremental>,
+    runtimes: Vec<Runtime>,
     outputs: Vec<Output>,
     fingerprint: Fingerprint,
 }
@@ -69,18 +76,26 @@ impl Cache {
             && fingerprint.prefix == self.fingerprint.prefix
             && fingerprint.last != self.fingerprint.last;
         if appended {
-            if let Some(bar) = bars.last() {
-                for indicator in &mut self.indicators {
-                    indicator.append(bar);
+            if bars.last().is_some() {
+                for runtime in &mut self.runtimes {
+                    if let Runtime::Native(indicator) = runtime {
+                        if let Some(bar) = bars.last() {
+                            indicator.append(bar);
+                        }
+                    }
                 }
-                self.refresh_outputs();
+                self.refresh_outputs(bars);
             }
         } else if replaced {
-            if let Some(bar) = bars.last() {
-                for indicator in &mut self.indicators {
-                    indicator.replace_last(bar);
+            if bars.last().is_some() {
+                for runtime in &mut self.runtimes {
+                    if let Runtime::Native(indicator) = runtime {
+                        if let Some(bar) = bars.last() {
+                            indicator.replace_last(bar);
+                        }
+                    }
                 }
-                self.refresh_outputs();
+                self.refresh_outputs(bars);
             }
         } else if fingerprint.full != self.fingerprint.full
             || fingerprint.len != self.fingerprint.len
@@ -94,17 +109,50 @@ impl Cache {
     fn rebuild(&mut self, state: &AppState, bars: &[Bar], key: Key, fingerprint: Fingerprint) {
         self.key = Some(key);
         self.configs = state.indicators.clone();
-        self.indicators = self
+        self.runtimes = self
             .configs
             .iter()
-            .map(|config| Incremental::new(&config.params, bars))
+            .map(|config| match &config.params {
+                IndicatorParams::Script { source, .. } => match alpa_pine::compile(source) {
+                    Ok(program) => Runtime::Script(program),
+                    Err(error) => {
+                        tracing::warn!(%error, label = %config.label(), "script indicator failed to compile");
+                        Runtime::Failed
+                    }
+                },
+                params => Runtime::Native(Box::new(Incremental::new(params, bars))),
+            })
             .collect();
-        self.refresh_outputs();
+        self.refresh_outputs(bars);
         self.fingerprint = fingerprint;
     }
 
-    fn refresh_outputs(&mut self) {
-        self.outputs = self.indicators.iter().map(Incremental::output).collect();
+    fn refresh_outputs(&mut self, bars: &[Bar]) {
+        let outputs = self
+            .runtimes
+            .iter()
+            .enumerate()
+            .map(|(index, runtime)| match runtime {
+                Runtime::Native(indicator) => indicator.output(),
+                Runtime::Script(program) => match alpa_pine::evaluate(program, bars) {
+                    Ok(output) => output,
+                    Err(error) => {
+                        tracing::warn!(%error, "script indicator failed to evaluate");
+                        empty_output(&self.configs[index])
+                    }
+                },
+                Runtime::Failed => empty_output(&self.configs[index]),
+            })
+            .collect::<Vec<_>>();
+        self.outputs = outputs;
+    }
+}
+
+fn empty_output(config: &IndicatorConfig) -> Output {
+    Output {
+        pane: config.pane(),
+        range: None,
+        lines: Vec::new(),
     }
 }
 

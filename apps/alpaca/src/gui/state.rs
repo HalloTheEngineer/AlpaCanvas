@@ -362,7 +362,11 @@ pub fn load(options: &ResolveOptions) -> UiState {
     if let Some(theme) = file.theme.filter(|value| !value.trim().is_empty()) {
         state.theme = theme;
     }
-    let normalized = alpa_indicators::normalize(file.indicators);
+    let mut indicators = file.indicators;
+    for warning in alpa_pine::sanitize(&mut indicators) {
+        warn!(warning = %warning, "script indicator");
+    }
+    let normalized = alpa_indicators::normalize(indicators);
     for warning in &normalized.warnings {
         warn!(warning = %warning, "indicator configuration");
     }

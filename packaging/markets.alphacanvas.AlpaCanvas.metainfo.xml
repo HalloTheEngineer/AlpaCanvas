@@ -11,7 +11,7 @@
     <ul>
       <li>Watchlist with symbol search</li>
       <li>Candles from one minute to one day, with volume</li>
-      <li>Nine native indicators with overlays, stacked panes, and live updates</li>
+      <li>Nine native indicators plus sandboxed Pine-like script indicators with overlays, stacked panes, and live updates</li>
       <li>Crosshair with OHLCV readout</li>
       <li>Live trades and one-minute bars over WebSocket</li>
       <li>Account equity, day P&amp;L, buying power, and market clock</li>
@@ -29,6 +29,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.35.0" date="2026-12-06">
+      <description>
+        <p>Add sandboxed Pine-like script indicators with up to four plots, a multiline editor, line/column validation, and persisted overlays or separate panes.</p>
+      </description>
+    </release>
     <release version="0.34.0" date="2026-12-06">
       <description>
         <p>Add technical depth to the screener with relative volume, 52-week range, trend filters, and Alpaca movers in the local universe.</p>

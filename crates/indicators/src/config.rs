@@ -24,10 +24,11 @@ pub enum IndicatorKind {
     Bollinger,
     Atr,
     VolumeMa,
+    Script,
 }
 
 impl IndicatorKind {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Sma,
         Self::Ema,
         Self::Wma,
@@ -37,6 +38,7 @@ impl IndicatorKind {
         Self::Bollinger,
         Self::Atr,
         Self::VolumeMa,
+        Self::Script,
     ];
 
     pub const fn id(self) -> &'static str {
@@ -50,6 +52,7 @@ impl IndicatorKind {
             Self::Bollinger => "bollinger",
             Self::Atr => "atr",
             Self::VolumeMa => "volume-ma",
+            Self::Script => "script",
         }
     }
 
@@ -64,12 +67,15 @@ impl IndicatorKind {
             Self::Bollinger => "Bollinger Bands",
             Self::Atr => "ATR",
             Self::VolumeMa => "Volume MA",
+            Self::Script => "Script",
         }
     }
 
     pub const fn pane(self) -> Pane {
         match self {
-            Self::Sma | Self::Ema | Self::Wma | Self::Vwap | Self::Bollinger => Pane::Overlay,
+            Self::Sma | Self::Ema | Self::Wma | Self::Vwap | Self::Bollinger | Self::Script => {
+                Pane::Overlay
+            }
             Self::Rsi | Self::Macd | Self::Atr | Self::VolumeMa => Pane::Separate,
         }
     }
@@ -97,6 +103,10 @@ impl IndicatorKind {
             },
             Self::Atr => IndicatorParams::Atr { period: 14 },
             Self::VolumeMa => IndicatorParams::VolumeMa { period: 20 },
+            Self::Script => IndicatorParams::Script {
+                source: SCRIPT_EXAMPLE.to_string(),
+                overlay: true,
+            },
         };
         IndicatorConfig {
             id: String::new(),
@@ -142,6 +152,11 @@ pub enum IndicatorParams {
     VolumeMa {
         period: usize,
     },
+    Script {
+        source: String,
+        #[serde(default = "default_overlay")]
+        overlay: bool,
+    },
 }
 
 impl IndicatorParams {
@@ -156,11 +171,21 @@ impl IndicatorParams {
             Self::Bollinger { .. } => IndicatorKind::Bollinger,
             Self::Atr { .. } => IndicatorKind::Atr,
             Self::VolumeMa { .. } => IndicatorKind::VolumeMa,
+            Self::Script { .. } => IndicatorKind::Script,
         }
     }
 
     pub fn pane(&self) -> Pane {
-        self.kind().pane()
+        match self {
+            Self::Script { overlay, .. } => {
+                if *overlay {
+                    Pane::Overlay
+                } else {
+                    Pane::Separate
+                }
+            }
+            _ => self.kind().pane(),
+        }
     }
 
     /// Short default name, including the period inputs.
@@ -177,6 +202,7 @@ impl IndicatorParams {
             }
             Self::Atr { period } => format!("ATR {period}"),
             Self::VolumeMa { period } => format!("Volume MA {period}"),
+            Self::Script { .. } => "Script".to_string(),
         }
     }
 
@@ -202,6 +228,18 @@ impl IndicatorParams {
                 }
                 Ok(())
             }
+            Self::Script { source, .. } => {
+                if source.trim().is_empty() {
+                    return Err("script source is empty".to_string());
+                }
+                if source.len() > crate::MAX_SCRIPT_BYTES {
+                    return Err(format!(
+                        "script is larger than {} bytes",
+                        crate::MAX_SCRIPT_BYTES
+                    ));
+                }
+                Ok(())
+            }
             Self::Bollinger { period, deviations } => {
                 validate_period(*period)?;
                 if !deviations.is_finite() || *deviations < 0.1 || *deviations > 10.0 {
@@ -212,6 +250,14 @@ impl IndicatorParams {
         }
     }
 }
+
+fn default_overlay() -> bool {
+    true
+}
+
+/// Starter script shown when a user adds a Script indicator.
+pub const SCRIPT_EXAMPLE: &str =
+    "indicator(\"SMA 20\", overlay=true)\nplot(sma(close, 20), title=\"SMA 20\")";
 
 fn validate_period(period: usize) -> Result<(), String> {
     if !(2..=500).contains(&period) {

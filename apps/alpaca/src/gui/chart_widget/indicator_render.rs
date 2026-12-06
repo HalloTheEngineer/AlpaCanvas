@@ -84,8 +84,9 @@ fn draw_overlay(
     cr.clip();
     for line in &output.lines {
         let (color, alpha, width) = match line.role {
-            LineRole::Middle => (base, 1.0, config.width),
+            LineRole::Middle | LineRole::Plot(0) => (base, 1.0, config.width),
             LineRole::Upper | LineRole::Lower => (base, 0.45, config.width.max(1.0)),
+            LineRole::Plot(plot) => (script_color(base, index, plot), 1.0, config.width),
             _ => (base, 1.0, config.width),
         };
         draw_values(cr, view, &line.values, color, alpha, width, |value| {
@@ -141,6 +142,16 @@ fn draw_pane(
                 view,
                 &line.values,
                 theme::rgb(Token::Warning),
+                1.0,
+                config.width,
+                map,
+            ),
+            LineRole::Plot(0) => draw_values(cr, view, &line.values, base, 1.0, config.width, map),
+            LineRole::Plot(plot) => draw_values(
+                cr,
+                view,
+                &line.values,
+                script_color(base, index, plot),
                 1.0,
                 config.width,
                 map,
@@ -335,8 +346,18 @@ fn value_label(config: &IndicatorConfig, value: f64) -> String {
         alpa_indicators::IndicatorKind::Rsi => format!("{value:.1}"),
         alpa_indicators::IndicatorKind::VolumeMa => format_volume(value.max(0.0).round() as u64),
         alpa_indicators::IndicatorKind::Macd => format!("{value:.2}"),
+        alpa_indicators::IndicatorKind::Script => format_price(value),
         _ => format_price(value),
     }
+}
+
+fn script_color(base: (f64, f64, f64), index: usize, plot: u8) -> (f64, f64, f64) {
+    if plot == 0 {
+        return base;
+    }
+    alpa_theme::Color::parse(&theme::series_hex(index + plot as usize))
+        .map(|color| color.rgb())
+        .unwrap_or(base)
 }
 
 fn indicator_color(config: &IndicatorConfig, index: usize) -> (f64, f64, f64) {

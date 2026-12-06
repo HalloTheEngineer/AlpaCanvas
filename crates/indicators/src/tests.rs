@@ -360,3 +360,29 @@ fn kinds_round_trip_their_ids() {
     }
     assert_eq!(IndicatorKind::from_id("unknown"), None);
 }
+
+#[test]
+fn script_config_round_trips_and_validates() {
+    let mut config = IndicatorKind::Script.default_config();
+    config.label = Some("SMA test".to_string());
+    let encoded = toml::to_string(&config).unwrap();
+    assert!(encoded.contains("kind = \"script\""));
+    let decoded: IndicatorConfig = toml::from_str(&encoded).unwrap();
+    assert_eq!(decoded, config);
+    assert!(decoded.validate().is_ok());
+
+    if let IndicatorParams::Script { source, .. } = &mut config.params {
+        source.clear();
+    }
+    assert!(config.validate().is_err());
+}
+
+#[test]
+fn script_overlay_controls_pane() {
+    let mut config = IndicatorKind::Script.default_config();
+    assert_eq!(config.pane(), Pane::Overlay);
+    if let IndicatorParams::Script { overlay, .. } = &mut config.params {
+        *overlay = false;
+    }
+    assert_eq!(config.pane(), Pane::Separate);
+}

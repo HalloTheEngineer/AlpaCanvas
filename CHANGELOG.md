@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.35.0 — 2026-12-06
+
+### Added
+
+- A sandboxed **Script** indicator type with custom price overlays or separate panes, up to four plots, automatic plot colors, and a multiline editor in the indicator manager.
+- A Pine-like language subset: `indicator()`, variable assignments, arithmetic, comparison and boolean operators, ternaries, constant series history (`close[1]`), and built-ins for SMA, EMA, RMA, WMA, RSI, highest, lowest, sum, ATR, change, crossover, crossunder, `nz`, `na`, and element-wise math.
+- Script validation at save time with compile and evaluation diagnostics, including 1-based line and column locations.
+- Script persistence in `ui.toml` as `kind = "script"` with source and overlay metadata. Startup drops scripts that no longer compile, logs a warning, and restores titles and pane placement from `indicator()`.
+- A new pure `alpa-pine` crate for lexing, parsing, evaluation, and diagnostics.
+
+### Improved
+
+- The chart cache compiles scripts once per configuration and re-evaluates them when the latest bar changes, alongside native incremental calculators.
+- Scripts with `overlay=false` join the stacked-pane limit and layout; overlays share the price pane. Legends, live values, and the selected color and width work the same as native indicators.
+- The indicator manager now lists nine built-in families plus Script, and explains the supported subset in the editor.
+
+### Notes
+
+- Phase 1 is GUI-only: there is no script CLI probe and no `input.*` support.
+- Loops, arrays, `security()`, `strategy`, `plotshape`, alerts, user-defined functions, recursion, and reassignment are unsupported and rejected with diagnostics. This is not a full Pine Script interpreter.
+- No order entry. AlpaCanvas remains read-only.
+
 ## 0.34.0 — 2026-12-06
 
 ### Added
