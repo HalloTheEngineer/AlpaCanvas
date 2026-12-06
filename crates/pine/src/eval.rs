@@ -5,11 +5,19 @@ use crate::builtins;
 use crate::diagnostics::{Diagnostic, Result};
 use crate::{Program, Series, MAX_OPERATIONS};
 use alpa_domain::Bar;
-use alpa_indicators::{LineRole, LineValues, Output, Pane};
-use std::collections::HashMap;
+use alpa_indicators::{LineRole, LineValues, Output, Pane, ScriptInputValue};
+use std::collections::{BTreeMap, HashMap};
 
 pub fn evaluate(program: &Program, bars: &[Bar]) -> Result<Output> {
-    let mut context = Context::new(bars);
+    evaluate_with_inputs(program, bars, &BTreeMap::new())
+}
+
+pub fn evaluate_with_inputs(
+    program: &Program,
+    bars: &[Bar],
+    inputs: &BTreeMap<String, ScriptInputValue>,
+) -> Result<Output> {
+    let mut context = Context::new(bars, inputs);
     let mut plots = Vec::new();
     for statement in &program.statements {
         match statement {
@@ -24,6 +32,25 @@ pub fn evaluate(program: &Program, bars: &[Bar]) -> Result<Output> {
                     ));
                 }
                 context.variables.insert(name.clone(), series);
+            }
+            Stmt::Input { def, line } => {
+                let value = def.resolve(context.inputs);
+                let series = match &value {
+                    ScriptInputValue::Int(value) => context.broadcast(*value as f64),
+                    ScriptInputValue::Float(value) => context.broadcast(*value),
+                    ScriptInputValue::Bool(value) => {
+                        context.broadcast(if *value { 1.0 } else { 0.0 })
+                    }
+                    ScriptInputValue::Source(name) => context.identifier(name, *line, 1)?,
+                };
+                if context.variables.contains_key(&def.name) {
+                    return Err(Diagnostic::new(
+                        format!("variable '{}' is already defined", def.name),
+                        *line,
+                        1,
+                    ));
+                }
+                context.variables.insert(def.name.clone(), series);
             }
             Stmt::Plot { series, line, .. } => {
                 let values = context.eval(series)?;
@@ -66,14 +93,16 @@ pub fn evaluate(program: &Program, bars: &[Bar]) -> Result<Output> {
 
 struct Context<'a> {
     bars: &'a [Bar],
+    inputs: &'a BTreeMap<String, ScriptInputValue>,
     variables: HashMap<String, Series>,
     operations: u64,
 }
 
 impl<'a> Context<'a> {
-    fn new(bars: &'a [Bar]) -> Self {
+    fn new(bars: &'a [Bar], inputs: &'a BTreeMap<String, ScriptInputValue>) -> Self {
         Self {
             bars,
+            inputs,
             variables: HashMap::new(),
             operations: 0,
         }
@@ -235,6 +264,13 @@ impl<'a> Context<'a> {
     }
 
     fn call(&mut self, name: &str, args: &[Arg], line: usize, column: usize) -> Result<Series> {
+        if name.starts_with("input.") {
+            return Err(Diagnostic::new(
+                "input.* declarations must be assigned at the top level",
+                line,
+                column,
+            ));
+        }
         let name = name
             .strip_prefix("ta.")
             .or_else(|| name.strip_prefix("math."))

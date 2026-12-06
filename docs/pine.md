@@ -9,7 +9,13 @@ This is not a Pine Script interpreter. It is a deliberately small subset for
 indicator math, with explicit validation errors when a script uses an
 unsupported feature.
 
+Scripts can declare typed `input.*` values — integers, numbers, booleans, and
+price/volume sources — that appear as generated controls in the editor and are
+saved with the indicator.
+
 ![SMA script on the price chart and RSI script in a separate pane](pine.png)
+
+![Script editor with generated Length and Source inputs](pine-inputs.png)
 
 ## Adding a script
 
@@ -17,8 +23,9 @@ Open the indicator manager with the chart-toolbar indicator button, choose
 **Add indicator…**, and set **Type** to **Script**. The editor starts with:
 
 ```pine
-indicator("SMA 20", overlay=true)
-plot(sma(close, 20), title="SMA 20")
+indicator("SMA trend", overlay=true)
+length = input.int(20, title="Length", minval=2, maxval=500)
+plot(sma(close, length), title="SMA")
 ```
 
 **Save** compiles the script and, when bars are loaded, evaluates it once
@@ -37,6 +44,49 @@ before accepting it. Compile and evaluation errors stay in the editor with a
 - Plot colors are automatic: the first plot uses the instance color, later
   plots use theme series colors. The indicator-wide **Color** and **Width**
   controls still apply.
+- Inputs declared with `input.*` appear under **Inputs** in the editor. See
+  [Inputs](#inputs).
+
+## Inputs
+
+A script can declare up to **12** typed inputs. Each declaration is a direct
+top-level assignment; putting an `input.*` call inside another expression is a
+compile error.
+
+```pine
+indicator("Trend", overlay=true)
+length = input.int(20, title="Length", minval=2, maxval=500)
+scale = input.float(1.0, title="Scale", minval=0.1, maxval=5.0, step=0.1)
+show = input.bool(true, title="Show")
+src = input.source(close, title="Source")
+plot(show ? sma(src, length) * scale : 0, title="Trend")
+```
+
+| Declaration | Value in expressions | Extra arguments |
+|---|---|---|
+| `input.int(defval, title=, minval=, maxval=, step=)` | Number series | Integer bounds and step |
+| `input.float(defval, title=, minval=, maxval=, step=)` | Number series | Decimal bounds and step |
+| `input.bool(defval, title=)` | `1` or `0` | None |
+| `input.source(defval, title=)` | The selected series | None |
+
+- The first positional argument is the default value and the second is the
+  title. `defval`, `title`, `minval`, `maxval`, and `step` also work as
+  named arguments.
+- The title defaults to the variable name and is capped at 60 characters.
+- `input.int` and `input.float` defaults must lie within `minval`/`maxval`
+  when those are set. `step` must be positive. Bounds and steps are optional.
+- `input.source` accepts `close`, `open`, `high`, `low`, `hl2`, `hlc3`,
+  `ohlc4`, and `volume`.
+- The variable becomes a normal series, so it can be passed to functions,
+  compared, or combined with history.
+
+The editor rebuilds its controls when the declarations change and keeps values
+whose name and type still match. Each value is saved in `ui.toml` under
+`[indicators.inputs]`, keyed by the variable name. Missing entries use the
+default from the script. On startup, unknown names, wrong types, and values
+outside the declared bounds are dropped with a warning, and the default is
+used instead. Whole-number floats are accepted for integer inputs and integers
+for float inputs when editing TOML by hand.
 
 ## Language
 
@@ -45,6 +95,7 @@ A script is a sequence of statements separated by newlines:
 - `indicator("Title", overlay=true)` — optional, once per script.
 - `name = expression` — bind a series to a name. Each name may be assigned
   only once; reassignment with `:=` is rejected.
+- `name = input.*(...)` — declare a typed input (see [Inputs](#inputs)).
 - `plot(expression, title="Name")` — draw one series. The optional title is
   for readability; the chart legend uses the indicator title.
 
@@ -140,13 +191,15 @@ plot(close > sma(close, 20) ? 1 : 0)
 ## Limits and unsupported features
 
 - Source is capped at **8 KiB**, **500 expression nodes**, and
-  **50 million** approximate series operations per evaluation.
+  **50 million** approximate series operations per evaluation. A script may
+  declare at most **12 inputs**.
 - A script may draw at most **4 plots**. The manager keeps at most 16
   indicators and 4 visible separate panes across native and script entries.
 - There are no user-defined functions, loops, `if`/`var` statements,
-  arrays, matrices, objects, tables, labels, lines, boxes, inputs,
-  `security()`, `request.*()`, strategies, alerts, `plotshape`,
-  `plotchar`, or recursion. Use a ternary instead of `if`.
+  arrays, matrices, objects, tables, labels, lines, boxes, `input.string`,
+  `input.color`, `input.timeframe`, `input.symbol`, `security()`,
+  `request.*()`, strategies, alerts, `plotshape`, `plotchar`, or
+  recursion. Use a ternary instead of `if`.
 - Scripts only see the chart's loaded bars. They cannot fetch other symbols or
   timeframes, read files, or persist state between evaluations.
 
@@ -162,16 +215,23 @@ Scripts use the same `[[indicators]]` tables as native indicators:
 id = "script"
 kind = "script"
 source = """
-indicator("SMA 20", overlay=true)
-plot(sma(close, 20), title="SMA 20")"""
+indicator("SMA trend", overlay=true)
+length = input.int(20, title="Length", minval=2, maxval=500)
+plot(sma(close, length), title="SMA")"""
 overlay = true
-label = "SMA 20"
+label = "SMA trend"
 color = "#2dd4bf"
 width = 1.5
 visible = true
+
+[indicators.inputs]
+length = 50
 ```
 
 - `source` stores the script text. `overlay` mirrors `indicator()`.
+- `inputs` stores saved script input values by variable name. Missing values
+  fall back to the defaults declared in `source`; stale or invalid values are
+  dropped with a warning when the script loads.
 - `label` is normally the `indicator()` title. If it is missing, startup
   restores the title from the source.
 - Stored scripts are compiled when `ui.toml` loads. Entries that no longer

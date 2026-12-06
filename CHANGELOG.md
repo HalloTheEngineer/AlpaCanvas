@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.36.0 — 2026-12-06
+
+### Added
+
+- Typed `input.int`, `input.float`, `input.bool`, and `input.source`
+  declarations in Pine-like scripts, with optional titles, bounds, and steps.
+- Generated input controls in the script editor for every declaration. The
+  controls rebuild when the script's inputs change and save their values with
+  the indicator.
+- Persisted script input values in `ui.toml` under `[indicators.inputs]`,
+  matched to declarations by variable name.
+
+### Improved
+
+- Startup and script edits reconcile saved values with the compiled script:
+  missing inputs use their declared defaults, and unknown, mistyped, or
+  out-of-range values are dropped with a warning.
+- Hand-written TOML may use whole-number floats for integer inputs and
+  integers for float inputs; values are normalized to the declared type.
+- The starter script now uses `input.int` for its period.
+
+### Notes
+
+- Inputs are limited to 12 per script; string, color, timeframe, and symbol
+  inputs remain unsupported.
+- Nested `input.*` calls are rejected at compile time; declarations must be
+  direct top-level assignments.
+- Scripts remain sandboxed and read-only. No loops, arrays, `security()`,
+  strategies, `plotshape`, alerts, recursion, or order entry.
+
 ## 0.35.0 — 2026-12-06
 
 ### Added

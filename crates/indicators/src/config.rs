@@ -1,7 +1,8 @@
 //! Indicator selection, parameters, and persisted configuration.
 
+use crate::ScriptInputValue;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Where an indicator is drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -106,6 +107,7 @@ impl IndicatorKind {
             Self::Script => IndicatorParams::Script {
                 source: SCRIPT_EXAMPLE.to_string(),
                 overlay: true,
+                inputs: BTreeMap::new(),
             },
         };
         IndicatorConfig {
@@ -156,6 +158,8 @@ pub enum IndicatorParams {
         source: String,
         #[serde(default = "default_overlay")]
         overlay: bool,
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        inputs: BTreeMap<String, ScriptInputValue>,
     },
 }
 
@@ -256,8 +260,9 @@ fn default_overlay() -> bool {
 }
 
 /// Starter script shown when a user adds a Script indicator.
-pub const SCRIPT_EXAMPLE: &str =
-    "indicator(\"SMA 20\", overlay=true)\nplot(sma(close, 20), title=\"SMA 20\")";
+pub const SCRIPT_EXAMPLE: &str = "indicator(\"SMA\", overlay=true)\n\
+length = input.int(20, title=\"Length\", minval=2, maxval=500)\n\
+plot(sma(close, length), title=\"SMA\")";
 
 fn validate_period(period: usize) -> Result<(), String> {
     if !(2..=500).contains(&period) {

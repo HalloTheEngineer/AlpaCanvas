@@ -15,6 +15,8 @@ mod drawing_actions;
 mod drawings;
 pub mod engine;
 mod equity_widget;
+mod indicator_editor;
+mod indicator_inputs;
 mod indicators_ui;
 mod keybinds;
 mod layout;

@@ -9,16 +9,18 @@ mod ast;
 mod builtins;
 mod diagnostics;
 mod eval;
+mod input;
 mod lexer;
 mod parser;
 
 pub use ast::Meta;
 pub use diagnostics::Diagnostic;
-pub use eval::evaluate;
+pub use eval::{evaluate, evaluate_with_inputs};
+pub use input::{reconcile_inputs, InputDef, InputKind, INPUT_SOURCES, MAX_SCRIPT_INPUTS};
 
 use alpa_domain::Bar;
-use alpa_indicators::Output;
-use alpa_indicators::{IndicatorConfig, IndicatorParams};
+use alpa_indicators::{IndicatorConfig, IndicatorParams, Output, ScriptInputValue};
+use std::collections::BTreeMap;
 
 /// Maximum source size accepted by the engine and the indicator config.
 pub const MAX_SOURCE_BYTES: usize = alpa_indicators::MAX_SCRIPT_BYTES;
@@ -34,6 +36,7 @@ pub(crate) type Series = Vec<Option<f64>>;
 #[derive(Clone, Debug)]
 pub struct Program {
     pub meta: Meta,
+    pub inputs: Vec<InputDef>,
     pub(crate) statements: Vec<ast::Stmt>,
 }
 
@@ -61,8 +64,17 @@ pub fn compile(source: &str) -> std::result::Result<Program, Diagnostic> {
     }
     let tokens = lexer::lex(source)?;
     let script = parser::parse(tokens)?;
+    let inputs = script
+        .statements
+        .iter()
+        .filter_map(|statement| match statement {
+            ast::Stmt::Input { def, .. } => Some(def.clone()),
+            _ => None,
+        })
+        .collect();
     Ok(Program {
         meta: script.meta,
+        inputs,
         statements: script.statements,
     })
 }
@@ -71,6 +83,16 @@ pub fn compile(source: &str) -> std::result::Result<Program, Diagnostic> {
 pub fn run(source: &str, bars: &[Bar]) -> std::result::Result<Output, Diagnostic> {
     let program = compile(source)?;
     evaluate(&program, bars)
+}
+
+/// Compile and evaluate a script with persisted input values.
+pub fn run_with_inputs(
+    source: &str,
+    bars: &[Bar],
+    inputs: &BTreeMap<String, ScriptInputValue>,
+) -> std::result::Result<Output, Diagnostic> {
+    let program = compile(source)?;
+    evaluate_with_inputs(&program, bars, inputs)
 }
 
 /// Drop scripts that no longer compile and synchronize their pane preference
@@ -84,6 +106,7 @@ pub fn sanitize(indicators: &mut Vec<IndicatorConfig>) -> Vec<String> {
         };
         match compile(&source) {
             Ok(program) => {
+                let label = config.label();
                 if let IndicatorParams::Script { overlay, .. } = &mut config.params {
                     *overlay = program.meta.overlay;
                 }
@@ -93,6 +116,11 @@ pub fn sanitize(indicators: &mut Vec<IndicatorConfig>) -> Vec<String> {
                     .is_none_or(|label| label.trim().is_empty())
                 {
                     config.label = program.meta.title.clone();
+                }
+                if let IndicatorParams::Script { inputs, .. } = &mut config.params {
+                    for warning in reconcile_inputs(&program, inputs) {
+                        warnings.push(format!("script '{label}': {warning}"));
+                    }
                 }
                 true
             }

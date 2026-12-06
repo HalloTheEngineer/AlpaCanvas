@@ -365,8 +365,18 @@ fn kinds_round_trip_their_ids() {
 fn script_config_round_trips_and_validates() {
     let mut config = IndicatorKind::Script.default_config();
     config.label = Some("SMA test".to_string());
+    if let IndicatorParams::Script { inputs, .. } = &mut config.params {
+        inputs.insert("length".to_string(), ScriptInputValue::Int(50));
+        inputs.insert("mult".to_string(), ScriptInputValue::Float(2.5));
+        inputs.insert("enabled".to_string(), ScriptInputValue::Bool(false));
+        inputs.insert(
+            "source".to_string(),
+            ScriptInputValue::Source("open".to_string()),
+        );
+    }
     let encoded = toml::to_string(&config).unwrap();
     assert!(encoded.contains("kind = \"script\""));
+    assert!(encoded.contains("length = 50"));
     let decoded: IndicatorConfig = toml::from_str(&encoded).unwrap();
     assert_eq!(decoded, config);
     assert!(decoded.validate().is_ok());
@@ -375,6 +385,38 @@ fn script_config_round_trips_and_validates() {
         source.clear();
     }
     assert!(config.validate().is_err());
+}
+
+#[test]
+fn multiple_script_inputs_round_trip() {
+    #[derive(serde::Serialize, serde::Deserialize)]
+    struct Wrapper {
+        indicators: Vec<IndicatorConfig>,
+    }
+
+    let mut first = IndicatorKind::Script.default_config();
+    first.id = "first".to_string();
+    first.label = Some("First".to_string());
+    if let IndicatorParams::Script { inputs, .. } = &mut first.params {
+        inputs.insert("length".to_string(), ScriptInputValue::Int(20));
+        inputs.insert(
+            "source".to_string(),
+            ScriptInputValue::Source("close".to_string()),
+        );
+    }
+    let mut second = IndicatorKind::Script.default_config();
+    second.id = "second".to_string();
+    second.label = Some("Second".to_string());
+    if let IndicatorParams::Script { inputs, .. } = &mut second.params {
+        inputs.insert("length".to_string(), ScriptInputValue::Int(50));
+        inputs.insert("enabled".to_string(), ScriptInputValue::Bool(true));
+    }
+    let wrapper = Wrapper {
+        indicators: vec![first, second],
+    };
+    let encoded = toml::to_string(&wrapper).unwrap();
+    let decoded: Wrapper = toml::from_str(&encoded).unwrap();
+    assert_eq!(decoded.indicators, wrapper.indicators);
 }
 
 #[test]

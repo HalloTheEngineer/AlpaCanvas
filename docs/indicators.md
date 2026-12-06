@@ -3,7 +3,8 @@
 AlpaCanvas computes indicators in Rust from the bars the chart is currently
 showing. Overlays are painted on the price pane; oscillators get their own
 stacked panes below it. Nine built-in families cover common studies, and a
-sandboxed Pine-like script type adds custom plots. There is no Python sidecar.
+sandboxed Pine-like script type adds custom plots and typed input controls.
+There is no Python sidecar.
 
 ![Indicators on the AAPL 5-minute chart](indicators.png)
 
@@ -26,6 +27,8 @@ The editor exposes:
 - **Period** — 2–500 bars.
 - **MACD periods** — fast, slow, and signal; fast must be shorter than slow.
 - **Deviations** — Bollinger width, 0.1–10.
+- **Inputs** — for scripts, one generated control per `input.*` declaration,
+  rebuilt when the script's declarations change.
 - **Color** — stored per instance as `#rrggbb`.
 - **Width** — 0.5–4 px.
 - **Visible** — draw or hide this instance.
@@ -69,6 +72,12 @@ Scripts can use price and volume series, arithmetic, series history, ternaries,
 and a fixed set of technical functions, then draw up to four plots. The
 optional `indicator("Title", overlay=true|false)` call supplies the label and
 chooses the price pane or a separate pane.
+
+Scripts can declare up to 12 typed `input.int`, `input.float`, `input.bool`,
+and `input.source` values. Each declaration adds a control under **Inputs** in
+the editor, and the values are saved with the indicator. Missing values use
+the script's defaults; unknown, mistyped, or out-of-range values are dropped
+with a warning.
 
 See [`docs/pine.md`](pine.md) for the language, function list, limits,
 examples, and persistence format. Scripts are validated with line and column
@@ -123,19 +132,24 @@ visible = true
 id = "script"
 kind = "script"
 source = """
-indicator("SMA 20", overlay=true)
-plot(sma(close, 20), title="SMA 20")"""
+indicator("SMA trend", overlay=true)
+length = input.int(20, title="Length", minval=2, maxval=500)
+plot(sma(close, length), title="SMA")"""
 overlay = true
-label = "SMA 20"
+label = "SMA trend"
 color = "#2dd4bf"
 width = 1.5
 visible = true
+
+[indicators.inputs]
+length = 50
 ```
 
 - `kind` selects the family or `script`; the remaining keys are that type's
   parameters.
 - For scripts, `source` holds the text and `overlay` mirrors
-  `indicator()`; see [`docs/pine.md`](pine.md).
+  `indicator()`; `[indicators.inputs]` holds saved input values by variable
+  name. See [`docs/pine.md`](pine.md).
 - `label` is optional and defaults to the family name with its periods, or
   **Script** for a script without a title.
 - `color` is optional; without it each instance follows the active theme's
@@ -146,3 +160,5 @@ visible = true
   many panes, scripts that no longer compile) are skipped while loading, and a
   warning is logged. Unknown keys are ignored, and the rest of the list
   survives intact.
+- Script input values that no longer match a declaration are removed with a
+  warning when the script loads.

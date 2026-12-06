@@ -6,9 +6,11 @@
 
 pub mod calc;
 pub mod config;
+pub mod input;
 
 pub use calc::{compute, Incremental, LineRole, LineValues, Output};
 pub use config::{valid_hex, IndicatorConfig, IndicatorKind, IndicatorParams, Pane};
+pub use input::ScriptInputValue;
 
 use std::collections::BTreeSet;
 

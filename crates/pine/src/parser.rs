@@ -2,9 +2,13 @@
 
 use crate::ast::{Arg, BinaryOp, Expr, Meta, Script, Stmt, UnaryOp};
 use crate::diagnostics::{Diagnostic, Result};
+use crate::input::MAX_SCRIPT_INPUTS;
 use crate::lexer::{Token, TokenKind};
 use crate::{MAX_AST_NODES, MAX_SCRIPT_PLOTS};
 use std::collections::BTreeSet;
+
+mod input;
+use self::input::{find_input_call, input_definition};
 
 const UNSUPPORTED: &[&str] = &[
     "for",
@@ -46,6 +50,7 @@ pub fn parse(tokens: Vec<Token>) -> Result<Script> {
         position: 0,
         nodes: 0,
         plots: 0,
+        inputs: 0,
         indicator_seen: false,
         assigned: BTreeSet::new(),
     }
@@ -57,6 +62,7 @@ struct Parser {
     position: usize,
     nodes: usize,
     plots: usize,
+    inputs: usize,
     indicator_seen: bool,
     assigned: BTreeSet<String>,
 }
@@ -139,6 +145,36 @@ impl Parser {
         self.advance();
         self.expect(&TokenKind::Assign, "'=' after the variable name")?;
         let expr = self.expression()?;
+        if let Expr::Call {
+            name: function,
+            args,
+            line,
+            column,
+        } = &expr
+        {
+            if function.starts_with("input.") {
+                self.inputs += 1;
+                if self.inputs > MAX_SCRIPT_INPUTS {
+                    return Err(Diagnostic::new(
+                        format!("at most {MAX_SCRIPT_INPUTS} input declarations are supported"),
+                        *line,
+                        *column,
+                    ));
+                }
+                let def = input_definition(&name, function, args, *line, *column)?;
+                return Ok(Some(Stmt::Input {
+                    def,
+                    line: token.line,
+                }));
+            }
+        }
+        if let Some((line, column)) = find_input_call(&expr) {
+            return Err(Diagnostic::new(
+                "input.* declarations must be assigned at the top level",
+                line,
+                column,
+            ));
+        }
         Ok(Some(Stmt::Assign {
             name,
             expr,
@@ -231,6 +267,13 @@ impl Parser {
                 token.column,
             ));
         };
+        if let Some((line, column)) = find_input_call(&series) {
+            return Err(Diagnostic::new(
+                "input.* declarations must be assigned at the top level",
+                line,
+                column,
+            ));
+        }
         self.plots += 1;
         if self.plots > MAX_SCRIPT_PLOTS {
             return Err(Diagnostic::new(

@@ -134,13 +134,19 @@ impl Cache {
             .enumerate()
             .map(|(index, runtime)| match runtime {
                 Runtime::Native(indicator) => indicator.output(),
-                Runtime::Script(program) => match alpa_pine::evaluate(program, bars) {
-                    Ok(output) => output,
-                    Err(error) => {
-                        tracing::warn!(%error, "script indicator failed to evaluate");
-                        empty_output(&self.configs[index])
+                Runtime::Script(program) => {
+                    let inputs = match &self.configs[index].params {
+                        IndicatorParams::Script { inputs, .. } => inputs,
+                        _ => unreachable!("script runtime without a script config"),
+                    };
+                    match alpa_pine::evaluate_with_inputs(program, bars, inputs) {
+                        Ok(output) => output,
+                        Err(error) => {
+                            tracing::warn!(%error, "script indicator failed to evaluate");
+                            empty_output(&self.configs[index])
+                        }
                     }
-                },
+                }
                 Runtime::Failed => empty_output(&self.configs[index]),
             })
             .collect::<Vec<_>>();

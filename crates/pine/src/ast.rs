@@ -1,5 +1,7 @@
 //! Abstract syntax tree for the supported Pine subset.
 
+use crate::input::InputDef;
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Meta {
     pub title: Option<String>,
@@ -25,6 +27,10 @@ pub enum Stmt {
     Assign {
         name: String,
         expr: Expr,
+        line: usize,
+    },
+    Input {
+        def: InputDef,
         line: usize,
     },
     Plot {

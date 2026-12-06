@@ -29,6 +29,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.36.0" date="2026-12-06">
+      <description>
+        <p>Add typed input.int, input.float, input.bool, and input.source declarations to sandboxed Pine-like scripts, with generated editor controls and persisted values.</p>
+      </description>
+    </release>
     <release version="0.35.0" date="2026-12-06">
       <description>
         <p>Add sandboxed Pine-like script indicators with up to four plots, a multiline editor, line/column validation, and persisted overlays or separate panes.</p>

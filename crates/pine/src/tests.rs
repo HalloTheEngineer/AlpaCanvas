@@ -1,9 +1,12 @@
 use super::*;
 use alpa_domain::Bar;
-use alpa_indicators::{IndicatorConfig, IndicatorKind, IndicatorParams, LineRole, Pane};
+use alpa_indicators::{
+    IndicatorConfig, IndicatorKind, IndicatorParams, LineRole, Pane, ScriptInputValue,
+};
 use chrono::{DateTime, Utc};
 use rust_decimal::prelude::FromPrimitive;
 use rust_decimal::Decimal;
+use std::collections::BTreeMap;
 
 fn bar(index: i64, close: f64) -> Bar {
     let time = DateTime::<Utc>::from_timestamp(1_700_000_000 + index * 60, 0).unwrap();
@@ -215,12 +218,162 @@ fn sanitize_drops_bad_scripts_and_syncs_metadata() {
     assert_eq!(indicators[1].params.kind(), IndicatorKind::Sma);
 }
 
+#[test]
+fn inputs_parse_metadata() {
+    let program = compile(
+        "indicator(\"Inputs\", overlay=false)\n\
+length = input.int(20, title=\"Length\", minval=2, maxval=500, step=1)\n\
+mult = input.float(2.5, \"Mult\", minval=0.1, maxval=10.0, step=0.1)\n\
+enabled = input.bool(true, title=\"Enabled\")\n\
+src = input.source(close, title=\"Source\")\n\
+plot(sma(src, length) * mult * (enabled ? 1 : 0))",
+    )
+    .unwrap();
+    assert_eq!(program.inputs.len(), 4);
+    assert_eq!(program.inputs[0].name, "length");
+    assert_eq!(program.inputs[0].kind, InputKind::Int);
+    assert_eq!(program.inputs[0].title, "Length");
+    assert_eq!(program.inputs[0].default, ScriptInputValue::Int(20));
+    assert_eq!(program.inputs[0].min, Some(2.0));
+    assert_eq!(program.inputs[0].max, Some(500.0));
+    assert_eq!(program.inputs[0].step, Some(1.0));
+    assert_eq!(program.inputs[1].kind, InputKind::Float);
+    assert_eq!(program.inputs[1].default, ScriptInputValue::Float(2.5));
+    assert_eq!(program.inputs[1].title, "Mult");
+    assert_eq!(program.inputs[2].default, ScriptInputValue::Bool(true));
+    assert_eq!(
+        program.inputs[3].default,
+        ScriptInputValue::Source("close".into())
+    );
+}
+
+#[test]
+fn input_overrides_drive_evaluation() {
+    let input_bars = bars(&[1.0, 2.0, 3.0, 4.0, 5.0]);
+    let program =
+        compile("indicator(\"SMA\")\nlength = input.int(3)\nplot(sma(close, length))").unwrap();
+    let output = evaluate(&program, &input_bars).unwrap();
+    assert_values(
+        &values(&output, 0),
+        &[None, None, Some(2.0), Some(3.0), Some(4.0)],
+    );
+    let inputs = BTreeMap::from([("length".to_string(), ScriptInputValue::Int(2))]);
+    let output = evaluate_with_inputs(&program, &input_bars, &inputs).unwrap();
+    assert_values(
+        &values(&output, 0),
+        &[None, Some(1.5), Some(2.5), Some(3.5), Some(4.5)],
+    );
+
+    let source_bars = bars(&[1.0, 2.0, 3.0]);
+    let program =
+        compile("indicator(\"Source\")\nsrc = input.source(close)\nshow = input.bool(true)\nplot(show ? src : 0)")
+            .unwrap();
+    let inputs = BTreeMap::from([
+        ("src".to_string(), ScriptInputValue::Source("volume".into())),
+        ("show".to_string(), ScriptInputValue::Bool(true)),
+    ]);
+    let output = evaluate_with_inputs(&program, &source_bars, &inputs).unwrap();
+    assert_values(
+        &values(&output, 0),
+        &[Some(100.0), Some(100.0), Some(100.0)],
+    );
+    let inputs = BTreeMap::from([
+        ("src".to_string(), ScriptInputValue::Source("volume".into())),
+        ("show".to_string(), ScriptInputValue::Bool(false)),
+    ]);
+    let output = evaluate_with_inputs(&program, &source_bars, &inputs).unwrap();
+    assert_values(&values(&output, 0), &[Some(0.0), Some(0.0), Some(0.0)]);
+}
+
+#[test]
+fn invalid_input_values_fall_back_to_defaults() {
+    let bars = bars(&[1.0, 2.0, 3.0, 4.0, 5.0]);
+    let program = compile(
+        "indicator(\"SMA\")\nlength = input.int(3, minval=2, maxval=5)\nplot(sma(close, length))",
+    )
+    .unwrap();
+    let inputs = BTreeMap::from([("length".to_string(), ScriptInputValue::Float(3.5))]);
+    let output = evaluate_with_inputs(&program, &bars, &inputs).unwrap();
+    assert_values(
+        &values(&output, 0),
+        &[None, None, Some(2.0), Some(3.0), Some(4.0)],
+    );
+}
+
+#[test]
+fn input_errors_are_specific() {
+    let error = compile("x = input.int(2.5)\nplot(close)").unwrap_err();
+    assert!(error.message.contains("whole number"), "{error}");
+    let error = compile("x = input.int(2, minval=5)\nplot(close)").unwrap_err();
+    assert!(error.message.contains("outside"), "{error}");
+    let error = compile("x = input.int(2, minval=5, maxval=1)\nplot(close)").unwrap_err();
+    assert!(error.message.contains("greater"), "{error}");
+    let error = compile("x = input.source(bar_index)\nplot(close)").unwrap_err();
+    assert!(error.message.contains("input.source"), "{error}");
+    let error = compile("x = input.bool(true, step=1)\nplot(close)").unwrap_err();
+    assert!(error.message.contains("does not support"), "{error}");
+    let error = compile("x = input.int()\nplot(close)").unwrap_err();
+    assert!(error.message.contains("default"), "{error}");
+    let error = compile("x = input.mystery(1)\nplot(close)").unwrap_err();
+    assert!(error.message.contains("unknown input function"), "{error}");
+    let error = compile(
+        "indicator(\"x\")\n\
+one = input.int(1)\n\
+two = input.int(2)\n\
+three = input.int(3)\n\
+four = input.int(4)\n\
+five = input.int(5)\n\
+six = input.int(6)\n\
+seven = input.int(7)\n\
+eight = input.int(8)\n\
+nine = input.int(9)\n\
+ten = input.int(10)\n\
+eleven = input.int(11)\n\
+twelve = input.int(12)\n\
+thirteen = input.int(13)\n\
+plot(close)",
+    )
+    .unwrap_err();
+    assert!(error.message.contains("at most"), "{error}");
+
+    let error = compile("indicator(\"x\")\nplot(sma(close, input.int(2)))").unwrap_err();
+    assert!(error.message.contains("top level"), "{error}");
+}
+
+#[test]
+fn sanitize_reconciles_stored_inputs() {
+    let mut config = script_config(
+        "indicator(\"SMA\")\n\
+length = input.int(5, minval=2, maxval=10)\n\
+factor = input.int(7, minval=5, maxval=9)\n\
+show = input.bool(false)\n\
+plot(show ? sma(close, length) : close + factor)",
+    );
+    if let IndicatorParams::Script { inputs, .. } = &mut config.params {
+        inputs.insert("length".to_string(), ScriptInputValue::Int(8));
+        inputs.insert("factor".to_string(), ScriptInputValue::Int(99));
+        inputs.insert("show".to_string(), ScriptInputValue::Int(1));
+        inputs.insert("gone".to_string(), ScriptInputValue::Int(1));
+    }
+    let mut indicators = vec![config];
+    let warnings = sanitize(&mut indicators);
+    assert_eq!(warnings.len(), 3, "{warnings:?}");
+    let IndicatorParams::Script { inputs, .. } = &indicators[0].params else {
+        panic!("expected script");
+    };
+    assert_eq!(inputs.get("length"), Some(&ScriptInputValue::Int(8)));
+    assert!(!inputs.contains_key("factor"));
+    assert!(!inputs.contains_key("show"));
+    assert!(!inputs.contains_key("gone"));
+}
+
 fn script_config(source: &str) -> IndicatorConfig {
     IndicatorConfig {
         id: String::new(),
         params: IndicatorParams::Script {
             source: source.to_string(),
             overlay: true,
+            inputs: BTreeMap::new(),
         },
         label: None,
         color: None,
