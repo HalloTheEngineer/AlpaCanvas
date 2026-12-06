@@ -5,7 +5,9 @@ use crate::builtins;
 use crate::diagnostics::{Diagnostic, Result};
 use crate::{Program, Series, MAX_OPERATIONS};
 use alpa_domain::Bar;
-use alpa_indicators::{LineRole, LineValues, Output, Pane, ScriptInputValue};
+use alpa_indicators::{
+    LineRole, LineStyle, LineValues, MarkerLocation, Output, Pane, ScriptInputValue,
+};
 use std::collections::{BTreeMap, HashMap};
 
 pub fn evaluate(program: &Program, bars: &[Bar]) -> Result<Output> {
@@ -19,6 +21,7 @@ pub fn evaluate_with_inputs(
 ) -> Result<Output> {
     let mut context = Context::new(bars, inputs);
     let mut plots = Vec::new();
+    let mut shapes = Vec::new();
     for statement in &program.statements {
         match statement {
             Stmt::Indicator { .. } => {}
@@ -52,7 +55,12 @@ pub fn evaluate_with_inputs(
                 }
                 context.variables.insert(def.name.clone(), series);
             }
-            Stmt::Plot { series, line, .. } => {
+            Stmt::Plot {
+                series,
+                options,
+                line,
+                ..
+            } => {
                 let values = context.eval(series)?;
                 if values.len() != bars.len() {
                     return Err(Diagnostic::new(
@@ -61,25 +69,56 @@ pub fn evaluate_with_inputs(
                         1,
                     ));
                 }
-                plots.push(values);
+                plots.push((values, options.style, options.color, options.width));
+            }
+            Stmt::PlotShape {
+                series,
+                shape,
+                location,
+                color,
+                line,
+                ..
+            } => {
+                let values = context.eval(series)?;
+                if values.len() != bars.len() {
+                    return Err(Diagnostic::new(
+                        "plotshape condition is not aligned with the chart bars",
+                        *line,
+                        1,
+                    ));
+                }
+                shapes.push((values, *shape, *location, *color));
             }
         }
     }
-    if plots.is_empty() {
+    if plots.is_empty() && shapes.is_empty() {
         return Err(Diagnostic::new(
-            "script must contain at least one plot()",
+            "script must contain at least one plot() or plotshape()",
             1,
             1,
         ));
     }
-    let lines = plots
-        .into_iter()
-        .enumerate()
-        .map(|(index, values)| LineValues {
+    let mut lines = Vec::with_capacity(plots.len() + shapes.len());
+    for (index, (values, style, color, width)) in plots.into_iter().enumerate() {
+        lines.push(LineValues {
             role: LineRole::Plot(index as u8),
             values,
-        })
-        .collect();
+            style: LineStyle::Plot(style),
+            color,
+            width,
+            location: MarkerLocation::AboveBar,
+        });
+    }
+    for (index, (values, shape, location, color)) in shapes.into_iter().enumerate() {
+        lines.push(LineValues {
+            role: LineRole::Shape(index as u8),
+            values,
+            style: LineStyle::Shape(shape),
+            color,
+            width: None,
+            location,
+        });
+    }
     Ok(Output {
         pane: if program.meta.overlay {
             Pane::Overlay

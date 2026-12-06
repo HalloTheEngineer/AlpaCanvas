@@ -21,12 +21,91 @@ pub enum LineRole {
     Lower,
     /// A line produced by a script's plot() call, numbered from zero.
     Plot(u8),
+    /// Markers produced by a script's plotshape() call, numbered from zero.
+    Shape(u8),
+}
+
+/// A named color available to script plots and markers.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PlotColor {
+    /// Use the indicator instance color, then the theme series colors.
+    #[default]
+    Theme,
+    Red,
+    Green,
+    Blue,
+    Orange,
+    Yellow,
+    Purple,
+    Gray,
+    Teal,
+    White,
+}
+
+/// How a script plot is drawn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PlotStyle {
+    #[default]
+    Line,
+    StepLine,
+    Histogram,
+    Cross,
+    Circles,
+}
+
+/// A marker shape for plotshape().
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ShapeStyle {
+    Circle,
+    Square,
+    TriangleUp,
+    TriangleDown,
+    Cross,
+}
+
+/// Where a plotshape() marker sits relative to its bar.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MarkerLocation {
+    #[default]
+    AboveBar,
+    BelowBar,
+}
+
+/// Drawing style for one output line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LineStyle {
+    Plot(PlotStyle),
+    Shape(ShapeStyle),
+}
+
+impl Default for LineStyle {
+    fn default() -> Self {
+        Self::Plot(PlotStyle::Line)
+    }
 }
 
 #[derive(Clone, Debug)]
 pub struct LineValues {
     pub role: LineRole,
     pub values: Vec<Option<f64>>,
+    pub style: LineStyle,
+    pub color: PlotColor,
+    pub width: Option<f64>,
+    pub location: MarkerLocation,
+}
+
+impl LineValues {
+    /// A plain line with the native defaults.
+    pub fn new(role: LineRole, values: Vec<Option<f64>>) -> Self {
+        Self {
+            role,
+            values,
+            style: LineStyle::default(),
+            color: PlotColor::default(),
+            width: None,
+            location: MarkerLocation::default(),
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -421,10 +500,7 @@ impl Incremental {
         let mut before_last = None;
         let mut lines = line_roles(params)
             .into_iter()
-            .map(|role| LineValues {
-                role,
-                values: Vec::with_capacity(bars.len()),
-            })
+            .map(|role| LineValues::new(role, Vec::with_capacity(bars.len())))
             .collect::<Vec<_>>();
         for bar in bars {
             before_last = Some(calculator.clone());

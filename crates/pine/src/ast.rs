@@ -1,6 +1,7 @@
 //! Abstract syntax tree for the supported Pine subset.
 
 use crate::input::InputDef;
+use alpa_indicators::{MarkerLocation, PlotColor, PlotStyle, ShapeStyle};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Meta {
@@ -36,8 +37,34 @@ pub enum Stmt {
     Plot {
         series: Expr,
         title: Option<String>,
+        options: PlotOptions,
         line: usize,
     },
+    PlotShape {
+        series: Expr,
+        title: Option<String>,
+        shape: ShapeStyle,
+        location: MarkerLocation,
+        color: PlotColor,
+        line: usize,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlotOptions {
+    pub style: PlotStyle,
+    pub color: PlotColor,
+    pub width: Option<f64>,
+}
+
+impl Default for PlotOptions {
+    fn default() -> Self {
+        Self {
+            style: PlotStyle::Line,
+            color: PlotColor::Theme,
+            width: None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

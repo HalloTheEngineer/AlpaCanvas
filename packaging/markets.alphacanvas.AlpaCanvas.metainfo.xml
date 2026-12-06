@@ -29,6 +29,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.37.0" date="2026-12-06">
+      <description>
+        <p>Add per-plot colors, widths, and line/step/histogram/cross/circle styles to sandboxed Pine-like scripts, plus plotshape markers above or below price bars.</p>
+      </description>
+    </release>
     <release version="0.36.1" date="2026-12-06">
       <description>
         <p>Fix chart session shading and PRE/OPEN/POST markers on NYSE holidays and early-close half-days, including 13:00 ET regular closes and 17:00 ET after-hours closes.</p>

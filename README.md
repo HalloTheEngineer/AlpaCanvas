@@ -3,7 +3,7 @@
 A native Alpaca trading dashboard built as a headless core plus thin shells.
 Linux-first, Rust, GTK4, no webview.
 
-**Status: v0.36.1.** Read-only by construction — there is no order-submission code
+**Status: v0.37.0.** Read-only by construction — there is no order-submission code
 in this workspace. Authentication (API keys or paper OAuth), REST reads,
 websocket smoke tests, a native candlestick chart with indicators and sandboxed
 Pine-like scripts, desktop sign-in, and an end-to-end access check are
@@ -45,8 +45,8 @@ Prebuilt Linux tarballs are published on
 
 ```bash
 # download both files from the release first
-sha256sum -c alpacanvas-0.36.1-x86_64-linux.tar.gz.sha256
-tar -xzf alpacanvas-0.36.1-x86_64-linux.tar.gz
+sha256sum -c alpacanvas-0.37.0-x86_64-linux.tar.gz.sha256
+tar -xzf alpacanvas-0.37.0-x86_64-linux.tar.gz
 cd alpacanvas
 ./install.sh
 alpa
@@ -192,10 +192,11 @@ On a headless machine, bare `alpa` prints the command list instead.
 - Candlesticks and volume for 1Min / 5Min / 15Min / 1Hour / 1Day
 - Nine native indicators — SMA, EMA, WMA, VWAP, RSI, MACD, Bollinger Bands,
   ATR, and volume MA — plus **Script** indicators using a sandboxed Pine-like
-  subset with up to four plots, automatic plot colors, line/column validation,
-  typed `input.*` declarations with generated editor controls, price overlays,
-  up to four fixed stacked panes, per-instance color and width, live updates,
-  and persistence in `ui.toml`
+  subset with up to four plots or markers, per-plot colors, widths, and
+  line/step/histogram/cross/circle styles, `plotshape()` markers, line/column
+  validation, typed `input.*` declarations with generated editor controls,
+  price overlays, up to four fixed stacked panes, per-instance color and width,
+  live updates, and persistence in `ui.toml`
   (see [`docs/indicators.md`](docs/indicators.md) and
   [`docs/pine.md`](docs/pine.md))
 - Crosshair with OHLCV readout and price/time tags

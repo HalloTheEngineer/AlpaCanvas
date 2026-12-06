@@ -1,7 +1,8 @@
 use super::*;
 use alpa_domain::Bar;
 use alpa_indicators::{
-    IndicatorConfig, IndicatorKind, IndicatorParams, LineRole, Pane, ScriptInputValue,
+    IndicatorConfig, IndicatorKind, IndicatorParams, LineRole, LineStyle, MarkerLocation, Pane,
+    PlotColor, PlotStyle, ScriptInputValue, ShapeStyle,
 };
 use chrono::{DateTime, Utc};
 use rust_decimal::prelude::FromPrimitive;
@@ -156,6 +157,100 @@ fn multiple_plots_get_distinct_roles() {
     assert_eq!(output.lines[0].role, LineRole::Plot(0));
     assert_eq!(output.lines[1].role, LineRole::Plot(1));
     assert_eq!(output.pane, Pane::Overlay);
+}
+
+#[test]
+fn plot_styles_parse_and_evaluate() {
+    let output = run(
+        "indicator(\"Styled\")\n\
+         plot(close, title=\"Close\", color=color.green, width=2, style=plot.style_stepline)\n\
+         plot(sma(close, 2), color=color.red, style=plot.style_histogram)",
+        &[1.0, 2.0, 3.0],
+    );
+    assert_eq!(output.lines[0].role, LineRole::Plot(0));
+    assert_eq!(output.lines[0].style, LineStyle::Plot(PlotStyle::StepLine));
+    assert_eq!(output.lines[0].color, PlotColor::Green);
+    assert_eq!(output.lines[0].width, Some(2.0));
+    assert_eq!(output.lines[1].role, LineRole::Plot(1));
+    assert_eq!(output.lines[1].style, LineStyle::Plot(PlotStyle::Histogram));
+    assert_eq!(output.lines[1].color, PlotColor::Red);
+    assert_eq!(output.lines[1].width, None);
+}
+
+#[test]
+fn plotshape_marks_conditions() {
+    let output = run(
+        "indicator(\"Signals\")\n\
+         plot(close)\n\
+         plotshape(close > 1.5, title=\"Up\", style=shape.triangleup, location=location.belowbar, color=color.green)",
+        &[1.0, 2.0, 3.0],
+    );
+    let shapes = output
+        .lines
+        .iter()
+        .find(|line| line.role == LineRole::Shape(0))
+        .expect("shape line");
+    assert_eq!(shapes.style, LineStyle::Shape(ShapeStyle::TriangleUp));
+    assert_eq!(shapes.location, MarkerLocation::BelowBar);
+    assert_eq!(shapes.color, PlotColor::Green);
+    assert_values(&shapes.values, &[Some(0.0), Some(1.0), Some(1.0)]);
+}
+
+#[test]
+fn plotshape_marks_periodic_conditions() {
+    let closes = vec![1.0; 40];
+    let output = run(
+        "indicator(\"Signals\")\nplot(close)\nplotshape(bar_index % 30 == 0)",
+        &closes,
+    );
+    let shapes = output
+        .lines
+        .iter()
+        .find(|line| line.role == LineRole::Shape(0))
+        .expect("shape line");
+    assert_eq!(shapes.values[0], Some(1.0));
+    assert_eq!(shapes.values[1], Some(0.0));
+    assert_eq!(shapes.values[30], Some(1.0));
+}
+
+#[test]
+fn plotshape_can_be_the_only_drawing() {
+    let output = run("plotshape(close > 1.5)", &[1.0, 2.0, 3.0]);
+    assert_eq!(output.lines.len(), 1);
+    assert_eq!(output.lines[0].role, LineRole::Shape(0));
+    assert_eq!(output.lines[0].style, LineStyle::Shape(ShapeStyle::Circle));
+    assert_eq!(output.lines[0].location, MarkerLocation::AboveBar);
+}
+
+#[test]
+fn plot_and_plotshape_errors_are_specific() {
+    for (source, expected) in [
+        ("plot(close, color=close)", "color must be a constant"),
+        ("plot(close, color=color.pink)", "unsupported plot color"),
+        (
+            "plot(close, style=plot.style_area)",
+            "unsupported plot style",
+        ),
+        ("plot(close, width=9)", "between 0.5 and 4.0"),
+        (
+            "plotshape(close, location=location.sideways)",
+            "unsupported plotshape location",
+        ),
+        (
+            "indicator(\"Osc\", overlay=false)\nplotshape(close)",
+            "overlay=true",
+        ),
+    ] {
+        let error = compile(source).unwrap_err();
+        assert!(
+            error.message.contains(expected),
+            "{source}: {error} (expected {expected})"
+        );
+    }
+    let error =
+        compile("plot(close)\nplot(close)\nplot(close)\nplotshape(close)\nplotshape(close)")
+            .unwrap_err();
+    assert!(error.message.contains("at most"), "{error}");
 }
 
 #[test]

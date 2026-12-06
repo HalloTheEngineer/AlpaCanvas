@@ -2,7 +2,10 @@
 
 use super::indicator_cache::with_outputs;
 use super::*;
-use alpa_indicators::{IndicatorConfig, LineRole, Output, Pane};
+use alpa_indicators::{
+    IndicatorConfig, LineRole, LineStyle, LineValues, MarkerLocation, Output, Pane, PlotColor,
+    PlotStyle, ShapeStyle,
+};
 
 #[derive(Clone, Copy)]
 pub(crate) struct Canvas<'a> {
@@ -52,7 +55,7 @@ pub(crate) fn draw_indicator_series(
             }
             match config.pane() {
                 Pane::Overlay => {
-                    draw_overlay(canvas.cr, view, config, output, index);
+                    draw_overlay(canvas.cr, view, all, config, output, index);
                     overlay_legend.push(legend_text(config, output, view, hover));
                 }
                 Pane::Separate => {
@@ -73,6 +76,7 @@ pub(crate) fn draw_indicator_series(
 fn draw_overlay(
     cr: &cairo::Context,
     view: SeriesView<'_>,
+    bars: &[Bar],
     config: &IndicatorConfig,
     output: &Output,
     index: usize,
@@ -83,15 +87,38 @@ fn draw_overlay(
     cr.rectangle(layout.plot.x, layout.plot.y, layout.plot.w, layout.plot.h);
     cr.clip();
     for line in &output.lines {
-        let (color, alpha, width) = match line.role {
-            LineRole::Middle | LineRole::Plot(0) => (base, 1.0, config.width),
-            LineRole::Upper | LineRole::Lower => (base, 0.45, config.width.max(1.0)),
-            LineRole::Plot(plot) => (script_color(base, index, plot), 1.0, config.width),
-            _ => (base, 1.0, config.width),
+        let (color, alpha, width) = if line.color == PlotColor::Theme
+            && matches!(line.role, LineRole::Upper | LineRole::Lower)
+        {
+            (base, 0.45, line.width.unwrap_or(config.width.max(1.0)))
+        } else {
+            (
+                line_color(line, base, index),
+                1.0,
+                line.width.unwrap_or(config.width),
+            )
         };
-        draw_values(cr, view, &line.values, color, alpha, width, |value| {
-            layout.price_to_y(value)
-        });
+        let map = |value| layout.price_to_y(value);
+        match line.style {
+            LineStyle::Plot(PlotStyle::Line) => {
+                draw_values(cr, view, &line.values, color, alpha, width, map);
+            }
+            LineStyle::Plot(PlotStyle::StepLine) => {
+                draw_step_values(cr, view, &line.values, color, alpha, width, map);
+            }
+            LineStyle::Plot(PlotStyle::Histogram) => {
+                draw_histogram(cr, view, &line.values, map, Some(color));
+            }
+            LineStyle::Plot(PlotStyle::Cross) => {
+                draw_marks(cr, view, &line.values, color, width, MarkKind::Cross, map);
+            }
+            LineStyle::Plot(PlotStyle::Circles) => {
+                draw_marks(cr, view, &line.values, color, width, MarkKind::Circle, map);
+            }
+            LineStyle::Shape(shape) => {
+                draw_shapes(cr, view, bars, &line.values, shape, line.location, color);
+            }
+        }
     }
     let _ = cr.restore();
 }
@@ -135,28 +162,41 @@ fn draw_pane(
     }
 
     for line in &output.lines {
-        match line.role {
-            LineRole::Histogram => draw_histogram(cr, view, &line.values, map),
-            LineRole::Signal => draw_values(
+        if matches!(line.role, LineRole::Histogram) {
+            draw_histogram(cr, view, &line.values, map, None);
+            continue;
+        }
+        if matches!(line.role, LineRole::Signal) {
+            draw_values(
                 cr,
                 view,
                 &line.values,
                 theme::rgb(Token::Warning),
                 1.0,
-                config.width,
+                line.width.unwrap_or(config.width),
                 map,
-            ),
-            LineRole::Plot(0) => draw_values(cr, view, &line.values, base, 1.0, config.width, map),
-            LineRole::Plot(plot) => draw_values(
-                cr,
-                view,
-                &line.values,
-                script_color(base, index, plot),
-                1.0,
-                config.width,
-                map,
-            ),
-            _ => draw_values(cr, view, &line.values, base, 1.0, config.width, map),
+            );
+            continue;
+        }
+        let color = line_color(line, base, index);
+        let width = line.width.unwrap_or(config.width);
+        match line.style {
+            LineStyle::Plot(PlotStyle::Line) => {
+                draw_values(cr, view, &line.values, color, 1.0, width, map);
+            }
+            LineStyle::Plot(PlotStyle::StepLine) => {
+                draw_step_values(cr, view, &line.values, color, 1.0, width, map);
+            }
+            LineStyle::Plot(PlotStyle::Histogram) => {
+                draw_histogram(cr, view, &line.values, map, Some(color));
+            }
+            LineStyle::Plot(PlotStyle::Cross) => {
+                draw_marks(cr, view, &line.values, color, width, MarkKind::Cross, map);
+            }
+            LineStyle::Plot(PlotStyle::Circles) => {
+                draw_marks(cr, view, &line.values, color, width, MarkKind::Circle, map);
+            }
+            LineStyle::Shape(_) => {}
         }
     }
     let _ = cr.restore();
@@ -250,11 +290,160 @@ fn draw_values(
     let _ = cr.stroke();
 }
 
+fn draw_step_values(
+    cr: &cairo::Context,
+    view: SeriesView<'_>,
+    values: &[Option<f64>],
+    color: (f64, f64, f64),
+    alpha: f64,
+    width: f64,
+    map: impl Fn(f64) -> f64,
+) {
+    cr.set_source_rgba(color.0, color.1, color.2, alpha);
+    cr.set_line_width(width.max(0.5));
+    let mut previous = None;
+    for local in 0..view.layout.bar_count {
+        let global = view.start + local;
+        let Some(value) = values.get(global).copied().flatten() else {
+            previous = None;
+            continue;
+        };
+        let x = view.x(local);
+        let y = map(value);
+        if let Some(previous) = previous {
+            cr.line_to(x, previous);
+            cr.line_to(x, y);
+        } else {
+            cr.move_to(x, y);
+        }
+        previous = Some(y);
+    }
+    let _ = cr.stroke();
+}
+
+#[derive(Clone, Copy)]
+enum MarkKind {
+    Cross,
+    Circle,
+}
+
+fn draw_marks(
+    cr: &cairo::Context,
+    view: SeriesView<'_>,
+    values: &[Option<f64>],
+    color: (f64, f64, f64),
+    width: f64,
+    kind: MarkKind,
+    map: impl Fn(f64) -> f64,
+) {
+    let radius = 2.5;
+    cr.set_source_rgba(color.0, color.1, color.2, 1.0);
+    cr.set_line_width(width.max(0.5));
+    for local in 0..view.layout.bar_count {
+        let global = view.start + local;
+        let Some(value) = values.get(global).copied().flatten() else {
+            continue;
+        };
+        let x = view.x(local);
+        let y = map(value);
+        match kind {
+            MarkKind::Cross => {
+                cr.move_to(x - radius, y - radius);
+                cr.line_to(x + radius, y + radius);
+                cr.move_to(x - radius, y + radius);
+                cr.line_to(x + radius, y - radius);
+            }
+            MarkKind::Circle => {
+                cr.new_sub_path();
+                cr.arc(x, y, radius, 0.0, std::f64::consts::TAU);
+            }
+        }
+    }
+    match kind {
+        MarkKind::Cross => {
+            let _ = cr.stroke();
+        }
+        MarkKind::Circle => {
+            let _ = cr.fill();
+        }
+    }
+}
+
+fn draw_shapes(
+    cr: &cairo::Context,
+    view: SeriesView<'_>,
+    bars: &[Bar],
+    values: &[Option<f64>],
+    shape: ShapeStyle,
+    location: MarkerLocation,
+    color: (f64, f64, f64),
+) {
+    let size = 5.0;
+    let offset = 7.0;
+    cr.set_source_rgba(color.0, color.1, color.2, 1.0);
+    cr.set_line_width(1.5);
+    for local in 0..view.layout.bar_count {
+        let global = view.start + local;
+        let Some(value) = values.get(global).copied().flatten() else {
+            continue;
+        };
+        if value <= 0.0 {
+            continue;
+        }
+        let Some(bar) = bars.get(global) else {
+            continue;
+        };
+        let price = match location {
+            MarkerLocation::AboveBar => alpa_chart::to_f64(bar.high),
+            MarkerLocation::BelowBar => alpa_chart::to_f64(bar.low),
+        };
+        let x = view.x(local);
+        let y = view.layout.price_to_y(price)
+            + match location {
+                MarkerLocation::AboveBar => -offset,
+                MarkerLocation::BelowBar => offset,
+            };
+        cr.new_path();
+        match shape {
+            ShapeStyle::Circle => {
+                cr.arc(x, y, size, 0.0, std::f64::consts::TAU);
+                let _ = cr.fill();
+            }
+            ShapeStyle::Square => {
+                cr.rectangle(x - size, y - size, size * 2.0, size * 2.0);
+                let _ = cr.fill();
+            }
+            ShapeStyle::TriangleUp => {
+                cr.move_to(x, y - size);
+                cr.line_to(x - size, y + size);
+                cr.line_to(x + size, y + size);
+                cr.close_path();
+                let _ = cr.fill();
+            }
+            ShapeStyle::TriangleDown => {
+                cr.move_to(x, y + size);
+                cr.line_to(x - size, y - size);
+                cr.line_to(x + size, y - size);
+                cr.close_path();
+                let _ = cr.fill();
+            }
+            ShapeStyle::Cross => {
+                cr.move_to(x - size, y - size);
+                cr.line_to(x + size, y + size);
+                cr.move_to(x - size, y + size);
+                cr.line_to(x + size, y - size);
+                let _ = cr.stroke();
+            }
+        }
+    }
+}
+
 fn draw_histogram(
     cr: &cairo::Context,
     view: SeriesView<'_>,
     values: &[Option<f64>],
     map: impl Fn(f64) -> f64,
+    color: Option<(f64, f64, f64)>,
 ) {
     let zero = map(0.0);
     let width = (view.layout.candle_width * 0.7).clamp(1.0, 12.0);
@@ -265,7 +454,7 @@ fn draw_histogram(
         };
         let x = view.x(local);
         let y = map(value);
-        let (r, g, b) = if value >= 0.0 { up() } else { down() };
+        let (r, g, b) = color.unwrap_or_else(|| if value >= 0.0 { up() } else { down() });
         cr.set_source_rgba(r, g, b, 0.65);
         cr.rectangle(
             x - width / 2.0,
@@ -275,6 +464,31 @@ fn draw_histogram(
         );
         let _ = cr.fill();
     }
+}
+
+fn line_color(line: &LineValues, base: (f64, f64, f64), index: usize) -> (f64, f64, f64) {
+    if let Some(color) = named_color(line.color) {
+        return color;
+    }
+    match line.role {
+        LineRole::Plot(plot) => script_color(base, index, plot),
+        _ => base,
+    }
+}
+
+fn named_color(color: PlotColor) -> Option<(f64, f64, f64)> {
+    Some(match color {
+        PlotColor::Theme => return None,
+        PlotColor::Red => theme::rgb(Token::Down),
+        PlotColor::Green => theme::rgb(Token::Up),
+        PlotColor::Blue => theme::rgb(Token::Series2),
+        PlotColor::Orange => (0.976, 0.451, 0.086),
+        PlotColor::Yellow => theme::rgb(Token::Series3),
+        PlotColor::Purple => theme::rgb(Token::Series5),
+        PlotColor::Gray => theme::rgb(Token::Muted),
+        PlotColor::Teal => theme::rgb(Token::Series1),
+        PlotColor::White => theme::rgb(Token::Text),
+    })
 }
 
 fn draw_overlay_legend(
@@ -327,7 +541,7 @@ fn legend_text(
     let global = view.start + index;
     let mut values = Vec::new();
     for line in &output.lines {
-        if matches!(line.role, LineRole::Histogram) {
+        if matches!(line.role, LineRole::Histogram | LineRole::Shape(_)) {
             continue;
         }
         if let Some(Some(value)) = line.values.get(global) {

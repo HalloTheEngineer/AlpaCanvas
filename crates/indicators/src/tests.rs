@@ -73,6 +73,9 @@ fn sma_has_the_expected_warmup() {
         main_values(&output),
         vec![None, None, Some(2.0), Some(3.0), Some(4.0)]
     );
+    assert_eq!(output.lines[0].style, LineStyle::Plot(PlotStyle::Line));
+    assert_eq!(output.lines[0].color, PlotColor::Theme);
+    assert_eq!(output.lines[0].width, None);
 }
 
 #[test]

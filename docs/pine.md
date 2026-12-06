@@ -17,6 +17,8 @@ saved with the indicator.
 
 ![Script editor with generated Length and Source inputs](pine-inputs.png)
 
+![Styled script plots and a crossover marker](pine-styles.png)
+
 ## Adding a script
 
 Open the indicator manager with the chart-toolbar indicator button, choose
@@ -40,10 +42,12 @@ before accepting it. Compile and evaluation errors stay in the editor with a
   pane and counts toward the four-pane limit shared with RSI, MACD, ATR, and
   Volume MA.
 - The indicator title is limited to 60 characters.
-- A script must contain at least one and at most four `plot()` calls.
-- Plot colors are automatic: the first plot uses the instance color, later
-  plots use theme series colors. The indicator-wide **Color** and **Width**
-  controls still apply.
+- A script must contain at least one and at most four `plot()` and
+  `plotshape()` calls combined.
+- Plot colors default to the instance color for the first plot and theme
+  series colors after that. Each plot can override its color, width, and
+  drawing style. The indicator-wide **Color** and **Width** controls still
+  apply when a plot does not override them.
 - Inputs declared with `input.*` appear under **Inputs** in the editor. See
   [Inputs](#inputs).
 
@@ -88,6 +92,57 @@ outside the declared bounds are dropped with a warning, and the default is
 used instead. Whole-number floats are accepted for integer inputs and integers
 for float inputs when editing TOML by hand.
 
+## Plot styles
+
+`plot()` accepts optional `style`, `color`, and `width` arguments:
+
+```pine
+plot(fast, title="Fast", color=color.teal, width=2)
+plot(slow, title="Slow", color=color.orange, style=plot.style_stepline)
+```
+
+| Style | Result |
+|---|---|
+| `plot.style_line` | Connected line (default) |
+| `plot.style_stepline` | Step line |
+| `plot.style_histogram` | Columns from zero |
+| `plot.style_cross` | Cross at each point |
+| `plot.style_circles` | Filled circle at each point |
+
+The named colors are `color.red`, `color.green`, `color.blue`,
+`color.orange`, `color.yellow`, `color.purple`, `color.gray`,
+`color.teal`, and `color.white`.
+
+- `width` must be a constant from 0.5 to 4.0.
+- Styles and colors are constants; they cannot be computed or read from
+  inputs.
+- Without `color`, the first plot uses the instance color and later plots use
+  theme series colors.
+- Without `style`, plots are plain lines.
+
+## Markers
+
+`plotshape()` draws a marker when a condition is true:
+
+```pine
+fast = sma(close, 20)
+slow = sma(close, 50)
+plot(fast, title="Fast", color=color.teal)
+plot(slow, title="Slow", color=color.orange)
+plotshape(crossover(fast, slow), title="Cross up",
+          style=shape.triangleup, location=location.belowbar,
+          color=color.green)
+```
+
+- `plotshape()` is available on price overlays only. Using it with
+  `overlay=false` is rejected at compile time.
+- `style` is one of `shape.circle`, `shape.square`, `shape.triangleup`,
+  `shape.triangledown`, or `shape.cross`.
+- `location` is `location.abovebar` or `location.belowbar`.
+- A marker is drawn when the condition is greater than zero and not `na`.
+- `color` uses the same named palette as `plot()`.
+- Markers do not add a numeric value to the chart legend.
+
 ## Language
 
 A script is a sequence of statements separated by newlines:
@@ -96,8 +151,10 @@ A script is a sequence of statements separated by newlines:
 - `name = expression` — bind a series to a name. Each name may be assigned
   only once; reassignment with `:=` is rejected.
 - `name = input.*(...)` — declare a typed input (see [Inputs](#inputs)).
-- `plot(expression, title="Name")` — draw one series. The optional title is
-  for readability; the chart legend uses the indicator title.
+- `plot(expression, title="Name", style=, color=, width=)` — draw one
+  series. See [Plot styles](#plot-styles).
+- `plotshape(condition, title="Name", style=, location=, color=)` — draw
+  markers where the condition is true. See [Markers](#markers).
 
 `//` starts a comment that runs to the end of the line. Literals are decimal
 numbers, `true`, `false`, `na`, and strings in titles. Strings cannot be used
@@ -188,18 +245,32 @@ indicator("Above SMA 20", overlay=false)
 plot(close > sma(close, 20) ? 1 : 0)
 ```
 
+A styled trend overlay with crossover markers:
+
+```pine
+indicator("Trend signals", overlay=true)
+fast = sma(close, 20)
+slow = sma(close, 50)
+plot(fast, title="Fast", color=color.teal, width=2)
+plot(slow, title="Slow", color=color.orange, style=plot.style_stepline)
+plotshape(crossover(fast, slow), title="Cross up",
+          style=shape.triangleup, location=location.belowbar,
+          color=color.green)
+```
+
 ## Limits and unsupported features
 
 - Source is capped at **8 KiB**, **500 expression nodes**, and
   **50 million** approximate series operations per evaluation. A script may
   declare at most **12 inputs**.
-- A script may draw at most **4 plots**. The manager keeps at most 16
-  indicators and 4 visible separate panes across native and script entries.
+- A script may draw at most **4 plots and markers combined**. The manager
+  keeps at most 16 indicators and 4 visible separate panes across native and
+  script entries.
 - There are no user-defined functions, loops, `if`/`var` statements,
   arrays, matrices, objects, tables, labels, lines, boxes, `input.string`,
   `input.color`, `input.timeframe`, `input.symbol`, `security()`,
-  `request.*()`, strategies, alerts, `plotshape`, `plotchar`, or
-  recursion. Use a ternary instead of `if`.
+  `request.*()`, strategies, alerts, `plotchar`, or recursion. Use a
+  ternary instead of `if`.
 - Scripts only see the chart's loaded bars. They cannot fetch other symbols or
   timeframes, read files, or persist state between evaluations.
 

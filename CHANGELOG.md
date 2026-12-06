@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.37.0 — 2026-12-06
+
+### Added
+
+- Per-plot `color`, `width`, and `style` arguments on script `plot()` calls:
+  line, step line, histogram, cross, and circle styles.
+- A named color palette: `color.red`, `color.green`, `color.blue`,
+  `color.orange`, `color.yellow`, `color.purple`, `color.gray`,
+  `color.teal`, and `color.white`.
+- `plotshape()` markers for script conditions, with circle, square, up/down
+  triangle, and cross shapes placed above or below price bars.
+- A styled crossover example in the script documentation.
+
+### Improved
+
+- Plot styles and colors are validated at compile time, so invalid constants
+  and out-of-range widths stay in the editor with a diagnostic.
+- `plot()` and `plotshape()` share the four-drawing cap. Markers do not add
+  numeric values to the chart legend.
+- Scripts without the new arguments render exactly as before.
+
+### Notes
+
+- `plotshape()` is overlay-only. Marker text, marker size, offsets,
+  `location.absolute`, area fills, line breaks, hex colors, and `color.new`
+  are unsupported.
+- Scripts remain sandboxed and read-only: no loops, arrays, `security()`,
+  strategies, alerts, `plotchar`, recursion, or order entry.
+
 ## 0.36.1 — 2026-12-06
 
 ### Fixed
