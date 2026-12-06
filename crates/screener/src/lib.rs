@@ -16,6 +16,7 @@ use alpa_domain::{Feed, ScreenProvider, ScreenQuery, Timeframe};
 use std::collections::HashMap;
 
 pub const MOST_ACTIVE_TOP: u32 = 100;
+pub const MOVER_TOP: u32 = 20;
 pub const BAR_LIMIT: u32 = 260;
 const SNAPSHOT_CHUNK: usize = 90;
 const BAR_CHUNK: usize = 50;
@@ -32,10 +33,10 @@ pub enum LocalError {
 pub struct LocalScan {
     pub result: alpa_domain::ScreenResult,
     pub universe: usize,
-    pub most_active_error: Option<String>,
+    pub notice: Option<String>,
 }
 
-/// Scan the caller's symbols plus Alpaca's most-active stocks.
+/// Scan the caller's symbols plus Alpaca's movers and most-active stocks.
 pub async fn scan(
     client: &AlpacaClient,
     query: &ScreenQuery,
@@ -46,20 +47,33 @@ pub async fn scan(
         .validate_for(ScreenProvider::Local)
         .map_err(LocalError::Config)?;
 
-    let mut most_active_error = None;
-    let most_active = match client
-        .most_actives(MostActiveBy::Volume, MOST_ACTIVE_TOP)
-        .await
-    {
+    let (most_active, movers) = tokio::join!(
+        client.most_actives(MostActiveBy::Volume, MOST_ACTIVE_TOP),
+        client.movers(MOVER_TOP),
+    );
+    let mut notices = Vec::new();
+    let most_active = match most_active {
         Ok(items) => items,
         Err(error) => {
-            most_active_error = Some(format!("most actives unavailable: {error}"));
+            notices.push(format!("most actives unavailable: {error}"));
             Vec::new()
         }
     };
+    let movers = match movers {
+        Ok(movers) => movers.symbols().map(str::to_string).collect::<Vec<_>>(),
+        Err(error) => {
+            notices.push(format!("movers unavailable: {error}"));
+            Vec::new()
+        }
+    };
+    let notice = if notices.is_empty() {
+        None
+    } else {
+        Some(notices.join("; "))
+    };
 
     let base = clean_symbols(base_symbols, MAX_LOCAL_UNIVERSE);
-    let universe = build_universe(&base, &most_active, MAX_LOCAL_UNIVERSE);
+    let universe = build_universe(&base, &movers, &most_active, MAX_LOCAL_UNIVERSE);
     if universe.is_empty() {
         return Err(LocalError::Config(
             "no symbols to scan; add a watchlist or pass --symbols".to_string(),
@@ -115,7 +129,7 @@ pub async fn scan(
     Ok(LocalScan {
         result: apply_query(query, rows),
         universe: universe.len(),
-        most_active_error,
+        notice,
     })
 }
 

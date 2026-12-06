@@ -15,6 +15,22 @@ fn parses_field_and_operation_aliases() {
         ScreenField::parse("yield"),
         Some(ScreenField::DividendYield)
     );
+    assert_eq!(
+        ScreenField::parse("rvol"),
+        Some(ScreenField::RelativeVolume)
+    );
+    assert_eq!(
+        ScreenField::parse("52w high"),
+        Some(ScreenField::Week52High)
+    );
+    assert_eq!(
+        ScreenField::parse("off-high"),
+        Some(ScreenField::FromWeek52High)
+    );
+    assert_eq!(
+        ScreenField::parse("macd hist"),
+        Some(ScreenField::MacdHistogram)
+    );
     assert_eq!(ScreenField::parse("nope"), None);
     assert_eq!(FilterOp::parse(">"), Some(FilterOp::Greater));
     assert_eq!(FilterOp::parse("below"), Some(FilterOp::Less));
@@ -99,6 +115,59 @@ fn normalizes_bounds_and_drops_bad_filters() {
     assert_eq!(query.limit, MAX_SCREEN_LIMIT);
     assert_eq!(query.offset, MAX_SCREEN_OFFSET);
     assert!(query.validate().is_ok());
+}
+
+#[test]
+fn provider_capabilities_match_the_engines() {
+    let raw = ScreenQuery {
+        filters: vec![filter(
+            ScreenField::RelativeVolume,
+            FilterOp::Greater,
+            ScreenValue::number(1.0),
+        )],
+        sort: ScreenSort {
+            field: ScreenField::Week52High,
+            descending: true,
+        },
+        ..ScreenQuery::default()
+    };
+    assert!(raw.validate_for(ScreenProvider::TradingView).is_ok());
+    assert!(raw.validate_for(ScreenProvider::Local).is_ok());
+
+    let derived = ScreenQuery {
+        filters: vec![filter(
+            ScreenField::PriceVsSma50,
+            FilterOp::Greater,
+            ScreenValue::number(0.0),
+        )],
+        sort: ScreenSort {
+            field: ScreenField::Price,
+            descending: true,
+        },
+        ..ScreenQuery::default()
+    };
+    assert!(derived.validate_for(ScreenProvider::Local).is_ok());
+    assert!(derived
+        .validate_for(ScreenProvider::TradingView)
+        .unwrap_err()
+        .contains("only available in the local screener"));
+
+    let fundamental = ScreenQuery {
+        filters: vec![filter(
+            ScreenField::MarketCap,
+            FilterOp::Greater,
+            ScreenValue::number(1e9),
+        )],
+        sort: ScreenSort {
+            field: ScreenField::Price,
+            descending: true,
+        },
+        ..ScreenQuery::default()
+    };
+    assert!(fundamental
+        .validate_for(ScreenProvider::Local)
+        .unwrap_err()
+        .contains("not available in the local screener"));
 }
 
 #[test]

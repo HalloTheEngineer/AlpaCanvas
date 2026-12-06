@@ -4,13 +4,13 @@ use super::tables::Cell;
 use super::theme;
 use alpa_domain::{
     format_amount, format_number, format_percent, format_price, parse_amount, ScreenField,
-    ScreenRow,
+    ScreenProvider, ScreenRow,
 };
 use gtk4::prelude::*;
 use gtk4::{Entry, Label, Orientation};
 
 pub(crate) const LOCAL_NOTE: &str =
-    "Covers the selected symbol, watchlists, positions, and Alpaca's most active stocks. Fundamentals are unavailable.";
+    "Covers the selected symbol, watchlists, positions, movers, and Alpaca's most active stocks. Fundamentals are unavailable.";
 pub(crate) const TRADINGVIEW_NOTE: &str = "Scans US stocks through TradingView's public scanner.";
 
 pub(crate) const SECTORS: [&str; 21] = [
@@ -37,13 +37,25 @@ pub(crate) const SECTORS: [&str; 21] = [
     "Utilities",
 ];
 
-pub(crate) const SORT_FIELDS: [(ScreenField, &str); 8] = [
+pub(crate) const TRENDS: [&str; 5] = [
+    "Any trend",
+    "Above SMA50",
+    "Above SMA200",
+    "Above both SMAs",
+    "MACD hist > 0",
+];
+
+pub(crate) const SORT_FIELDS: [(ScreenField, &str); 12] = [
     (ScreenField::MarketCap, "Market cap"),
     (ScreenField::Price, "Price"),
     (ScreenField::Change, "Change %"),
     (ScreenField::Volume, "Volume"),
-    (ScreenField::Pe, "P/E"),
     (ScreenField::Rsi, "RSI"),
+    (ScreenField::Sma50, "SMA 50"),
+    (ScreenField::Sma200, "SMA 200"),
+    (ScreenField::Macd, "MACD"),
+    (ScreenField::RelativeVolume, "Rel volume"),
+    (ScreenField::Pe, "P/E"),
     (ScreenField::DividendYield, "Dividend yield"),
     (ScreenField::Symbol, "Symbol"),
 ];
@@ -65,54 +77,109 @@ pub(crate) fn parse_field(entry: &Entry, label: &str) -> Result<Option<f64>, Str
     parse_amount(&entry.text()).map_err(|error| format!("{label}: {error}"))
 }
 
-pub(crate) fn header_cells() -> Vec<Cell> {
-    vec![
-        Cell::new("SYMBOL", 92, false),
-        Cell::new("NAME", 180, false),
-        Cell::new("PRICE", 76, true),
-        Cell::new("CHG%", 70, true),
-        Cell::new("VOLUME", 84, true),
-        Cell::new("MKT CAP", 84, true),
-        Cell::new("P/E", 56, true),
-        Cell::new("RSI", 52, true),
-        Cell::new("SECTOR", 148, false),
-    ]
+pub(crate) fn header_cells(provider: ScreenProvider) -> Vec<Cell> {
+    match provider {
+        ScreenProvider::TradingView => vec![
+            Cell::new("SYMBOL", 92, false),
+            Cell::new("NAME", 160, false),
+            Cell::new("PRICE", 72, true),
+            Cell::new("CHG%", 64, true),
+            Cell::new("VOLUME", 76, true),
+            Cell::new("MKT CAP", 80, true),
+            Cell::new("P/E", 52, true),
+            Cell::new("RSI", 44, true),
+            Cell::new("RVOL", 56, true),
+            Cell::new("OFF HI", 58, true),
+            Cell::new("SECTOR", 130, false),
+        ],
+        ScreenProvider::Local => vec![
+            Cell::new("SYMBOL", 92, false),
+            Cell::new("NAME", 160, false),
+            Cell::new("PRICE", 72, true),
+            Cell::new("CHG%", 64, true),
+            Cell::new("VOLUME", 76, true),
+            Cell::new("RSI", 46, true),
+            Cell::new("SMA50", 66, true),
+            Cell::new("SMA200", 66, true),
+            Cell::new("MACD", 56, true),
+            Cell::new("RVOL", 56, true),
+            Cell::new("OFF HI", 58, true),
+        ],
+    }
 }
 
 /// One result row, formatted and colored for the table.
-pub(crate) fn row_cells(row: &ScreenRow) -> Vec<Cell> {
+pub(crate) fn row_cells(row: &ScreenRow, provider: ScreenProvider) -> Vec<Cell> {
     let color = if row.change.unwrap_or(0.0) >= 0.0 {
         theme::up_hex()
     } else {
         theme::down_hex()
     };
-    vec![
+    let name = if row.name.is_empty() {
+        "—".to_string()
+    } else {
+        row.name.clone()
+    };
+    let relative = format_ratio(row.relative_volume);
+    let off_high = format_percent(row.off_high());
+    let mut cells = vec![
         Cell::symbol(row.plain_symbol(), 92),
-        Cell::new(
-            if row.name.is_empty() {
-                "—".to_string()
-            } else {
-                row.name.clone()
-            },
-            180,
-            false,
-        ),
-        Cell::new(format_price(row.price), 76, true),
-        Cell::colored(format_percent(row.change), 70, true, color),
-        Cell::new(format_amount(row.volume), 84, true),
-        Cell::new(format_amount(row.market_cap), 84, true),
-        Cell::new(format_number(row.pe), 56, true),
-        Cell::new(format_number(row.rsi), 52, true),
-        Cell::new(
-            if row.sector.is_empty() {
-                "—".to_string()
-            } else {
-                row.sector.clone()
-            },
-            148,
-            false,
-        ),
-    ]
+        Cell::new(name, 160, false),
+        Cell::new(format_price(row.price), 72, true),
+        Cell::colored(format_percent(row.change), 64, true, color),
+        Cell::new(format_amount(row.volume), 76, true),
+    ];
+    match provider {
+        ScreenProvider::TradingView => {
+            cells.extend([
+                Cell::new(format_amount(row.market_cap), 80, true),
+                Cell::new(format_number(row.pe), 52, true),
+                Cell::new(format_number(row.rsi), 44, true),
+                Cell::new(relative, 56, true),
+                Cell::new(off_high, 58, true),
+                Cell::new(
+                    if row.sector.is_empty() {
+                        "—".to_string()
+                    } else {
+                        row.sector.clone()
+                    },
+                    130,
+                    false,
+                ),
+            ]);
+        }
+        ScreenProvider::Local => {
+            let macd = match row.macd {
+                Some(value) => Cell::colored(
+                    format_number(Some(value)),
+                    56,
+                    true,
+                    if value >= 0.0 {
+                        theme::up_hex()
+                    } else {
+                        theme::down_hex()
+                    },
+                ),
+                None => Cell::new("—", 56, true),
+            };
+            cells.extend([
+                Cell::new(format_number(row.rsi), 46, true),
+                Cell::new(format_price(row.sma50), 66, true),
+                Cell::new(format_price(row.sma200), 66, true),
+                macd,
+                Cell::new(relative, 56, true),
+                Cell::new(off_high, 58, true),
+            ]);
+        }
+    }
+    cells
+}
+
+fn format_ratio(value: Option<f64>) -> String {
+    match value.filter(|value| value.is_finite()) {
+        Some(value) => format!("{value:.2}x"),
+        None => "—".to_string(),
+    }
 }
 
 pub(crate) fn set_entry(entry: &Entry, text: String) {

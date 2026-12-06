@@ -1,20 +1,29 @@
 //! Stock screener dialog.
 
 use super::screener;
+use super::screener_saved;
 use super::screener_view::{
-    self, apply_bounds, field, header_cells, parse_field, set_entry, SECTORS, SORT_FIELDS,
+    self, apply_bounds, field, header_cells, parse_field, set_entry, SECTORS, SORT_FIELDS, TRENDS,
 };
 use super::search::SearchActivation;
 use super::tables::{table_grid, table_page};
 use super::*;
 use alpa_domain::{
-    build_query, format_amount, FilterOp, ScreenField, ScreenInput, ScreenProvider, ScreenQuery,
-    ScreenSort, ScreenValue,
+    build_query, format_amount, FilterOp, ScreenField, ScreenFilter, ScreenInput, ScreenProvider,
+    ScreenQuery, ScreenSort, ScreenValue,
 };
 use gtk4::prelude::*;
-use gtk4::{Entry, Expression, StringList};
+use gtk4::Entry;
 
 const PAGE_SIZE: usize = 100;
+
+fn greater_filter(field: ScreenField) -> ScreenFilter {
+    ScreenFilter {
+        field,
+        op: FilterOp::Greater,
+        value: ScreenValue::number(0.0),
+    }
+}
 
 thread_local! {
     static OPEN: RefCell<Option<gtk4::Window>> = const { RefCell::new(None) };
@@ -134,6 +143,8 @@ pub(crate) fn open(
     sort_dd.set_valign(gtk4::Align::Center);
     let order_dd = DropDown::from_strings(&["Descending", "Ascending"]);
     order_dd.set_valign(gtk4::Align::Center);
+    let trend_dd = DropDown::from_strings(&TRENDS);
+    trend_dd.set_valign(gtk4::Align::Center);
 
     let controls = gtk4::Box::new(Orientation::Horizontal, 8);
     let sector_box = gtk4::Box::new(Orientation::Horizontal, 6);
@@ -142,6 +153,12 @@ pub(crate) fn open(
     sector_box.append(&sector_label);
     sector_box.append(&sector_dd);
     controls.append(&sector_box);
+    let trend_box = gtk4::Box::new(Orientation::Horizontal, 6);
+    let trend_label = Label::new(Some("Trend"));
+    trend_label.add_css_class("settings-row-detail");
+    trend_box.append(&trend_label);
+    trend_box.append(&trend_dd);
+    controls.append(&trend_box);
     controls.append(&sort_dd);
     controls.append(&order_dd);
 
@@ -155,20 +172,12 @@ pub(crate) fn open(
     controls.append(&spacer);
     body.append(&controls);
 
+    let saved = screener_saved::build();
     let saved_row = gtk4::Box::new(Orientation::Horizontal, 8);
-    let saved_model = StringList::new(&["Saved screens"]);
-    let saved_dd = DropDown::new(Some(saved_model.clone()), None::<Expression>);
-    saved_dd.set_valign(gtk4::Align::Center);
-    saved_dd.set_hexpand(true);
-    let name_entry = Entry::new();
-    name_entry.set_placeholder_text(Some("Screen name"));
-    name_entry.set_width_chars(18);
-    let save_button = Button::with_label("Save");
-    let delete_button = Button::with_label("Delete");
-    saved_row.append(&saved_dd);
-    saved_row.append(&name_entry);
-    saved_row.append(&save_button);
-    saved_row.append(&delete_button);
+    saved_row.append(&saved.dropdown);
+    saved_row.append(&saved.name);
+    saved_row.append(&saved.save);
+    saved_row.append(&saved.delete);
     body.append(&saved_row);
 
     let status = Label::new(Some(
@@ -179,8 +188,19 @@ pub(crate) fn open(
     status.set_wrap(true);
     body.append(&status);
 
-    let (page, list, _container) = table_page(&header_cells());
+    let (page, list, container) = table_page(&header_cells(state.borrow().screener.provider));
     body.append(&page);
+    let set_header: Rc<dyn Fn(ScreenProvider)> = Rc::new({
+        let container = container.clone();
+        move |provider| {
+            if let Some(header) = container.first_child() {
+                container.remove(&header);
+            }
+            let header = table_grid(&header_cells(provider), true);
+            header.add_css_class("table-header");
+            container.prepend(&header);
+        }
+    });
 
     let paging = gtk4::Box::new(Orientation::Horizontal, 8);
     let prev_button = Button::with_label("Previous");
@@ -208,9 +228,11 @@ pub(crate) fn open(
         let yield_min = yield_min.clone();
         let rsi_min = rsi_min.clone();
         let rsi_max = rsi_max.clone();
+        let state = state.clone();
         let sector_dd = sector_dd.clone();
         let sort_dd = sort_dd.clone();
         let order_dd = order_dd.clone();
+        let trend_dd = trend_dd.clone();
         let page_offset = page_offset.clone();
         move || {
             let sector = SECTORS
@@ -241,7 +263,26 @@ pub(crate) fn open(
                 limit: PAGE_SIZE,
                 offset: page_offset.get(),
             };
-            Ok(build_query(&input))
+            let mut query = build_query(&input);
+            if state.borrow().screener.provider == ScreenProvider::Local {
+                match trend_dd.selected() {
+                    1 => query
+                        .filters
+                        .push(greater_filter(ScreenField::PriceVsSma50)),
+                    2 => query
+                        .filters
+                        .push(greater_filter(ScreenField::PriceVsSma200)),
+                    3 => query.filters.extend([
+                        greater_filter(ScreenField::PriceVsSma50),
+                        greater_filter(ScreenField::PriceVsSma200),
+                    ]),
+                    4 => query
+                        .filters
+                        .push(greater_filter(ScreenField::MacdHistogram)),
+                    _ => {}
+                }
+            }
+            Ok(query)
         }
     });
 
@@ -260,8 +301,10 @@ pub(crate) fn open(
         let sector_dd = sector_dd.clone();
         let sort_dd = sort_dd.clone();
         let order_dd = order_dd.clone();
+        let trend_dd = trend_dd.clone();
         let page_offset = page_offset.clone();
         move |query: &ScreenQuery| {
+            trend_dd.set_selected(0);
             for entry in [
                 &cap_min,
                 &cap_max,
@@ -277,7 +320,22 @@ pub(crate) fn open(
             ] {
                 entry.set_text("");
             }
+            let mut above50 = false;
+            let mut above200 = false;
+            let mut macd_positive = false;
             for filter in &query.filters {
+                if filter.op == FilterOp::Greater {
+                    if let ScreenValue::Number(value) = &filter.value {
+                        if value.abs() < f64::EPSILON {
+                            match filter.field {
+                                ScreenField::PriceVsSma50 => above50 = true,
+                                ScreenField::PriceVsSma200 => above200 = true,
+                                ScreenField::MacdHistogram => macd_positive = true,
+                                _ => {}
+                            }
+                        }
+                    }
+                }
                 let number = match &filter.value {
                     ScreenValue::Number(value) => Some(*value),
                     ScreenValue::Range([low, high]) => {
@@ -345,6 +403,18 @@ pub(crate) fn open(
                     }
                 }
             }
+            let trend = if above50 && above200 {
+                3
+            } else if above50 {
+                1
+            } else if above200 {
+                2
+            } else if macd_positive {
+                4
+            } else {
+                0
+            };
+            trend_dd.set_selected(trend);
             if let Some(index) = SORT_FIELDS
                 .iter()
                 .position(|(field, _)| *field == query.sort.field)
@@ -357,15 +427,32 @@ pub(crate) fn open(
     });
 
     let apply_provider: Rc<dyn Fn(ScreenProvider)> = Rc::new({
+        let state = state.clone();
         let cap_min = cap_min.clone();
         let cap_max = cap_max.clone();
         let pe_max = pe_max.clone();
         let yield_min = yield_min.clone();
         let sector_dd = sector_dd.clone();
         let sort_dd = sort_dd.clone();
+        let trend_dd = trend_dd.clone();
         let provider_note = provider_note.clone();
+        let set_header = set_header.clone();
         move |provider: ScreenProvider| {
+            if state
+                .borrow()
+                .screener
+                .result
+                .as_ref()
+                .is_some_and(|result| result.provider != provider)
+            {
+                state.borrow_mut().screener.result = None;
+            }
+            set_header(provider);
             let local = provider == ScreenProvider::Local;
+            trend_dd.set_sensitive(local);
+            if !local {
+                trend_dd.set_selected(0);
+            }
             for entry in [&cap_min, &cap_max, &pe_max, &yield_min] {
                 entry.set_sensitive(!local);
                 if local {
@@ -442,6 +529,10 @@ pub(crate) fn open(
                 )
             };
             let total = result.as_ref().map(|result| result.total).unwrap_or(0);
+            let row_provider = result
+                .as_ref()
+                .map(|result| result.provider)
+                .unwrap_or(provider);
             let offset = page_offset.get();
             if loading {
                 status.set_text("Scanning…");
@@ -488,7 +579,7 @@ pub(crate) fn open(
             }
             for (index, row) in rows.into_iter().enumerate() {
                 let chartable = row.chartable();
-                let cells = screener_view::row_cells(&row);
+                let cells = screener_view::row_cells(&row, row_provider);
                 let list_row = ListBoxRow::new();
                 list_row.set_widget_name(&row.symbol);
                 list_row.set_activatable(chartable);
@@ -530,6 +621,7 @@ pub(crate) fn open(
         let sector_dd = sector_dd.clone();
         let sort_dd = sort_dd.clone();
         let order_dd = order_dd.clone();
+        let trend_dd = trend_dd.clone();
         let page_offset = page_offset.clone();
         let run_screen = run_screen.clone();
         reset_button.connect_clicked(move |_| {
@@ -549,6 +641,7 @@ pub(crate) fn open(
                 entry.set_text("");
             }
             sector_dd.set_selected(0);
+            trend_dd.set_selected(0);
             let sort_index = if state.borrow().screener.provider == ScreenProvider::Local {
                 SORT_FIELDS
                     .iter()
@@ -580,106 +673,16 @@ pub(crate) fn open(
         });
     }
 
-    let rebuild_saved: Rc<dyn Fn()> = Rc::new({
-        let state = state.clone();
-        let model = saved_model.clone();
-        let dropdown = saved_dd.clone();
-        move || {
-            while model.n_items() > 0 {
-                model.remove(0);
-            }
-            model.append("Saved screens");
-            for screen in &state.borrow().screens {
-                model.append(&screen.name);
-            }
-            dropdown.set_selected(0);
-        }
-    });
-
-    {
-        let state = state.clone();
-        let options = options.clone();
-        let current_query = current_query.clone();
-        let rebuild_saved = rebuild_saved.clone();
-        let status = status.clone();
-        let name_entry = name_entry.clone();
-        save_button.connect_clicked(move |_| {
-            let mut query = match current_query() {
-                Ok(query) => query,
-                Err(error) => {
-                    status.set_text(&error);
-                    return;
-                }
-            };
-            query.offset = 0;
-            let provider = state.borrow().screener.provider;
-            match screener::save_screen(&state, &name_entry.text(), provider, query) {
-                Ok(()) => {
-                    persist(&options, &state);
-                    name_entry.set_text("");
-                    rebuild_saved();
-                    status.set_text("Screen saved.");
-                }
-                Err(error) => status.set_text(&error),
-            }
-        });
-    }
-    {
-        let state = state.clone();
-        let options = options.clone();
-        let dropdown = saved_dd.clone();
-        let rebuild_saved = rebuild_saved.clone();
-        let status = status.clone();
-        delete_button.connect_clicked(move |_| {
-            let index = dropdown.selected() as usize;
-            if index == 0 {
-                return;
-            }
-            let name = state
-                .borrow()
-                .screens
-                .get(index - 1)
-                .map(|screen| screen.name.clone());
-            if let Some(name) = name {
-                screener::delete_screen(&state, &name);
-                persist(&options, &state);
-                rebuild_saved();
-                status.set_text("Screen deleted.");
-            }
-        });
-    }
-    {
-        let state = state.clone();
-        let options = options.clone();
-        let status = status.clone();
-        let populate = populate.clone();
-        let apply_provider = apply_provider.clone();
-        let provider_dd = provider_dd.clone();
-        saved_dd.connect_selected_notify(move |dropdown| {
-            let index = dropdown.selected() as usize;
-            if index == 0 {
-                return;
-            }
-            let saved = state
-                .borrow()
-                .screens
-                .get(index - 1)
-                .map(|screen| (screen.provider, screen.query.clone()));
-            if let Some((provider, query)) = saved {
-                state.borrow_mut().screener.provider = provider;
-                provider_dd.set_selected(if provider == ScreenProvider::Local {
-                    1
-                } else {
-                    0
-                });
-                apply_provider(provider);
-                populate(&query);
-                persist(&options, &state);
-                status.set_text("Loaded saved screen.");
-                screener::run(&state, &options, query);
-            }
-        });
-    }
+    screener_saved::wire(
+        saved,
+        state,
+        options,
+        &provider_dd,
+        current_query.clone(),
+        &status,
+        apply_provider.clone(),
+        populate.clone(),
+    );
     {
         let state = state.clone();
         let options = options.clone();
@@ -748,7 +751,6 @@ pub(crate) fn open(
         screener::set_refresh(None);
         OPEN.with(|slot| *slot.borrow_mut() = None);
     });
-    rebuild_saved();
     apply_provider(state.borrow().screener.provider);
     render();
     let has_result = state.borrow().screener.result.is_some();

@@ -28,6 +28,33 @@ pub struct MostActive {
     pub trade_count: u64,
 }
 
+/// One stock among the day's biggest gainers or losers.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Mover {
+    pub symbol: String,
+    /// Percent change: 5.2 means up 5.2%.
+    pub percent_change: f64,
+    pub change: f64,
+    pub price: f64,
+}
+
+/// The day's gainers and losers.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Movers {
+    pub gainers: Vec<Mover>,
+    pub losers: Vec<Mover>,
+}
+
+impl Movers {
+    /// Symbols in gainers-then-losers order.
+    pub fn symbols(&self) -> impl Iterator<Item = &str> {
+        self.gainers
+            .iter()
+            .chain(self.losers.iter())
+            .map(|mover| mover.symbol.as_str())
+    }
+}
+
 impl AlpacaClient {
     /// Fetch the most active stocks by volume or trade count.
     pub async fn most_actives(&self, by: MostActiveBy, top: u32) -> Result<Vec<MostActive>> {
@@ -47,6 +74,30 @@ impl AlpacaClient {
             .into_iter()
             .filter_map(MostActiveItem::into_most_active)
             .collect())
+    }
+
+    /// Fetch the day's biggest gainers and losers.
+    pub async fn movers(&self, top: u32) -> Result<Movers> {
+        let params = [("top", top.clamp(1, 50).to_string())];
+        let response: MoversResponse = self
+            .get(
+                &self.auth.data_url,
+                "/v1beta1/screener/stocks/movers",
+                &params,
+            )
+            .await?;
+        Ok(Movers {
+            gainers: response
+                .gainers
+                .into_iter()
+                .filter_map(MoverItem::into_mover)
+                .collect(),
+            losers: response
+                .losers
+                .into_iter()
+                .filter_map(MoverItem::into_mover)
+                .collect(),
+        })
     }
 }
 
@@ -80,9 +131,71 @@ impl MostActiveItem {
     }
 }
 
+#[derive(Debug, Deserialize)]
+struct MoversResponse {
+    #[serde(default)]
+    gainers: Vec<MoverItem>,
+    #[serde(default)]
+    losers: Vec<MoverItem>,
+}
+
+#[derive(Debug, Deserialize)]
+struct MoverItem {
+    #[serde(default)]
+    symbol: String,
+    #[serde(default)]
+    percent_change: f64,
+    #[serde(default)]
+    change: f64,
+    #[serde(default)]
+    price: f64,
+}
+
+impl MoverItem {
+    fn into_mover(self) -> Option<Mover> {
+        let symbol = self.symbol.trim().to_ascii_uppercase();
+        if symbol.is_empty() {
+            return None;
+        }
+        Some(Mover {
+            symbol,
+            percent_change: self.percent_change,
+            change: self.change,
+            price: self.price,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_movers_and_drops_blank_symbols() {
+        let response: MoversResponse = serde_json::from_str(
+            r#"{"last_updated":"2026-12-05T16:00:00Z",
+                "gainers":[{"symbol":"aapl","percent_change":5.2,"change":10.1,"price":200.3},{"symbol":" ","percent_change":1.0,"change":0.1,"price":1.0}],
+                "losers":[{"symbol":"msft","percent_change":-4.1,"change":-20.2,"price":480.0}]}"#,
+        )
+        .unwrap();
+        let movers = Movers {
+            gainers: response
+                .gainers
+                .into_iter()
+                .filter_map(MoverItem::into_mover)
+                .collect(),
+            losers: response
+                .losers
+                .into_iter()
+                .filter_map(MoverItem::into_mover)
+                .collect(),
+        };
+        assert_eq!(movers.gainers.len(), 1);
+        assert_eq!(movers.gainers[0].symbol, "AAPL");
+        assert_eq!(movers.gainers[0].percent_change, 5.2);
+        assert_eq!(movers.losers.len(), 1);
+        assert_eq!(movers.symbols().collect::<Vec<_>>(), vec!["AAPL", "MSFT"]);
+    }
 
     #[test]
     fn parses_most_actives_and_drops_blank_symbols() {

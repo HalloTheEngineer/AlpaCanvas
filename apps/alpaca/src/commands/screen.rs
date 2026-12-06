@@ -121,7 +121,7 @@ pub async fn screen(
                         scan.universe,
                         provider.label()
                     );
-                    if let Some(notice) = scan.most_active_error {
+                    if let Some(notice) = scan.notice {
                         eprintln!("warning: {notice}");
                     }
                     scan.result
@@ -151,24 +151,69 @@ fn print_result(result: &ScreenResult, json: bool) -> Result<(), Error> {
         result.rows.len(),
         result.provider.label()
     );
-    println!(
-        "{:<14} {:<28} {:>9} {:>8} {:>10} {:>7} {:>6} SECTOR",
-        "SYMBOL", "NAME", "PRICE", "CHG%", "MKT CAP", "P/E", "RSI"
-    );
-    for row in &result.rows {
-        println!(
-            "{:<14} {:<28} {:>9} {:>8} {:>10} {:>7} {:>6} {}",
-            row.symbol,
-            truncate(&row.name, 28),
-            format_price(row.price),
-            format_percent(row.change),
-            format_amount(row.market_cap),
-            format_number(row.pe),
-            format_number(row.rsi),
-            truncate(&row.sector, 28),
-        );
+    match result.provider {
+        ScreenProvider::TradingView => {
+            println!(
+                "{:<14} {:<28} {:>9} {:>8} {:>10} {:>7} {:>6} {:>7} {:>8} SECTOR",
+                "SYMBOL", "NAME", "PRICE", "CHG%", "MKT CAP", "P/E", "RSI", "RVOL", "OFF HI"
+            );
+            for row in &result.rows {
+                println!(
+                    "{:<14} {:<28} {:>9} {:>8} {:>10} {:>7} {:>6} {:>7} {:>8} {}",
+                    row.symbol,
+                    truncate(&row.name, 28),
+                    format_price(row.price),
+                    format_percent(row.change),
+                    format_amount(row.market_cap),
+                    format_number(row.pe),
+                    format_number(row.rsi),
+                    format_ratio(row.relative_volume),
+                    format_percent(row.off_high()),
+                    truncate(&row.sector, 28),
+                );
+            }
+        }
+        ScreenProvider::Local => {
+            println!(
+                "{:<12} {:<26} {:>9} {:>8} {:>10} {:>6} {:>9} {:>9} {:>8} {:>7} {:>8}",
+                "SYMBOL",
+                "NAME",
+                "PRICE",
+                "CHG%",
+                "VOLUME",
+                "RSI",
+                "SMA50",
+                "SMA200",
+                "MACD",
+                "RVOL",
+                "OFF HI"
+            );
+            for row in &result.rows {
+                println!(
+                    "{:<12} {:<26} {:>9} {:>8} {:>10} {:>6} {:>9} {:>9} {:>8} {:>7} {:>8}",
+                    row.symbol,
+                    truncate(&row.name, 26),
+                    format_price(row.price),
+                    format_percent(row.change),
+                    format_amount(row.volume),
+                    format_number(row.rsi),
+                    format_price(row.sma50),
+                    format_price(row.sma200),
+                    format_number(row.macd),
+                    format_ratio(row.relative_volume),
+                    format_percent(row.off_high()),
+                );
+            }
+        }
     }
     Ok(())
+}
+
+fn format_ratio(value: Option<f64>) -> String {
+    match value.filter(|value| value.is_finite()) {
+        Some(value) => format!("{value:.2}x"),
+        None => "—".to_string(),
+    }
 }
 
 fn parse_amount_field(value: Option<&str>, name: &str) -> Result<Option<f64>, Error> {

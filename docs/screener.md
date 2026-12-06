@@ -11,9 +11,11 @@ renders the result and can load any row on its own chart.
 Choose a provider in the **Provider** row. TradingView is the default and needs
 no sign-in. Local uses Alpaca market data and native indicators, with no
 TradingView account and no Python sidecar. Each saved screen stores its
-provider, and loading one restores it. Switching to Local disables market cap,
-P/E, dividend yield, and sector, clears those filters, and moves an unsupported
-sort to volume.
+provider, and loading one restores it.
+
+Switching to Local disables market cap, P/E, dividend yield, and sector, clears
+those filters, and moves an unsupported sort to volume. Switching to
+TradingView disables and clears the local-only **Trend** filter.
 
 ## Open the screener
 
@@ -33,27 +35,44 @@ All filters are optional:
 - **Dividend yield min** — TradingView only
 - **RSI min / max**
 - **Sector** — TradingView only
+- **Trend** — Local only: above SMA50, above SMA200, above both, or MACD
+  histogram positive
 
 Amount fields accept compact input: `10B`, `500M`, `1.5e9`, or
 `1,000,000`. A min and max on the same field become a range. If the min is above
 the max, they are swapped. **Reset** clears every filter and runs the default
 screen for the active provider.
 
-The local provider also accepts generic CLI filters and sorts on `sma50`,
-`sma200`, and `macd`. It rejects fundamentals and sector filters with a clear
-message instead of silently ignoring them.
+The CLI accepts every raw field for both providers and the derived fields for
+Local:
+
+- `average_volume`, `relative_volume`, `week52_high`, `week52_low`
+- `price_vs_sma50`, `price_vs_sma200`, `macd_histogram`, `off_high`
+  (Local only)
+
+TradingView rejects derived fields with
+`Price vs SMA 50 is only available in the local screener`. Local rejects
+fundamentals and sector filters instead of silently ignoring them.
 
 ## Results
 
-The table shows symbol, name, price, change percent, volume, market cap, P/E,
-RSI, and sector. Sort by market cap, price, change, volume, P/E, RSI, dividend
-yield, or symbol, ascending or descending. Paging is 100 rows at a time; the
-total match count is shown next to the page controls.
+The table shows symbol, name, price, change percent, volume, and relative
+volume for both providers. TradingView adds market cap, P/E, RSI, percent off
+the 52-week high, and sector. Local adds RSI, SMA50, SMA200, MACD, and percent
+off the 52-week high, and leaves fundamentals blank.
 
-Local rows carry price, change, volume, RSI(14), SMA50, SMA200, and
-MACD(12,26,9). Market cap, P/E, dividend yield, and sector are blank because
-AlpaCanvas does not store fundamentals. Sorting in the dialog is limited to
-price, change, volume, RSI, and symbol.
+Sort by market cap, price, change, volume, RSI, SMA50, SMA200, MACD, relative
+volume, P/E, dividend yield, or symbol, ascending or descending. Paging is 100
+rows at a time; the total match count is shown next to the page controls.
+
+Technical values:
+
+- **RVOL** is today's volume divided by the 10-day average daily volume.
+  `1.50x` means 50% above normal.
+- **OFF HI** is the percentage below the 52-week high. `-3.0%` is near the
+  high; a blank value means the provider has no 52-week range.
+- **MACD** is the MACD(12,26,9) line. The **Trend** filter uses the histogram
+  (MACD minus signal).
 
 Click a row to load that symbol on the chart. The dialog closes. Depositary
 shares, preferreds, and non-chartable symbols stay visible but are not
@@ -73,7 +92,8 @@ The local universe combines:
 
 - the selected symbol,
 - every symbol in every watchlist,
-- every open position, and
+- every open position,
+- Alpaca's daily gainers and losers, and
 - Alpaca's top 100 most-active stocks.
 
 It is capped at 150 symbols. The scan fetches daily bars per symbol once, so it
@@ -81,17 +101,23 @@ is a bounded request, not a market-wide sweep. Price and change come from
 Alpaca snapshots; volume comes from the most-actives list with the latest daily
 bar as a fallback.
 
-Indicators warm up from the daily history: RSI(14), SMA50, SMA200, and
-MACD(12,26,9). A symbol with no usable daily bars is skipped; a short history
-keeps the row with the indicator fields blank.
+Indicators warm up from the daily history: RSI(14), SMA50, SMA200,
+MACD(12,26,9), 10-day average volume, and the 52-week high and low. A symbol
+with no usable daily bars is skipped; a short history keeps the row with the
+indicator fields blank.
 
-If the most-actives request fails, the scan continues with the tracked symbols
-and reports the failure as a warning.
+If the most-actives or movers request fails, the scan continues with the
+tracked symbols and reports the failure as a warning.
 
 ## TradingView coverage and limits
 
 - Universe: NASDAQ, NYSE, and AMEX. Ordinary stocks and ADRs are included;
   preferred shares and depositary shares are excluded, and funds are omitted.
+- The scanner returns price, change, volume, market cap, P/E, dividend yield,
+  sector, RSI, SMA50, SMA200, MACD, average volume, relative volume, and the
+  52-week high and low.
+- Derived fields (price vs SMA, MACD histogram, percent off high) are computed
+  locally and cannot be used as TradingView filters or sorts.
 - Each request returns at most 500 rows; AlpaCanvas pages 100 at a time.
 - Columns and filter support are TradingView's. They can change without notice,
   and quotes may be delayed.
@@ -111,6 +137,7 @@ alpa screen --min-cap 10B --max-pe 30 --sort market_cap --limit 20
 alpa screen --sector "Technology Services" --min-volume 1M --json
 alpa screen --filter market_cap:gt:50000000000 --filter pe:lt:25
 alpa screen --filter rsi:between:20..35 --order asc --limit 50
+alpa screen --filter relative_volume:gt:1.5 --sort week52_high
 ```
 
 TradingView is the default provider. Scan locally with Alpaca data:
@@ -118,6 +145,8 @@ TradingView is the default provider. Scan locally with Alpaca data:
 ```bash
 alpa screen --provider local --min-price 10 --sort volume
 alpa screen --provider local --symbols AAPL,MSFT --filter rsi:lt:40
+alpa screen --provider local --filter price_vs_sma50:gt:0 --sort relative_volume
+alpa screen --provider local --filter price_vs_sma200:gt:0 --filter macd_histogram:gt:0
 alpa screen --provider local --feed sip --limit 20 --json
 ```
 
@@ -131,6 +160,7 @@ Operations are `gt`, `lt`, `between`, and `eq`. `--sort` defaults to
 
 ## Follow-ups
 
-- Optionally add Alpaca movers to the local universe.
 - Add an official fundamentals source if local screening needs market cap,
   P/E, dividend yield, or sector.
+- Consider more derived comparisons, such as MACD crossovers or distance from
+  the 52-week low.

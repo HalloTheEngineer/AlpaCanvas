@@ -27,6 +27,7 @@ mod news_ui;
 mod performance;
 mod persist;
 mod screener;
+mod screener_saved;
 mod screener_ui;
 mod screener_view;
 mod search;

@@ -26,7 +26,7 @@ pub use network::{
     NetworkTap,
 };
 pub use oauth::{CancelToken, OAuthConfig, OAuthLoginOptions, OAuthToken};
-pub use rest::{AlpacaClient, BarsQuery, MostActive, MostActiveBy, QuoteSnapshot};
+pub use rest::{AlpacaClient, BarsQuery, MostActive, MostActiveBy, Mover, Movers, QuoteSnapshot};
 pub use secrets::{
     make_store, Backend, FileStore, KeyringStore, NamedSecrets, SecretBundle, SecretStore,
     SecretString,

@@ -14,7 +14,7 @@ mod screener_tests;
 mod tests;
 
 pub use market_data::{BarsQuery, QuoteSnapshot};
-pub use screener::{MostActive, MostActiveBy};
+pub use screener::{MostActive, MostActiveBy, Mover, Movers};
 
 use crate::{
     auth::Auth,

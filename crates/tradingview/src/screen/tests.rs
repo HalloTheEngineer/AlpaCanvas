@@ -47,17 +47,43 @@ fn request_restricts_exchanges_and_maps_filters() {
 }
 
 #[test]
+fn request_maps_technical_columns() {
+    let query = ScreenQuery {
+        filters: vec![ScreenFilter {
+            field: ScreenField::RelativeVolume,
+            op: FilterOp::Greater,
+            value: ScreenValue::Number(1.5),
+        }],
+        sort: ScreenSort {
+            field: ScreenField::Week52High,
+            descending: true,
+        },
+        ..ScreenQuery::default()
+    };
+    let request = scanner_request(&query);
+    assert_eq!(request["sort"]["sortBy"], "price_52_week_high");
+    assert_eq!(request["sort"]["sortOrder"], "desc");
+    let filters = request["filter"].as_array().unwrap();
+    assert_eq!(filters[3]["left"], "relative_volume_10d_calc");
+    assert_eq!(filters[3]["operation"], "greater");
+    assert_eq!(filters[3]["right"], serde_json::json!(1.5));
+    let columns = request["columns"].as_array().unwrap();
+    assert!(columns.contains(&serde_json::json!("average_volume_10d_calc")));
+    assert!(columns.contains(&serde_json::json!("price_52_week_high")));
+}
+
+#[test]
 fn parses_rows_and_tolerates_nulls() {
     let value = serde_json::json!({
         "totalCount": 707,
         "data": [
             {
                 "s": "NASDAQ:AAPL",
-                "d": ["AAPL", "Apple Inc.", 345.87, -0.28, 34402399, 5026245593085.0, 38.5, null, "Electronic Technology", 44.2, 330.1, 300.4, 2.1, -0.02]
+                "d": ["AAPL", "Apple Inc.", 345.87, -0.28, 34402399, 5026245593085.0, 38.5, null, "Electronic Technology", 44.2, 330.1, 300.4, 2.1, -0.02, 50000000, 0.69, 350.0, 250.0]
             },
             {
                 "s": "NYSE:BRK.B",
-                "d": ["BRK.B", null, "480.5", null, 1000, null, null, null, "Finance", null, null, null, null, null]
+                "d": ["BRK.B", null, "480.5", null, 1000, null, null, null, "Finance", null, null, null, null, null, null, null, null, null]
             }
         ]
     });
@@ -69,6 +95,10 @@ fn parses_rows_and_tolerates_nulls() {
     assert_eq!(result.rows[0].price, Some(345.87));
     assert_eq!(result.rows[0].dividend_yield, None);
     assert_eq!(result.rows[0].rsi, Some(44.2));
+    assert_eq!(result.rows[0].average_volume, Some(50_000_000.0));
+    assert_eq!(result.rows[0].relative_volume, Some(0.69));
+    assert_eq!(result.rows[0].week52_high, Some(350.0));
+    assert_eq!(result.rows[0].week52_low, Some(250.0));
     assert_eq!(result.rows[1].price, Some(480.5));
     assert_eq!(result.rows[1].name, "");
     assert!(result.rows[1].chartable());
@@ -96,7 +126,7 @@ async fn scan_url_posts_and_parses() {
         let mut buffer = vec![0u8; 16384];
         let read = socket.read(&mut buffer).await.unwrap();
         let request = String::from_utf8_lossy(&buffer[..read]).to_string();
-        let body = r#"{"totalCount":1,"data":[{"s":"NASDAQ:MSFT","d":["MSFT","Microsoft",450,-3.6,28211559,3341787451172,23.5,0.7,"Technology Services",27,516,447,-15,-0.49]}]}"#;
+        let body = r#"{"totalCount":1,"data":[{"s":"NASDAQ:MSFT","d":["MSFT","Microsoft",450,-3.6,28211559,3341787451172,23.5,0.7,"Technology Services",27,516,447,-15,-0.49,28000000,1.1,470,300]}]}"#;
         let response = format!(
             "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
             body.len(),
@@ -112,6 +142,7 @@ async fn scan_url_posts_and_parses() {
     let request = server.await.unwrap();
     assert!(request.contains("POST /scan"), "{request}");
     assert!(request.contains("market_cap_basic"), "{request}");
+    assert!(request.contains("average_volume_10d_calc"), "{request}");
     assert_eq!(response.status, 200);
     assert_eq!(response.result.total, 1);
     assert_eq!(response.result.rows[0].symbol, "NASDAQ:MSFT");

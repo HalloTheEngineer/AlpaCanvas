@@ -7,7 +7,8 @@
 
 use crate::error::{Result, TvError};
 use alpa_domain::{
-    FilterOp, ScreenField, ScreenFilter, ScreenQuery, ScreenResult, ScreenRow, ScreenValue,
+    FilterOp, ScreenField, ScreenFilter, ScreenProvider, ScreenQuery, ScreenResult, ScreenRow,
+    ScreenValue,
 };
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
@@ -18,7 +19,7 @@ const MAX_SCAN_BYTES: usize = 2 * 1024 * 1024;
 const EXCHANGES: [&str; 3] = ["NASDAQ", "NYSE", "AMEX"];
 
 /// Scanner columns, in the same order as the response data array.
-const COLUMNS: [&str; 14] = [
+const COLUMNS: [&str; 18] = [
     "name",
     "description",
     "close",
@@ -33,6 +34,10 @@ const COLUMNS: [&str; 14] = [
     "SMA200",
     "MACD.macd",
     "Recommend.All",
+    "average_volume_10d_calc",
+    "relative_volume_10d_calc",
+    "price_52_week_high",
+    "price_52_week_low",
 ];
 
 /// A scan result plus transport metadata for the developer network panel.
@@ -53,7 +58,9 @@ pub async fn scan(query: &ScreenQuery) -> Result<ScanResponse> {
 /// Run a screen against an explicit URL. Used by tests with a local server.
 pub async fn scan_url(url: &str, query: &ScreenQuery) -> Result<ScanResponse> {
     let query = query.clone().normalize();
-    query.validate().map_err(TvError::Protocol)?;
+    query
+        .validate_for(ScreenProvider::TradingView)
+        .map_err(TvError::Protocol)?;
     let client = reqwest::Client::builder()
         .user_agent(crate::auth::USER_AGENT)
         .timeout(SCAN_TIMEOUT)
@@ -176,6 +183,17 @@ fn column(field: ScreenField) -> &'static str {
         ScreenField::Sma50 => "SMA50",
         ScreenField::Sma200 => "SMA200",
         ScreenField::Macd => "MACD.macd",
+        ScreenField::AverageVolume => "average_volume_10d_calc",
+        ScreenField::RelativeVolume => "relative_volume_10d_calc",
+        ScreenField::Week52High => "price_52_week_high",
+        ScreenField::Week52Low => "price_52_week_low",
+        ScreenField::FromWeek52High
+        | ScreenField::PriceVsSma50
+        | ScreenField::PriceVsSma200
+        | ScreenField::MacdHistogram => {
+            debug_assert!(false, "local-only screener field reached TradingView");
+            "close"
+        }
         ScreenField::Recommendation => "Recommend.All",
     }
 }
@@ -220,6 +238,11 @@ fn parse_row(value: &Value) -> Option<ScreenRow> {
         sma200: cell(11).and_then(number_value),
         macd: cell(12).and_then(number_value),
         recommendation: cell(13).and_then(number_value),
+        average_volume: cell(14).and_then(number_value),
+        relative_volume: cell(15).and_then(number_value),
+        week52_high: cell(16).and_then(number_value),
+        week52_low: cell(17).and_then(number_value),
+        ..ScreenRow::default()
     })
 }
 

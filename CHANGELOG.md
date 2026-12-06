@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.34.0 — 2026-12-06
+
+### Added
+
+- Technical depth in the stock screener: 10-day average volume, relative volume, 52-week high and low, percent off the 52-week high, SMA/MACD columns, and a **Trend** filter for Local scans.
+- Local universe now includes Alpaca's daily gainers and losers in addition to watchlists, positions, and most-active stocks.
+- New CLI filter and sort fields: `average_volume`, `relative_volume`, `week52_high`, `week52_low`, plus local-only `price_vs_sma50`, `price_vs_sma200`, `macd_histogram`, and `off_high`.
+- TradingView rows now include average volume, relative volume, and the 52-week high and low; the screener shows RVOL and percent off high for both providers.
+
+### Improved
+
+- The screener table adapts its columns to the active provider, showing fundamentals for TradingView and technicals for Local.
+- Sort options now include SMA50, SMA200, MACD, and relative volume.
+- The local CLI table prints technical columns instead of blank fundamental columns.
+
+### Notes
+
+- Derived technical filters (price vs SMA, MACD histogram, percent off high) remain Local-only because the TradingView scanner cannot filter them.
+- No order entry. AlpaCanvas remains read-only.
+
 ## 0.33.0 — 2026-12-06
 
 ### Added

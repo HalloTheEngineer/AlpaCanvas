@@ -160,9 +160,10 @@ the supported Alpaca feed and the unofficial TradingView guest source.
   separate REST endpoint. It works with either market-data source and does not
   require an account session; see [`news.md`](news.md) for filters and limits.
 - The top-bar **Screener** button defaults to TradingView's public scanner for
-  fundamentals and technicals. It needs no sign-in and is labelled as
-  unofficial. A local Alpaca-backed provider can screen a bounded universe
-  without TradingView; see [`screener.md`](screener.md).
+  fundamentals and technicals, including relative volume and the 52-week range.
+  It needs no sign-in and is labelled as unofficial. A local Alpaca-backed
+  provider can screen a bounded universe without TradingView; see
+  [`screener.md`](screener.md).
 - Settings shows the signed-in TradingView account and plan, or `Guest`, with
   **Sign in**, **Reload**, and **Sign out** buttons. Sign in launches the
   browser login in a subprocess and applies the new session when it returns.

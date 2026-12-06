@@ -66,11 +66,19 @@ pub enum ScreenField {
     Sma50,
     Sma200,
     Macd,
+    AverageVolume,
+    RelativeVolume,
+    Week52High,
+    Week52Low,
+    FromWeek52High,
+    PriceVsSma50,
+    PriceVsSma200,
+    MacdHistogram,
     Recommendation,
 }
 
 impl ScreenField {
-    pub const ALL: [ScreenField; 14] = [
+    pub const ALL: [ScreenField; 22] = [
         Self::Symbol,
         Self::Name,
         Self::Price,
@@ -84,6 +92,14 @@ impl ScreenField {
         Self::Sma50,
         Self::Sma200,
         Self::Macd,
+        Self::AverageVolume,
+        Self::RelativeVolume,
+        Self::Week52High,
+        Self::Week52Low,
+        Self::FromWeek52High,
+        Self::PriceVsSma50,
+        Self::PriceVsSma200,
+        Self::MacdHistogram,
         Self::Recommendation,
     ];
 
@@ -102,12 +118,29 @@ impl ScreenField {
             Self::Sma50 => "SMA 50",
             Self::Sma200 => "SMA 200",
             Self::Macd => "MACD",
+            Self::AverageVolume => "Average volume",
+            Self::RelativeVolume => "Relative volume",
+            Self::Week52High => "52-week high",
+            Self::Week52Low => "52-week low",
+            Self::FromWeek52High => "Off 52-week high",
+            Self::PriceVsSma50 => "Price vs SMA 50",
+            Self::PriceVsSma200 => "Price vs SMA 200",
+            Self::MacdHistogram => "MACD histogram",
             Self::Recommendation => "Rating",
         }
     }
 
     pub const fn is_numeric(self) -> bool {
         !matches!(self, Self::Symbol | Self::Name | Self::Sector)
+    }
+
+    /// Fields derived from other row values. The TradingView scanner cannot
+    /// filter or sort by them, so they remain local-only.
+    pub const fn is_local_only(self) -> bool {
+        matches!(
+            self,
+            Self::FromWeek52High | Self::PriceVsSma50 | Self::PriceVsSma200 | Self::MacdHistogram
+        )
     }
 
     pub fn parse(value: &str) -> Option<Self> {
@@ -130,6 +163,14 @@ impl ScreenField {
             "sma50" | "sma_50" => Some(Self::Sma50),
             "sma200" | "sma_200" => Some(Self::Sma200),
             "macd" => Some(Self::Macd),
+            "average_volume" | "avg_volume" | "avgvol" => Some(Self::AverageVolume),
+            "relative_volume" | "rel_volume" | "rvol" => Some(Self::RelativeVolume),
+            "week52_high" | "52w_high" | "high_52w" => Some(Self::Week52High),
+            "week52_low" | "52w_low" | "low_52w" => Some(Self::Week52Low),
+            "from_week52_high" | "off_high" | "52w_off_high" => Some(Self::FromWeek52High),
+            "price_vs_sma50" | "price_vs_sma_50" | "sma50_distance" => Some(Self::PriceVsSma50),
+            "price_vs_sma200" | "price_vs_sma_200" | "sma200_distance" => Some(Self::PriceVsSma200),
+            "macd_histogram" | "macd_hist" => Some(Self::MacdHistogram),
             "recommendation" | "recommend" | "rating" => Some(Self::Recommendation),
             _ => None,
         }
@@ -305,6 +346,7 @@ impl ScreenQuery {
                         | ScreenField::Pe
                         | ScreenField::DividendYield
                         | ScreenField::Sector
+                        | ScreenField::Recommendation
                 ) {
                     return Err(format!(
                         "{} is not available in the local screener",
@@ -322,6 +364,22 @@ impl ScreenQuery {
             ) {
                 return Err(format!(
                     "sorting by {} is not available in the local screener",
+                    self.sort.field.label()
+                ));
+            }
+        }
+        if provider == ScreenProvider::TradingView {
+            for filter in &self.filters {
+                if filter.field.is_local_only() {
+                    return Err(format!(
+                        "{} is only available in the local screener",
+                        filter.field.label()
+                    ));
+                }
+            }
+            if self.sort.field.is_local_only() {
+                return Err(format!(
+                    "sorting by {} is only available in the local screener",
                     self.sort.field.label()
                 ));
             }
@@ -376,6 +434,19 @@ pub struct ScreenRow {
     pub sma200: Option<f64>,
     #[serde(default)]
     pub macd: Option<f64>,
+    /// Average daily volume over the last 10 completed sessions.
+    #[serde(default)]
+    pub average_volume: Option<f64>,
+    /// Today's volume divided by the 10-day average: 1.4 means 140%.
+    #[serde(default)]
+    pub relative_volume: Option<f64>,
+    #[serde(default)]
+    pub week52_high: Option<f64>,
+    #[serde(default)]
+    pub week52_low: Option<f64>,
+    /// MACD line minus its signal line.
+    #[serde(default)]
+    pub macd_histogram: Option<f64>,
     #[serde(default)]
     pub recommendation: Option<f64>,
 }
@@ -384,6 +455,14 @@ impl ScreenRow {
     /// Symbol without the provider's exchange prefix.
     pub fn plain_symbol(&self) -> &str {
         self.symbol.rsplit(':').next().unwrap_or(&self.symbol)
+    }
+
+    /// Percent below the 52-week high: -3.2 means 3.2% under the high.
+    pub fn off_high(&self) -> Option<f64> {
+        match (self.price, self.week52_high) {
+            (Some(price), Some(high)) if high > 0.0 => Some((price / high - 1.0) * 100.0),
+            _ => None,
+        }
     }
 
     /// Whether the plain symbol can be loaded on the AlpaCanvas chart.

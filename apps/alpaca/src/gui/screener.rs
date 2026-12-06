@@ -196,7 +196,7 @@ pub fn run(state: &Rc<RefCell<AppState>>, options: &ResolveOptions, query: Scree
                         Ok(scan) => Ok(ScanOutcome {
                             result: scan.result,
                             universe: Some(scan.universe),
-                            notice: scan.most_active_error,
+                            notice: scan.notice,
                         }),
                         Err(alpa_screener::LocalError::Client(error)) => {
                             let mut message = error.to_string();

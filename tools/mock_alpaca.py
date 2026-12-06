@@ -26,6 +26,10 @@ BASE_PRICES = {
     "TSLA": 250.0,
     "AMD": 110.0,
     "META": 500.0,
+    "AMZN": 190.0,
+    "GOOGL": 175.0,
+    "NFLX": 620.0,
+    "JPM": 210.0,
     "BTC/USD": 64000.0,
     "ETH/USD": 3100.0,
 }
@@ -464,6 +468,25 @@ class Handler(BaseHTTPRequestHandler):
             now = datetime.datetime.now(datetime.timezone.utc)
             body = {
                 "most_actives": items[:top],
+                "last_updated": now.isoformat().replace("+00:00", "Z"),
+            }
+        elif parsed.path == "/v1beta1/screener/stocks/movers":
+            qs = parse_qs(parsed.query)
+            top = min(int(qs.get("top", ["10"])[0]), 50)
+            gainers = [
+                {"symbol": symbol, "percent_change": 9.4 - index * 1.7,
+                 "change": 6.1 - index, "price": BARS_BY_SYMBOL[symbol][-1]["c"]}
+                for index, symbol in enumerate(["AMZN", "NFLX", "GOOGL"])
+            ]
+            losers = [
+                {"symbol": symbol, "percent_change": -7.2 - index * 1.3,
+                 "change": -5.3 - index, "price": BARS_BY_SYMBOL[symbol][-1]["c"]}
+                for index, symbol in enumerate(["JPM", "TSLA"])
+            ]
+            now = datetime.datetime.now(datetime.timezone.utc)
+            body = {
+                "gainers": gainers[:top],
+                "losers": losers[:top],
                 "last_updated": now.isoformat().replace("+00:00", "Z"),
             }
         elif parsed.path == "/v1beta1/news":
