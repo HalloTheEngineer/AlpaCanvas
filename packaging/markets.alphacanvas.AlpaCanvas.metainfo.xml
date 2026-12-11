@@ -29,6 +29,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.41.0" date="2026-12-11">
+      <description>
+        <p>Add 1M and 3M trailing returns, 52-week-low distance, SMA50 vs SMA200, and MACD cross-up to the local stock screener, with new trend presets and sort options.</p>
+      </description>
+    </release>
     <release version="0.40.0" date="2026-12-11">
       <description>
         <p>Add bgcolor() background shading and a tr() true range function to sandboxed Pine-like scripts.</p>

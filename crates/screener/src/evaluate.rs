@@ -12,6 +12,10 @@ use std::collections::HashSet;
 
 pub const MAX_LOCAL_UNIVERSE: usize = 150;
 
+/// Trading sessions in one month and three months of trailing return.
+const RETURN_1M_SESSIONS: usize = 21;
+const RETURN_3M_SESSIONS: usize = 63;
+
 /// Whether a symbol is safe to load on the chart and scan locally.
 pub fn chartable_symbol(symbol: &str) -> bool {
     let symbol = symbol.trim();
@@ -111,6 +115,9 @@ pub fn metrics(
         slow: 26,
         signal: 9,
     };
+    let histogram = macd_histogram(&macd, bars);
+    let sma50 = last_value(&IndicatorParams::Sma { period: 50 }, bars);
+    let sma200 = last_value(&IndicatorParams::Sma { period: 200 }, bars);
     Some(ScreenRow {
         symbol: symbol.to_ascii_uppercase(),
         name: String::new(),
@@ -122,16 +129,34 @@ pub fn metrics(
         dividend_yield: None,
         sector: String::new(),
         rsi: last_value(&IndicatorParams::Rsi { period: 14 }, bars),
-        sma50: last_value(&IndicatorParams::Sma { period: 50 }, bars),
-        sma200: last_value(&IndicatorParams::Sma { period: 200 }, bars),
+        sma50,
+        sma200,
         macd: last_value(&macd, bars),
         average_volume,
         relative_volume,
         week52_high,
         week52_low,
-        macd_histogram: last_value_for(&macd, bars, LineRole::Histogram),
+        macd_histogram: histogram.last().copied().flatten(),
+        sma50_vs_sma200: distance(sma50, sma200),
+        macd_cross_up: cross_up(&histogram),
+        return_1m: trailing_return(bars, RETURN_1M_SESSIONS),
+        return_3m: trailing_return(bars, RETURN_3M_SESSIONS),
         recommendation: None,
     })
+}
+
+/// Percent change from the close this many sessions back to the latest
+/// close. Returns are blank when the history is too short.
+fn trailing_return(bars: &[Bar], sessions: usize) -> Option<f64> {
+    let latest = bars.last()?.close.to_f64()?;
+    let past = bars
+        .get(bars.len().checked_sub(sessions + 1)?)?
+        .close
+        .to_f64()?;
+    if past <= 0.0 || !latest.is_finite() || !past.is_finite() {
+        return None;
+    }
+    Some((latest / past - 1.0) * 100.0)
 }
 
 fn average_volume(bars: &[Bar], days: usize) -> Option<f64> {
@@ -141,6 +166,24 @@ fn average_volume(bars: &[Bar], days: usize) -> Option<f64> {
     }
     let total = recent.iter().map(|bar| bar.volume as f64).sum::<f64>();
     Some(total / recent.len() as f64)
+}
+
+fn macd_histogram(params: &IndicatorParams, bars: &[Bar]) -> Vec<Option<f64>> {
+    compute(params, bars)
+        .lines
+        .iter()
+        .find(|line| line.role == LineRole::Histogram)
+        .map(|line| line.values.clone())
+        .unwrap_or_default()
+}
+
+/// Whether the latest value is positive and the previous one was not. A
+/// positive MACD histogram means MACD sits above its signal line.
+fn cross_up(histogram: &[Option<f64>]) -> Option<bool> {
+    let mut values = histogram.iter().rev().filter_map(|value| *value);
+    let latest = values.next()?;
+    let previous = values.next()?;
+    Some(latest > 0.0 && previous <= 0.0)
 }
 
 fn last_value(params: &IndicatorParams, bars: &[Bar]) -> Option<f64> {
@@ -216,9 +259,14 @@ fn value_of(row: &ScreenRow, field: ScreenField) -> Option<f64> {
         ScreenField::Week52High => row.week52_high,
         ScreenField::Week52Low => row.week52_low,
         ScreenField::FromWeek52High => distance(row.price, row.week52_high),
+        ScreenField::FromWeek52Low => distance(row.price, row.week52_low),
         ScreenField::PriceVsSma50 => distance(row.price, row.sma50),
         ScreenField::PriceVsSma200 => distance(row.price, row.sma200),
         ScreenField::MacdHistogram => row.macd_histogram,
+        ScreenField::Sma50VsSma200 => row.sma50_vs_sma200,
+        ScreenField::MacdCrossUp => row.macd_cross_up.map(|flag| if flag { 1.0 } else { 0.0 }),
+        ScreenField::Return1M => row.return_1m,
+        ScreenField::Return3M => row.return_3m,
         ScreenField::Recommendation => row.recommendation,
         ScreenField::Symbol | ScreenField::Name | ScreenField::Sector => None,
     }
@@ -304,6 +352,10 @@ mod tests {
             week52_high: None,
             week52_low: None,
             macd_histogram: None,
+            sma50_vs_sma200: None,
+            macd_cross_up: None,
+            return_1m: None,
+            return_3m: None,
             recommendation: None,
         }
     }
@@ -418,7 +470,18 @@ mod tests {
         assert_eq!(row.week52_high, Some(210.0));
         assert_eq!(row.week52_low, Some(1.0));
         assert_eq!(value_of(&row, ScreenField::FromWeek52High), Some(0.0));
+        assert!(value_of(&row, ScreenField::FromWeek52Low).unwrap() > 0.0);
         assert!(value_of(&row, ScreenField::PriceVsSma50).is_some());
+        // A steadily rising series keeps SMA 50 above SMA 200.
+        assert!(row.sma50_vs_sma200.unwrap() > 0.0);
+        assert_eq!(row.sma50_above_sma200(), Some(true));
+        assert!(row.macd_cross_up.is_some());
+        let return_1m = row.return_1m.unwrap();
+        assert!((return_1m - (210.0 / 189.0 - 1.0) * 100.0).abs() < 1e-9);
+        let return_3m = row.return_3m.unwrap();
+        assert!((return_3m - (210.0 / 147.0 - 1.0) * 100.0).abs() < 1e-9);
+        assert_eq!(value_of(&row, ScreenField::Return1M), row.return_1m);
+        assert_eq!(value_of(&row, ScreenField::Return3M), row.return_3m);
         assert!(row.market_cap.is_none());
         assert!(row.sector.is_empty());
     }
@@ -431,6 +494,9 @@ mod tests {
         assert_eq!(row.volume, Some(10.0));
         assert!(row.change.is_some());
         assert!(row.sma50.is_none());
+        let return_1m = row.return_1m.unwrap();
+        assert!((return_1m - (30.0 / 9.0 - 1.0) * 100.0).abs() < 1e-9);
+        assert_eq!(row.return_3m, None);
     }
 
     #[test]
@@ -479,5 +545,44 @@ mod tests {
         assert_eq!(rows[0].symbol, "C");
         assert_eq!(rows[1].symbol, "A");
         assert_eq!(rows[2].symbol, "B");
+    }
+
+    #[test]
+    fn cross_up_needs_a_signed_change() {
+        assert_eq!(cross_up(&slice(&[None, Some(-0.4), Some(0.2)])), Some(true));
+        assert_eq!(
+            cross_up(&slice(&[None, Some(0.2), Some(-0.1)])),
+            Some(false)
+        );
+        assert_eq!(cross_up(&slice(&[None, Some(0.1), Some(0.2)])), Some(false));
+        assert_eq!(cross_up(&[None, None]), None);
+    }
+
+    #[test]
+    fn sma_regime_and_cross_filters_are_ordered() {
+        let mut golden = row("AAA", 10.0, 0.0, 0.0, 50.0);
+        golden.sma50_vs_sma200 = Some(3.0);
+        golden.macd_cross_up = Some(false);
+        let mut crossing = row("BBB", 10.0, 0.0, 0.0, 50.0);
+        crossing.sma50_vs_sma200 = Some(-1.0);
+        crossing.macd_cross_up = Some(true);
+        let regime = ScreenFilter {
+            field: ScreenField::Sma50VsSma200,
+            op: FilterOp::Greater,
+            value: ScreenValue::number(0.0),
+        };
+        assert!(filter_matches(&golden, &regime));
+        assert!(!filter_matches(&crossing, &regime));
+        let cross = ScreenFilter {
+            field: ScreenField::MacdCrossUp,
+            op: FilterOp::Greater,
+            value: ScreenValue::number(0.0),
+        };
+        assert!(filter_matches(&crossing, &cross));
+        assert!(!filter_matches(&golden, &cross));
+    }
+
+    fn slice(values: &[Option<f64>]) -> Vec<Option<f64>> {
+        values.to_vec()
     }
 }

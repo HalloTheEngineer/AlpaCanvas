@@ -15,7 +15,8 @@ provider, and loading one restores it.
 
 Switching to Local disables market cap, P/E, dividend yield, and sector, clears
 those filters, and moves an unsupported sort to volume. Switching to
-TradingView disables and clears the local-only **Trend** filter.
+TradingView disables and clears the local-only **Trend** filter and moves a
+local-only sort, such as 1M return, to volume.
 
 ## Open the screener
 
@@ -35,20 +36,20 @@ All filters are optional:
 - **Dividend yield min** — TradingView only
 - **RSI min / max**
 - **Sector** — TradingView only
-- **Trend** — Local only: above SMA50, above SMA200, above both, or MACD
-  histogram positive
+- **Trend** — Local only: above SMA50, above SMA200, above both, MACD
+  histogram positive, SMA50 above SMA200, or MACD crossed up on the latest bar
 
 Amount fields accept compact input: `10B`, `500M`, `1.5e9`, or
 `1,000,000`. A min and max on the same field become a range. If the min is above
 the max, they are swapped. **Reset** clears every filter and runs the default
 screen for the active provider.
 
-The CLI accepts every raw field for both providers and the derived fields for
+The CLI accepts every raw field for both providers and these derived fields for
 Local:
 
-- `average_volume`, `relative_volume`, `week52_high`, `week52_low`
-- `price_vs_sma50`, `price_vs_sma200`, `macd_histogram`, `off_high`
-  (Local only)
+- `price_vs_sma50`, `price_vs_sma200`, `macd_histogram`
+- `off_high`, `off_low`, `sma50_vs_sma200`, `macd_cross_up`
+- `return_1m`, `return_3m`
 
 TradingView rejects derived fields with
 `Price vs SMA 50 is only available in the local screener`. Local rejects
@@ -58,12 +59,13 @@ fundamentals and sector filters instead of silently ignoring them.
 
 The table shows symbol, name, price, change percent, volume, and relative
 volume for both providers. TradingView adds market cap, P/E, RSI, percent off
-the 52-week high, and sector. Local adds RSI, SMA50, SMA200, MACD, and percent
-off the 52-week high, and leaves fundamentals blank.
+the 52-week high, and sector. Local adds RSI, SMA50, SMA200, MACD, percent off
+the 52-week high and low, and 1M and 3M returns, and leaves fundamentals blank.
 
 Sort by market cap, price, change, volume, RSI, SMA50, SMA200, MACD, relative
-volume, P/E, dividend yield, or symbol, ascending or descending. Paging is 100
-rows at a time; the total match count is shown next to the page controls.
+volume, P/E, dividend yield, or symbol. Local adds 1M and 3M return plus the
+derived trend and 52-week fields. Paging is 100 rows at a time; the total match
+count is shown next to the page controls.
 
 Technical values:
 
@@ -71,8 +73,13 @@ Technical values:
   `1.50x` means 50% above normal.
 - **OFF HI** is the percentage below the 52-week high. `-3.0%` is near the
   high; a blank value means the provider has no 52-week range.
+- **OFF LO** is the percentage above the 52-week low. `12.0%` means the price
+  is 12% above the low.
+- **1M% / 3M%** are trailing price returns over 21 and 63 trading sessions.
+  They need 22 or 64 daily bars, so a short history shows a blank.
 - **MACD** is the MACD(12,26,9) line. The **Trend** filter uses the histogram
-  (MACD minus signal).
+  (MACD minus signal); **MACD crossed up** needs a positive histogram after a
+  non-positive one.
 
 Click a row to load that symbol on the chart. The dialog closes. Depositary
 shares, preferreds, and non-chartable symbols stay visible but are not
@@ -102,9 +109,9 @@ Alpaca snapshots; volume comes from the most-actives list with the latest daily
 bar as a fallback.
 
 Indicators warm up from the daily history: RSI(14), SMA50, SMA200,
-MACD(12,26,9), 10-day average volume, and the 52-week high and low. A symbol
-with no usable daily bars is skipped; a short history keeps the row with the
-indicator fields blank.
+MACD(12,26,9), 10-day average volume, the 52-week high and low, and 1M/3M
+trailing returns. A symbol with no usable daily bars is skipped; a short
+history keeps the row with the indicator fields blank.
 
 If the most-actives or movers request fails, the scan continues with the
 tracked symbols and reports the failure as a warning.
@@ -116,8 +123,9 @@ tracked symbols and reports the failure as a warning.
 - The scanner returns price, change, volume, market cap, P/E, dividend yield,
   sector, RSI, SMA50, SMA200, MACD, average volume, relative volume, and the
   52-week high and low.
-- Derived fields (price vs SMA, MACD histogram, percent off high) are computed
-  locally and cannot be used as TradingView filters or sorts.
+- Local-only fields (price vs SMA, MACD histogram, percent off high and low,
+  SMA50 vs SMA200, MACD cross, and trailing returns) cannot be used as
+  TradingView filters or sorts.
 - Each request returns at most 500 rows; AlpaCanvas pages 100 at a time.
 - Columns and filter support are TradingView's. They can change without notice,
   and quotes may be delayed.
@@ -162,5 +170,5 @@ Operations are `gt`, `lt`, `between`, and `eq`. `--sort` defaults to
 
 - Add an official fundamentals source if local screening needs market cap,
   P/E, dividend yield, or sector.
-- Consider more derived comparisons, such as MACD crossovers or distance from
-  the 52-week low.
+- Consider longer trailing windows, such as 6M and 1Y, and benchmark-relative
+  returns.

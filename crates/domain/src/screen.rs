@@ -71,14 +71,19 @@ pub enum ScreenField {
     Week52High,
     Week52Low,
     FromWeek52High,
+    FromWeek52Low,
     PriceVsSma50,
     PriceVsSma200,
     MacdHistogram,
+    Sma50VsSma200,
+    MacdCrossUp,
+    Return1M,
+    Return3M,
     Recommendation,
 }
 
 impl ScreenField {
-    pub const ALL: [ScreenField; 22] = [
+    pub const ALL: [ScreenField; 27] = [
         Self::Symbol,
         Self::Name,
         Self::Price,
@@ -97,9 +102,14 @@ impl ScreenField {
         Self::Week52High,
         Self::Week52Low,
         Self::FromWeek52High,
+        Self::FromWeek52Low,
         Self::PriceVsSma50,
         Self::PriceVsSma200,
         Self::MacdHistogram,
+        Self::Sma50VsSma200,
+        Self::MacdCrossUp,
+        Self::Return1M,
+        Self::Return3M,
         Self::Recommendation,
     ];
 
@@ -123,9 +133,14 @@ impl ScreenField {
             Self::Week52High => "52-week high",
             Self::Week52Low => "52-week low",
             Self::FromWeek52High => "Off 52-week high",
+            Self::FromWeek52Low => "Above 52-week low",
             Self::PriceVsSma50 => "Price vs SMA 50",
             Self::PriceVsSma200 => "Price vs SMA 200",
             Self::MacdHistogram => "MACD histogram",
+            Self::Sma50VsSma200 => "SMA 50 vs SMA 200",
+            Self::MacdCrossUp => "MACD cross up",
+            Self::Return1M => "1-month return",
+            Self::Return3M => "3-month return",
             Self::Recommendation => "Rating",
         }
     }
@@ -139,7 +154,15 @@ impl ScreenField {
     pub const fn is_local_only(self) -> bool {
         matches!(
             self,
-            Self::FromWeek52High | Self::PriceVsSma50 | Self::PriceVsSma200 | Self::MacdHistogram
+            Self::FromWeek52High
+                | Self::FromWeek52Low
+                | Self::PriceVsSma50
+                | Self::PriceVsSma200
+                | Self::MacdHistogram
+                | Self::Sma50VsSma200
+                | Self::MacdCrossUp
+                | Self::Return1M
+                | Self::Return3M
         )
     }
 
@@ -168,9 +191,18 @@ impl ScreenField {
             "week52_high" | "52w_high" | "high_52w" => Some(Self::Week52High),
             "week52_low" | "52w_low" | "low_52w" => Some(Self::Week52Low),
             "from_week52_high" | "off_high" | "52w_off_high" => Some(Self::FromWeek52High),
+            "from_week52_low" | "above_low" | "52w_above_low" => Some(Self::FromWeek52Low),
             "price_vs_sma50" | "price_vs_sma_50" | "sma50_distance" => Some(Self::PriceVsSma50),
             "price_vs_sma200" | "price_vs_sma_200" | "sma200_distance" => Some(Self::PriceVsSma200),
             "macd_histogram" | "macd_hist" => Some(Self::MacdHistogram),
+            "sma50_vs_sma200" | "sma50_over_sma200" | "golden_trend" => Some(Self::Sma50VsSma200),
+            "macd_cross_up" | "macd_crossover" => Some(Self::MacdCrossUp),
+            "return_1m" | "1m_return" | "1_month_return" | "perf_1m" | "perf.1m" => {
+                Some(Self::Return1M)
+            }
+            "return_3m" | "3m_return" | "3_month_return" | "perf_3m" | "perf.3m" => {
+                Some(Self::Return3M)
+            }
             "recommendation" | "recommend" | "rating" => Some(Self::Recommendation),
             _ => None,
         }
@@ -447,6 +479,19 @@ pub struct ScreenRow {
     /// MACD line minus its signal line.
     #[serde(default)]
     pub macd_histogram: Option<f64>,
+    /// Percent of the SMA 50 above the SMA 200: positive is a golden-trend
+    /// regime, negative is a death-trend regime.
+    #[serde(default)]
+    pub sma50_vs_sma200: Option<f64>,
+    /// Whether MACD crossed above its signal on the latest bar.
+    #[serde(default)]
+    pub macd_cross_up: Option<bool>,
+    /// Percent change over the last 21 trading sessions.
+    #[serde(default)]
+    pub return_1m: Option<f64>,
+    /// Percent change over the last 63 trading sessions.
+    #[serde(default)]
+    pub return_3m: Option<f64>,
     #[serde(default)]
     pub recommendation: Option<f64>,
 }
@@ -461,6 +506,19 @@ impl ScreenRow {
     pub fn off_high(&self) -> Option<f64> {
         match (self.price, self.week52_high) {
             (Some(price), Some(high)) if high > 0.0 => Some((price / high - 1.0) * 100.0),
+            _ => None,
+        }
+    }
+
+    /// Whether SMA 50 sits above SMA 200.
+    pub fn sma50_above_sma200(&self) -> Option<bool> {
+        self.sma50_vs_sma200.map(|value| value > 0.0)
+    }
+
+    /// Percent above the 52-week low: 12.5 means 12.5% over the low.
+    pub fn above_low(&self) -> Option<f64> {
+        match (self.price, self.week52_low) {
+            (Some(price), Some(low)) if low > 0.0 => Some((price / low - 1.0) * 100.0),
             _ => None,
         }
     }

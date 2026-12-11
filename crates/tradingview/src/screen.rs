@@ -188,9 +188,14 @@ fn column(field: ScreenField) -> &'static str {
         ScreenField::Week52High => "price_52_week_high",
         ScreenField::Week52Low => "price_52_week_low",
         ScreenField::FromWeek52High
+        | ScreenField::FromWeek52Low
         | ScreenField::PriceVsSma50
         | ScreenField::PriceVsSma200
-        | ScreenField::MacdHistogram => {
+        | ScreenField::MacdHistogram
+        | ScreenField::Sma50VsSma200
+        | ScreenField::MacdCrossUp
+        | ScreenField::Return1M
+        | ScreenField::Return3M => {
             debug_assert!(false, "local-only screener field reached TradingView");
             "close"
         }

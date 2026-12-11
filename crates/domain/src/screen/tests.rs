@@ -31,6 +31,8 @@ fn parses_field_and_operation_aliases() {
         ScreenField::parse("macd hist"),
         Some(ScreenField::MacdHistogram)
     );
+    assert_eq!(ScreenField::parse("1m return"), Some(ScreenField::Return1M));
+    assert_eq!(ScreenField::parse("Perf.3M"), Some(ScreenField::Return3M));
     assert_eq!(ScreenField::parse("nope"), None);
     assert_eq!(FilterOp::parse(">"), Some(FilterOp::Greater));
     assert_eq!(FilterOp::parse("below"), Some(FilterOp::Less));

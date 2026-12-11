@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.41.0 — 2026-12-11
+
+### Added
+
+- Local screener trailing returns: 1-month (21 sessions) and 3-month
+  (63 sessions) percent change, with **1M%** and **3M%** columns plus
+  `return_1m` and `return_3m` filters and sorts.
+- `off_low` (percent above the 52-week low) with an **OFF LO** column.
+- `sma50_vs_sma200` and `macd_cross_up` as local filters and sorts.
+- Two local **Trend** options: SMA50 above SMA200 and MACD crossed up.
+
+### Improved
+
+- The local sort menu now includes 1M and 3M return, distance from the
+  52-week high and low, MACD histogram, price vs SMA50, SMA50 vs SMA200, and
+  MACD cross.
+- Switching to TradingView moves a local-only sort to volume instead of
+  leaving an invalid query.
+- Screener docs cover the new fields, columns, CLI aliases, and the local
+  fundamentals limitation.
+
 ## 0.40.0 — 2026-12-11
 
 ### Added

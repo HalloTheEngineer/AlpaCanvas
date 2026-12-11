@@ -279,6 +279,10 @@ pub(crate) fn open(
                     4 => query
                         .filters
                         .push(greater_filter(ScreenField::MacdHistogram)),
+                    5 => query
+                        .filters
+                        .push(greater_filter(ScreenField::Sma50VsSma200)),
+                    6 => query.filters.push(greater_filter(ScreenField::MacdCrossUp)),
                     _ => {}
                 }
             }
@@ -462,10 +466,12 @@ pub(crate) fn open(
             sector_dd.set_sensitive(!local);
             if local {
                 sector_dd.set_selected(0);
-                let sort_field = SORT_FIELDS
-                    .get(sort_dd.selected() as usize)
-                    .map(|(field, _)| *field);
-                if sort_field.is_some_and(|field| {
+            }
+            let sort_field = SORT_FIELDS
+                .get(sort_dd.selected() as usize)
+                .map(|(field, _)| *field);
+            let unsupported = sort_field.is_some_and(|field| {
+                if local {
                     matches!(
                         field,
                         ScreenField::MarketCap
@@ -473,13 +479,16 @@ pub(crate) fn open(
                             | ScreenField::DividendYield
                             | ScreenField::Sector
                     )
-                }) {
-                    if let Some(index) = SORT_FIELDS
-                        .iter()
-                        .position(|(field, _)| *field == ScreenField::Volume)
-                    {
-                        sort_dd.set_selected(index as u32);
-                    }
+                } else {
+                    field.is_local_only()
+                }
+            });
+            if unsupported {
+                if let Some(index) = SORT_FIELDS
+                    .iter()
+                    .position(|(field, _)| *field == ScreenField::Volume)
+                {
+                    sort_dd.set_selected(index as u32);
                 }
             }
             provider_note.set_text(if local {

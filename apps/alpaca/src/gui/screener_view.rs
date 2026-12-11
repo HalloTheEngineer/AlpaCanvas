@@ -37,18 +37,22 @@ pub(crate) const SECTORS: [&str; 21] = [
     "Utilities",
 ];
 
-pub(crate) const TRENDS: [&str; 5] = [
+pub(crate) const TRENDS: [&str; 7] = [
     "Any trend",
     "Above SMA50",
     "Above SMA200",
     "Above both SMAs",
     "MACD hist > 0",
+    "SMA50 above SMA200",
+    "MACD crossed up",
 ];
 
-pub(crate) const SORT_FIELDS: [(ScreenField, &str); 12] = [
+pub(crate) const SORT_FIELDS: [(ScreenField, &str); 20] = [
     (ScreenField::MarketCap, "Market cap"),
     (ScreenField::Price, "Price"),
     (ScreenField::Change, "Change %"),
+    (ScreenField::Return1M, "1M return"),
+    (ScreenField::Return3M, "3M return"),
     (ScreenField::Volume, "Volume"),
     (ScreenField::Rsi, "RSI"),
     (ScreenField::Sma50, "SMA 50"),
@@ -57,6 +61,12 @@ pub(crate) const SORT_FIELDS: [(ScreenField, &str); 12] = [
     (ScreenField::RelativeVolume, "Rel volume"),
     (ScreenField::Pe, "P/E"),
     (ScreenField::DividendYield, "Dividend yield"),
+    (ScreenField::FromWeek52High, "Off 52-week high"),
+    (ScreenField::FromWeek52Low, "Above 52-week low"),
+    (ScreenField::MacdHistogram, "MACD histogram"),
+    (ScreenField::PriceVsSma50, "Price vs SMA 50"),
+    (ScreenField::Sma50VsSma200, "SMA50 vs SMA200"),
+    (ScreenField::MacdCrossUp, "MACD crossed up"),
     (ScreenField::Symbol, "Symbol"),
 ];
 
@@ -104,6 +114,9 @@ pub(crate) fn header_cells(provider: ScreenProvider) -> Vec<Cell> {
             Cell::new("MACD", 56, true),
             Cell::new("RVOL", 56, true),
             Cell::new("OFF HI", 58, true),
+            Cell::new("OFF LO", 58, true),
+            Cell::new("1M%", 56, true),
+            Cell::new("3M%", 56, true),
         ],
     }
 }
@@ -122,6 +135,7 @@ pub(crate) fn row_cells(row: &ScreenRow, provider: ScreenProvider) -> Vec<Cell> 
     };
     let relative = format_ratio(row.relative_volume);
     let off_high = format_percent(row.off_high());
+    let above_low = format_percent(row.above_low());
     let mut cells = vec![
         Cell::symbol(row.plain_symbol(), 92),
         Cell::new(name, 160, false),
@@ -162,6 +176,14 @@ pub(crate) fn row_cells(row: &ScreenRow, provider: ScreenProvider) -> Vec<Cell> 
                 ),
                 None => Cell::new("—", 56, true),
             };
+            let performance = |value: Option<f64>| {
+                let color = if value.unwrap_or(0.0) >= 0.0 {
+                    theme::up_hex()
+                } else {
+                    theme::down_hex()
+                };
+                Cell::colored(format_percent(value), 56, true, color)
+            };
             cells.extend([
                 Cell::new(format_number(row.rsi), 46, true),
                 Cell::new(format_price(row.sma50), 66, true),
@@ -169,6 +191,9 @@ pub(crate) fn row_cells(row: &ScreenRow, provider: ScreenProvider) -> Vec<Cell> 
                 macd,
                 Cell::new(relative, 56, true),
                 Cell::new(off_high, 58, true),
+                Cell::new(above_low, 58, true),
+                performance(row.return_1m),
+                performance(row.return_3m),
             ]);
         }
     }
