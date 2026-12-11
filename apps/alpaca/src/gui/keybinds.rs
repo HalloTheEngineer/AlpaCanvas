@@ -2,7 +2,12 @@
 
 use super::state::ChartView;
 use gtk4::gdk::{Key, ModifierType};
+use gtk4::prelude::ObjectExt;
 use std::collections::BTreeMap;
+
+pub(crate) fn text_focus(window: &gtk4::ApplicationWindow) -> bool {
+    gtk4::prelude::GtkWindowExt::focus(window).is_some_and(|widget| widget.is::<gtk4::Editable>())
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Context {
@@ -53,6 +58,9 @@ pub enum Action {
     EquityQuarter,
     EquityYear,
     EquityAll,
+    PaneToggleTable,
+    PaneToggleWatchlist,
+    WatchlistDeleteSymbol,
 }
 
 pub const ALL_ACTIONS: &[Action] = &[
@@ -84,7 +92,13 @@ pub const ALL_ACTIONS: &[Action] = &[
     Action::EquityQuarter,
     Action::EquityYear,
     Action::EquityAll,
+    Action::PaneToggleTable,
+    Action::PaneToggleWatchlist,
+    Action::WatchlistDeleteSymbol,
 ];
+
+/// Maximum number of keys bound to one action.
+pub const MAX_BINDINGS: usize = 3;
 
 impl Action {
     pub const fn id(self) -> &'static str {
@@ -117,6 +131,9 @@ impl Action {
             Self::EquityQuarter => "equity.range_quarter",
             Self::EquityYear => "equity.range_year",
             Self::EquityAll => "equity.range_all",
+            Self::PaneToggleTable => "pane.toggle_table",
+            Self::PaneToggleWatchlist => "pane.toggle_watchlist",
+            Self::WatchlistDeleteSymbol => "watchlist.delete_symbol",
         }
     }
 
@@ -150,6 +167,9 @@ impl Action {
             Self::EquityQuarter => "Equity: quarter",
             Self::EquityYear => "Equity: year",
             Self::EquityAll => "Equity: all",
+            Self::PaneToggleTable => "Toggle positions/orders pane",
+            Self::PaneToggleWatchlist => "Toggle watchlist pane",
+            Self::WatchlistDeleteSymbol => "Delete focused watchlist symbol",
         }
     }
 
@@ -161,7 +181,10 @@ impl Action {
             | Self::Undo
             | Self::Redo
             | Self::DeleteDrawing
-            | Self::ClearInteraction => Context::App,
+            | Self::ClearInteraction
+            | Self::PaneToggleTable
+            | Self::PaneToggleWatchlist
+            | Self::WatchlistDeleteSymbol => Context::App,
             Self::DrawMenu
             | Self::ToolCursor
             | Self::ToolHorizontal
@@ -213,6 +236,9 @@ impl Action {
             Self::EquityQuarter => &["4"],
             Self::EquityYear => &["5"],
             Self::EquityAll => &["6"],
+            Self::PaneToggleTable => &["Ctrl+Shift+P"],
+            Self::PaneToggleWatchlist => &["Ctrl+Shift+W"],
+            Self::WatchlistDeleteSymbol => &["Delete"],
         }
     }
 
@@ -395,6 +421,13 @@ fn key_display(name: &str) -> String {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BindingError {
+    Conflict(Action),
+    Limit,
+    Missing,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Keybinds {
     bindings: BTreeMap<Action, Vec<Binding>>,
@@ -415,6 +448,7 @@ impl Keybinds {
         self.bindings.get(&action).map(Vec::as_slice).unwrap_or(&[])
     }
 
+    #[cfg(test)]
     pub fn display(&self, action: Action) -> String {
         let list = self.get(action);
         if list.is_empty() {
@@ -427,12 +461,71 @@ impl Keybinds {
         }
     }
 
-    pub fn set_binding(&mut self, action: Action, binding: Binding) -> Result<(), Action> {
+    #[cfg(test)]
+    pub fn set_binding(&mut self, action: Action, binding: Binding) -> Result<(), BindingError> {
         if let Some(other) = self.conflict(action, &binding) {
-            return Err(other);
+            return Err(BindingError::Conflict(other));
         }
         self.bindings.insert(action, vec![binding]);
         Ok(())
+    }
+
+    pub fn add_binding(&mut self, action: Action, binding: Binding) -> Result<(), BindingError> {
+        if self.get(action).contains(&binding) {
+            return Ok(());
+        }
+        if self.get(action).len() >= MAX_BINDINGS {
+            return Err(BindingError::Limit);
+        }
+        if let Some(other) = self.conflict(action, &binding) {
+            return Err(BindingError::Conflict(other));
+        }
+        self.bindings.entry(action).or_default().push(binding);
+        Ok(())
+    }
+
+    pub fn replace_binding_at(
+        &mut self,
+        action: Action,
+        index: usize,
+        binding: Binding,
+    ) -> Result<(), BindingError> {
+        let length = self.get(action).len();
+        if index >= length {
+            return Err(BindingError::Missing);
+        }
+        if self.get(action)[index] == binding {
+            return Ok(());
+        }
+        if let Some(position) = self.get(action).iter().position(|item| *item == binding) {
+            let list = self.bindings.entry(action).or_default();
+            list.remove(position);
+            let target = if position < index { index - 1 } else { index };
+            list[target] = binding;
+            return Ok(());
+        }
+        if let Some(other) = self.conflict(action, &binding) {
+            return Err(BindingError::Conflict(other));
+        }
+        if let Some(list) = self.bindings.get_mut(&action) {
+            list[index] = binding;
+        }
+        Ok(())
+    }
+
+    pub fn remove_binding_at(&mut self, action: Action, index: usize) -> Option<Binding> {
+        let list = self.bindings.get_mut(&action)?;
+        if index >= list.len() {
+            return None;
+        }
+        Some(list.remove(index))
+    }
+
+    pub fn matches(&self, action: Action, key: Key, modifiers: ModifierType) -> bool {
+        let Some(binding) = Binding::from_event(key, modifiers) else {
+            return false;
+        };
+        self.get(action).contains(&binding)
     }
 
     pub fn conflict(&self, action: Action, binding: &Binding) -> Option<Action> {
@@ -549,7 +642,7 @@ mod tests {
         let binding = Binding::parse("F").unwrap();
         assert_eq!(
             keybinds.set_binding(Action::Alerts, binding),
-            Err(Action::FitChart)
+            Err(BindingError::Conflict(Action::FitChart))
         );
     }
 
@@ -601,5 +694,74 @@ mod tests {
             ),
             None
         );
+    }
+
+    #[test]
+    fn adds_replaces_and_removes_secondary_bindings() {
+        let mut keybinds = Keybinds::default();
+        assert_eq!(keybinds.display(Action::Search), "Ctrl+F, /");
+        keybinds
+            .add_binding(Action::Search, Binding::parse("Ctrl+K").unwrap())
+            .unwrap();
+        assert_eq!(keybinds.display(Action::Search), "Ctrl+F, /, Ctrl+K");
+        assert_eq!(
+            keybinds.add_binding(Action::Search, Binding::parse("Ctrl+F").unwrap()),
+            Ok(())
+        );
+        assert_eq!(keybinds.get(Action::Search).len(), 3);
+
+        keybinds
+            .replace_binding_at(Action::Search, 1, Binding::parse("Ctrl+Shift+F").unwrap())
+            .unwrap();
+        assert_eq!(
+            keybinds.display(Action::Search),
+            "Ctrl+F, Ctrl+Shift+F, Ctrl+K"
+        );
+        assert_eq!(
+            keybinds.remove_binding_at(Action::Search, 2),
+            Some(Binding::parse("Ctrl+K").unwrap())
+        );
+        assert_eq!(keybinds.display(Action::Search), "Ctrl+F, Ctrl+Shift+F");
+        assert_eq!(keybinds.remove_binding_at(Action::Search, 9), None);
+    }
+
+    #[test]
+    fn limits_and_rejects_conflicting_bindings() {
+        let mut keybinds = Keybinds::default();
+        keybinds
+            .add_binding(Action::Search, Binding::parse("Ctrl+K").unwrap())
+            .unwrap();
+        assert_eq!(
+            keybinds.add_binding(Action::Search, Binding::parse("Ctrl+L").unwrap()),
+            Err(BindingError::Limit)
+        );
+        assert_eq!(
+            keybinds.add_binding(Action::Alerts, Binding::parse("Ctrl+R").unwrap()),
+            Err(BindingError::Conflict(Action::Refresh))
+        );
+        assert_eq!(
+            keybinds.replace_binding_at(Action::Search, 0, Binding::parse("Ctrl+R").unwrap()),
+            Err(BindingError::Conflict(Action::Refresh))
+        );
+        assert_eq!(
+            keybinds.replace_binding_at(Action::Search, 9, Binding::parse("Ctrl+K").unwrap()),
+            Err(BindingError::Missing)
+        );
+    }
+
+    #[test]
+    fn pane_and_watchlist_defaults_resolve() {
+        let keybinds = Keybinds::default();
+        assert_eq!(keybinds.display(Action::PaneToggleTable), "Ctrl+Shift+P");
+        assert_eq!(
+            keybinds.display(Action::PaneToggleWatchlist),
+            "Ctrl+Shift+W"
+        );
+        assert_eq!(keybinds.display(Action::WatchlistDeleteSymbol), "Delete");
+        assert!(keybinds.matches(
+            Action::WatchlistDeleteSymbol,
+            Key::Delete,
+            ModifierType::empty()
+        ));
     }
 }

@@ -364,8 +364,15 @@ impl WatchCtx {
             let ctx = self.clone();
             let id = list.id;
             let keys = gtk4::EventControllerKey::new();
-            keys.connect_key_pressed(move |_, key, _, _| {
-                if key == gtk4::gdk::Key::Delete {
+            keys.connect_key_pressed(move |_, key, _, modifiers| {
+                let text_focus = keybinds::text_focus(&ctx.window);
+                let bound = !text_focus
+                    && ctx.state.borrow().keybinds.matches(
+                        keybinds::Action::WatchlistDeleteSymbol,
+                        key,
+                        modifiers,
+                    );
+                if bound {
                     if ctx.state.borrow().selected_drawing.is_some() {
                         tracing::debug!("watchlist delete deferred to drawing");
                         return glib::Propagation::Proceed;

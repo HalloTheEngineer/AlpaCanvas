@@ -490,112 +490,10 @@ pub(crate) fn open_settings(
     decorations_label.set_max_width_chars(50);
     body.append(&decorations_label);
 
-    body.append(&section_label("KEYBINDS"));
-
-    let keybind_status = Label::new(Some("Click a binding, then press the new key combination."));
-    keybind_status.add_css_class("settings-row-detail");
-    keybind_status.set_xalign(0.0);
-    keybind_status.set_wrap(true);
-    keybind_status.set_max_width_chars(54);
-    body.append(&keybind_status);
-
-    let capture: Rc<StdCell<Option<keybinds::Action>>> = Rc::new(StdCell::new(None));
-    let keybind_buttons: Rc<RefCell<Vec<(keybinds::Action, Button)>>> =
-        Rc::new(RefCell::new(Vec::new()));
-    let refresh_bindings: Rc<dyn Fn()> = Rc::new({
-        let state = state.clone();
-        let buttons = Rc::downgrade(&keybind_buttons);
-        move || {
-            let Some(buttons) = buttons.upgrade() else {
-                return;
-            };
-            let state = state.borrow();
-            for (action, button) in buttons.borrow().iter() {
-                button.set_label(&state.keybinds.display(*action));
-            }
-        }
-    });
-
-    for action in keybinds::ALL_ACTIONS {
-        let row = gtk4::Box::new(Orientation::Horizontal, 8);
-        row.add_css_class("settings-row");
-
-        let label = Label::new(Some(action.label()));
-        label.set_xalign(0.0);
-        label.set_hexpand(true);
-        label.set_wrap(true);
-        label.set_max_width_chars(28);
-
-        let binding = Button::with_label(&state.borrow().keybinds.display(*action));
-        binding.add_css_class("flat");
-        binding.add_css_class("shortcut-key");
-        binding.set_tooltip_text(Some("Click, then press a new key combination"));
-        binding.set_size_request(150, -1);
-        {
-            let capture = capture.clone();
-            let status = keybind_status.clone();
-            let refresh = refresh_bindings.clone();
-            binding.connect_clicked(move |button| {
-                refresh();
-                capture.set(Some(*action));
-                button.set_label("Press keys…");
-                status.set_text(&format!(
-                    "Press a new binding for {}. Esc cancels.",
-                    action.label()
-                ));
-            });
-        }
-
-        let reset = Button::from_icon_name("edit-undo-symbolic");
-        reset.add_css_class("flat");
-        reset.set_tooltip_text(Some("Reset this binding"));
-        {
-            let st = state.clone();
-            let options = options.clone();
-            let status = keybind_status.clone();
-            let refresh = refresh_bindings.clone();
-            reset.connect_clicked(move |_| {
-                st.borrow_mut().keybinds.reset(*action);
-                persist(&options, &st);
-                refresh();
-                status.set_text(&format!("Reset {}.", action.label()));
-            });
-        }
-
-        keybind_buttons
-            .borrow_mut()
-            .push((*action, binding.clone()));
-        row.append(&label);
-        row.append(&binding);
-        row.append(&reset);
-        body.append(&row);
-    }
-
-    let reset_all = Button::with_label("Reset all");
-    reset_all.set_halign(gtk4::Align::End);
-    {
-        let st = state.clone();
-        let options = options.clone();
-        let status = keybind_status.clone();
-        let refresh = refresh_bindings.clone();
-        reset_all.connect_clicked(move |_| {
-            st.borrow_mut().keybinds.reset_all();
-            persist(&options, &st);
-            refresh();
-            status.set_text("All bindings reset to defaults.");
-        });
-    }
-    let reset_row = gtk4::Box::new(Orientation::Horizontal, 0);
-    reset_row.set_halign(gtk4::Align::End);
-    reset_row.append(&reset_all);
-    body.append(&reset_row);
+    let keybind_editor = super::keybind_editor::build(&body, state, options);
 
     body.append(&section_label("FIXED SHORTCUTS"));
-    for (keys, action) in [
-        ("Esc", "Close dialogs"),
-        ("Delete", "Remove focused watchlist symbol"),
-        ("Scroll", "Zoom the price chart"),
-    ] {
+    for (keys, action) in [("Esc", "Close dialogs"), ("Scroll", "Zoom the price chart")] {
         body.append(&shortcut_row(keys, action));
     }
 
@@ -628,47 +526,11 @@ pub(crate) fn open_settings(
 
     {
         let dialog_for_keys = dialog.clone();
-        let capture_for_keys = capture.clone();
-        let state_for_keys = state.clone();
-        let options_for_keys = options.clone();
-        let status_for_keys = keybind_status.clone();
-        let refresh_for_keys = refresh_bindings.clone();
-        let keybind_owner = keybind_buttons.clone();
+        let editor_for_keys = keybind_editor.clone();
         let keys = gtk4::EventControllerKey::new();
         keys.set_propagation_phase(gtk4::PropagationPhase::Capture);
         keys.connect_key_pressed(move |_, key, _, modifiers| {
-            let _ = &keybind_owner;
-            if let Some(action) = capture_for_keys.get() {
-                if key == gtk4::gdk::Key::Escape {
-                    capture_for_keys.set(None);
-                    refresh_for_keys();
-                    status_for_keys.set_text("Binding cancelled.");
-                    return glib::Propagation::Stop;
-                }
-                let Some(binding) = keybinds::Binding::from_event(key, modifiers) else {
-                    return glib::Propagation::Stop;
-                };
-                let result = {
-                    let mut state = state_for_keys.borrow_mut();
-                    state.keybinds.set_binding(action, binding.clone())
-                };
-                match result {
-                    Ok(()) => {
-                        persist(&options_for_keys, &state_for_keys);
-                        status_for_keys.set_text(&format!(
-                            "{} set to {}.",
-                            action.label(),
-                            binding.display()
-                        ));
-                    }
-                    Err(other) => status_for_keys.set_text(&format!(
-                        "{} is already used by {}.",
-                        binding.display(),
-                        other.label()
-                    )),
-                }
-                capture_for_keys.set(None);
-                refresh_for_keys();
+            if editor_for_keys.handle_key(key, modifiers) {
                 return glib::Propagation::Stop;
             }
             if key == gtk4::gdk::Key::Escape {

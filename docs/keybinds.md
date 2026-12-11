@@ -23,6 +23,9 @@ Bindings are stored in `ui.toml`.
 | Fit chart | `F` |
 | Chart timeframes | `1` 1m, `2` 5m, `3` 15m, `4` 1h, `5` 1D |
 | Equity ranges | `1` 1D, `2` 1W, `3` 1M, `4` 3M, `5` 1Y, `6` ALL |
+| Toggle positions/orders pane | `Ctrl+Shift+P` |
+| Toggle watchlist pane | `Ctrl+Shift+W` |
+| Delete focused watchlist symbol | `Delete` |
 
 Chart and equity shortcuts may share a key because only one view is active.
 Global actions cannot reuse a key that another action uses.
@@ -31,13 +34,16 @@ Global actions cannot reuse a key that another action uses.
 
 1. Open Settings.
 2. Scroll to **Keybinds**.
-3. Click the binding button for an action.
+3. Click a binding chip to replace that key, or **+** to add another.
 4. Press the new key combination. `Esc` cancels.
 5. If another action already uses that combination, the change is rejected.
+6. Use the **×** button beside a chip to remove that binding.
 
-Use the reset button on a row to restore one default, or **Reset all** to
-restore every default. Customizing an action replaces all of its default
-bindings; for example, remapping search to `Ctrl+K` removes `/`.
+Each action supports up to three bindings. Adding a key appends it; replacing a
+chip leaves the action's other bindings alone. Use the reset button on a row to
+restore all of that action's defaults, or **Reset all** to restore every
+action. For example, search starts with `Ctrl+F` and `/`; adding `Ctrl+K`
+keeps both defaults.
 
 All bindings require a non-modifier key. Modifier-only presses are ignored.
 
@@ -45,11 +51,13 @@ All bindings require a non-modifier key. Modifier-only presses are ignored.
 
 - **Global** actions such as refresh, settings, developer panel, and view
   switching work even while a text field has focus.
-- **App** actions such as search, alerts, and drawing undo are ignored while an
-  editable widget has focus, so typing `/` or letters does not trigger
-  navigation. Chart actions follow the same rule.
-- Dialog-local `Esc` still closes the dialog. `Delete` on a focused watchlist
-  row still removes that row.
+- **App** actions such as search, alerts, drawing undo, and watchlist deletion
+  are ignored while an editable widget has focus, so typing `/` or letters
+  does not trigger navigation. Chart actions follow the same rule.
+- `Delete` removes the focused watchlist row when the watchlist has focus and
+  removes the selected drawing when the chart has focus. Both actions are
+  remappable and can share a key.
+- Dialog-local `Esc` still closes the dialog.
 - Scroll-to-zoom remains a pointer gesture and is not remappable.
 
 ## Configuration
@@ -60,6 +68,9 @@ Bindings are written as action IDs:
 [keybinds]
 "app.search" = ["Ctrl+F", "/"]
 "chart.fit" = ["F"]
+"pane.toggle_table" = ["Ctrl+Shift+P"]
+"pane.toggle_watchlist" = ["Ctrl+Shift+W"]
+"watchlist.delete_symbol" = ["Delete"]
 "timeframe.1min" = ["1"]
 "equity.range_all" = ["6"]
 ```

@@ -18,6 +18,7 @@ mod equity_widget;
 mod indicator_editor;
 mod indicator_inputs;
 mod indicators_ui;
+mod keybind_editor;
 mod keybinds;
 mod layout;
 mod login;
@@ -482,6 +483,9 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         table_title,
         table_tab,
         refresh_search,
+        toggle_table,
+        toggle_watchlist,
+        ..
     } = layout::build_layout(
         &state,
         &window,
@@ -610,8 +614,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         let refresh_spinner_for_keys = refresh_spinner.clone();
         let keys = gtk4::EventControllerKey::new();
         keys.connect_key_pressed(move |_, key, _, modifiers| {
-            let text_focus = gtk4::prelude::GtkWindowExt::focus(&window_for_keys)
-                .is_some_and(|widget| widget.is::<gtk4::Editable>());
+            let text_focus = keybinds::text_focus(&window_for_keys);
             let action = {
                 let state = state_for_keys.borrow();
                 keybinds::resolve(&state.keybinds, key, modifiers, text_focus, state.view)
@@ -752,6 +755,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
                     chart_for_keys.queue_draw();
                     glib::Propagation::Stop
                 }
+                keybinds::Action::PaneToggleTable => toggle_table(),
+                keybinds::Action::PaneToggleWatchlist => toggle_watchlist(),
                 _ if action.timeframe().is_some() => {
                     if let Some(timeframe) = action.timeframe() {
                         if let Some((_, button)) = buttons_for_keys

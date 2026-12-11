@@ -12,6 +12,8 @@ pub(crate) struct LayoutParts {
     pub(crate) table_title: Label,
     pub(crate) table_tab: Rc<StdCell<TableTab>>,
     pub(crate) refresh_search: Rc<dyn Fn()>,
+    pub(crate) toggle_table: Rc<dyn Fn() -> glib::Propagation>,
+    pub(crate) toggle_watchlist: Rc<dyn Fn() -> glib::Propagation>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -681,6 +683,68 @@ pub(crate) fn build_layout(
         });
     }
 
+    let toggle_table: Rc<dyn Fn() -> glib::Propagation> = {
+        let positions_list = positions_list.clone();
+        let orders_list = orders_list.clone();
+        let positions_tab = positions_tab.clone();
+        let orders_tab = orders_tab.clone();
+        let table_tab = table_tab.clone();
+        let open = open_left.clone();
+        let close = close_left.clone();
+        let is_open = left_open.clone();
+        let window = window.clone();
+        Rc::new(move || {
+            let focus = gtk4::prelude::GtkWindowExt::focus(&window);
+            let focused = positions_list.has_focus()
+                || orders_list.has_focus()
+                || focus.as_ref().is_some_and(|widget| {
+                    widget.is_ancestor(&positions_list) || widget.is_ancestor(&orders_list)
+                });
+            if is_open.get() && focused {
+                close();
+                match table_tab.get() {
+                    TableTab::Positions => positions_tab.grab_focus(),
+                    TableTab::Orders => orders_tab.grab_focus(),
+                };
+            } else {
+                let tab = table_tab.get();
+                open(tab);
+                let list = match tab {
+                    TableTab::Positions => positions_list.clone(),
+                    TableTab::Orders => orders_list.clone(),
+                };
+                glib::idle_add_local_once(move || {
+                    list.grab_focus();
+                });
+            }
+            glib::Propagation::Stop
+        })
+    };
+
+    let toggle_watchlist: Rc<dyn Fn() -> glib::Propagation> = {
+        let window = window.clone();
+        let watch_panel = watch_panel.clone();
+        let right_open = right_open.clone();
+        let open = open_right.clone();
+        let close = close_right.clone();
+        let watches = watches.clone();
+        let selected = selected_watch_id.clone();
+        Rc::new(move || {
+            let focused = watch_panel.has_focus()
+                || gtk4::prelude::GtkWindowExt::focus(&window)
+                    .is_some_and(|widget| widget.is_ancestor(&watch_panel));
+            if right_open.get() && focused {
+                close();
+                if let Some(ui) = watches.borrow().get(&selected.get()) {
+                    ui.rail_button.grab_focus();
+                }
+            } else {
+                open();
+            }
+            glib::Propagation::Stop
+        })
+    };
+
     LayoutParts {
         stack,
         error_body,
@@ -691,5 +755,7 @@ pub(crate) fn build_layout(
         table_title,
         table_tab,
         refresh_search,
+        toggle_table,
+        toggle_watchlist,
     }
 }

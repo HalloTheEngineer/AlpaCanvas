@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.39.0 — 2026-12-11
+
+### Added
+
+- Up to three keys per action, edited as binding chips: click a chip to
+  replace it, use `+` to add another, and `×` to remove a binding.
+- Explicit positions/orders and watchlist pane toggles, with defaults
+  `Ctrl+Shift+P` and `Ctrl+Shift+W`. Each opens a closed pane, closes it only
+  when it is open and focused, and otherwise focuses it without closing.
+- Remappable watchlist-row deletion as `watchlist.delete_symbol`, defaulting
+  to `Delete`, while a selected drawing still takes precedence.
+
+### Improved
+
+- Resetting one action restores all of its defaults; reset-all restores every
+  action.
+- New bindings are checked for conflicts across all keys already assigned to
+  an action, and each action is capped at three keys.
+- Watchlist deletion is ignored while an editable field has focus, so typing
+  `Delete` does not remove rows.
+
+### Notes
+
+- `Delete` is shared by drawing deletion and watchlist deletion; focus decides
+  which action runs.
+- The keybind editor is split into its own module to keep files under the
+  800-line limit.
+
 ## 0.38.0 — 2026-12-06
 
 ### Added
