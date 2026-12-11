@@ -91,7 +91,7 @@ pub(crate) fn edit_indicator(
     script_name.add_css_class("settings-row-title");
     script_name.set_xalign(0.0);
     let script_hint = Label::new(Some(
-        "Pine-like subset. Use indicator(), input.*, assignments, plot(), plotshape(), hline(), fill(), and the built-in series and functions. No loops, security, strategy, or alerts.",
+        "Pine-like subset. Use indicator(), input.*, assignments, plot(), plotshape(), hline(), fill(), bgcolor(), and the built-in series and functions. No loops, security, strategy, or alerts.",
     ));
     script_hint.add_css_class("settings-row-detail");
     script_hint.set_xalign(0.0);

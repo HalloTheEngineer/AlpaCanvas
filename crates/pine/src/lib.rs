@@ -26,7 +26,8 @@ use std::collections::BTreeMap;
 
 /// Maximum source size accepted by the engine and the indicator config.
 pub const MAX_SOURCE_BYTES: usize = alpa_indicators::MAX_SCRIPT_BYTES;
-/// Maximum number of plot(), plotshape(), hline(), and fill() drawings in one script.
+/// Maximum number of plot(), plotshape(), hline(), fill(), and bgcolor()
+/// drawings per script.
 pub const MAX_SCRIPT_PLOTS: usize = 4;
 /// Maximum number of expression nodes in one script.
 pub const MAX_AST_NODES: usize = 500;
@@ -51,7 +52,7 @@ impl Program {
             .count()
     }
 
-    /// Number of plot(), plotshape(), hline(), and fill() drawings.
+    /// Number of plot(), plotshape(), hline(), fill(), and bgcolor() drawings.
     pub fn drawing_count(&self) -> usize {
         self.statements
             .iter()
@@ -62,6 +63,7 @@ impl Program {
                         | ast::Stmt::PlotShape { .. }
                         | ast::Stmt::HLine { .. }
                         | ast::Stmt::Fill { .. }
+                        | ast::Stmt::BgColor { .. }
                 )
             })
             .count()

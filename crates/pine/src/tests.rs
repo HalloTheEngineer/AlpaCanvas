@@ -636,3 +636,97 @@ fn native_config() -> IndicatorConfig {
         visible: true,
     }
 }
+
+#[test]
+fn tr_and_atr_share_true_range() {
+    // close-to-close gaps widen the range beyond high - low.
+    let output = run("plot(atr(2))\nplot(tr())", &[10.0, 12.0, 11.0, 11.0]);
+    let atr = values(&output, 0);
+    assert_eq!(atr[0], None);
+    assert_eq!(atr[1], None);
+    assert_eq!(atr[2], Some(2.5));
+    assert_eq!(atr[3], Some(2.25));
+    let range = values(&output, 1);
+    assert_eq!(range[0], None);
+    assert_eq!(range[1], Some(3.0));
+    assert_eq!(range[2], Some(2.0));
+    assert_eq!(range[3], Some(2.0));
+}
+
+#[test]
+fn bgcolor_boolean_paints_the_pane() {
+    let output = run(
+        "plot(close)\nbgcolor(close > 2, color=color.red)",
+        &[1.0, 2.0, 3.0],
+    );
+    assert_eq!(output.fills.len(), 1);
+    let fill = &output.fills[0];
+    assert_eq!(fill.color, PlotColor::Red);
+    // Bars without a condition are left unshaded.
+    assert_eq!(fill.lower, vec![None, None, Some(0.0)]);
+    // The band reaches above the highest price so it covers the pane.
+    assert_eq!(fill.upper, vec![Some(4.0), Some(4.0), Some(4.0)]);
+}
+
+#[test]
+fn bgcolor_price_shades_from_level() {
+    let output = run(
+        "plot(close)\nbgcolor(3, color=color.blue)",
+        &[1.0, 2.0, 3.0],
+    );
+    let fill = &output.fills[0];
+    assert_eq!(fill.lower, vec![Some(3.0), Some(3.0), Some(3.0)]);
+    assert_eq!(fill.upper, vec![Some(4.0), Some(4.0), Some(4.0)]);
+}
+
+#[test]
+fn bgcolor_offsets_and_errors() {
+    let output = run(
+        "plot(close)\nbgcolor(close > 100, offset=1)",
+        &[1.0, 2.0, 3.0],
+    );
+    assert_eq!(output.fills[0].lower, vec![None, None, None]);
+    let output = run("plot(close)\nbgcolor(1, offset=-2)", &[1.0, 2.0, 3.0]);
+    assert_eq!(output.fills[0].lower, vec![Some(0.0), None, None]);
+
+    for (source, expected) in [
+        ("plot(close)\nbgcolor()", "needs a condition"),
+        (
+            "indicator(\"x\", overlay=false)\nbgcolor(1)",
+            "only supported when overlay=true",
+        ),
+        (
+            "plot(close)\nbgcolor(close, color=close)",
+            "color must be a constant",
+        ),
+        (
+            "plot(close)\nbgcolor(close, style=close)",
+            "does not support",
+        ),
+        ("plot(close)\nbgcolor(1, 2)", "one conditional series"),
+        (
+            "plot(close)\nbgcolor(close, offset=501)",
+            "between -500 and 500",
+        ),
+    ] {
+        let error = compile(source).unwrap_err();
+        assert!(error.message.contains(expected), "{source}: {error}");
+    }
+}
+
+#[test]
+fn bgcolor_counts_toward_the_drawing_cap() {
+    let source = "bgcolor(1)\nbgcolor(1)\nbgcolor(1)\nbgcolor(1)\nbgcolor(1)";
+    let error = compile(source).unwrap_err();
+    assert!(error.message.contains("at most"), "{error}");
+    let program = compile("plot(close)\nbgcolor(close > 2)").unwrap();
+    assert_eq!(program.drawing_count(), 2);
+}
+
+#[test]
+fn bgcolor_alone_is_a_drawing() {
+    let program = compile("bgcolor(1)").expect("bgcolor() is a drawing");
+    assert_eq!(program.drawing_count(), 1);
+    let error = compile("plotchar(close)").unwrap_err();
+    assert!(error.message.contains("use plotshape()"), "{error}");
+}

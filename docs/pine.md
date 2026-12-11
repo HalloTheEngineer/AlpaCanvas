@@ -192,11 +192,38 @@ plotshape(crossover(fast, slow), title="Cross up",
   anchors to the high or low of the bar where it is drawn.
 - Markers do not add a numeric value to the chart legend.
 
+## Background shading
+
+![EMA with red and green background shading](pine-bgcolor.png)
+
+`bgcolor()` paints a translucent band behind the price bars:
+
+```pine
+indicator("EMA reclaim", overlay=true)
+ema = sma(close, 20)
+plot(ema, title="EMA", color=color.teal)
+bgcolor(close < ema, color=color.red)
+```
+
+- A boolean condition shades the full chart height wherever it is true.
+- Any other series is treated as a price and shades from that price up to the
+  top of the chart, so it works as a threshold highlight.
+- `na` leaves the bar unshaded.
+- `bgcolor()` is available on price overlays only, like `plotshape()`. Using
+  it with `overlay=false` is rejected.
+- `color` uses the same named palette as `plot()`. The band is always
+  translucent, so it never hides candles or lines.
+- `offset` follows the same -500 to 500 range as `plot()`.
+- The band is drawn behind every other drawing and does not add a numeric
+  value to the chart legend. It counts as one drawing.
+
 ## Language
 
 A script is a sequence of statements separated by newlines:
 
 - `indicator("Title", overlay=true)` — optional, once per script.
+- `plot()`, `plotshape()`, `hline()`, `fill()`, and `bgcolor()` —
+  drawings, described above.
 - `name = expression` — bind a series to a name. Each name may be assigned
   only once; reassignment with `:=` is rejected.
 - `name = input.*(...)` — declare a typed input (see [Inputs](#inputs)).
@@ -252,6 +279,7 @@ through the expression, and the ternary yields `na` when its condition is
 | `lowest(source, length)` | Lowest value in the window |
 | `sum(source, length)` | Sum of the window |
 | `atr(length)` | Average true range from high, low, and close |
+| `tr()` | True range for each bar, including gap extensions |
 | `change(source, length=1)` | Difference from `length` bars ago |
 | `stdev(source, length)` | Population standard deviation of the window |
 | `barssince(condition)` | Bars since the condition was last true |
@@ -275,6 +303,7 @@ Warm-up bars produce `na` and are not drawn:
   values.
 - `rsi` seeds after `length` price changes.
 - `atr` needs the previous close and seeds after `length` true ranges.
+- `tr` is `na` on the first bar, which has no previous close.
 - `change` needs `length` prior bars.
 - `stdev` needs `length` values and uses the population deviation.
 - `barssince` is `na` until the first true condition, then counts from
@@ -344,13 +373,12 @@ plotshape(crossover(fast, slow), title="Cross up",
 - Source is capped at **8 KiB**, **500 expression nodes**, and
   **50 million** approximate series operations per evaluation. A script may
   declare at most **12 inputs**.
-- A script may draw at most **4 plots, markers, levels, and fills
-  combined**. The manager keeps at most 16 indicators and 4 visible separate
+- A script may draw at most **4 plots, markers, levels, fills, and
+  background bands combined**. The manager keeps at most 16 indicators and 4 visible separate
   panes across native and script entries.
 - Plot and marker offsets are limited to **-500 to 500** bars.
 - There are no user-defined functions, loops, `if`/`var` statements,
-  arrays, matrices, objects, tables, labels, lines, boxes, `bgcolor`,
-  `barcolor`, `input.string`, `input.color`, `input.timeframe`,
+  arrays, matrices, objects, tables, labels, lines, boxes, `barcolor`, `input.string`, `input.color`, `input.timeframe`,
   `input.symbol`, `security()`, `request.*()`, strategies, alerts,
   `plotchar`, or recursion. Use a ternary instead of `if`.
 - `fill()` takes two series expressions rather than Pine plot handles.

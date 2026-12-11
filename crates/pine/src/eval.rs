@@ -24,6 +24,8 @@ pub fn evaluate_with_inputs(
     let mut shapes = Vec::new();
     let mut levels = Vec::new();
     let mut fills = Vec::new();
+    let mut backgrounds = Vec::new();
+    let mut backgrounds_out: Vec<FillValues> = Vec::new();
     for statement in &program.statements {
         match statement {
             Stmt::Indicator { .. } => {}
@@ -127,11 +129,39 @@ pub fn evaluate_with_inputs(
                     color: *color,
                 });
             }
+            Stmt::BgColor {
+                series,
+                color,
+                offset,
+                line,
+            } => {
+                if !program.meta.overlay {
+                    return Err(Diagnostic::new(
+                        "bgcolor() is only supported when overlay=true",
+                        *line,
+                        1,
+                    ));
+                }
+                let values = context.eval(series)?;
+                if values.len() != bars.len() {
+                    return Err(Diagnostic::new(
+                        "bgcolor series is not aligned with the chart bars",
+                        *line,
+                        1,
+                    ));
+                }
+                backgrounds.push((shift_series(values, *offset), *color));
+            }
         }
     }
-    if plots.is_empty() && shapes.is_empty() && levels.is_empty() && fills.is_empty() {
+    if plots.is_empty()
+        && shapes.is_empty()
+        && levels.is_empty()
+        && fills.is_empty()
+        && backgrounds.is_empty()
+    {
         return Err(Diagnostic::new(
-            "script must contain at least one plot(), plotshape(), hline(), or fill()",
+            "script must contain at least one plot(), plotshape(), hline(), fill(), or bgcolor()",
             1,
             1,
         ));
@@ -157,6 +187,15 @@ pub fn evaluate_with_inputs(
             location,
         });
     }
+    for (values, color) in backgrounds {
+        let lower = background_levels(values, bars);
+        let upper = vec![Some(background_top(bars)); bars.len()];
+        backgrounds_out.push(FillValues {
+            upper,
+            lower,
+            color,
+        });
+    }
     for (index, (price, style, color, width)) in levels.into_iter().enumerate() {
         lines.push(LineValues {
             role: LineRole::Level(index as u8),
@@ -175,8 +214,41 @@ pub fn evaluate_with_inputs(
         },
         range: None,
         lines,
-        fills,
+        fills: fills.into_iter().chain(backgrounds_out).collect(),
     })
+}
+
+/// Converts a bgcolor() series into drawable band values. A boolean series
+/// paints the full pane height, using the pane's lowest price as the band
+/// base; any other series is treated as a price and drawn from that price to
+/// the top of the pane. `na` leaves the bar unshaded.
+/// Upper edge of a background band, just above the pane's highest price.
+fn background_top(bars: &[Bar]) -> f64 {
+    bars.iter()
+        .filter_map(|bar| builtins::decimal(bar.high))
+        .fold(f64::NEG_INFINITY, f64::max)
+}
+
+fn background_levels(values: Series, bars: &[Bar]) -> Series {
+    let boolean = values
+        .iter()
+        .flatten()
+        .all(|value| *value == 0.0 || *value == 1.0);
+    if boolean {
+        let floor = bars
+            .iter()
+            .filter_map(|bar| builtins::decimal(bar.low))
+            .fold(f64::INFINITY, f64::min);
+        let floor = if floor.is_finite() { floor } else { 0.0 };
+        return values
+            .into_iter()
+            .map(|value| match value {
+                Some(flag) if flag != 0.0 => Some(floor),
+                _ => None,
+            })
+            .collect();
+    }
+    values
 }
 
 fn shift_series(values: Series, offset: i32) -> Series {
@@ -401,6 +473,11 @@ impl<'a> Context<'a> {
                 let length = self.length_arg(args, 0, name, line, column)?;
                 self.tick(self.bars.len(), line, column)?;
                 Ok(builtins::atr(self.bars, length))
+            }
+            "tr" => {
+                reject_unknown(args, &[], name, line, column)?;
+                self.tick(self.bars.len(), line, column)?;
+                Ok(builtins::true_range(self.bars))
             }
             "change" => {
                 reject_unknown(args, &["source", "length"], name, line, column)?;

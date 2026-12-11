@@ -1,4 +1,4 @@
-//! Parsing for plot(), plotshape(), hline(), and fill() statements.
+//! Parsing for plot(), plotshape(), hline(), fill(), and bgcolor() statements.
 
 use super::input::find_input_call;
 use super::plot_args::{
@@ -294,12 +294,69 @@ impl Parser {
         })
     }
 
+    pub(super) fn bgcolor_statement(&mut self) -> Result<Stmt> {
+        let token = self.advance();
+        let args = self.arguments()?;
+        let mut series = None;
+        let mut color = PlotColor::Theme;
+        let mut offset = 0;
+        for arg in args {
+            match arg.name.as_deref() {
+                Some("color") => {
+                    color = plot_color_arg(&arg.value, token.line, token.column)?;
+                }
+                Some("offset") => {
+                    offset = offset_arg(&arg.value, token.line, token.column)?;
+                }
+                Some(other) => {
+                    return Err(Diagnostic::new(
+                        format!("bgcolor() does not support the '{other}' argument"),
+                        token.line,
+                        token.column,
+                    ));
+                }
+                None => {
+                    if series.is_some() {
+                        return Err(Diagnostic::new(
+                            "bgcolor() takes one conditional series",
+                            token.line,
+                            token.column,
+                        ));
+                    }
+                    series = Some(arg.value);
+                }
+            }
+        }
+        let Some(series) = series else {
+            return Err(Diagnostic::new(
+                "bgcolor() needs a condition or series",
+                token.line,
+                token.column,
+            ));
+        };
+        self.bg_line.get_or_insert((token.line, token.column));
+        if let Some((line, column)) = find_input_call(&series) {
+            return Err(Diagnostic::new(
+                "input.* declarations must be assigned at the top level",
+                line,
+                column,
+            ));
+        }
+        self.count_drawing(token.line, token.column)?;
+        Ok(Stmt::BgColor {
+            series,
+            color,
+            offset,
+            line: token.line,
+        })
+    }
+
     fn count_drawing(&mut self, line: usize, column: usize) -> Result<()> {
         self.plots += 1;
         if self.plots > MAX_SCRIPT_PLOTS {
             return Err(Diagnostic::new(
                 format!(
-                    "at most {MAX_SCRIPT_PLOTS} plot(), plotshape(), hline(), or fill() calls are supported"
+                    "at most {MAX_SCRIPT_PLOTS} plot(), plotshape(), hline(), fill(), or bgcolor() calls are supported"
                 ),
                 line,
                 column,

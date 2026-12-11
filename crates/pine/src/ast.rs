@@ -63,6 +63,12 @@ pub enum Stmt {
         color: PlotColor,
         line: usize,
     },
+    BgColor {
+        series: Expr,
+        color: PlotColor,
+        offset: i32,
+        line: usize,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]

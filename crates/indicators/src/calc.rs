@@ -25,6 +25,10 @@ pub enum LineRole {
     Shape(u8),
     /// A horizontal level produced by a script's hline() call, numbered from zero.
     Level(u8),
+    /// A translucent band from a script's bgcolor() call, drawn behind the
+    /// other drawings. Its values are the band's lower edge; a missing value
+    /// leaves the bar unshaded.
+    Background,
 }
 
 /// A named color available to script plots and markers.

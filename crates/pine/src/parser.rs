@@ -19,7 +19,6 @@ const UNSUPPORTED: &[&str] = &[
     "var",
     "strategy",
     "security",
-    "plotchar",
     "alert",
     "alertcondition",
     "input",
@@ -54,6 +53,7 @@ pub fn parse(tokens: Vec<Token>) -> Result<Script> {
         inputs: 0,
         indicator_seen: false,
         shape_line: None,
+        bg_line: None,
         assigned: BTreeSet::new(),
     }
     .script()
@@ -67,6 +67,7 @@ struct Parser {
     inputs: usize,
     indicator_seen: bool,
     shape_line: Option<(usize, usize)>,
+    bg_line: Option<(usize, usize)>,
     assigned: BTreeSet<String>,
 }
 
@@ -95,7 +96,14 @@ impl Parser {
         }
         if self.plots == 0 {
             return Err(self.error_here(
-                "script must contain at least one plot(), plotshape(), hline(), or fill()",
+                "script must contain at least one plot(), plotshape(), hline(), fill(), or bgcolor()",
+            ));
+        }
+        if let (Some((line, column)), false) = (self.bg_line, meta.overlay) {
+            return Err(Diagnostic::new(
+                "bgcolor() is only supported when overlay=true",
+                line,
+                column,
             ));
         }
         if let Some((line, column)) = self.shape_line {
@@ -135,6 +143,16 @@ impl Parser {
             if name == "fill" && matches!(self.peek_kind(1), TokenKind::LParen) {
                 return self.fill_statement().map(Some);
             }
+            if name == "bgcolor" && matches!(self.peek_kind(1), TokenKind::LParen) {
+                return self.bgcolor_statement().map(Some);
+            }
+            if name == "plotchar" && matches!(self.peek_kind(1), TokenKind::LParen) {
+                return Err(Diagnostic::new(
+                    "'plotchar' is not supported in this subset; use plotshape() for markers",
+                    token.line,
+                    token.column,
+                ));
+            }
             if matches!(self.peek_kind(1), TokenKind::Colon) {
                 return Err(Diagnostic::new(
                     "reassignment ':=' is not supported in this subset",
@@ -146,7 +164,7 @@ impl Parser {
 
         let TokenKind::Ident(name) = token.kind else {
             return Err(Diagnostic::new(
-                "expected an assignment, indicator(), plot(), plotshape(), hline(), or fill()",
+                "expected an assignment, indicator(), plot(), plotshape(), hline(), fill(), or bgcolor()",
                 token.line,
                 token.column,
             ));

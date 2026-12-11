@@ -177,6 +177,32 @@ fn rsi_value(gain: f64, loss: f64) -> f64 {
     }
 }
 
+/// True range for every bar: high - low, extended by the previous close.
+/// The first bar has no previous close, so it is `na`.
+pub(crate) fn true_range(bars: &[Bar]) -> Series {
+    let mut output = Vec::with_capacity(bars.len());
+    let mut previous_close: Option<f64> = None;
+    for bar in bars {
+        let (Some(high), Some(low), Some(close)) =
+            (decimal(bar.high), decimal(bar.low), decimal(bar.close))
+        else {
+            output.push(None);
+            continue;
+        };
+        match previous_close {
+            None => output.push(None),
+            Some(prior) => {
+                let value = (high - low)
+                    .max((high - prior).abs())
+                    .max((low - prior).abs());
+                output.push(finite(Some(value)));
+            }
+        }
+        previous_close = Some(close);
+    }
+    output
+}
+
 pub(crate) fn atr(bars: &[Bar], period: usize) -> Series {
     let period = period.max(1);
     let mut output = Vec::with_capacity(bars.len());
