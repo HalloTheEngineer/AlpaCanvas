@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.39.1 — 2026-12-11
+
+### Changed
+
+- Internal code cleanup only. No behavior or settings change.
+
+### Improved
+
+- Split the watchlist row builder into `watchlist_row.rs` and the
+  `watchlist.delete_symbol` key handling into a helper, taking
+  `watchlist.rs` from 800 to 680 lines.
+- Moved the portfolio, equity-history, and benchmark update handlers into
+  `updates_equity.rs`, taking `updates.rs` from 793 to 683 lines.
+- Moved the watchlist quote flush and the one-second account tick out of
+  `build()` into `timers.rs`, taking `mod.rs` from 800 to 778 lines.
+
 ## 0.39.0 — 2026-12-11
 
 ### Added

@@ -29,6 +29,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.39.1" date="2026-12-11">
+      <description>
+        <p>Internal module split for watchlist rows, equity updates, and background timers. No behavior change.</p>
+      </description>
+    </release>
     <release version="0.39.0" date="2026-12-11">
       <description>
         <p>Add up to three bindings per action with a chip-based editor, explicit positions/orders and watchlist pane toggles, and remappable watchlist-row deletion.</p>

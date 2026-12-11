@@ -1,0 +1,150 @@
+//! Portfolio and equity-history update handlers.
+
+use super::*;
+
+pub(crate) fn equity_loading(ui: &Ui, shared: &Rc<RefCell<AppState>>, range: EquityRange) {
+    let mut state = shared.borrow_mut();
+    if state.equity_range != range {
+        return;
+    }
+    state.equity_loading = true;
+    state.equity_error = None;
+    let equity_view = state.view == ui_state::ChartView::Equity;
+    let status = format!("Loading equity {}…", range.description());
+    if equity_view {
+        state.status = status.clone();
+    }
+    drop(state);
+    if equity_view {
+        ui.status.set_text(&status);
+    }
+    ui.equity_chart.queue_draw();
+    ui.performance.populate(&shared.borrow());
+}
+
+pub(crate) fn equity(
+    ui: &Ui,
+    shared: &Rc<RefCell<AppState>>,
+    range: EquityRange,
+    history: PortfolioHistory,
+    cached: bool,
+) {
+    let mut state = shared.borrow_mut();
+    if state.equity_range != range
+        || history.reporting != equity_reporting(state.equity_extended_hours)
+    {
+        return;
+    }
+    let count = history.points.len();
+    let adjust = state.equity_adjust_cashflows;
+    let extended_hours = history.reporting == IntradayReporting::ExtendedHours;
+    let summary = history.summary(adjust);
+    let updated = summary.latest_time;
+    let high = summary
+        .high
+        .map(|value| alpa_chart::money(alpa_chart::to_f64(value)));
+    let low = summary
+        .low
+        .map(|value| alpa_chart::money(alpa_chart::to_f64(value)));
+    state.equity = Some(history);
+    state.equity_loading = false;
+    state.equity_error = None;
+    let equity_view = state.view == ui_state::ChartView::Equity;
+    let status = match updated {
+        Some(time) => {
+            let suffix = if cached { " · cached" } else { "" };
+            let adjusted = if adjust { " · cashflow adjusted" } else { "" };
+            let hours = if extended_hours { " · ext hours" } else { "" };
+            let range = match (high, low) {
+                (Some(high), Some(low)) => format!(" · H {high} · L {low}"),
+                _ => String::new(),
+            };
+            format!(
+                "{count} points{suffix}{adjusted}{hours}{range} · updated {} ET",
+                alpa_chart::et_hms(time)
+            )
+        }
+        None => format!("{count} points · no history"),
+    };
+    if equity_view {
+        state.status = status.clone();
+    }
+    drop(state);
+    if equity_view {
+        ui.status.set_text(&status);
+    }
+    ui.equity_chart.queue_draw();
+    ui.performance.populate(&shared.borrow());
+}
+
+pub(crate) fn equity_error(
+    ui: &Ui,
+    shared: &Rc<RefCell<AppState>>,
+    range: EquityRange,
+    message: String,
+) {
+    let mut state = shared.borrow_mut();
+    if state.equity_range != range {
+        return;
+    }
+    state.equity_loading = false;
+    state.benchmark_loading = false;
+    state.equity_error = Some(message.clone());
+    let equity_view = state.view == ui_state::ChartView::Equity;
+    if equity_view {
+        state.status = message.clone();
+    }
+    drop(state);
+    if equity_view {
+        ui.status.set_text(&message);
+    }
+    ui.equity_chart.queue_draw();
+    ui.performance.populate(&shared.borrow());
+}
+
+pub(crate) fn benchmark_loading(ui: &Ui, shared: &Rc<RefCell<AppState>>, range: EquityRange) {
+    let mut state = shared.borrow_mut();
+    if state.equity_range != range || !state.equity_benchmark {
+        return;
+    }
+    state.benchmark_loading = true;
+    state.benchmark_error = None;
+    drop(state);
+    ui.equity_chart.queue_draw();
+    ui.performance.populate(&shared.borrow());
+}
+
+pub(crate) fn benchmark(
+    ui: &Ui,
+    shared: &Rc<RefCell<AppState>>,
+    range: EquityRange,
+    series: BenchmarkSeries,
+) {
+    let mut state = shared.borrow_mut();
+    if state.equity_range != range || !state.equity_benchmark {
+        return;
+    }
+    state.benchmark = Some(series);
+    state.benchmark_loading = false;
+    state.benchmark_error = None;
+    drop(state);
+    ui.equity_chart.queue_draw();
+    ui.performance.populate(&shared.borrow());
+}
+
+pub(crate) fn benchmark_error(
+    ui: &Ui,
+    shared: &Rc<RefCell<AppState>>,
+    range: EquityRange,
+    message: String,
+) {
+    let mut state = shared.borrow_mut();
+    if state.equity_range != range || !state.equity_benchmark {
+        return;
+    }
+    state.benchmark_loading = false;
+    state.benchmark_error = Some(message);
+    drop(state);
+    ui.equity_chart.queue_draw();
+    ui.performance.populate(&shared.borrow());
+}

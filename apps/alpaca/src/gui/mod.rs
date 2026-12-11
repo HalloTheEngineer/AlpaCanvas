@@ -45,11 +45,14 @@ mod tests;
 mod theme;
 mod theme_editor;
 mod theme_settings;
+mod timers;
 mod topbar;
 mod updates;
+mod updates_equity;
 mod watch_panel;
 mod watchlist;
 mod watchlist_dialogs;
+mod watchlist_row;
 mod watchlist_rows;
 mod widgets;
 use self::alerts::AlertStore;
@@ -72,6 +75,7 @@ use self::state as ui_state;
 use self::table_tab::*;
 use self::tables::*;
 use self::theme::app_icon_name;
+use self::timers::{start_tick_timer, start_watch_flush, TickWidgets};
 use self::topbar::Topbar;
 use self::updates::*;
 use self::watch_panel::WatchPanelParts;
@@ -563,39 +567,15 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         }
     });
 
-    {
-        let state = state.clone();
-        let rows = rows.clone();
-        glib::timeout_add_local(std::time::Duration::from_millis(150), move || {
-            flush_watch_quotes(&state, &rows);
-            glib::ControlFlow::Continue
-        });
-    }
-
-    {
-        let state = state.clone();
-        let list = positions_list_timer;
-        let chart = positions_chart_timer;
-        let connection = connection_timer;
-        glib::timeout_add_seconds_local(1, move || {
-            if refresh_position_prices(&state) {
-                let positions = state.borrow().positions.clone();
-                update_positions_list(&list, &positions);
-                chart.queue_draw();
-            }
-            let (status, refresh_secs, account_secs, market) = {
-                let state = state.borrow();
-                (
-                    connection_status(&state),
-                    state.refresh_secs,
-                    state.account_refresh_secs,
-                    Market::from_symbol(&state.selected),
-                )
-            };
-            set_connection(&connection, &status, refresh_secs, account_secs, market);
-            glib::ControlFlow::Continue
-        });
-    }
+    start_watch_flush(&state, &rows);
+    start_tick_timer(
+        &state,
+        &TickWidgets {
+            positions_list: positions_list_timer,
+            chart: positions_chart_timer,
+            connection: connection_timer,
+        },
+    );
 
     {
         let window_for_keys = window.clone();

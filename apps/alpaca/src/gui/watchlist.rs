@@ -1,141 +1,8 @@
 //! watchlist.
 
 use super::watchlist_dialogs::{confirm_delete_watchlist, prompt_watchlist_name};
+use super::watchlist_row::{add_watch_row, watchlist_color};
 use super::*;
-use crate::gui::theme;
-
-pub(crate) fn watchlist_color(id: u64) -> String {
-    theme::series_hex(id as usize)
-}
-
-pub(crate) fn add_watch_row(
-    list: &ListBox,
-    list_id: u64,
-    symbol: &str,
-    on_remove: &RemoveWatch,
-    on_move: &MoveWatch,
-) -> WatchRow {
-    let row = ListBoxRow::new();
-    row.set_widget_name(symbol);
-    row.add_css_class("watch-row");
-
-    let grid = gtk4::Grid::new();
-    grid.set_column_spacing(8);
-    grid.set_row_spacing(1);
-    grid.set_hexpand(true);
-    grid.set_margin_top(6);
-    grid.set_margin_bottom(6);
-    grid.set_margin_start(10);
-    grid.set_margin_end(8);
-
-    let logo = logos::widget(symbol, 22);
-    logo.set_valign(gtk4::Align::Center);
-
-    let symbol_label = Label::new(Some(symbol));
-    symbol_label.set_xalign(0.0);
-    symbol_label.set_valign(gtk4::Align::Center);
-    symbol_label.add_css_class("watch-symbol");
-    symbol_label.set_ellipsize(pango::EllipsizeMode::End);
-    symbol_label.set_max_width_chars(8);
-
-    let price = Label::new(Some("—"));
-    price.set_xalign(1.0);
-    price.set_hexpand(true);
-    price.add_css_class("watch-price");
-    price.set_ellipsize(pango::EllipsizeMode::End);
-    price.set_max_width_chars(10);
-
-    let change = Label::new(None);
-    change.set_xalign(1.0);
-    change.add_css_class("watch-change");
-    change.set_ellipsize(pango::EllipsizeMode::End);
-    change.set_max_width_chars(18);
-
-    grid.attach(&logo, 0, 0, 1, 2);
-    grid.attach(&symbol_label, 1, 0, 1, 2);
-    grid.attach(&price, 2, 0, 1, 1);
-    grid.attach(&change, 2, 1, 1, 1);
-
-    row.set_child(Some(&grid));
-    list.append(&row);
-
-    {
-        let popover = gtk4::Popover::new();
-        popover.set_parent(&row);
-        popover.add_css_class("context-menu");
-        let content = gtk4::Box::new(Orientation::Vertical, 2);
-        content.set_margin_top(6);
-        content.set_margin_bottom(6);
-        content.set_margin_start(6);
-        content.set_margin_end(6);
-        let remove = Button::with_label(&format!("Remove {symbol}"));
-        remove.add_css_class("flat");
-        remove.set_halign(gtk4::Align::Fill);
-        let on_remove = on_remove.clone();
-        let symbol_owned = symbol.to_string();
-        let popover_for_click = popover.clone();
-        remove.connect_clicked(move |_| {
-            popover_for_click.popdown();
-            on_remove(list_id, &symbol_owned);
-        });
-        content.append(&remove);
-        popover.set_child(Some(&content));
-
-        let gesture = gtk4::GestureClick::new();
-        gesture.set_button(3);
-        let popover_for_menu = popover.clone();
-        gesture.connect_pressed(move |gesture, _, x, y| {
-            if gesture.current_button() == 3 {
-                popover_for_menu
-                    .set_pointing_to(Some(&gtk4::gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
-                popover_for_menu.popup();
-            }
-        });
-        row.add_controller(gesture);
-    }
-
-    {
-        let source = gtk4::DragSource::new();
-        source.set_actions(gtk4::gdk::DragAction::MOVE);
-        let drag_symbol = symbol.to_string();
-        source.connect_prepare(move |_, _, _| {
-            Some(gtk4::gdk::ContentProvider::for_value(
-                &drag_symbol.to_value(),
-            ))
-        });
-        row.add_controller(source);
-
-        let target = gtk4::DropTarget::new(String::static_type(), gtk4::gdk::DragAction::MOVE);
-        let target_symbol = symbol.to_string();
-        let on_move = on_move.clone();
-        let row_for_enter = row.clone();
-        target.connect_enter(move |_, _, _| {
-            row_for_enter.add_css_class("drop-target");
-            gtk4::gdk::DragAction::MOVE
-        });
-        let row_for_leave = row.clone();
-        target.connect_leave(move |_| {
-            row_for_leave.remove_css_class("drop-target");
-        });
-        target.connect_drop(move |_, value, _, _| {
-            if let Ok(source) = value.get::<String>() {
-                if source != target_symbol {
-                    on_move(list_id, &source, &target_symbol);
-                    return true;
-                }
-            }
-            false
-        });
-        row.add_controller(target);
-    }
-
-    WatchRow {
-        row,
-        symbol: symbol.to_string(),
-        price,
-        change,
-    }
-}
 
 #[derive(Clone)]
 pub(crate) struct WatchCtx {
@@ -365,35 +232,48 @@ impl WatchCtx {
             let id = list.id;
             let keys = gtk4::EventControllerKey::new();
             keys.connect_key_pressed(move |_, key, _, modifiers| {
-                let text_focus = keybinds::text_focus(&ctx.window);
-                let bound = !text_focus
-                    && ctx.state.borrow().keybinds.matches(
-                        keybinds::Action::WatchlistDeleteSymbol,
-                        key,
-                        modifiers,
-                    );
-                if bound {
-                    if ctx.state.borrow().selected_drawing.is_some() {
-                        tracing::debug!("watchlist delete deferred to drawing");
-                        return glib::Propagation::Proceed;
-                    }
-                    let selected = ctx
-                        .watches
-                        .borrow()
-                        .get(&id)
-                        .and_then(|ui| ui.list_box.selected_row());
-                    if let Some(row) = selected {
-                        let symbol = row.widget_name().to_string();
-                        if !symbol.is_empty() {
-                            ctx.remove(id, &symbol);
-                        }
-                        return glib::Propagation::Stop;
-                    }
-                }
-                glib::Propagation::Proceed
+                ctx.row_delete(id, key, modifiers)
             });
             list_box.add_controller(keys);
         }
+    }
+}
+
+impl WatchCtx {
+    /// Remapped delete for the selected row. Returns `Stop` when the row was
+    /// removed, and `Proceed` when another handler should see the key.
+    fn row_delete(
+        &self,
+        id: u64,
+        key: gtk4::gdk::Key,
+        modifiers: gtk4::gdk::ModifierType,
+    ) -> glib::Propagation {
+        let text_focus = keybinds::text_focus(&self.window);
+        let bound = !text_focus
+            && self.state.borrow().keybinds.matches(
+                keybinds::Action::WatchlistDeleteSymbol,
+                key,
+                modifiers,
+            );
+        if bound {
+            if self.state.borrow().selected_drawing.is_some() {
+                tracing::debug!("watchlist delete deferred to drawing");
+                return glib::Propagation::Proceed;
+            }
+            let selected = self
+                .watches
+                .borrow()
+                .get(&id)
+                .and_then(|ui| ui.list_box.selected_row());
+            if let Some(row) = selected {
+                let symbol = row.widget_name().to_string();
+                if !symbol.is_empty() {
+                    self.remove(id, &symbol);
+                }
+                return glib::Propagation::Stop;
+            }
+        }
+        glib::Propagation::Proceed
     }
 
     pub(crate) fn toggle_list(&self, id: u64) {
