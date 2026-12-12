@@ -33,6 +33,12 @@ fn parses_field_and_operation_aliases() {
     );
     assert_eq!(ScreenField::parse("1m return"), Some(ScreenField::Return1M));
     assert_eq!(ScreenField::parse("Perf.3M"), Some(ScreenField::Return3M));
+    assert_eq!(ScreenField::parse("6m return"), Some(ScreenField::Return6M));
+    assert_eq!(ScreenField::parse("Perf.1Y"), Some(ScreenField::Return1Y));
+    assert_eq!(ScreenField::parse("excess_1y"), Some(ScreenField::Excess1Y));
+    assert_eq!(ScreenField::parse("1m vs spy"), Some(ScreenField::Excess1M));
+    assert_eq!(ScreenField::parse("3m-vs-spy"), Some(ScreenField::Excess3M));
+    assert_eq!(ScreenField::parse("alpha_6m"), Some(ScreenField::Excess6M));
     assert_eq!(ScreenField::parse("nope"), None);
     assert_eq!(FilterOp::parse(">"), Some(FilterOp::Greater));
     assert_eq!(FilterOp::parse("below"), Some(FilterOp::Less));
@@ -117,6 +123,39 @@ fn normalizes_bounds_and_drops_bad_filters() {
     assert_eq!(query.limit, MAX_SCREEN_LIMIT);
     assert_eq!(query.offset, MAX_SCREEN_OFFSET);
     assert!(query.validate().is_ok());
+}
+
+#[test]
+fn all_fields_are_unique_and_the_new_windows_stay_local() {
+    let mut seen = Vec::new();
+    for field in ScreenField::ALL {
+        assert!(!seen.contains(&field), "{field:?} is listed twice");
+        seen.push(field);
+    }
+    assert_eq!(ScreenField::ALL.len(), 33);
+    for field in [
+        ScreenField::Return6M,
+        ScreenField::Return1Y,
+        ScreenField::Excess1M,
+        ScreenField::Excess3M,
+        ScreenField::Excess6M,
+        ScreenField::Excess1Y,
+    ] {
+        assert!(field.is_local_only(), "{field:?} should be local-only");
+        assert!(field.is_numeric());
+    }
+    let query = ScreenQuery {
+        sort: ScreenSort {
+            field: ScreenField::Excess1Y,
+            descending: true,
+        },
+        ..ScreenQuery::default()
+    };
+    assert!(query.validate_for(ScreenProvider::Local).is_ok());
+    assert!(query
+        .validate_for(ScreenProvider::TradingView)
+        .unwrap_err()
+        .contains("only available in the local screener"));
 }
 
 #[test]

@@ -29,6 +29,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.43.0" date="2026-12-12">
+      <description>
+        <p>Adds 6-month and 1-year trailing returns to local screener scans, plus returns relative to SPY for the 1M, 3M, 6M, and 1Y windows, with matching columns, filters, and sorts.</p>
+      </description>
+    </release>
     <release version="0.42.1" date="2026-12-12">
       <description>
         <p>Fixes local screener coverage: batched Alpaca bar requests are now paginated, so a scan covers the whole universe instead of a few symbols. Local scans with fundamentals enabled also show market cap, P/E, and sector columns.</p>

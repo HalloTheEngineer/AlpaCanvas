@@ -48,12 +48,18 @@ pub(crate) const TRENDS: [&str; 7] = [
     "MACD crossed up",
 ];
 
-pub(crate) const SORT_FIELDS: [(ScreenField, &str); 20] = [
+pub(crate) const SORT_FIELDS: [(ScreenField, &str); 26] = [
     (ScreenField::MarketCap, "Market cap"),
     (ScreenField::Price, "Price"),
     (ScreenField::Change, "Change %"),
     (ScreenField::Return1M, "1M return"),
     (ScreenField::Return3M, "3M return"),
+    (ScreenField::Return6M, "6M return"),
+    (ScreenField::Return1Y, "1Y return"),
+    (ScreenField::Excess1M, "1M vs SPY"),
+    (ScreenField::Excess3M, "3M vs SPY"),
+    (ScreenField::Excess6M, "6M vs SPY"),
+    (ScreenField::Excess1Y, "1Y vs SPY"),
     (ScreenField::Volume, "Volume"),
     (ScreenField::Rsi, "RSI"),
     (ScreenField::Sma50, "SMA 50"),
@@ -127,6 +133,9 @@ pub(crate) fn header_cells(provider: ScreenProvider, fundamentals: bool) -> Vec<
                 Cell::new("OFF LO", 58, true),
                 Cell::new("1M%", 56, true),
                 Cell::new("3M%", 56, true),
+                Cell::new("6M%", 56, true),
+                Cell::new("1Y%", 56, true),
+                Cell::new("1Y/SPY", 64, true),
             ]);
             if fundamentals {
                 cells.push(Cell::new("SECTOR", 130, false));
@@ -217,6 +226,9 @@ pub(crate) fn row_cells(
                 Cell::new(above_low, 58, true),
                 performance(row.return_1m),
                 performance(row.return_3m),
+                performance(row.return_6m),
+                performance(row.return_1y),
+                performance(row.excess_1y),
             ]);
             if fundamentals {
                 cells.push(Cell::new(

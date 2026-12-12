@@ -48,7 +48,9 @@ pub(crate) fn open(
         window.present();
         return;
     }
-    let frame = chrome::dialog(parent, "Stock screener", 1060, 720, true, true, true);
+    // The local table has up to 20 columns, so give it more room than the
+    // other dialogs; it still scrolls horizontally on narrow screens.
+    let frame = chrome::dialog(parent, "Stock screener", 1380, 780, true, true, true);
     let dialog = frame.window.clone();
     OPEN.with(|slot| *slot.borrow_mut() = Some(dialog.clone().upcast::<gtk4::Window>()));
 

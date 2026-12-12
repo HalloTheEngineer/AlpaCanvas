@@ -82,7 +82,8 @@ Local:
 
 - `price_vs_sma50`, `price_vs_sma200`, `macd_histogram`
 - `off_high`, `off_low`, `sma50_vs_sma200`, `macd_cross_up`
-- `return_1m`, `return_3m`
+- `return_1m`, `return_3m`, `return_6m`, `return_1y`
+- `excess_1m`, `excess_3m`, `excess_6m`, `excess_1y` (versus SPY)
 
 TradingView rejects derived fields with
 `Price vs SMA 50 is only available in the local screener`. Local rejects
@@ -94,15 +95,16 @@ of silently ignoring them. Recommendation stays TradingView-only in every case.
 The table shows symbol, name, price, change percent, volume, and relative
 volume for both providers. TradingView adds market cap, P/E, RSI, percent off
 the 52-week high, and sector. Local adds RSI, SMA50, SMA200, MACD, percent off
-the 52-week high and low, and 1M and 3M returns. It leaves fundamentals blank
-unless the opt-in fundamentals source is enabled. With it enabled, Local also
-adds **MKT CAP**, **P/E**, and **SECTOR** columns so the values it filters and
-sorts by are visible.
+the 52-week high and low, and 1M, 3M, 6M, and 1Y returns. It leaves
+fundamentals blank unless the opt-in fundamentals source is enabled. With it
+enabled, Local also adds **MKT CAP**, **P/E**, and **SECTOR** columns so the
+values it filters and sorts by are visible.
 
 Sort by market cap, price, change, volume, RSI, SMA50, SMA200, MACD, relative
-volume, P/E, dividend yield, or symbol. Local adds 1M and 3M return plus the
-derived trend and 52-week fields. Paging is 100 rows at a time; the total match
-count is shown next to the page controls.
+volume, P/E, dividend yield, or symbol. Local adds 1M, 3M, 6M, and 1Y returns,
+the four benchmark-relative windows, and the derived trend and 52-week fields.
+Paging is 100 rows at a time; the total match count is shown next to the page
+controls.
 
 Technical values:
 
@@ -112,8 +114,11 @@ Technical values:
   high; a blank value means the provider has no 52-week range.
 - **OFF LO** is the percentage above the 52-week low. `12.0%` means the price
   is 12% above the low.
-- **1M% / 3M%** are trailing price returns over 21 and 63 trading sessions.
-  They need 22 or 64 daily bars, so a short history shows a blank.
+- **1M% / 3M% / 6M% / 1Y%** are trailing price returns over 21, 63, 126, and
+  252 trading sessions. They need one extra bar beyond the window, so a short
+  history shows a blank; 1Y% needs a full year of daily bars.
+- **1Y/SPY** is the 1-year return minus **SPY**'s return over the same window,
+  in percentage points. NaN
 - **MACD** is the MACD(12,26,9) line. The **Trend** filter uses the histogram
   (MACD minus signal); **MACD crossed up** needs a positive histogram after a
   non-positive one.
@@ -149,9 +154,14 @@ Alpaca snapshots; volume comes from the most-actives list with the latest daily
 bar as a fallback.
 
 Indicators warm up from the daily history: RSI(14), SMA50, SMA200,
-MACD(12,26,9), 10-day average volume, the 52-week high and low, and 1M/3M
+MACD(12,26,9), 10-day average volume, the 52-week high and low, and 1M/3M/6M/1Y
 trailing returns. A symbol with no usable daily bars is skipped; a short
 history keeps the row with the indicator fields blank.
+
+Excess returns compare each window against **SPY**. SPY is fetched alongside
+the universe even when it is not one of the tracked symbols, so a scan makes
+one extra bars request. If SPY's bars are missing or too short, the excess
+columns stay blank instead of showing a misleading number.
 
 If the most-actives or movers request fails, the scan continues with the
 tracked symbols and reports the failure as a warning.
@@ -195,6 +205,8 @@ alpa screen --provider local --min-price 10 --sort volume
 alpa screen --provider local --symbols AAPL,MSFT --filter rsi:lt:40
 alpa screen --provider local --filter price_vs_sma50:gt:0 --sort relative_volume
 alpa screen --provider local --filter price_vs_sma200:gt:0 --filter macd_histogram:gt:0
+alpa screen --provider local --sort return_1y --order desc
+alpa screen --provider local --filter excess_1y:gt:0 --sort excess_6m
 alpa screen --provider local --feed sip --limit 20 --json
 
 # Opt in to fundamentals for a local scan

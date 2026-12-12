@@ -10,8 +10,8 @@
 mod evaluate;
 
 pub use evaluate::{
-    apply_query, build_universe, chartable_symbol, clean_symbols, merge_fundamentals, metrics,
-    MAX_LOCAL_UNIVERSE,
+    apply_excess_returns, apply_query, build_universe, chartable_symbol, clean_symbols,
+    merge_fundamentals, metrics, WindowReturns, MAX_LOCAL_UNIVERSE,
 };
 
 use alpa_client::{AlpacaClient, AssetCache, BarsQuery, MostActiveBy};
@@ -21,6 +21,9 @@ use std::collections::HashMap;
 pub const MOST_ACTIVE_TOP: u32 = 100;
 pub const MOVER_TOP: u32 = 20;
 pub const BAR_LIMIT: u32 = 260;
+/// Benchmark for excess returns. Its bars are fetched alongside the universe
+/// but it never becomes a row of its own.
+pub const BENCHMARK_SYMBOL: &str = "SPY";
 const SNAPSHOT_CHUNK: usize = 90;
 const BAR_CHUNK: usize = 50;
 
@@ -88,7 +91,14 @@ pub async fn scan(
         ));
     }
 
-    let symbols = universe
+    let mut fetch_symbols = universe.clone();
+    if !fetch_symbols
+        .iter()
+        .any(|symbol| symbol == BENCHMARK_SYMBOL)
+    {
+        fetch_symbols.push(BENCHMARK_SYMBOL.to_string());
+    }
+    let symbols = fetch_symbols
         .iter()
         .map(|symbol| alpa_domain::Symbol::from(symbol.as_str()))
         .collect::<Vec<_>>();
@@ -122,6 +132,11 @@ pub async fn scan(
         }
     }
 
+    let benchmark = series
+        .get(BENCHMARK_SYMBOL)
+        .map(|bars| WindowReturns::from_bars(bars))
+        .unwrap_or_default();
+
     let names = asset_names();
     let active_volume = most_active
         .iter()
@@ -143,6 +158,7 @@ pub async fn scan(
                 row.name = name.clone();
             }
             merge_fundamentals(&mut row, fundamentals.get(symbol.as_str()));
+            apply_excess_returns(&mut row, &benchmark);
             rows.push(row);
         }
     }

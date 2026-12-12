@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.43.0 — 2026-12-12
+
+### Added
+
+- Local screener **6M%** and **1Y%** trailing returns, over 126 and 252
+  trading sessions, with `return_6m` and `return_1y` filters and sorts.
+- Benchmark-relative returns versus **SPY** for 1M, 3M, 6M, and 1Y
+  (`excess_1m`, `excess_3m`, `excess_6m`, `excess_1y`), shown as a
+  **1Y/SPY** column and available as filters and sorts. SPY is fetched
+  alongside the universe, so it does not need to be a tracked symbol.
+- Sort menu entries for 6M, 1Y, and each benchmark-relative window.
+
+### Improved
+
+- The screener dialog opens wider so the full local table is visible without
+  scrolling on a typical desktop.
+- `ScreenField` moved to its own module so the field list, labels, and
+  parsing have room to grow without hitting the file-size limit.
+
+### Notes
+
+- An excess window stays blank unless both the symbol and SPY have enough
+  history for it, rather than reporting a partial difference.
+- The new fields are local-only; TradingView rejects them, and the dialog
+  falls back to a supported sort when the provider changes.
+
 ## 0.42.1 — 2026-12-12
 
 ### Fixed

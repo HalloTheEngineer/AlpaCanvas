@@ -210,7 +210,13 @@ fn column(field: ScreenField) -> &'static str {
         | ScreenField::Sma50VsSma200
         | ScreenField::MacdCrossUp
         | ScreenField::Return1M
-        | ScreenField::Return3M => {
+        | ScreenField::Return3M
+        | ScreenField::Return6M
+        | ScreenField::Return1Y
+        | ScreenField::Excess1M
+        | ScreenField::Excess3M
+        | ScreenField::Excess6M
+        | ScreenField::Excess1Y => {
             debug_assert!(false, "local-only screener field reached TradingView");
             "close"
         }
