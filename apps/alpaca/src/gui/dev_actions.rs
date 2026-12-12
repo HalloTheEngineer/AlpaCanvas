@@ -100,19 +100,6 @@ pub(crate) fn install(
     simple_action(app, "dev-open-news", || {
         with_handles(|handles| news_ui::open(&handles.window, &handles.state, &handles.options));
     });
-    string_action(app, "dev-screener-fundamentals", |value| {
-        let source = match value.trim().to_ascii_lowercase().as_str() {
-            "tradingview" | "tv" | "on" => ui_state::FundamentalsSource::TradingView,
-            _ => ui_state::FundamentalsSource::None,
-        };
-        with_handles(|handles| {
-            handles.state.borrow_mut().local_fundamentals = source;
-            let options = handles.options.clone();
-            let state = handles.state.clone();
-            persist(&options, &state);
-            eprintln!("screener fundamentals: {}", source.as_str());
-        });
-    });
     simple_action(app, "dev-open-screener", || {
         with_handles(|handles| {
             SCREENER.with(|slot| {

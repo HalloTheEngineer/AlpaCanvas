@@ -6,6 +6,8 @@ AlpaCanvas has a read-only stock screener with two providers. **TradingView**
 technical indicators from daily bars. Both are read-only; AlpaCanvas only
 renders the result and can load any row on its own chart.
 
+![The local screener clamped to fit a 1366px screen](screener-narrow.png)
+
 ## Providers
 
 Choose a provider in the **Provider** row. TradingView is the default and needs

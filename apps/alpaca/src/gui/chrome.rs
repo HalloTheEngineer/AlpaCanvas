@@ -1,6 +1,7 @@
 //! Shared window chrome: borderless dialogs, custom titlebars, and resize edges.
 
 use gtk4::gdk::prelude::ToplevelExt;
+use gtk4::gio::prelude::ListModelExt;
 use gtk4::prelude::*;
 use gtk4::{
     pango, ApplicationWindow, Box as GtkBox, Button, Image, Label, Orientation, Window,
@@ -11,6 +12,50 @@ pub(super) fn borderless() -> bool {
     std::env::var("ALPA_NATIVE_DECORATIONS")
         .map(|value| value != "1")
         .unwrap_or(true)
+}
+
+/// Keep a dialog's default size inside the monitor that holds the parent.
+///
+/// A wide table such as the screener needs more room than a small laptop
+/// offers. Clamping the requested size keeps the window on-screen; the dialog
+/// stays resizable and its content scrolls.
+fn clamp_to_monitor(parent: &ApplicationWindow, width: i32, height: i32) -> (i32, i32) {
+    if width <= 0 && height <= 0 {
+        return (width, height);
+    }
+    let display = gtk4::prelude::WidgetExt::display(parent);
+    let monitor = parent
+        .surface()
+        .and_then(|surface| display.monitor_at_surface(&surface))
+        .or_else(|| {
+            display
+                .monitors()
+                .item(0)
+                .and_downcast::<gtk4::gdk::Monitor>()
+        });
+    let Some(monitor) = monitor else {
+        return (width, height);
+    };
+    let geometry = monitor.geometry();
+    clamp_size((geometry.width(), geometry.height()), width, height)
+}
+
+/// Clamp a requested size to an available area, leaving room for panels,
+/// window buttons, and a margin around the dialog.
+fn clamp_size(available: (i32, i32), width: i32, height: i32) -> (i32, i32) {
+    let max_width = (available.0 - 48).max(320);
+    let max_height = (available.1 - 72).max(240);
+    let width = if width > 0 {
+        width.min(max_width)
+    } else {
+        width
+    };
+    let height = if height > 0 {
+        height.min(max_height)
+    } else {
+        height
+    };
+    (width, height)
 }
 
 pub(super) fn window_control(label: &str, tooltip: &str) -> Button {
@@ -46,6 +91,7 @@ pub(super) fn dialog(
     modal: bool,
     destroy_with_parent: bool,
 ) -> DialogWindow {
+    let (width, height) = clamp_to_monitor(parent, width, height);
     let borderless = borderless();
     let mut builder = Window::builder()
         .transient_for(parent)
@@ -202,5 +248,26 @@ fn edge_cursor(edge: Option<gtk4::gdk::SurfaceEdge>) -> Option<&'static str> {
         Some(SurfaceEdge::North | SurfaceEdge::South) => Some("ns-resize"),
         Some(SurfaceEdge::West | SurfaceEdge::East) => Some("ew-resize"),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::clamp_size;
+
+    #[test]
+    fn wide_dialogs_shrink_to_a_small_screen() {
+        assert_eq!(clamp_size((1366, 768), 1380, 780), (1318, 696));
+    }
+
+    #[test]
+    fn wide_screens_keep_the_requested_size() {
+        assert_eq!(clamp_size((1920, 1080), 1380, 780), (1380, 780));
+    }
+
+    #[test]
+    fn zero_sizes_pass_through_and_tiny_areas_get_a_floor() {
+        assert_eq!(clamp_size((1366, 768), 540, 0), (540, 0));
+        assert_eq!(clamp_size((200, 200), 1380, 780), (320, 240));
     }
 }

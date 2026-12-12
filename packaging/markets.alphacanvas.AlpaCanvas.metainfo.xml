@@ -29,6 +29,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.44.1" date="2026-12-12">
+      <description>
+        <p>Dialog sizes are clamped to the monitor, so the wide screener fits a 1366px laptop screen and scrolls for any remaining columns.</p>
+      </description>
+    </release>
     <release version="0.44.0" date="2026-12-12">
       <description>
         <p>Local screener scans now reuse recent daily bars from the shared on-disk cache, so repeating a scan or tweaking a filter avoids refetching the universe and makes far fewer Alpaca requests.</p>

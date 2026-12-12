@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.44.1 — 2026-12-12
+
+### Fixed
+
+- Dialog default sizes are clamped to the monitor that holds the parent
+  window. The screener opened at 1380px in 0.43.0, which is wider than a
+  1366px laptop screen; it now shrinks to fit and keeps scrolling horizontally
+  for any column that does not fit. Other dialogs benefit from the same clamp.
+- Added a **Fits a narrow screen** screenshot to the docs.
+
+### Removed
+
+- The dev-only `dev-screener-fundamentals` action, which was only used to
+  capture screenshots.
+
 ## 0.44.0 — 2026-12-12
 
 ### Improved
