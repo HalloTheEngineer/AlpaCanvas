@@ -59,6 +59,7 @@ fn round_trips_watchlist_selection_and_timeframe() {
         &NewsPrefs::default(),
         &[],
         ScreenProvider::default(),
+        FundamentalsSource::default(),
     )
     .unwrap();
 
@@ -121,6 +122,7 @@ fn round_trips_multiple_named_watchlists() {
         &NewsPrefs::default(),
         &[],
         ScreenProvider::default(),
+        FundamentalsSource::default(),
     )
     .unwrap();
     let raw = std::fs::read_to_string(dir.path().join("ui.toml")).unwrap();
@@ -182,6 +184,7 @@ fn round_trips_custom_keybinds() {
         &NewsPrefs::default(),
         &[],
         ScreenProvider::default(),
+        FundamentalsSource::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -239,6 +242,7 @@ fn empty_and_duplicate_list_names_are_dropped() {
         &NewsPrefs::default(),
         &[],
         ScreenProvider::default(),
+        FundamentalsSource::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -286,6 +290,7 @@ fn invalid_and_duplicate_symbols_are_dropped() {
         &NewsPrefs::default(),
         &[],
         ScreenProvider::default(),
+        FundamentalsSource::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -320,6 +325,7 @@ fn legacy_crypto_dash_symbols_are_normalized() {
         &NewsPrefs::default(),
         &[],
         ScreenProvider::default(),
+        FundamentalsSource::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -358,6 +364,7 @@ fn selection_outside_watchlists_is_preserved() {
         &NewsPrefs::default(),
         &[],
         ScreenProvider::default(),
+        FundamentalsSource::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -392,6 +399,7 @@ fn invalid_selection_falls_back_to_first_symbol() {
         &NewsPrefs::default(),
         &[],
         ScreenProvider::default(),
+        FundamentalsSource::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -426,6 +434,7 @@ fn unsupported_timeframe_falls_back_to_default() {
         &NewsPrefs::default(),
         &[],
         ScreenProvider::default(),
+        FundamentalsSource::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -511,6 +520,7 @@ fn state_file_is_owner_only() {
         &NewsPrefs::default(),
         &[],
         ScreenProvider::default(),
+        FundamentalsSource::default(),
     )
     .unwrap();
     let mode = std::fs::metadata(dir.path().join("ui.toml"))
@@ -557,6 +567,7 @@ fn round_trips_indicator_configs_and_skips_invalid_entries() {
         &NewsPrefs::default(),
         &[],
         ScreenProvider::default(),
+        FundamentalsSource::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -622,6 +633,7 @@ fn round_trips_saved_screens() {
         &NewsPrefs::default(),
         std::slice::from_ref(&screen),
         ScreenProvider::default(),
+        FundamentalsSource::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -668,6 +680,7 @@ fn saved_screens_are_capped_and_deduplicated() {
         &NewsPrefs::default(),
         &screens,
         ScreenProvider::default(),
+        FundamentalsSource::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -679,4 +692,62 @@ fn saved_screens_are_capped_and_deduplicated() {
         .collect::<Vec<_>>();
     let unique = names.iter().collect::<std::collections::HashSet<_>>();
     assert_eq!(names.len(), unique.len());
+}
+
+#[test]
+fn local_fundamentals_default_to_off_and_round_trip() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = options(dir.path());
+    // A state file written before 0.42.0 has no key and stays off.
+    fs::write(dir.path().join("ui.toml"), "timeframe = \"1Day\"\n").unwrap();
+    let state = load(&options);
+    assert_eq!(state.local_fundamentals, FundamentalsSource::None);
+
+    save(
+        &options,
+        &[list("Main", &["SPY"])],
+        "SPY",
+        Timeframe::Day1,
+        Feed::Iex,
+        MarketDataSource::Alpaca,
+        30,
+        10,
+        60,
+        true,
+        true,
+        ChartView::Chart,
+        EquityRange::preset(PortfolioRange::Month),
+        false,
+        false,
+        100,
+        EquityViewPrefs::default(),
+        &Keybinds::default(),
+        "dark",
+        &[],
+        &NewsPrefs::default(),
+        &[],
+        ScreenProvider::default(),
+        FundamentalsSource::TradingView,
+    )
+    .unwrap();
+    let state = load(&options);
+    assert_eq!(state.local_fundamentals, FundamentalsSource::TradingView);
+    let raw = fs::read_to_string(dir.path().join("ui.toml")).unwrap();
+    assert!(
+        raw.contains("local_fundamentals = \"tradingview\""),
+        "{raw}"
+    );
+
+    assert_eq!(
+        FundamentalsSource::parse("nope"),
+        None,
+        "unknown values fall back to off on load"
+    );
+    // A malformed value never enables an unofficial network source.
+    fs::write(
+        dir.path().join("ui.toml"),
+        "local_fundamentals = \"bogus\"\n",
+    )
+    .unwrap();
+    assert_eq!(load(&options).local_fundamentals, FundamentalsSource::None);
 }

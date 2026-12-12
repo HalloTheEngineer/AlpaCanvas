@@ -263,6 +263,10 @@ enum Command {
         /// Market data feed for a local scan
         #[arg(long, default_value = "iex")]
         feed: String,
+        /// Fundamentals for a local scan: none (default) or tradingview.
+        /// TradingView data is unofficial and may be delayed.
+        #[arg(long, default_value = "none")]
+        fundamentals: String,
     },
 
     /// Check read-only access end to end
@@ -488,6 +492,7 @@ async fn run(cli: Cli) -> Result<(), Error> {
             provider,
             symbols,
             feed,
+            fundamentals,
         } => {
             commands::screen(
                 &options,
@@ -511,6 +516,7 @@ async fn run(cli: Cli) -> Result<(), Error> {
                     provider: &provider,
                     symbols: &symbols,
                     feed: &feed,
+                    fundamentals: &fundamentals,
                 },
                 &filters,
                 json,

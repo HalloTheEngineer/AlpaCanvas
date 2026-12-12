@@ -170,6 +170,36 @@ fn provider_capabilities_match_the_engines() {
         .validate_for(ScreenProvider::Local)
         .unwrap_err()
         .contains("not available in the local screener"));
+    assert!(fundamental
+        .validate_for_with(ScreenProvider::Local, false)
+        .is_err());
+    assert!(fundamental
+        .validate_for_with(ScreenProvider::Local, true)
+        .is_ok());
+    // TradingView ignores the local capability flag.
+    assert!(fundamental
+        .validate_for_with(ScreenProvider::TradingView, false)
+        .is_ok());
+
+    let recommendation = ScreenQuery {
+        filters: vec![filter(
+            ScreenField::Recommendation,
+            FilterOp::Greater,
+            ScreenValue::number(0.1),
+        )],
+        sort: ScreenSort {
+            field: ScreenField::Recommendation,
+            descending: true,
+        },
+        ..ScreenQuery::default()
+    };
+    assert!(recommendation
+        .validate_for_with(ScreenProvider::Local, true)
+        .unwrap_err()
+        .contains("not available in the local screener"));
+    assert!(recommendation
+        .validate_for(ScreenProvider::TradingView)
+        .is_ok());
 }
 
 #[test]

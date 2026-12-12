@@ -7,8 +7,8 @@
 
 use crate::error::{Result, TvError};
 use alpa_domain::{
-    FilterOp, ScreenField, ScreenFilter, ScreenProvider, ScreenQuery, ScreenResult, ScreenRow,
-    ScreenValue,
+    FilterOp, Fundamentals, FundamentalsMap, ScreenField, ScreenFilter, ScreenProvider,
+    ScreenQuery, ScreenResult, ScreenRow, ScreenValue,
 };
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
@@ -17,6 +17,21 @@ pub const SCANNER_URL: &str = "https://scanner.tradingview.com/america/scan";
 const SCAN_TIMEOUT: Duration = Duration::from_secs(20);
 const MAX_SCAN_BYTES: usize = 2 * 1024 * 1024;
 const EXCHANGES: [&str; 3] = ["NASDAQ", "NYSE", "AMEX"];
+
+/// Symbols per fundamentals request. The scanner rejects very long symbol
+/// lists, so the join runs in bounded chunks.
+pub const FUNDAMENTALS_CHUNK: usize = 100;
+/// Most symbols one fundamentals join will ask about.
+pub const FUNDAMENTALS_MAX_SYMBOLS: usize = 150;
+
+/// Fundamental columns for the local screener join, in response order.
+const FUNDAMENTALS_COLUMNS: [&str; 5] = [
+    "description",
+    "market_cap_basic",
+    "price_earnings_ttm",
+    "dividend_yield_recent",
+    "sector",
+];
 
 /// Scanner columns, in the same order as the response data array.
 const COLUMNS: [&str; 18] = [
@@ -201,6 +216,143 @@ fn column(field: ScreenField) -> &'static str {
         }
         ScreenField::Recommendation => "Recommend.All",
     }
+}
+
+/// Look up fundamentals for locally computed screener rows.
+///
+/// Only the requested symbols are returned, keyed by plain symbol. Symbols
+/// the scanner does not know are simply absent from the map, and a symbol
+/// list larger than [`FUNDAMENTALS_MAX_SYMBOLS`] is truncated.
+pub async fn fundamentals_for(symbols: &[String]) -> Result<FundamentalsMap> {
+    fundamentals_for_url(SCANNER_URL, symbols).await
+}
+
+/// Fundamentals join against an explicit URL. Used by tests.
+pub async fn fundamentals_for_url(url: &str, symbols: &[String]) -> Result<FundamentalsMap> {
+    let mut wanted = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for symbol in symbols {
+        let symbol = symbol.trim().to_ascii_uppercase();
+        if symbol.is_empty()
+            || !symbol.chars().all(|character| {
+                character.is_ascii_alphanumeric() || matches!(character, '.' | '-')
+            })
+            || !seen.insert(symbol.clone())
+        {
+            continue;
+        }
+        wanted.push(symbol);
+        if wanted.len() >= FUNDAMENTALS_MAX_SYMBOLS {
+            break;
+        }
+    }
+    let mut map = FundamentalsMap::new();
+    if wanted.is_empty() {
+        return Ok(map);
+    }
+    let client = reqwest::Client::builder()
+        .user_agent(crate::auth::USER_AGENT)
+        .timeout(SCAN_TIMEOUT)
+        .build()?;
+    for chunk in wanted.chunks(FUNDAMENTALS_CHUNK) {
+        let request = client
+            .post(url)
+            .header(reqwest::header::ORIGIN, "https://www.tradingview.com")
+            .header(
+                reqwest::header::REFERER,
+                "https://www.tradingview.com/screener/",
+            )
+            .header(reqwest::header::ACCEPT, "application/json")
+            .json(&fundamentals_request(chunk))
+            .build()?;
+        let response = client.execute(request).await?;
+        let status = response.status();
+        let declared = response.content_length().unwrap_or(0) as usize;
+        if declared > MAX_SCAN_BYTES {
+            return Err(TvError::Protocol(
+                "scanner response is too large".to_string(),
+            ));
+        }
+        let bytes = response.bytes().await?;
+        if bytes.len() > MAX_SCAN_BYTES {
+            return Err(TvError::Protocol(
+                "scanner response is too large".to_string(),
+            ));
+        }
+        if !status.is_success() {
+            return Err(TvError::Protocol(format!(
+                "scanner HTTP {}: {}",
+                status.as_u16(),
+                String::from_utf8_lossy(&bytes)
+                    .chars()
+                    .take(160)
+                    .collect::<String>()
+            )));
+        }
+        let value: Value = serde_json::from_slice(&bytes)?;
+        map.extend(parse_fundamentals(&value));
+    }
+    Ok(map)
+}
+
+/// Build the scanner request for a fundamentals join. Exposed for tests.
+pub fn fundamentals_request(symbols: &[String]) -> Value {
+    json!({
+        "filter": [
+            {
+                "left": "name",
+                "operation": "in_range",
+                "right": symbols,
+            },
+            {
+                "left": "exchange",
+                "operation": "in_range",
+                "right": EXCHANGES,
+            },
+        ],
+        "options": { "lang": "en" },
+        "markets": ["america"],
+        "columns": FUNDAMENTALS_COLUMNS,
+        "sort": { "sortBy": "market_cap_basic", "sortOrder": "desc" },
+        "range": [0, symbols.len()],
+    })
+}
+
+/// Map a fundamentals response into a symbol-keyed map. Rows without a
+/// symbol and empty payloads are skipped.
+pub fn parse_fundamentals(value: &Value) -> FundamentalsMap {
+    let mut map = FundamentalsMap::new();
+    let Some(rows) = value.get("data").and_then(Value::as_array) else {
+        return map;
+    };
+    for row in rows {
+        let Some(qualified) = row.get("s").and_then(Value::as_str) else {
+            continue;
+        };
+        let symbol = qualified
+            .rsplit(':')
+            .next()
+            .map(str::to_ascii_uppercase)
+            .unwrap_or_default();
+        if symbol.is_empty() {
+            continue;
+        }
+        let data = row.get("d").and_then(Value::as_array);
+        let cell = |index: usize| data.and_then(|data| data.get(index));
+        let fundamentals = Fundamentals {
+            name: cell(0).and_then(text_value),
+            market_cap: cell(1).and_then(number_value),
+            pe: cell(2).and_then(number_value),
+            dividend_yield: cell(3).and_then(number_value),
+            sector: cell(4).and_then(text_value),
+        }
+        .clean();
+        if fundamentals.is_empty() {
+            continue;
+        }
+        map.insert(symbol, fundamentals);
+    }
+    map
 }
 
 fn parse_result(value: &Value) -> Result<ScreenResult> {

@@ -28,6 +28,32 @@ pub struct ScreenRequest<'a> {
     pub provider: &'a str,
     pub symbols: &'a [String],
     pub feed: &'a str,
+    /// "none" or "tradingview"; only used by local scans.
+    pub fundamentals: &'a str,
+}
+
+/// Optional fundamentals source for a local scan.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FundamentalsSource {
+    None,
+    TradingView,
+}
+
+impl FundamentalsSource {
+    fn parse(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "" | "none" | "off" => Some(Self::None),
+            "tradingview" | "tv" | "on" => Some(Self::TradingView),
+            _ => None,
+        }
+    }
+
+    const fn label(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::TradingView => "tradingview",
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -98,8 +124,18 @@ pub async fn screen(
     for raw in extra_filters {
         query.filters.push(parse_filter(raw)?);
     }
+    let fundamentals_source = FundamentalsSource::parse(request.fundamentals).ok_or_else(|| {
+        Error::Config(format!(
+            "unknown fundamentals source: {}",
+            request.fundamentals
+        ))
+    })?;
+    let fundamentals_enabled =
+        provider == ScreenProvider::Local && fundamentals_source == FundamentalsSource::TradingView;
     let query = query.normalize();
-    query.validate_for(provider).map_err(Error::Config)?;
+    query
+        .validate_for_with(provider, fundamentals_enabled)
+        .map_err(Error::Config)?;
 
     let result = match provider {
         ScreenProvider::TradingView => {
@@ -114,15 +150,30 @@ pub async fn screen(
             let client = AlpacaClient::new(auth)?;
             let mut symbols = request.symbols.to_vec();
             symbols.extend(watchlist_symbols(options));
-            match alpa_screener::scan(&client, &query, &symbols, feed).await {
+            let mut fundamentals = alpa_domain::FundamentalsMap::new();
+            let mut notices = Vec::new();
+            if fundamentals_enabled {
+                let wanted =
+                    alpa_screener::clean_symbols(&symbols, alpa_screener::MAX_LOCAL_UNIVERSE);
+                match alpa_tradingview::fundamentals_for(&wanted).await {
+                    Ok(map) if map.is_empty() => {
+                        notices.push("fundamentals source returned nothing".to_string())
+                    }
+                    Ok(map) => fundamentals = map,
+                    Err(error) => notices.push(format!("fundamentals unavailable: {error}")),
+                }
+            }
+            match alpa_screener::scan(&client, &query, &symbols, feed, &fundamentals).await {
                 Ok(scan) => {
+                    notices.extend(scan.notice);
                     eprintln!(
-                        "local scan · {} symbols · {}",
+                        "local scan · {} symbols · fundamentals {} · {}",
                         scan.universe,
+                        fundamentals_source.label(),
                         provider.label()
                     );
-                    if let Some(notice) = scan.notice {
-                        eprintln!("warning: {notice}");
+                    if !notices.is_empty() {
+                        eprintln!("warning: {}", notices.join("; "));
                     }
                     scan.result
                 }

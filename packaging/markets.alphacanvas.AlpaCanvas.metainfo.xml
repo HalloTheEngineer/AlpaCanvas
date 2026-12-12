@@ -29,6 +29,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.42.0" date="2026-12-12">
+      <description>
+        <p>Adds an opt-in fundamentals source for local screener scans. When enabled, name, market cap, P/E, dividend yield, and sector are filled from TradingView's public scanner, and those fields become filterable and sortable locally. It is off by default.</p>
+      </description>
+    </release>
     <release version="0.41.0" date="2026-12-11">
       <description>
         <p>Add 1M and 3M trailing returns, 52-week-low distance, SMA50 vs SMA200, and MACD cross-up to the local stock screener, with new trend presets and sort options.</p>

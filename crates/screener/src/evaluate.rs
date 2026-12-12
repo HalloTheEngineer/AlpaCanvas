@@ -2,8 +2,8 @@
 
 use alpa_client::{MostActive, QuoteSnapshot};
 use alpa_domain::{
-    Bar, ScreenField, ScreenFilter, ScreenProvider, ScreenQuery, ScreenResult, ScreenRow,
-    ScreenSort, ScreenValue,
+    Bar, Fundamentals, ScreenField, ScreenFilter, ScreenProvider, ScreenQuery, ScreenResult,
+    ScreenRow, ScreenSort, ScreenValue,
 };
 use alpa_indicators::{compute, IndicatorParams, LineRole};
 use rust_decimal::prelude::ToPrimitive;
@@ -143,6 +143,38 @@ pub fn metrics(
         return_3m: trailing_return(bars, RETURN_3M_SESSIONS),
         recommendation: None,
     })
+}
+
+/// Fill a row's fundamental fields from an optional source.
+///
+/// Only name, market cap, P/E, dividend yield, and sector are touched, and
+/// only when the source has a value. Price, volume, and every indicator stay
+/// derived from bars. A row without fundamentals is left untouched.
+pub fn merge_fundamentals(row: &mut ScreenRow, fundamentals: Option<&Fundamentals>) {
+    let Some(fundamentals) = fundamentals else {
+        return;
+    };
+    if row.name.is_empty() {
+        if let Some(name) = fundamentals.name.as_deref() {
+            row.name = name.trim().to_string();
+        }
+    }
+    if row.market_cap.is_none() {
+        row.market_cap = fundamentals.market_cap.filter(|value| value.is_finite());
+    }
+    if row.pe.is_none() {
+        row.pe = fundamentals.pe.filter(|value| value.is_finite());
+    }
+    if row.dividend_yield.is_none() {
+        row.dividend_yield = fundamentals
+            .dividend_yield
+            .filter(|value| value.is_finite());
+    }
+    if row.sector.is_empty() {
+        if let Some(sector) = fundamentals.sector.as_deref() {
+            row.sector = sector.trim().to_string();
+        }
+    }
 }
 
 /// Percent change from the close this many sessions back to the latest
@@ -584,5 +616,104 @@ mod tests {
 
     fn slice(values: &[Option<f64>]) -> Vec<Option<f64>> {
         values.to_vec()
+    }
+
+    #[test]
+    fn fundamentals_fill_only_the_fundamental_fields() {
+        let bars = (1..=30).map(|close| bar(close, 10)).collect::<Vec<_>>();
+        let mut row = metrics("AAPL", &bars, None, None).unwrap();
+        let price = row.price;
+        let rsi = row.rsi;
+        merge_fundamentals(
+            &mut row,
+            Some(&Fundamentals {
+                name: Some(" Apple Inc. ".to_string()),
+                market_cap: Some(3e12),
+                pe: Some(38.5),
+                dividend_yield: Some(0.44),
+                sector: Some("Electronic Technology".to_string()),
+            }),
+        );
+        assert_eq!(row.name, "Apple Inc.");
+        assert_eq!(row.market_cap, Some(3e12));
+        assert_eq!(row.pe, Some(38.5));
+        assert_eq!(row.dividend_yield, Some(0.44));
+        assert_eq!(row.sector, "Electronic Technology");
+        assert_eq!(row.price, price);
+        assert_eq!(row.rsi, rsi);
+        assert_eq!(row.volume, Some(10.0));
+    }
+
+    #[test]
+    fn fundamentals_never_overwrite_bar_values() {
+        let bars = (1..=30).map(|close| bar(close, 10)).collect::<Vec<_>>();
+        let mut bar_row = metrics("MSFT", &bars, None, None).unwrap();
+        bar_row.name = "Microsoft Corporation".to_string();
+        bar_row.market_cap = Some(1.0);
+        bar_row.sector = "Technology Services".to_string();
+        merge_fundamentals(
+            &mut bar_row,
+            Some(&Fundamentals {
+                name: Some("Other".to_string()),
+                market_cap: Some(9e12),
+                pe: Some(23.5),
+                dividend_yield: None,
+                sector: Some("Finance".to_string()),
+            }),
+        );
+        assert_eq!(bar_row.name, "Microsoft Corporation");
+        assert_eq!(bar_row.market_cap, Some(1.0));
+        assert_eq!(bar_row.sector, "Technology Services");
+        assert_eq!(bar_row.pe, Some(23.5));
+        assert_eq!(bar_row.dividend_yield, None);
+    }
+
+    #[test]
+    fn missing_fundamentals_leave_rows_untouched() {
+        let bars = (1..=30).map(|close| bar(close, 10)).collect::<Vec<_>>();
+        let plain = metrics("NVDA", &bars, None, None).unwrap();
+        let mut row = plain.clone();
+        merge_fundamentals(&mut row, None);
+        merge_fundamentals(&mut row, Some(&Fundamentals::default()));
+        // An asset name is not supplied by the caller here, so no name is set.
+        assert_eq!(row.name, plain.name);
+        assert_eq!(row.market_cap, plain.market_cap);
+        assert_eq!(row.pe, plain.pe);
+        assert_eq!(row.sector, plain.sector);
+    }
+
+    #[test]
+    fn fundamental_filters_work_when_fundamentals_exist() {
+        let mut cheap = row("AAA", 10.0, 0.0, 0.0, 50.0);
+        cheap.market_cap = Some(2e9);
+        cheap.sector = "Finance".to_string();
+        let mut rich = row("BBB", 10.0, 0.0, 0.0, 50.0);
+        rich.market_cap = Some(2e12);
+        rich.sector = "Energy Minerals".to_string();
+        let cap = ScreenFilter {
+            field: ScreenField::MarketCap,
+            op: FilterOp::Between,
+            value: ScreenValue::range(1e9, 1e10),
+        };
+        let sector = ScreenFilter {
+            field: ScreenField::Sector,
+            op: FilterOp::Equals,
+            value: ScreenValue::text("finance"),
+        };
+        assert!(filter_matches(&cheap, &cap));
+        assert!(!filter_matches(&rich, &cap));
+        assert!(filter_matches(&cheap, &sector));
+        assert!(!filter_matches(&rich, &sector));
+        let query = ScreenQuery {
+            filters: vec![cap],
+            sort: ScreenSort {
+                field: ScreenField::MarketCap,
+                descending: true,
+            },
+            ..ScreenQuery::default()
+        };
+        let result = apply_query(&query, vec![rich, cheap]);
+        assert_eq!(result.total, 1);
+        assert_eq!(result.rows[0].symbol, "AAA");
     }
 }

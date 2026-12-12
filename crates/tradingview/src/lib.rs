@@ -26,7 +26,10 @@ pub use auth::{
 pub use error::{Result, TvError};
 pub use market::{search, TvClient, SEARCH_URL};
 pub use news::{headlines, news_symbol, NewsFeed, NEWS_URL};
-pub use screen::{scan, scanner_request, ScanResponse, SCANNER_URL};
+pub use screen::{
+    fundamentals_for, fundamentals_request, parse_fundamentals, scan, scanner_request,
+    ScanResponse, FUNDAMENTALS_CHUNK, FUNDAMENTALS_MAX_SYMBOLS, SCANNER_URL,
+};
 pub use stream::{TvStream, TvStreamEvent, DATA_URL};
 pub use types::{
     decimal_value, normalize_resolution, resolution_for, strip_highlights, Quote, SearchHit,

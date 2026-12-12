@@ -13,10 +13,43 @@ no sign-in. Local uses Alpaca market data and native indicators, with no
 TradingView account and no Python sidecar. Each saved screen stores its
 provider, and loading one restores it.
 
-Switching to Local disables market cap, P/E, dividend yield, and sector, clears
-those filters, and moves an unsupported sort to volume. Switching to
-TradingView disables and clears the local-only **Trend** filter and moves a
-local-only sort, such as 1M return, to volume.
+Switching to Local disables market cap, P/E, dividend yield, and sector when no
+fundamentals source is enabled, clears those filters, and moves an unsupported
+sort to volume. Switching to TradingView disables and clears the local-only
+**Trend** filter and moves a local-only sort, such as 1M return, to volume.
+
+## Local fundamentals (opt-in)
+
+Local scans derive price, volume, and every indicator from Alpaca daily bars.
+Those bars carry no market cap, P/E, dividend yield, or sector, so those fields
+are blank unless you opt in to a fundamentals source. The setting lives in
+**Settings → Screener fundamentals** and is off by default. Off is the 0.41.0
+behaviour: identical rows, identical columns, and fundamentals filters stay
+disabled.
+
+Turn it on to **TradingView (unofficial)** and a local scan first queries
+TradingView's public scanner for just the symbols it is about to scan, then
+fills the row:
+
+- name, when Alpaca's asset list has none,
+- market cap,
+- P/E (trailing twelve months),
+- dividend yield, and
+- sector.
+
+Bar-derived values stay authoritative. The merge never overwrites a price,
+volume, change, RSI, SMA, MACD, 52-week level, or trailing return with a
+TradingView value. At most 150 symbols are looked up, in chunks of 100, so the
+join is one or two extra requests.
+
+With the source on, Local enables the market cap, P/E, dividend yield, and
+sector filters and sorts. If the fundamentals request fails, the scan still
+returns every bar-derived row with blank fundamentals and reports
+`fundamentals unavailable` in the status line. It never fails the scan.
+TradingView data is unofficial and may be delayed.
+
+The CLI flag is `--fundamentals tradingview` (default `none`) and only
+affects local scans.
 
 ## Open the screener
 
@@ -28,14 +61,14 @@ the universe size in the status line.
 
 All filters are optional:
 
-- **Market cap min / max** — TradingView only
+- **Market cap min / max** — TradingView, or Local with fundamentals enabled
 - **Price min / max**
 - **Volume min**
 - **Change % min / max**
-- **P/E max** — TradingView only
-- **Dividend yield min** — TradingView only
+- **P/E max** — TradingView, or Local with fundamentals enabled
+- **Dividend yield min** — TradingView, or Local with fundamentals enabled
 - **RSI min / max**
-- **Sector** — TradingView only
+- **Sector** — TradingView, or Local with fundamentals enabled
 - **Trend** — Local only: above SMA50, above SMA200, above both, MACD
   histogram positive, SMA50 above SMA200, or MACD crossed up on the latest bar
 
@@ -53,14 +86,16 @@ Local:
 
 TradingView rejects derived fields with
 `Price vs SMA 50 is only available in the local screener`. Local rejects
-fundamentals and sector filters instead of silently ignoring them.
+fundamentals and sector filters when no fundamentals source is enabled instead
+of silently ignoring them. Recommendation stays TradingView-only in every case.
 
 ## Results
 
 The table shows symbol, name, price, change percent, volume, and relative
 volume for both providers. TradingView adds market cap, P/E, RSI, percent off
 the 52-week high, and sector. Local adds RSI, SMA50, SMA200, MACD, percent off
-the 52-week high and low, and 1M and 3M returns, and leaves fundamentals blank.
+the 52-week high and low, and 1M and 3M returns. It leaves fundamentals blank
+unless the opt-in fundamentals source is enabled.
 
 Sort by market cap, price, change, volume, RSI, SMA50, SMA200, MACD, relative
 volume, P/E, dividend yield, or symbol. Local adds 1M and 3M return plus the
@@ -156,10 +191,15 @@ alpa screen --provider local --symbols AAPL,MSFT --filter rsi:lt:40
 alpa screen --provider local --filter price_vs_sma50:gt:0 --sort relative_volume
 alpa screen --provider local --filter price_vs_sma200:gt:0 --filter macd_histogram:gt:0
 alpa screen --provider local --feed sip --limit 20 --json
+
+# Opt in to fundamentals for a local scan
+alpa screen --provider local --fundamentals tradingview --max-pe 25
+alpa screen --provider local --fundamentals tradingview --sector Finance --sort market_cap
 ```
 
 Flags: `--provider tradingview|local`, `--symbols` (comma-separated extras),
-`--feed` (local market-data feed, default `iex`), `--min-cap`, `--max-cap`,
+`--feed` (local market-data feed, default `iex`), `--fundamentals none|tradingview`
+(local only, default `none`), `--min-cap`, `--max-cap`,
 `--min-price`, `--max-price`, `--min-volume`, `--min-change`, `--max-change`,
 `--max-pe`, `--min-yield`, `--min-rsi`, `--max-rsi`, `--sector`, `--sort`,
 `--order`, `--limit`, `--offset`, and repeatable `--filter field:op:value`.
@@ -168,7 +208,7 @@ Operations are `gt`, `lt`, `between`, and `eq`. `--sort` defaults to
 
 ## Follow-ups
 
-- Add an official fundamentals source if local screening needs market cap,
-  P/E, dividend yield, or sector.
+- Replace the unofficial fundamentals join with a keyed, licensed source if
+  one becomes available.
 - Consider longer trailing windows, such as 6M and 1Y, and benchmark-relative
   returns.

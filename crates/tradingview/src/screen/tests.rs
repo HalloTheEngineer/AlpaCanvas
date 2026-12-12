@@ -175,3 +175,100 @@ async fn scan_url_reports_http_errors() {
     server.await.unwrap();
     assert!(error.to_string().contains("429"), "{error}");
 }
+
+#[test]
+fn fundamentals_request_filters_by_symbol() {
+    let symbols = vec!["AAPL".to_string(), "BRK.B".to_string()];
+    let request = fundamentals_request(&symbols);
+    assert_eq!(request["markets"], serde_json::json!(["america"]));
+    assert_eq!(request["range"], serde_json::json!([0, 2]));
+    let filters = request["filter"].as_array().unwrap();
+    assert_eq!(filters.len(), 2);
+    assert_eq!(filters[0]["left"], "name");
+    assert_eq!(filters[0]["operation"], "in_range");
+    assert_eq!(filters[0]["right"], serde_json::json!(symbols));
+    assert_eq!(filters[1]["left"], "exchange");
+    let columns = request["columns"].as_array().unwrap();
+    assert_eq!(columns.len(), 5);
+    assert!(columns.contains(&serde_json::json!("market_cap_basic")));
+    assert!(!columns.contains(&serde_json::json!("close")));
+}
+
+#[test]
+fn parses_fundamentals_by_plain_symbol() {
+    let value = serde_json::json!({
+        "data": [
+            { "s": "NASDAQ:AAPL", "d": ["Apple Inc.", 5026245593085.0, 38.5, 0.44, "Electronic Technology"] },
+            { "s": "NYSE:BRK.B", "d": [null, null, null, null, "Finance"] },
+            { "s": "NYSE:NONE", "d": [null, null, null, null, null] },
+            { "d": ["No symbol", 1, 2, 3, "Finance"] }
+        ]
+    });
+    let map = parse_fundamentals(&value);
+    assert_eq!(map.len(), 2);
+    let aapl = &map["AAPL"];
+    assert_eq!(aapl.name.as_deref(), Some("Apple Inc."));
+    assert_eq!(aapl.market_cap, Some(5_026_245_593_085.0));
+    assert_eq!(aapl.pe, Some(38.5));
+    assert_eq!(aapl.dividend_yield, Some(0.44));
+    assert_eq!(aapl.sector.as_deref(), Some("Electronic Technology"));
+    let brk = &map["BRK.B"];
+    assert_eq!(brk.name, None);
+    assert_eq!(brk.sector.as_deref(), Some("Finance"));
+    assert!(!map.contains_key("NONE"));
+}
+
+#[tokio::test]
+async fn fundamentals_for_url_chunks_and_merges() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let mut requests = Vec::new();
+        for _ in 0..2 {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut buffer = vec![0u8; 65536];
+            let read = socket.read(&mut buffer).await.unwrap();
+            requests.push(String::from_utf8_lossy(&buffer[..read]).to_string());
+            let symbol = if requests.len() == 1 {
+                "NASDAQ:AAA"
+            } else {
+                "NYSE:BBB"
+            };
+            let body = format!(r#"{{"data":[{{"s":"{symbol}","d":["Co",1000,10,1,"Finance"]}}]}}"#);
+            let response = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            socket.write_all(response.as_bytes()).await.unwrap();
+            socket.flush().await.ok();
+        }
+        requests
+    });
+    let mut symbols = (0..FUNDAMENTALS_CHUNK)
+        .map(|index| format!("S{index}"))
+        .collect::<Vec<_>>();
+    symbols.push("BBB".to_string());
+    let map = fundamentals_for_url(&format!("http://{address}/scan"), &symbols)
+        .await
+        .unwrap();
+    let requests = server.await.unwrap();
+    assert_eq!(requests.len(), 2);
+    assert!(requests[0].contains("POST /scan"), "{}", requests[0]);
+    assert!(requests[0].contains("\"range\":[0,100]"), "{}", requests[0]);
+    assert!(requests[1].contains("BBB"), "{}", requests[1]);
+    assert_eq!(map.len(), 2);
+    assert_eq!(map["AAA"].market_cap, Some(1000.0));
+    assert_eq!(map["BBB"].sector.as_deref(), Some("Finance"));
+}
+
+#[tokio::test]
+async fn fundamentals_for_skips_empty_symbol_lists() {
+    let map = fundamentals_for(&[]).await.unwrap();
+    assert!(map.is_empty());
+    let map = fundamentals_for(&["BTC/USD".to_string()]).await.unwrap();
+    assert!(map.is_empty());
+}

@@ -79,6 +79,37 @@ pub(crate) fn open_settings(
         &source_dd,
     ));
 
+    let fundamentals_dd = DropDown::from_strings(&["Off", "TradingView (unofficial)"]);
+    fundamentals_dd.set_valign(gtk4::Align::Center);
+    fundamentals_dd.set_selected(if state.borrow().local_fundamentals.is_enabled() {
+        1
+    } else {
+        0
+    });
+    {
+        let st = state.clone();
+        let options = options.clone();
+        fundamentals_dd.connect_selected_notify(move |dropdown| {
+            let next = if dropdown.selected() == 1 {
+                ui_state::FundamentalsSource::TradingView
+            } else {
+                ui_state::FundamentalsSource::None
+            };
+            let mut state = st.borrow_mut();
+            if state.local_fundamentals == next {
+                return;
+            }
+            state.local_fundamentals = next;
+            drop(state);
+            persist(&options, &st);
+        });
+    }
+    body.append(&settings_row(
+        "Screener fundamentals",
+        "Local screens derive price, volume, and indicators from Alpaca bars. Turning this on fills name, market cap, P/E, dividend yield, and sector from TradingView's public scanner, which is unofficial and may be delayed.",
+        &fundamentals_dd,
+    ));
+
     let tv_account = state
         .borrow()
         .tv_account

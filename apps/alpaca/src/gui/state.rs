@@ -107,6 +107,38 @@ impl MarketDataSource {
     }
 }
 
+/// Optional secondary source for fundamentals on local screener scans.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FundamentalsSource {
+    /// No fundamentals: local rows keep bar-derived values only.
+    #[default]
+    None,
+    /// Fill name, market cap, P/E, dividend yield, and sector from the public
+    /// TradingView scanner. Unofficial and possibly delayed.
+    TradingView,
+}
+
+impl FundamentalsSource {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::TradingView => "tradingview",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "" | "none" | "off" => Some(Self::None),
+            "tradingview" | "tv" | "on" => Some(Self::TradingView),
+            _ => None,
+        }
+    }
+
+    pub const fn is_enabled(self) -> bool {
+        matches!(self, Self::TradingView)
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct EquityViewPrefs {
     pub show_stats: bool,
@@ -140,6 +172,8 @@ pub struct UiState {
     pub news: NewsPrefs,
     pub screens: Vec<SavedScreen>,
     pub screener_provider: ScreenProvider,
+    /// Optional fundamentals source for local scans.
+    pub local_fundamentals: FundamentalsSource,
 }
 
 impl Default for UiState {
@@ -169,6 +203,7 @@ impl Default for UiState {
             news: NewsPrefs::default(),
             screens: Vec::new(),
             screener_provider: ScreenProvider::default(),
+            local_fundamentals: FundamentalsSource::default(),
         }
     }
 }
@@ -230,6 +265,8 @@ struct UiFile {
     screens: Vec<SavedScreen>,
     #[serde(default)]
     screener_provider: Option<String>,
+    #[serde(default)]
+    local_fundamentals: Option<String>,
 }
 
 pub fn load(options: &ResolveOptions) -> UiState {
@@ -380,6 +417,11 @@ pub fn load(options: &ResolveOptions) -> UiState {
         .as_deref()
         .and_then(ScreenProvider::parse)
         .unwrap_or_default();
+    state.local_fundamentals = file
+        .local_fundamentals
+        .as_deref()
+        .and_then(FundamentalsSource::parse)
+        .unwrap_or_default();
     state
 }
 
@@ -408,6 +450,7 @@ pub fn save(
     news: &NewsPrefs,
     screens: &[SavedScreen],
     screener_provider: ScreenProvider,
+    local_fundamentals: FundamentalsSource,
 ) -> Result<(), String> {
     let paths = Paths::discover(options.config_dir.clone(), options.env.config_dir.clone());
     paths.ensure().map_err(|error| error.to_string())?;
@@ -487,6 +530,7 @@ pub fn save(
         news: Some(news.clone().normalize()),
         screens: normalize_screens(screens.to_vec()),
         screener_provider: Some(screener_provider.as_str().to_string()),
+        local_fundamentals: Some(local_fundamentals.as_str().to_string()),
     };
     let body = toml::to_string(&file).map_err(|error| error.to_string())?;
     let path = paths.root().join("ui.toml");

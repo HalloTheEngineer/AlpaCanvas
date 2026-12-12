@@ -17,6 +17,14 @@ use gtk4::Entry;
 
 const PAGE_SIZE: usize = 100;
 
+/// Fields a local scan can only answer with an opt-in fundamentals source.
+fn is_fundamental_sort(field: ScreenField) -> bool {
+    matches!(
+        field,
+        ScreenField::MarketCap | ScreenField::Pe | ScreenField::DividendYield | ScreenField::Sector
+    )
+}
+
 fn greater_filter(field: ScreenField) -> ScreenFilter {
     ScreenFilter {
         field,
@@ -453,34 +461,30 @@ pub(crate) fn open(
             }
             set_header(provider);
             let local = provider == ScreenProvider::Local;
+            let local_fundamentals = state.borrow().local_fundamentals.is_enabled();
+            let fundamentals = !local || local_fundamentals;
             trend_dd.set_sensitive(local);
             if !local {
                 trend_dd.set_selected(0);
             }
             for entry in [&cap_min, &cap_max, &pe_max, &yield_min] {
-                entry.set_sensitive(!local);
-                if local {
+                entry.set_sensitive(fundamentals);
+                if !fundamentals {
                     entry.set_text("");
                 }
             }
-            sector_dd.set_sensitive(!local);
-            if local {
+            sector_dd.set_sensitive(fundamentals);
+            if !fundamentals {
                 sector_dd.set_selected(0);
             }
             let sort_field = SORT_FIELDS
                 .get(sort_dd.selected() as usize)
                 .map(|(field, _)| *field);
             let unsupported = sort_field.is_some_and(|field| {
-                if local {
-                    matches!(
-                        field,
-                        ScreenField::MarketCap
-                            | ScreenField::Pe
-                            | ScreenField::DividendYield
-                            | ScreenField::Sector
-                    )
-                } else {
+                if !local {
                     field.is_local_only()
+                } else {
+                    !fundamentals && is_fundamental_sort(field)
                 }
             });
             if unsupported {
@@ -491,10 +495,10 @@ pub(crate) fn open(
                     sort_dd.set_selected(index as u32);
                 }
             }
-            provider_note.set_text(if local {
-                screener_view::LOCAL_NOTE
-            } else {
-                screener_view::TRADINGVIEW_NOTE
+            provider_note.set_text(match (local, local_fundamentals) {
+                (true, true) => screener_view::LOCAL_FUNDAMENTALS_NOTE,
+                (true, false) => screener_view::LOCAL_NOTE,
+                (false, _) => screener_view::TRADINGVIEW_NOTE,
             });
         }
     });
@@ -725,13 +729,7 @@ pub(crate) fn open(
             let Some((field, _)) = SORT_FIELDS.get(dropdown.selected() as usize) else {
                 return;
             };
-            if matches!(
-                field,
-                ScreenField::MarketCap
-                    | ScreenField::Pe
-                    | ScreenField::DividendYield
-                    | ScreenField::Sector
-            ) {
+            if is_fundamental_sort(*field) && !state.borrow().local_fundamentals.is_enabled() {
                 if let Some(index) = SORT_FIELDS
                     .iter()
                     .position(|(candidate, _)| *candidate == ScreenField::Volume)

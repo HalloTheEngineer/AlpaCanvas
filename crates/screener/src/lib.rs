@@ -3,16 +3,19 @@
 //! A scan is bounded by design: the universe is the caller's symbols plus
 //! Alpaca's most-active stocks, so it stays at a few HTTP requests instead of
 //! walking the whole market. Technical fields come from daily bars through the
-//! native indicator engine; fundamentals are not available locally.
+//! native indicator engine. Fundamentals such as market cap and P/E are not
+//! in those bars; the caller may pass an optional symbol-keyed map to fill
+//! them, but bar-derived values stay authoritative.
 
 mod evaluate;
 
 pub use evaluate::{
-    apply_query, build_universe, chartable_symbol, clean_symbols, metrics, MAX_LOCAL_UNIVERSE,
+    apply_query, build_universe, chartable_symbol, clean_symbols, merge_fundamentals, metrics,
+    MAX_LOCAL_UNIVERSE,
 };
 
 use alpa_client::{AlpacaClient, AssetCache, BarsQuery, MostActiveBy};
-use alpa_domain::{Feed, ScreenProvider, ScreenQuery, Timeframe};
+use alpa_domain::{Feed, FundamentalsMap, ScreenProvider, ScreenQuery, Timeframe};
 use std::collections::HashMap;
 
 pub const MOST_ACTIVE_TOP: u32 = 100;
@@ -37,14 +40,19 @@ pub struct LocalScan {
 }
 
 /// Scan the caller's symbols plus Alpaca's movers and most-active stocks.
+///
+/// `fundamentals` is optional: an empty map means no fundamentals source,
+/// which keeps the scan identical to a scan without one. When a map is
+/// supplied it only fills name, market cap, P/E, dividend yield, and sector.
 pub async fn scan(
     client: &AlpacaClient,
     query: &ScreenQuery,
     base_symbols: &[String],
     feed: Feed,
+    fundamentals: &FundamentalsMap,
 ) -> Result<LocalScan, LocalError> {
     query
-        .validate_for(ScreenProvider::Local)
+        .validate_for_with(ScreenProvider::Local, !fundamentals.is_empty())
         .map_err(LocalError::Config)?;
 
     let (most_active, movers) = tokio::join!(
@@ -122,6 +130,7 @@ pub async fn scan(
             if let Some(name) = names.get(symbol) {
                 row.name = name.clone();
             }
+            merge_fundamentals(&mut row, fundamentals.get(symbol.as_str()));
             rows.push(row);
         }
     }

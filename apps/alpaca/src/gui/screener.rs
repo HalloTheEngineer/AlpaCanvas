@@ -82,14 +82,73 @@ struct ScanOutcome {
     notice: Option<String>,
 }
 
+/// Fetch optional fundamentals for a local scan. A failure is reported as a
+/// notice so the scan still returns bar-derived rows without fundamentals.
+fn fetch_fundamentals(
+    runtime: &tokio::runtime::Runtime,
+    tap: &NetworkTap,
+    symbols: &[String],
+) -> (alpa_domain::FundamentalsMap, Option<String>) {
+    let started = Instant::now();
+    tap.http_request(
+        alpa_client::NetworkSource::TradingViewHttp,
+        "POST",
+        alpa_tradingview::SCANNER_URL,
+        1,
+    );
+    match runtime.block_on(alpa_tradingview::fundamentals_for(symbols)) {
+        Ok(map) => {
+            tap.http_response_meta(
+                alpa_client::NetworkSource::TradingViewHttp,
+                "POST",
+                alpa_tradingview::SCANNER_URL,
+                200,
+                started.elapsed().as_millis() as u64,
+                0,
+                1,
+                Some(format!("fundamentals for {} symbols", map.len())),
+                false,
+            );
+            if map.is_empty() {
+                (
+                    map,
+                    Some("fundamentals source returned nothing".to_string()),
+                )
+            } else {
+                (map, None)
+            }
+        }
+        Err(error) => {
+            tap.http_error(
+                alpa_client::NetworkSource::TradingViewHttp,
+                "POST",
+                alpa_tradingview::SCANNER_URL,
+                1,
+                started.elapsed().as_millis() as u64,
+                &error.to_string(),
+            );
+            (
+                alpa_domain::FundamentalsMap::new(),
+                Some(format!("fundamentals unavailable: {error}")),
+            )
+        }
+    }
+}
+
 /// Start a scan on a worker thread and apply the result on the main thread.
 pub fn run(state: &Rc<RefCell<AppState>>, options: &ResolveOptions, query: ScreenQuery) {
     let query = query.normalize();
-    let (provider, feed) = {
+    let (provider, feed, fundamentals_source) = {
         let state = state.borrow();
-        (state.screener.provider, state.feed)
+        (
+            state.screener.provider,
+            state.feed,
+            state.local_fundamentals,
+        )
     };
-    if let Err(error) = query.validate_for(provider) {
+    let fundamentals_enabled =
+        provider == ScreenProvider::Local && fundamentals_source.is_enabled();
+    if let Err(error) = query.validate_for_with(provider, fundamentals_enabled) {
         let mut state = state.borrow_mut();
         state.screener.query = query;
         state.screener.loading = false;
@@ -112,6 +171,7 @@ pub fn run(state: &Rc<RefCell<AppState>>, options: &ResolveOptions, query: Scree
         );
         symbols
     };
+
     {
         let mut state = state.borrow_mut();
         state.screener.query = query.clone();
@@ -187,17 +247,33 @@ pub fn run(state: &Rc<RefCell<AppState>>, options: &ResolveOptions, query: Scree
                     })?;
                     let client = AlpacaClient::with_network(auth, tap.clone())
                         .map_err(|error| error.to_string())?;
+                    let (fundamentals, fundamentals_notice) = if fundamentals_enabled {
+                        let (map, notice) = fetch_fundamentals(&runtime, &tap, &base_symbols);
+                        (map, notice)
+                    } else {
+                        (alpa_domain::FundamentalsMap::new(), None)
+                    };
                     match runtime.block_on(alpa_screener::scan(
                         &client,
                         &query,
                         &base_symbols,
                         feed,
+                        &fundamentals,
                     )) {
-                        Ok(scan) => Ok(ScanOutcome {
-                            result: scan.result,
-                            universe: Some(scan.universe),
-                            notice: scan.notice,
-                        }),
+                        Ok(scan) => {
+                            let notice = match (scan.notice, fundamentals_notice) {
+                                (Some(scan_notice), Some(fundamental_notice)) => {
+                                    Some(format!("{scan_notice}; {fundamental_notice}"))
+                                }
+                                (Some(notice), None) | (None, Some(notice)) => Some(notice),
+                                (None, None) => None,
+                            };
+                            Ok(ScanOutcome {
+                                result: scan.result,
+                                universe: Some(scan.universe),
+                                notice,
+                            })
+                        }
                         Err(alpa_screener::LocalError::Client(error)) => {
                             let mut message = error.to_string();
                             if let Some(hint) = error.hint() {

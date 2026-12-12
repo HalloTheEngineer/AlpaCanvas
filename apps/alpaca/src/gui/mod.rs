@@ -259,6 +259,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         loading: true,
         feed: ui_state.feed,
         market_data: ui_state.market_data,
+        local_fundamentals: ui_state.local_fundamentals,
         tv_account: initial_tv_account,
         refresh_secs: ui_state.refresh_secs,
         account_refresh_secs: ui_state.account_refresh_secs,

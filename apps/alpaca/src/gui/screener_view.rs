@@ -11,6 +11,7 @@ use gtk4::{Entry, Label, Orientation};
 
 pub(crate) const LOCAL_NOTE: &str =
     "Covers the selected symbol, watchlists, positions, movers, and Alpaca's most active stocks. Fundamentals are unavailable.";
+pub(crate) const LOCAL_FUNDAMENTALS_NOTE: &str = "Covers the selected symbol, watchlists, positions, movers, and Alpaca's most active stocks. Fundamentals come from TradingView's public scanner and may be delayed.";
 pub(crate) const TRADINGVIEW_NOTE: &str = "Scans US stocks through TradingView's public scanner.";
 
 pub(crate) const SECTORS: [&str; 21] = [

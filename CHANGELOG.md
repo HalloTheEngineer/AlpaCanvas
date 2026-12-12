@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.42.0 — 2026-12-12
+
+### Added
+
+- Opt-in fundamentals source for local screener scans, **Settings → Screener
+  fundamentals**. When set to **TradingView (unofficial)**, a local scan fills
+  name, market cap, P/E, dividend yield, and sector from TradingView's public
+  scanner for the symbols it is about to scan.
+- Local scans can filter and sort by market cap, P/E, dividend yield, and
+  sector once fundamentals are enabled.
+- `alpa screen --provider local --fundamentals tradingview` mirrors the
+  setting on the command line; the default is `none`.
+
+### Improved
+
+- Fundamentals are merged after local metrics, so bar-derived price, volume,
+  change, RSI, SMA, MACD, 52-week, and return values always win.
+- A failed or empty fundamentals lookup becomes a status warning and blank
+  fundamentals; the scan still returns every bar-derived row.
+- Provider validation is capability-aware (`validate_for_with`); the plain
+  `validate_for` stays conservative, so the off state matches 0.41.0.
+
+### Notes
+
+- The setting is persisted in `ui.toml` and defaults to off; existing files
+  and unknown values stay off.
+- TradingView data is unofficial and may be delayed. Each join is bounded to
+  150 symbols in chunks of 100.
+
 ## 0.41.0 — 2026-12-11
 
 ### Added

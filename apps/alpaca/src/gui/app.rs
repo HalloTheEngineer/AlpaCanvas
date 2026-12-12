@@ -171,6 +171,8 @@ pub struct AppState {
     pub loading: bool,
     pub feed: Feed,
     pub market_data: ui_state::MarketDataSource,
+    /// Optional fundamentals source for local screener scans.
+    pub local_fundamentals: ui_state::FundamentalsSource,
     pub tv_account: Option<String>,
     pub refresh_secs: u64,
     pub account_refresh_secs: u64,

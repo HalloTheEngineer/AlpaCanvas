@@ -209,6 +209,19 @@ impl ScreenField {
     }
 }
 
+/// Fields the local engine only answers through an optional fundamentals
+/// source. Recommendation is never available locally.
+const fn is_local_fundamental(field: ScreenField) -> bool {
+    matches!(
+        field,
+        ScreenField::MarketCap
+            | ScreenField::Pe
+            | ScreenField::DividendYield
+            | ScreenField::Sector
+            | ScreenField::Recommendation
+    )
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FilterOp {
@@ -366,36 +379,46 @@ impl ScreenQuery {
         self
     }
 
-    /// Validate for a specific provider. The local engine cannot evaluate
-    /// fundamentals or sector filters, so those are rejected up front.
+    /// Validate for a specific provider with its default capabilities. The
+    /// local engine cannot evaluate fundamentals or sector filters, so those
+    /// are rejected up front.
     pub fn validate_for(&self, provider: ScreenProvider) -> Result<(), String> {
+        self.validate_for_with(provider, false)
+    }
+
+    /// Validate for a provider, declaring whether fundamentals are available.
+    /// Only the local engine changes behaviour: with an opt-in fundamentals
+    /// source it can filter and sort by market cap, P/E, dividend yield, and
+    /// sector. TradingView always has fundamentals but no recommendation in
+    /// the local engine, so that field stays local-rejected either way.
+    pub fn validate_for_with(
+        &self,
+        provider: ScreenProvider,
+        fundamentals_available: bool,
+    ) -> Result<(), String> {
         self.validate()?;
         if provider == ScreenProvider::Local {
+            let available = |field: ScreenField| {
+                fundamentals_available
+                    && matches!(
+                        field,
+                        ScreenField::MarketCap
+                            | ScreenField::Pe
+                            | ScreenField::DividendYield
+                            | ScreenField::Sector
+                    )
+            };
             for filter in &self.filters {
-                if matches!(
-                    filter.field,
-                    ScreenField::MarketCap
-                        | ScreenField::Pe
-                        | ScreenField::DividendYield
-                        | ScreenField::Sector
-                        | ScreenField::Recommendation
-                ) {
+                if is_local_fundamental(filter.field) && !available(filter.field) {
                     return Err(format!(
-                        "{} is not available in the local screener",
+                        "{} is not available in the local screener without a fundamentals source",
                         filter.field.label()
                     ));
                 }
             }
-            if matches!(
-                self.sort.field,
-                ScreenField::MarketCap
-                    | ScreenField::Pe
-                    | ScreenField::DividendYield
-                    | ScreenField::Sector
-                    | ScreenField::Recommendation
-            ) {
+            if is_local_fundamental(self.sort.field) && !available(self.sort.field) {
                 return Err(format!(
-                    "sorting by {} is not available in the local screener",
+                    "sorting by {} is not available in the local screener without a fundamentals source",
                     self.sort.field.label()
                 ));
             }

@@ -4,12 +4,14 @@
 //! (or JSON numbers) so money never passes through `f64`.
 
 pub mod decimal;
+pub mod fundamentals;
 pub mod market;
 pub mod models;
 pub mod news;
 pub mod portfolio;
 pub mod screen;
 
+pub use fundamentals::{Fundamentals, FundamentalsMap};
 pub use market::{Adjustment, Feed, Market, Timeframe};
 pub use models::{
     Account, Asset, Bar, BarsResponse, Clock, Order, OrderStatus, OrderStatusFilter, OrderType,
