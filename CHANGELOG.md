@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.44.0 — 2026-12-12
+
+### Improved
+
+- Local screener scans reuse recent daily bars from the on-disk bars cache.
+  A series is reused when it was fetched within the last 10 minutes and holds
+  at least as many bars as the scan needs; only cold or stale symbols make
+  network requests, and fetched series are written back. Tweaking a filter
+  after a scan therefore costs no bars requests at all.
+- The cache is shared by the app and the CLI, so `alpa screen` run repeatedly
+  benefits the same way. In a local test a warm scan dropped from about 29
+  seconds to about 2.
+- A cached series with fewer bars than a scan needs (for example, a shorter
+  chart request) is refetched instead of reused, so **1Y%** cannot go blank
+  because of a cached short window.
+
+### Notes
+
+- The screener still refreshes snapshots and the most-actives list on every
+  scan; only bars are cached.
+- Clear the cache from Settings → **CACHE** or with `alpa cache clear`.
+
 ## 0.43.0 — 2026-12-12
 
 ### Added

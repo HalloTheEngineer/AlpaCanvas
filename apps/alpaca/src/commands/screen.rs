@@ -1,6 +1,6 @@
 //! Stock screener CLI probe.
 
-use alpa_client::{AlpacaClient, Auth, Error, Paths, ResolveOptions};
+use alpa_client::{AlpacaClient, Auth, BarsCache, Error, Paths, ResolveOptions};
 use alpa_domain::{
     build_query, format_amount, format_number, format_percent, format_price, parse_amount, Feed,
     FilterOp, ScreenField, ScreenFilter, ScreenInput, ScreenProvider, ScreenResult, ScreenSort,
@@ -163,7 +163,17 @@ pub async fn screen(
                     Err(error) => notices.push(format!("fundamentals unavailable: {error}")),
                 }
             }
-            match alpa_screener::scan(&client, &query, &symbols, feed, &fundamentals).await {
+            let bars_cache = BarsCache::discover();
+            match alpa_screener::scan(
+                &client,
+                &query,
+                &symbols,
+                feed,
+                &fundamentals,
+                Some(&bars_cache),
+            )
+            .await
+            {
                 Ok(scan) => {
                     notices.extend(scan.notice);
                     eprintln!(

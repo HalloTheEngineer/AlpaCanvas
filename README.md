@@ -3,7 +3,7 @@
 A native Alpaca trading dashboard built as a headless core plus thin shells.
 Linux-first, Rust, GTK4, no webview.
 
-**Status: v0.43.0.** Read-only by construction — there is no order-submission code
+**Status: v0.44.0.** Read-only by construction — there is no order-submission code
 in this workspace. Authentication (API keys or paper OAuth), REST reads,
 websocket smoke tests, a native candlestick chart with indicators and sandboxed
 Pine-like scripts, desktop sign-in, and an end-to-end access check are
@@ -47,8 +47,8 @@ Prebuilt Linux tarballs are published on
 
 ```bash
 # download both files from the release first
-sha256sum -c alpacanvas-0.43.0-x86_64-linux.tar.gz.sha256
-tar -xzf alpacanvas-0.43.0-x86_64-linux.tar.gz
+sha256sum -c alpacanvas-0.44.0-x86_64-linux.tar.gz.sha256
+tar -xzf alpacanvas-0.44.0-x86_64-linux.tar.gz
 cd alpacanvas
 ./install.sh
 alpa

@@ -29,6 +29,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.44.0" date="2026-12-12">
+      <description>
+        <p>Local screener scans now reuse recent daily bars from the shared on-disk cache, so repeating a scan or tweaking a filter avoids refetching the universe and makes far fewer Alpaca requests.</p>
+      </description>
+    </release>
     <release version="0.43.0" date="2026-12-12">
       <description>
         <p>Adds 6-month and 1-year trailing returns to local screener scans, plus returns relative to SPY for the 1M, 3M, 6M, and 1Y windows, with matching columns, filters, and sorts.</p>

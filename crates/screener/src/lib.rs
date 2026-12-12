@@ -14,13 +14,18 @@ pub use evaluate::{
     merge_fundamentals, metrics, WindowReturns, MAX_LOCAL_UNIVERSE,
 };
 
-use alpa_client::{AlpacaClient, AssetCache, BarsQuery, MostActiveBy};
-use alpa_domain::{Feed, FundamentalsMap, ScreenProvider, ScreenQuery, Timeframe};
-use std::collections::HashMap;
+use alpa_client::{AlpacaClient, AssetCache, BarKey, BarsCache, BarsQuery, MostActiveBy};
+use alpa_domain::{Bar, Feed, FundamentalsMap, ScreenProvider, ScreenQuery, Symbol, Timeframe};
+use chrono::{DateTime, Utc};
+use std::{collections::HashMap, time::Duration};
 
 pub const MOST_ACTIVE_TOP: u32 = 100;
 pub const MOVER_TOP: u32 = 20;
 pub const BAR_LIMIT: u32 = 260;
+/// How long a cached daily series stays usable for a scan. Short enough that
+/// the data tracks the market through the session, long enough that tweaking
+/// a filter does not re-request the whole universe.
+pub const CACHE_TTL: Duration = Duration::from_secs(10 * 60);
 /// Benchmark for excess returns. Its bars are fetched alongside the universe
 /// but it never becomes a row of its own.
 pub const BENCHMARK_SYMBOL: &str = "SPY";
@@ -47,12 +52,17 @@ pub struct LocalScan {
 /// `fundamentals` is optional: an empty map means no fundamentals source,
 /// which keeps the scan identical to a scan without one. When a map is
 /// supplied it only fills name, market cap, P/E, dividend yield, and sector.
+///
+/// `cache` is also optional. When supplied, fresh daily series are reused and
+/// only the misses go to the network, so repeated scans cost far fewer
+/// requests. Fetched series are written back, making the next scan cheaper.
 pub async fn scan(
     client: &AlpacaClient,
     query: &ScreenQuery,
     base_symbols: &[String],
     feed: Feed,
     fundamentals: &FundamentalsMap,
+    cache: Option<&BarsCache>,
 ) -> Result<LocalScan, LocalError> {
     query
         .validate_for_with(ScreenProvider::Local, !fundamentals.is_empty())
@@ -100,7 +110,7 @@ pub async fn scan(
     }
     let symbols = fetch_symbols
         .iter()
-        .map(|symbol| alpa_domain::Symbol::from(symbol.as_str()))
+        .map(|symbol| Symbol::from(symbol.as_str()))
         .collect::<Vec<_>>();
 
     let mut quotes = HashMap::new();
@@ -112,11 +122,14 @@ pub async fn scan(
     }
 
     let bars_query = BarsQuery::recent(Timeframe::Day1, BAR_LIMIT, feed);
-    let mut series = HashMap::new();
+    let (mut series, missing) = cached_series(cache, &symbols, &bars_query, CACHE_TTL, Utc::now());
     let mut failed = Vec::new();
-    for chunk in symbols.chunks(BAR_CHUNK) {
+    for chunk in missing.chunks(BAR_CHUNK) {
         match client.bars_multi(chunk, &bars_query).await {
-            Ok(batch) => series.extend(batch),
+            Ok(batch) => {
+                store_bars(cache, &bars_query, &batch);
+                series.extend(batch);
+            }
             Err(error) => {
                 // Remember the chunk so a rate-limited batch is retried once
                 // the rest of the scan has had time to breathe.
@@ -127,7 +140,10 @@ pub async fn scan(
     }
     for chunk in failed {
         match client.bars_multi(&chunk, &bars_query).await {
-            Ok(batch) => series.extend(batch),
+            Ok(batch) => {
+                store_bars(cache, &bars_query, &batch);
+                series.extend(batch);
+            }
             Err(error) => tracing::debug!(%error, "screener bars batch retry failed"),
         }
     }
@@ -169,6 +185,69 @@ pub async fn scan(
         notice,
     })
 }
+
+/// Reuse fresh daily series from the on-disk cache and report the symbols
+/// that still need a network fetch.
+///
+/// A cached series is only reused when it was written within `ttl` and holds
+/// at least as many bars as the scan asked for. The bar-count check matters:
+/// the chart may have cached a shorter request, and reusing it would silently
+/// blank the longer windows (notably 1Y%).
+fn cached_series(
+    cache: Option<&BarsCache>,
+    symbols: &[Symbol],
+    query: &BarsQuery,
+    ttl: Duration,
+    now: DateTime<Utc>,
+) -> (HashMap<String, Vec<Bar>>, Vec<Symbol>) {
+    let Some(cache) = cache else {
+        return (HashMap::new(), symbols.to_vec());
+    };
+    let ttl_secs = ttl.as_secs() as i64;
+    let needed = query.limit as usize;
+    let mut hits = HashMap::new();
+    let mut misses = Vec::new();
+    for symbol in symbols {
+        let key = BarKey::new(
+            symbol.as_str(),
+            query.timeframe,
+            query.feed,
+            query.adjustment,
+        );
+        match cache.load(&key) {
+            Some(cached)
+                if cached.bars.len() >= needed
+                    && now.signed_duration_since(cached.fetched_at).num_seconds() <= ttl_secs =>
+            {
+                hits.insert(symbol.as_str().to_string(), cached.bars);
+            }
+            _ => misses.push(symbol.clone()),
+        }
+    }
+    (hits, misses)
+}
+
+/// Write fetched series to the cache, best-effort.
+fn store_bars(cache: Option<&BarsCache>, query: &BarsQuery, batch: &HashMap<String, Vec<Bar>>) {
+    let Some(cache) = cache else {
+        return;
+    };
+    let fetched_at = Utc::now();
+    for (symbol, bars) in batch {
+        let key = BarKey::new(
+            symbol.as_str(),
+            query.timeframe,
+            query.feed,
+            query.adjustment,
+        );
+        if let Err(error) = cache.save(&key, bars, fetched_at) {
+            tracing::debug!(%error, "screener bars cache write failed");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;
 
 fn asset_names() -> HashMap<String, String> {
     AssetCache::discover()

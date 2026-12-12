@@ -1,0 +1,116 @@
+use super::*;
+use alpa_client::BarsCache;
+use chrono::TimeDelta;
+use rust_decimal::Decimal;
+
+fn bar(close: i64) -> Bar {
+    let time = Utc::now() - TimeDelta::days(1);
+    Bar {
+        time,
+        open: Decimal::from(close),
+        high: Decimal::from(close),
+        low: Decimal::from(close),
+        close: Decimal::from(close),
+        volume: 1_000,
+        trade_count: None,
+        vwap: None,
+    }
+}
+
+fn query() -> BarsQuery {
+    BarsQuery::recent(Timeframe::Day1, BAR_LIMIT, Feed::Iex)
+}
+
+fn full_history() -> Vec<Bar> {
+    (1..=i64::from(BAR_LIMIT)).map(bar).collect()
+}
+
+fn key(symbol: &str, query: &BarsQuery) -> BarKey {
+    BarKey::new(symbol, query.timeframe, query.feed, query.adjustment)
+}
+
+#[test]
+fn fresh_series_are_reused_and_short_or_stale_ones_are_refetched() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = BarsCache::new_at(dir.path());
+    let query = query();
+    let now = Utc::now();
+    let history = full_history();
+
+    cache
+        .save(&key("AAA", &query), &history, now - TimeDelta::minutes(1))
+        .unwrap();
+    cache
+        .save(
+            &key("BBB", &query),
+            &history[..10],
+            now - TimeDelta::minutes(1),
+        )
+        .unwrap();
+    cache
+        .save(&key("CCC", &query), &history, now - TimeDelta::minutes(30))
+        .unwrap();
+
+    let symbols = ["AAA", "BBB", "CCC", "DDD"].map(Symbol::new).to_vec();
+    let (hits, misses) = cached_series(Some(&cache), &symbols, &query, CACHE_TTL, now);
+
+    assert_eq!(hits.len(), 1, "only the fresh full series is reused");
+    assert_eq!(hits["AAA"].len(), BAR_LIMIT as usize);
+    assert_eq!(
+        misses
+            .iter()
+            .map(|symbol| symbol.as_str())
+            .collect::<Vec<_>>(),
+        vec!["BBB", "CCC", "DDD"],
+        "short, stale, and unknown symbols all need a fetch"
+    );
+}
+
+#[test]
+fn a_timestamp_at_the_ttl_edge_still_counts_as_fresh() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = BarsCache::new_at(dir.path());
+    let query = query();
+    let now = Utc::now();
+    cache
+        .save(
+            &key("AAA", &query),
+            &full_history(),
+            now - TimeDelta::seconds(CACHE_TTL.as_secs() as i64),
+        )
+        .unwrap();
+
+    let symbols = [Symbol::new("AAA")];
+    let (hits, misses) = cached_series(Some(&cache), &symbols, &query, CACHE_TTL, now);
+
+    assert_eq!(hits.len(), 1);
+    assert!(misses.is_empty());
+}
+
+#[test]
+fn without_a_cache_every_symbol_is_a_miss() {
+    let query = query();
+    let symbols = [Symbol::new("AAA"), Symbol::new("BBB")];
+    let (hits, misses) = cached_series(None, &symbols, &query, CACHE_TTL, Utc::now());
+
+    assert!(hits.is_empty());
+    assert_eq!(misses, symbols);
+}
+
+#[test]
+fn fetched_series_are_written_back_with_a_timestamp() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = BarsCache::new_at(dir.path());
+    let query = query();
+    let mut batch = HashMap::new();
+    batch.insert("AAA".to_string(), vec![bar(100), bar(101)]);
+
+    store_bars(Some(&cache), &query, &batch);
+
+    let cached = cache.load(&key("AAA", &query)).expect("written back");
+    assert_eq!(cached.bars.len(), 2);
+    assert!(cached.fetched_at <= Utc::now() + TimeDelta::seconds(1));
+
+    // Without a cache the call is a harmless no-op.
+    store_bars(None, &query, &batch);
+}

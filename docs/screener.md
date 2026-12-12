@@ -166,6 +166,21 @@ columns stay blank instead of showing a misleading number.
 If the most-actives or movers request fails, the scan continues with the
 tracked symbols and reports the failure as a warning.
 
+### Bars cache
+
+Daily bars are cached on disk for **10 minutes**, shared by the app and the CLI.
+A scan reuses a cached series when it is still fresh and holds at least as many
+bars as the scan needs; anything else is fetched. Fetched series are written
+back, so a second scan within the window skips the bars requests entirely and
+only refreshes snapshots and the most-actives list. That keeps filter tweaks
+cheap and avoids pressing on Alpaca's rate limit, which used to make a scan
+measurably slower. The bar-count check matters because the chart may have
+cached a shorter request: reusing it would silently blank the longer windows
+such as **1Y%**.
+
+If a cached file cannot be read, the scan falls back to the network. Clearing
+the cache (Settings → **CACHE**, or `alpa cache clear`) is always safe.
+
 ## TradingView coverage and limits
 
 - Universe: NASDAQ, NYSE, and AMEX. Ordinary stocks and ADRs are included;

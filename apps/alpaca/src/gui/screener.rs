@@ -1,7 +1,7 @@
 //! Screener state, background scans, and saved screens.
 
 use super::AppState;
-use alpa_client::{AlpacaClient, Auth, NetworkTap, ResolveOptions};
+use alpa_client::{AlpacaClient, Auth, BarsCache, NetworkTap, ResolveOptions};
 use alpa_domain::{SavedScreen, ScreenProvider, ScreenQuery, ScreenResult, MAX_SAVED_SCREENS};
 use chrono::{DateTime, Utc};
 use std::cell::RefCell;
@@ -253,12 +253,16 @@ pub fn run(state: &Rc<RefCell<AppState>>, options: &ResolveOptions, query: Scree
                     } else {
                         (alpa_domain::FundamentalsMap::new(), None)
                     };
+                    // Reuse recent daily bars across filter tweaks; the scan
+                    // still refetches anything older than the cache TTL.
+                    let bars_cache = BarsCache::discover();
                     match runtime.block_on(alpa_screener::scan(
                         &client,
                         &query,
                         &base_symbols,
                         feed,
                         &fundamentals,
+                        Some(&bars_cache),
                     )) {
                         Ok(scan) => {
                             let notice = match (scan.notice, fundamentals_notice) {
