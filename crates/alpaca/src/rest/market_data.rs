@@ -3,9 +3,10 @@
 use super::AlpacaClient;
 use crate::error::Result;
 use alpa_domain::{decimal, Adjustment, Bar, BarsResponse, Feed, Symbol, Timeframe};
+use chrono::{DateTime, Utc};
 use rust_decimal::Decimal;
 use serde::Deserialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 impl AlpacaClient {
     pub async fn bars(&self, symbol: &Symbol, query: &BarsQuery) -> Result<Vec<Bar>> {
@@ -52,11 +53,11 @@ impl AlpacaClient {
                 .join(",");
             params.push(("symbols", list));
             match self
-                .get::<MultiBarsResponse>(&self.auth.data_url, "/v2/stocks/bars", &params)
+                .multi_bars_pages(&params, query.limit, equities.len())
                 .await
             {
-                Ok(response) => {
-                    for (symbol, mut series) in response.bars {
+                Ok(bars) => {
+                    for (symbol, mut series) in bars {
                         series.reverse();
                         output.insert(symbol, series);
                     }
@@ -87,6 +88,56 @@ impl AlpacaClient {
             }
         }
         Ok(output)
+    }
+
+    /// Follow `next_page_token` on a multi-symbol bars request.
+    ///
+    /// Alpaca applies `limit` per symbol, so a batched request returns one
+    /// page per symbol rather than all symbols in the first response. Ignoring
+    /// the token silently drops every symbol except the first page's, which is
+    /// why batched scans used to see only a handful of rows. Pages are merged
+    /// per symbol and deduplicated by timestamp; pages are bounded so a
+    /// misbehaving server cannot loop forever.
+    async fn multi_bars_pages(
+        &self,
+        params: &[(&'static str, String)],
+        per_symbol_limit: u32,
+        symbols: usize,
+    ) -> Result<HashMap<String, Vec<Bar>>> {
+        // One page per symbol in the worst case; a little slack for partial
+        // pages and the small overhead Alpaca adds.
+        let max_pages = symbols.max(1).saturating_mul(2).saturating_add(4);
+        let mut merged: HashMap<String, Vec<Bar>> = HashMap::new();
+        let mut seen: HashMap<String, HashSet<DateTime<Utc>>> = HashMap::new();
+        let mut token: Option<String> = None;
+        for _ in 0..max_pages {
+            let mut page_params = params.to_vec();
+            if let Some(token) = token.as_deref() {
+                page_params.push(("page_token", token.to_string()));
+            }
+            let response: MultiBarsResponse = self
+                .get(&self.auth.data_url, "/v2/stocks/bars", &page_params)
+                .await?;
+            for (symbol, series) in response.bars {
+                let entry = merged.entry(symbol.clone()).or_default();
+                let times = seen.entry(symbol).or_default();
+                for bar in series {
+                    if times.insert(bar.time) {
+                        entry.push(bar);
+                    }
+                }
+                if entry.len() > per_symbol_limit as usize {
+                    // Pages arrive newest first, so the oldest extras are
+                    // beyond the requested limit.
+                    entry.truncate(per_symbol_limit as usize);
+                }
+            }
+            match response.next_page_token.filter(|token| !token.is_empty()) {
+                Some(next) => token = Some(next),
+                None => break,
+            }
+        }
+        Ok(merged)
     }
 
     async fn crypto_bars(
@@ -266,6 +317,8 @@ fn crypto_bars_params(symbols: &[&Symbol], query: &BarsQuery) -> Vec<(&'static s
 struct MultiBarsResponse {
     #[serde(default)]
     bars: HashMap<String, Vec<Bar>>,
+    #[serde(default)]
+    next_page_token: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Default)]

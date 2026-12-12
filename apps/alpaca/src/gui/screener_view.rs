@@ -88,7 +88,9 @@ pub(crate) fn parse_field(entry: &Entry, label: &str) -> Result<Option<f64>, Str
     parse_amount(&entry.text()).map_err(|error| format!("{label}: {error}"))
 }
 
-pub(crate) fn header_cells(provider: ScreenProvider) -> Vec<Cell> {
+/// Header cells. `fundamentals` only affects Local: with an opt-in source it
+/// adds market cap, P/E, and sector, which are otherwise blank.
+pub(crate) fn header_cells(provider: ScreenProvider, fundamentals: bool) -> Vec<Cell> {
     match provider {
         ScreenProvider::TradingView => vec![
             Cell::new("SYMBOL", 92, false),
@@ -103,27 +105,43 @@ pub(crate) fn header_cells(provider: ScreenProvider) -> Vec<Cell> {
             Cell::new("OFF HI", 58, true),
             Cell::new("SECTOR", 130, false),
         ],
-        ScreenProvider::Local => vec![
-            Cell::new("SYMBOL", 92, false),
-            Cell::new("NAME", 160, false),
-            Cell::new("PRICE", 72, true),
-            Cell::new("CHG%", 64, true),
-            Cell::new("VOLUME", 76, true),
-            Cell::new("RSI", 46, true),
-            Cell::new("SMA50", 66, true),
-            Cell::new("SMA200", 66, true),
-            Cell::new("MACD", 56, true),
-            Cell::new("RVOL", 56, true),
-            Cell::new("OFF HI", 58, true),
-            Cell::new("OFF LO", 58, true),
-            Cell::new("1M%", 56, true),
-            Cell::new("3M%", 56, true),
-        ],
+        ScreenProvider::Local => {
+            let mut cells = vec![
+                Cell::new("SYMBOL", 92, false),
+                Cell::new("NAME", 160, false),
+                Cell::new("PRICE", 72, true),
+                Cell::new("CHG%", 64, true),
+                Cell::new("VOLUME", 76, true),
+            ];
+            if fundamentals {
+                cells.push(Cell::new("MKT CAP", 80, true));
+                cells.push(Cell::new("P/E", 52, true));
+            }
+            cells.extend([
+                Cell::new("RSI", 46, true),
+                Cell::new("SMA50", 66, true),
+                Cell::new("SMA200", 66, true),
+                Cell::new("MACD", 56, true),
+                Cell::new("RVOL", 56, true),
+                Cell::new("OFF HI", 58, true),
+                Cell::new("OFF LO", 58, true),
+                Cell::new("1M%", 56, true),
+                Cell::new("3M%", 56, true),
+            ]);
+            if fundamentals {
+                cells.push(Cell::new("SECTOR", 130, false));
+            }
+            cells
+        }
     }
 }
 
 /// One result row, formatted and colored for the table.
-pub(crate) fn row_cells(row: &ScreenRow, provider: ScreenProvider) -> Vec<Cell> {
+pub(crate) fn row_cells(
+    row: &ScreenRow,
+    provider: ScreenProvider,
+    fundamentals: bool,
+) -> Vec<Cell> {
     let color = if row.change.unwrap_or(0.0) >= 0.0 {
         theme::up_hex()
     } else {
@@ -164,6 +182,10 @@ pub(crate) fn row_cells(row: &ScreenRow, provider: ScreenProvider) -> Vec<Cell> 
             ]);
         }
         ScreenProvider::Local => {
+            if fundamentals {
+                cells.push(Cell::new(format_amount(row.market_cap), 80, true));
+                cells.push(Cell::new(format_number(row.pe), 52, true));
+            }
             let macd = match row.macd {
                 Some(value) => Cell::colored(
                     format_number(Some(value)),
@@ -196,6 +218,17 @@ pub(crate) fn row_cells(row: &ScreenRow, provider: ScreenProvider) -> Vec<Cell> 
                 performance(row.return_1m),
                 performance(row.return_3m),
             ]);
+            if fundamentals {
+                cells.push(Cell::new(
+                    if row.sector.is_empty() {
+                        "—".to_string()
+                    } else {
+                        row.sector.clone()
+                    },
+                    130,
+                    false,
+                ));
+            }
         }
     }
     cells

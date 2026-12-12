@@ -29,6 +29,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.42.1" date="2026-12-12">
+      <description>
+        <p>Fixes local screener coverage: batched Alpaca bar requests are now paginated, so a scan covers the whole universe instead of a few symbols. Local scans with fundamentals enabled also show market cap, P/E, and sector columns.</p>
+      </description>
+    </release>
     <release version="0.42.0" date="2026-12-12">
       <description>
         <p>Adds an opt-in fundamentals source for local screener scans. When enabled, name, market cap, P/E, dividend yield, and sector are filled from TradingView's public scanner, and those fields become filterable and sortable locally. It is off by default.</p>

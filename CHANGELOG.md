@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.42.1 — 2026-12-12
+
+### Fixed
+
+- The local screener returned only a handful of rows because a multi-symbol
+  Alpaca bars request answers one symbol per page. The client now follows
+  `next_page_token` and merges pages, deduplicating by timestamp, so a scan
+  covers the whole universe again (150 of 150 symbols in testing).
+- A rate-limited (`429`) request is retried longer, with `Retry-After`
+  clamped to a 0.5–10 second window, and a failed bars chunk is retried once
+  after the rest of the scan instead of silently dropping its symbols.
+
+### Added
+
+- Local scans with the opt-in fundamentals source now show **MKT CAP**,
+  **P/E**, and **SECTOR** columns, so the values they can filter and sort by
+  are visible.
+
+### Notes
+
+- With fundamentals off, local columns and behaviour are unchanged.
+
 ## 0.42.0 — 2026-12-12
 
 ### Added

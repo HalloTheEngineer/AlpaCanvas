@@ -29,7 +29,10 @@ use serde::de::DeserializeOwned;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const TIMEOUT: Duration = Duration::from_secs(30);
-const MAX_ATTEMPTS: u32 = 3;
+/// Attempts per request, including the first. Alpaca rate-limits to roughly
+/// 200 requests a minute, and a batched screen can fan out to dozens of
+/// paginated requests, so a 429 is retried longer than a pure transient error.
+const MAX_ATTEMPTS: u32 = 6;
 
 pub struct AlpacaClient {
     http: Client,
@@ -194,9 +197,11 @@ fn retry_after(headers: &HeaderMap) -> Option<Duration> {
 
 fn backoff(attempt: u32, retry_after: Option<Duration>) -> Duration {
     if let Some(delay) = retry_after {
-        return delay;
+        // Honor Retry-After, but never hammer for less than a beat or wait
+        // longer than ten seconds per attempt.
+        return delay.clamp(Duration::from_millis(500), Duration::from_secs(10));
     }
-    let base_ms = 500u64.saturating_mul(1u64 << attempt.min(4));
+    let base_ms = 500u64.saturating_mul(1u64 << attempt.min(5));
     let jitter = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| u64::from(d.subsec_nanos()) % 250)

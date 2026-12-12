@@ -196,15 +196,20 @@ pub(crate) fn open(
     status.set_wrap(true);
     body.append(&status);
 
-    let (page, list, container) = table_page(&header_cells(state.borrow().screener.provider));
+    let (page, list, container) = table_page(&header_cells(
+        state.borrow().screener.provider,
+        state.borrow().local_fundamentals.is_enabled(),
+    ));
     body.append(&page);
     let set_header: Rc<dyn Fn(ScreenProvider)> = Rc::new({
         let container = container.clone();
+        let state = state.clone();
         move |provider| {
             if let Some(header) = container.first_child() {
                 container.remove(&header);
             }
-            let header = table_grid(&header_cells(provider), true);
+            let fundamentals = state.borrow().local_fundamentals.is_enabled();
+            let header = table_grid(&header_cells(provider, fundamentals), true);
             header.add_css_class("table-header");
             container.prepend(&header);
         }
@@ -529,6 +534,7 @@ pub(crate) fn open(
             while let Some(child) = list.first_child() {
                 list.remove(&child);
             }
+            let fundamentals_on = state.borrow().local_fundamentals.is_enabled();
             let (result, loading, error, updated, provider, universe, notice) = {
                 let screener = &state.borrow().screener;
                 (
@@ -592,7 +598,7 @@ pub(crate) fn open(
             }
             for (index, row) in rows.into_iter().enumerate() {
                 let chartable = row.chartable();
-                let cells = screener_view::row_cells(&row, row_provider);
+                let cells = screener_view::row_cells(&row, row_provider, fundamentals_on);
                 let list_row = ListBoxRow::new();
                 list_row.set_widget_name(&row.symbol);
                 list_row.set_activatable(chartable);

@@ -103,10 +103,22 @@ pub async fn scan(
 
     let bars_query = BarsQuery::recent(Timeframe::Day1, BAR_LIMIT, feed);
     let mut series = HashMap::new();
+    let mut failed = Vec::new();
     for chunk in symbols.chunks(BAR_CHUNK) {
         match client.bars_multi(chunk, &bars_query).await {
             Ok(batch) => series.extend(batch),
-            Err(error) => tracing::debug!(%error, "screener bars batch failed"),
+            Err(error) => {
+                // Remember the chunk so a rate-limited batch is retried once
+                // the rest of the scan has had time to breathe.
+                tracing::debug!(%error, "screener bars batch failed");
+                failed.push(chunk.to_vec());
+            }
+        }
+    }
+    for chunk in failed {
+        match client.bars_multi(&chunk, &bars_query).await {
+            Ok(batch) => series.extend(batch),
+            Err(error) => tracing::debug!(%error, "screener bars batch retry failed"),
         }
     }
 

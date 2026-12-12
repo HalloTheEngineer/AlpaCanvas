@@ -95,7 +95,9 @@ The table shows symbol, name, price, change percent, volume, and relative
 volume for both providers. TradingView adds market cap, P/E, RSI, percent off
 the 52-week high, and sector. Local adds RSI, SMA50, SMA200, MACD, percent off
 the 52-week high and low, and 1M and 3M returns. It leaves fundamentals blank
-unless the opt-in fundamentals source is enabled.
+unless the opt-in fundamentals source is enabled. With it enabled, Local also
+adds **MKT CAP**, **P/E**, and **SECTOR** columns so the values it filters and
+sorts by are visible.
 
 Sort by market cap, price, change, volume, RSI, SMA50, SMA200, MACD, relative
 volume, P/E, dividend yield, or symbol. Local adds 1M and 3M return plus the
@@ -139,7 +141,10 @@ The local universe combines:
 - Alpaca's top 100 most-active stocks.
 
 It is capped at 150 symbols. The scan fetches daily bars per symbol once, so it
-is a bounded request, not a market-wide sweep. Price and change come from
+is a bounded request, not a market-wide sweep. Alpaca answers a multi-symbol
+bars request one symbol at a time with a `next_page_token`, so the client
+follows every page; skipping it used to drop all but the first symbol in each
+batch. Price and change come from
 Alpaca snapshots; volume comes from the most-actives list with the latest daily
 bar as a fallback.
 
