@@ -12,12 +12,14 @@ panes are covered in [`indicators.md`](indicators.md).
   the price under the cursor. Both axes use the same effective zoom factor, so
   a fixed pointer does not drift, and scrolling in and out by the same number
   of notches returns to the same window.
-- Drag to pan through the loaded bars.
+- Drag to pan through the loaded bars in any direction. Dragging past the
+  newest or oldest bar opens up to one screen of blank space, so the latest
+  candle no longer has to sit against the right edge.
 - Press `F` to fit the whole loaded series. This also returns the view to the
   latest bars.
 - The zoom window is clamped to the data that is actually loaded. Zooming out
   never stores a window larger than the series, so zooming back in responds
-  immediately.
+  immediately. Blank padding is a view offset, not extra data.
 - Zoom and pan are session-only; the X window and manual Y range are not
   written to `ui.toml`.
 
@@ -25,9 +27,10 @@ panes are covered in [`indicators.md`](indicators.md).
 
 - **Auto** is enabled by default. The Y axis fits the visible candles.
 - Click **Auto** to turn automatic Y scaling off.
-- With Auto off, drag the chart in any direction: horizontal movement pans
-  time and vertical movement pans the price range. The pointer stays a
-  crosshair over the plot in both Auto and manual modes; it becomes a
+- Drag the chart in any direction: horizontal movement pans time (including
+  past the data) and vertical movement pans the price range. A vertical drag
+  while Auto is on freezes the current range and turns Auto off. The pointer
+  stays a crosshair over the plot in both Auto and manual modes; it becomes a
   horizontal resize cursor only over the price axis and a move cursor over a
   drawing handle.
 - With Auto off, drag the right-hand price axis vertically to stretch or

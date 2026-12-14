@@ -27,6 +27,38 @@ fn sample() -> Vec<Bar> {
 }
 
 #[test]
+fn padded_layout_maps_bars_to_their_slots_and_ignores_blank_space() {
+    let layout = layout_with_pads(
+        &sample(),
+        800.0,
+        600.0,
+        Timeframe::Min1,
+        None,
+        false,
+        None,
+        2,
+        3,
+    );
+    assert_eq!(layout.bar_count, 8);
+    assert_eq!(layout.pad_start, 2);
+    assert_eq!(layout.pad_end, 3);
+    let slot = layout.slot;
+    assert!((layout.candles[0].center_x - (layout.plot.x + 2.5 * slot)).abs() < 1e-9);
+    assert_eq!(
+        layout.index_at_x(layout.plot.x + 1.5 * slot),
+        None,
+        "left padding is not a bar"
+    );
+    assert_eq!(layout.index_at_x(layout.plot.x + 2.5 * slot), Some(0));
+    assert_eq!(layout.index_at_x(layout.plot.x + 4.5 * slot), Some(2));
+    assert_eq!(
+        layout.index_at_x(layout.plot.x + 5.5 * slot),
+        None,
+        "right padding is not a bar"
+    );
+}
+
+#[test]
 fn manual_price_range_overrides_auto_fit() {
     let layout = layout_with_range(
         &sample(),

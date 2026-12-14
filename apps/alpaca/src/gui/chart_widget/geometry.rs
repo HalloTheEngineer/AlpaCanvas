@@ -4,17 +4,69 @@ use super::*;
 use crate::gui::chart_series::series;
 use alpa_domain::Market;
 
+/// The loaded bars and blank pad slots that make up the current view.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct View {
+    /// Index of the first loaded bar inside the full series.
+    pub start: usize,
+    /// Number of loaded bars in the view.
+    pub data_len: usize,
+    /// Blank slots before the first loaded bar.
+    pub pad_start: usize,
+    /// Blank slots after the last loaded bar.
+    pub pad_end: usize,
+    /// Total slots, including padding.
+    pub visible: usize,
+}
+
 pub(crate) fn current_price_range(state: &AppState) -> Option<(f64, f64)> {
     let all = series(state, &(state.selected.clone(), state.timeframe))?;
+    chart_view(state, all, 800.0, 600.0).map(|(_, layout)| (layout.lo, layout.hi))
+}
+
+/// Resolve the visible window, including blank padding around the data.
+///
+/// `offset` counts back from the newest bar. A negative value shows blank
+/// space after the newest bar; a value past `len - visible` shows blank space
+/// before the oldest. Each side is capped at one screen of padding.
+pub(crate) fn view_slice(len: usize, visible: usize, offset: i64) -> View {
+    let visible = visible.max(1);
+    let max_back = len.saturating_sub(1) as i64;
+    let max_forward = -(visible as i64 - 1);
+    let offset = offset.clamp(max_forward, max_back.max(0));
+    let start = len as i64 - offset - visible as i64;
+    let data_start = start.clamp(0, len as i64) as usize;
+    let data_end = (start + visible as i64).clamp(0, len as i64) as usize;
+    View {
+        start: data_start,
+        data_len: data_end.saturating_sub(data_start),
+        pad_start: (0 - start).max(0) as usize,
+        pad_end: (start + visible as i64 - len as i64).max(0) as usize,
+        visible,
+    }
+}
+
+/// Clamp a stored offset after a resize or symbol change.
+pub(crate) fn clamp_offset(offset: i64, len: usize, visible: usize) -> i64 {
+    let visible = visible.max(1);
+    offset.clamp(-(visible as i64 - 1), len.saturating_sub(1) as i64)
+}
+
+/// Lay out the current view, including any blank padding.
+pub(crate) fn chart_view(
+    state: &AppState,
+    all: &[Bar],
+    width: f64,
+    height: f64,
+) -> Option<(View, ChartLayout)> {
     if all.is_empty() {
         return None;
     }
     let visible = state.visible.max(10).min(all.len());
-    let offset = state.offset.min(max_offset(all.len(), visible));
-    let end = all.len() - offset;
-    let start = end - visible;
-    let layout = layout_for(state, &all[start..end], 800.0, 600.0);
-    Some((layout.lo, layout.hi))
+    let view = view_slice(all.len(), visible, state.offset);
+    let bars = &all[view.start..view.start + view.data_len];
+    let layout = layout_for(state, bars, view.pad_start, view.pad_end, width, height);
+    Some((view, layout))
 }
 
 pub(crate) fn axis_scale_range(active: AxisDrag, dy: f64, plot_height: f64) -> Option<(f64, f64)> {
@@ -53,7 +105,14 @@ pub(crate) fn pane_stack_for(state: &AppState, width: f64, height: f64) -> alpa_
     alpa_chart::pane_stack(width, height, visible_pane_count(state))
 }
 
-pub(crate) fn layout_for(state: &AppState, bars: &[Bar], width: f64, height: f64) -> ChartLayout {
+pub(crate) fn layout_for(
+    state: &AppState,
+    bars: &[Bar],
+    pad_start: usize,
+    pad_end: usize,
+    width: f64,
+    height: f64,
+) -> ChartLayout {
     let range = if state.auto_scale {
         None
     } else {
@@ -65,7 +124,7 @@ pub(crate) fn layout_for(state: &AppState, bars: &[Bar], width: f64, height: f64
     } else {
         None
     };
-    alpa_chart::layout_with_range_sessions_and_mark(
+    alpa_chart::layout_with_pads(
         bars,
         width,
         stack.layout_height,
@@ -73,6 +132,8 @@ pub(crate) fn layout_for(state: &AppState, bars: &[Bar], width: f64, height: f64
         range,
         !Market::from_symbol(&state.selected).is_crypto(),
         mark,
+        pad_start,
+        pad_end,
     )
 }
 
@@ -101,26 +162,31 @@ pub(crate) fn zoom_window(current: usize, factor: f64, len: usize) -> usize {
 /// Returns the new visible count and the offset that preserves the anchor.
 pub(crate) fn zoom_at(
     current: usize,
-    offset: usize,
+    offset: i64,
     len: usize,
     factor: f64,
     cursor_local: f64,
-) -> (usize, usize) {
+) -> (usize, i64) {
     if len == 0 || current == 0 {
         return (current, offset);
     }
     let current = current.min(len);
-    let offset = offset.min(max_offset(len, current));
+    let offset = clamp_offset(offset, len, current);
     let next = zoom_window(current, factor, len);
     if next == current {
         return (current, offset);
     }
     let cursor = cursor_local.clamp(0.0, current as f64);
-    let anchor = (len - offset - current) as f64 + cursor;
+    let anchor = (len as i64 - offset - current as i64) as f64 + cursor;
     let next_cursor = cursor * next as f64 / current as f64;
-    let start = (anchor - next_cursor).round() as isize;
-    let start = start.clamp(0, len.saturating_sub(next) as isize) as usize;
-    (next, len - next - start)
+    let start = (anchor - next_cursor).round() as i64;
+    let mut next_offset = len as i64 - next as i64 - start;
+    // Zooming at the newest edge keeps the last bar pinned; only a view that
+    // is already panned into the future may stay there.
+    if offset >= 0 {
+        next_offset = next_offset.max(0);
+    }
+    (next, clamp_offset(next_offset, len, next))
 }
 
 /// Scale a manual price range around an anchor price.
@@ -150,10 +216,6 @@ pub(crate) fn fit_window(len: usize) -> usize {
     len.clamp(MIN_VISIBLE, MAX_VISIBLE)
 }
 
-pub(crate) fn max_offset(len: usize, visible: usize) -> usize {
-    len.saturating_sub(visible.min(len))
-}
-
 pub(crate) fn measure_point_at(
     state: &AppState,
     width: f64,
@@ -166,16 +228,12 @@ pub(crate) fn measure_point_at(
     if all.is_empty() {
         return None;
     }
-    let visible = state.visible.max(10).min(all.len());
-    let offset = state.offset.min(max_offset(all.len(), visible));
-    let end = all.len() - offset;
-    let start = end - visible;
-    let layout = layout_for(state, &all[start..end], width, height);
+    let (view, layout) = chart_view(state, all, width, height)?;
     if !layout.plot.contains(x, y) {
         return None;
     }
     let index = layout.index_at(x, y)?;
-    let bar = all.get(start + index)?;
+    let bar = all.get(view.start + index)?;
     Some(MeasurePoint {
         time: bar.time,
         value: layout.y_to_price(y),
@@ -311,12 +369,8 @@ pub(crate) fn drawing_grab_at(
     if all.is_empty() {
         return None;
     }
-    let visible = state.visible.max(10).min(all.len());
-    let offset = state.offset.min(max_offset(all.len(), visible));
-    let end = all.len() - offset;
-    let start = end - visible;
-    let bars = &all[start..end];
-    let layout = layout_for(state, bars, width, height);
+    let (view, layout) = chart_view(state, all, width, height)?;
+    let bars = &all[view.start..view.start + view.data_len];
     if !layout.plot.contains(x, y) {
         return None;
     }

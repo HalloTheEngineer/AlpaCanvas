@@ -7,6 +7,7 @@ mod overlays;
 mod render;
 
 use crate::gui::chart_series::series;
+use crate::gui::persist::persist;
 pub(crate) use geometry::*;
 pub(crate) use indicator_render::{
     draw_backgrounds, draw_indicator_series, overlay_legend_height, Canvas, SeriesView,
@@ -32,6 +33,24 @@ use gtk4::prelude::*;
 use gtk4::{glib, pango, DrawingArea};
 use std::cell::RefCell;
 use std::rc::Rc;
+
+thread_local! {
+    static AUTO_SCALE_TOGGLE: RefCell<Option<gtk4::ToggleButton>> = const { RefCell::new(None) };
+}
+
+/// Register the chart toolbar's Auto toggle so a vertical drag can turn it off.
+pub(crate) fn register_auto_scale(button: &gtk4::ToggleButton) {
+    AUTO_SCALE_TOGGLE.with(|slot| *slot.borrow_mut() = Some(button.clone()));
+}
+
+/// Keep the toolbar's Auto toggle in sync without re-entering its handler.
+pub(crate) fn sync_auto_scale(active: bool) {
+    AUTO_SCALE_TOGGLE.with(|slot| {
+        if let Some(button) = slot.borrow().as_ref() {
+            button.set_active(active);
+        }
+    });
+}
 
 pub(crate) fn bg() -> (f64, f64, f64) {
     theme::rgb(Token::Bg)
@@ -152,13 +171,9 @@ fn chart_cursor(state: &AppState, width: f64, height: f64, x: f64, y: f64) -> &'
     if all.is_empty() {
         return "default";
     }
-    let visible = state.visible.max(10).min(all.len());
-    if visible == 0 {
+    let Some((_, layout)) = chart_view(state, all, width, height) else {
         return "default";
-    }
-    let offset = state.offset.min(max_offset(all.len(), visible));
-    let start = all.len() - offset - visible;
-    let layout = layout_for(state, &all[start..all.len() - offset], width, height);
+    };
     if x >= layout.plot.right() {
         let over_axis = y >= layout.plot.y && y <= layout.volume.bottom();
         return if over_axis && !state.auto_scale {
@@ -244,15 +259,12 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
             if free_zoom {
                 if let (Some((x, y)), Some(all)) = (state.hover, series(&state, &key)) {
                     let visible = state.visible.max(10).min(all.len());
-                    if visible > 0 {
-                        let offset = state.offset.min(max_offset(all.len(), visible));
-                        let start = all.len() - offset - visible;
-                        let layout = layout_for(
-                            &state,
-                            &all[start..all.len() - offset],
-                            area_scroll.width() as f64,
-                            area_scroll.height() as f64,
-                        );
+                    if let Some((_, layout)) = chart_view(
+                        &state,
+                        all,
+                        area_scroll.width() as f64,
+                        area_scroll.height() as f64,
+                    ) {
                         let stack = pane_stack_for(
                             &state,
                             area_scroll.width() as f64,
@@ -264,7 +276,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                         if over_chart {
                             let cursor = (x - layout.plot.x) / layout.slot.max(f64::EPSILON);
                             let (next_visible, next_offset) =
-                                zoom_at(visible, offset, all.len(), factor, cursor);
+                                zoom_at(visible, state.offset, all.len(), factor, cursor);
                             // Use the window's actual ratio, not the raw wheel
                             // step, so the price axis and the time axis always
                             // scale by the same amount even when visibility is
@@ -294,7 +306,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                 }
             } else {
                 state.visible = zoom_window(state.visible, factor, len);
-                state.offset = state.offset.min(max_offset(len, state.visible));
+                state.offset = clamp_offset(state.offset, len, state.visible);
             }
             drop(state);
             area_scroll.queue_draw();
@@ -309,7 +321,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
         let options_drag = options.clone();
         let origin = Rc::new(std::cell::Cell::new((
             1.0_f64,
-            0_usize,
+            0_i64,
             None::<(f64, f64)>,
             1.0_f64,
         )));
@@ -352,35 +364,31 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
             let mut slot = 1.0;
             let key = (state.selected.clone(), state.timeframe);
             if let Some(all) = series(&state, &key) {
-                let visible = state.visible.max(10).min(all.len());
-                if visible > 0 {
-                    let offset = state.offset.min(max_offset(all.len(), visible));
-                    let end = all.len() - offset;
-                    let start = end - visible;
-                    let layout = layout_for(
-                        &state,
-                        &all[start..end],
-                        area_begin.width() as f64,
-                        area_begin.height() as f64,
-                    );
+                if let Some((_, layout)) = chart_view(
+                    &state,
+                    all,
+                    area_begin.width() as f64,
+                    area_begin.height() as f64,
+                ) {
                     slot = layout.slot.max(1.0);
                     plot_height = layout.plot.h;
-                    if !state.auto_scale {
-                        start_range = Some((layout.lo, layout.hi));
-                        if x >= layout.plot.right()
-                            && y >= layout.plot.y
-                            && y <= layout.plot.bottom()
-                        {
-                            axis_begin.set(Some(AxisDrag {
-                                lo: layout.lo,
-                                hi: layout.hi,
-                                anchor: layout.y_to_price(y).clamp(layout.lo, layout.hi),
-                            }));
-                            area_begin.set_cursor_from_name(Some("ns-resize"));
-                            drop(state);
-                            area_begin.queue_draw();
-                            return;
-                        }
+                    // Capture the effective range even in Auto so a vertical
+                    // drag can hand off to a manual range.
+                    start_range = Some((layout.lo, layout.hi));
+                    if !state.auto_scale
+                        && x >= layout.plot.right()
+                        && y >= layout.plot.y
+                        && y <= layout.plot.bottom()
+                    {
+                        axis_begin.set(Some(AxisDrag {
+                            lo: layout.lo,
+                            hi: layout.hi,
+                            anchor: layout.y_to_price(y).clamp(layout.lo, layout.hi),
+                        }));
+                        area_begin.set_cursor_from_name(Some("ns-resize"));
+                        drop(state);
+                        area_begin.queue_draw();
+                        return;
                     }
                 }
             }
@@ -397,17 +405,12 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
             if let Some(active) = axis_update.get() {
                 let key = (symbol, timeframe);
                 if let Some(all) = series(&state, &key) {
-                    let visible = state.visible.max(10).min(all.len());
-                    if visible > 0 {
-                        let offset = state.offset.min(max_offset(all.len(), visible));
-                        let end = all.len() - offset;
-                        let start = end - visible;
-                        let layout = layout_for(
-                            &state,
-                            &all[start..end],
-                            area_update.width() as f64,
-                            area_update.height() as f64,
-                        );
+                    if let Some((_, layout)) = chart_view(
+                        &state,
+                        all,
+                        area_update.width() as f64,
+                        area_update.height() as f64,
+                    ) {
                         if let Some(range) = axis_scale_range(active, dy, layout.plot.h.max(1.0)) {
                             state.price_range = Some(range);
                         }
@@ -426,19 +429,15 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                     let Some(all) = series(&state, &key) else {
                         return;
                     };
-                    let visible = state.visible.max(10).min(all.len());
-                    if visible == 0 {
-                        return;
-                    }
-                    let offset = state.offset.min(max_offset(all.len(), visible));
-                    let end = all.len() - offset;
-                    let start = end - visible;
-                    let layout = layout_for(
+                    let Some((view, layout)) = chart_view(
                         &state,
-                        &all[start..end],
+                        all,
                         area_update.width() as f64,
                         area_update.height() as f64,
-                    );
+                    ) else {
+                        return;
+                    };
+                    let start = view.start;
                     let Some(original) = active.before.get(active.index).cloned() else {
                         return;
                     };
@@ -492,9 +491,11 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                             point.price = pointer_price.clamp(lo, hi);
                         }
                         DragHandle::Corner(corner) => {
-                            let Some(geometry) =
-                                drawing_geometry(&original, &all[start..end], &layout)
-                            else {
+                            let Some(geometry) = drawing_geometry(
+                                &original,
+                                &all[start..start + view.data_len],
+                                &layout,
+                            ) else {
                                 return;
                             };
                             let (fixed_x, fixed_y) = match corner {
@@ -550,16 +551,27 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
             let key = (symbol, timeframe);
             let len = series(&state, &key).map(|bars| bars.len()).unwrap_or(0);
             let visible = state.visible.min(len).max(1);
-            let delta = (dx / slot.max(1.0)).round() as isize;
-            let max_offset = len.saturating_sub(visible);
-            let offset = (start_offset as isize + delta).clamp(0, max_offset as isize);
-            state.offset = offset as usize;
+            let delta = (dx / slot.max(1.0)).round() as i64;
+            state.offset = clamp_offset(start_offset + delta, len, visible);
+            let mut auto_changed = false;
             if let Some(range) = start_range {
-                if let Some(next) = pan_price_range(range, dy, plot_height) {
-                    state.price_range = Some(next);
+                if dy.abs() > 0.5 {
+                    if let Some(next) = pan_price_range(range, dy, plot_height) {
+                        state.price_range = Some(next);
+                        if state.auto_scale {
+                            // Dragging vertically freezes the current range.
+                            state.auto_scale = false;
+                            auto_changed = true;
+                        }
+                    }
                 }
             }
             drop(state);
+            if auto_changed {
+                // Update the toolbar after releasing the state borrow: the
+                // toggle's handler borrows the same state.
+                sync_auto_scale(false);
+            }
             area_update.queue_draw();
         });
         let state_end = state.clone();
@@ -574,6 +586,10 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                 );
                 area_end.queue_draw();
                 return;
+            }
+            // A vertical drag may have frozen Auto; persist that choice.
+            if state_end.borrow().price_range.is_some() {
+                persist(&options_drag, &state_end);
             }
             let mut borrowed = state_end.borrow_mut();
             let state = &mut *borrowed;

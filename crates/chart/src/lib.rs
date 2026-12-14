@@ -111,7 +111,13 @@ pub struct ChartLayout {
     pub hi: f64,
     pub slot: f64,
     pub candle_width: f64,
+    /// Total slots in the view, including blank space before and after the
+    /// loaded bars.
     pub bar_count: usize,
+    /// Blank slots before the first loaded bar.
+    pub pad_start: usize,
+    /// Blank slots after the last loaded bar.
+    pub pad_end: usize,
 }
 
 impl ChartLayout {
@@ -139,15 +145,24 @@ impl ChartLayout {
     }
 
     /// Index under an x coordinate, regardless of which pane the pointer is in.
+    ///
+    /// The index is relative to the loaded bars: blank padding slots return
+    /// `None`, so hover and drawing hit-testing ignore the empty area.
     pub fn index_at_x(&self, x: f64) -> Option<usize> {
         if self.bar_count == 0 || self.slot <= 0.0 {
             return None;
         }
-        let index = ((x - self.plot.x) / self.slot).floor();
-        if index < 0.0 || index >= self.bar_count as f64 {
+        let slot = ((x - self.plot.x) / self.slot).floor();
+        if slot < 0.0 || slot >= self.bar_count as f64 {
             return None;
         }
-        Some(index as usize)
+        let slot = slot as usize;
+        let end = self.pad_start + self.candles.len();
+        if slot >= self.pad_start && slot < end {
+            Some(slot - self.pad_start)
+        } else {
+            None
+        }
     }
 }
 
@@ -203,6 +218,33 @@ pub fn layout_with_range_sessions_and_mark(
     session_aware: bool,
     mark_price: Option<f64>,
 ) -> ChartLayout {
+    layout_with_pads(
+        bars,
+        width,
+        height,
+        timeframe,
+        price_range,
+        session_aware,
+        mark_price,
+        0,
+        0,
+    )
+}
+
+/// Like [`layout_with_range_sessions_and_mark`], but reserves blank slots
+/// before and after the loaded bars so the chart can pan past the data.
+#[allow(clippy::too_many_arguments)]
+pub fn layout_with_pads(
+    bars: &[Bar],
+    width: f64,
+    height: f64,
+    timeframe: Timeframe,
+    price_range: Option<(f64, f64)>,
+    session_aware: bool,
+    mark_price: Option<f64>,
+    pad_start: usize,
+    pad_end: usize,
+) -> ChartLayout {
     let plot_width = (width - LEFT - RIGHT).max(10.0);
     let plot_height = (height - TOP - BOTTOM).max(10.0);
     let volume_height = (plot_height * VOLUME_FRACTION).clamp(VOLUME_MIN, VOLUME_MAX);
@@ -237,6 +279,8 @@ pub fn layout_with_range_sessions_and_mark(
             slot: 0.0,
             candle_width: 0.0,
             bar_count: 0,
+            pad_start: 0,
+            pad_end: 0,
         };
     }
 
@@ -265,16 +309,16 @@ pub fn layout_with_range_sessions_and_mark(
             (lo_raw - pad, hi_raw + pad)
         }
     };
-    let bar_count = bars.len();
+    let bar_count = pad_start + bars.len() + pad_end;
     let slot = plot_width.max(1.0) / bar_count as f64;
     let candle_width = (slot * 0.62).clamp(1.0, 26.0);
 
-    let mut candles = Vec::with_capacity(bar_count);
-    let mut volume_bars = Vec::with_capacity(bar_count);
+    let mut candles = Vec::with_capacity(bars.len());
+    let mut volume_bars = Vec::with_capacity(bars.len());
     let max_volume = bars.iter().map(|bar| bar.volume).max().unwrap_or(1).max(1);
 
     for (index, bar) in bars.iter().enumerate() {
-        let center_x = plot.x + (index as f64 + 0.5) * slot;
+        let center_x = plot.x + (pad_start + index) as f64 * slot + slot / 2.0;
         let open = to_f64(bar.open);
         let close = to_f64(bar.close);
         let high = to_f64(bar.high);
@@ -315,11 +359,24 @@ pub fn layout_with_range_sessions_and_mark(
     let (sessions, session_bands, session_markers) =
         if session_aware && session::is_intraday(timeframe) {
             let sessions = session::sessions_for(bars);
-            let (bands, markers) = session::bands_for(bars, plot.x, slot, plot.y, volume.bottom());
+            let (mut bands, mut markers) =
+                session::bands_for(bars, plot.x, slot, plot.y, volume.bottom());
+            let shift = pad_start as f64 * slot;
+            for band in &mut bands {
+                band.rect.x += shift;
+            }
+            for marker in &mut markers {
+                marker.x += shift;
+            }
             (sessions, bands, markers)
         } else {
             (Vec::new(), Vec::new(), Vec::new())
         };
+    let mut time_ticks = time_ticks(bars, plot_width, slot, &plot, timeframe);
+    let shift = pad_start as f64 * slot;
+    for tick in &mut time_ticks {
+        tick.x += shift;
+    }
 
     ChartLayout {
         plot,
@@ -327,7 +384,7 @@ pub fn layout_with_range_sessions_and_mark(
         candles,
         volume_bars,
         price_ticks: price_ticks(lo, hi, &plot),
-        time_ticks: time_ticks(bars, plot_width, slot, &plot, timeframe),
+        time_ticks,
         sessions,
         session_bands,
         session_markers,
@@ -336,6 +393,8 @@ pub fn layout_with_range_sessions_and_mark(
         slot,
         candle_width,
         bar_count,
+        pad_start,
+        pad_end,
     }
 }
 

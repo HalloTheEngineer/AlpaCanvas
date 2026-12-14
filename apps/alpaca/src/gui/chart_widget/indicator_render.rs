@@ -17,11 +17,15 @@ pub(crate) struct Canvas<'a> {
 pub(crate) struct SeriesView<'a> {
     pub(crate) layout: &'a ChartLayout,
     pub(crate) start: usize,
+    pub(crate) data_len: usize,
+    pub(crate) pad_start: usize,
 }
 
 impl SeriesView<'_> {
     fn x(&self, local: usize) -> f64 {
-        self.layout.plot.x + (local as f64 + 0.5) * self.layout.slot
+        self.layout.plot.x
+            + (self.pad_start + local) as f64 * self.layout.slot
+            + self.layout.slot / 2.0
     }
 }
 
@@ -152,8 +156,7 @@ fn draw_pane(
 ) {
     let cr = canvas.cr;
     let painter = canvas.painter;
-    let layout = view.layout;
-    let (lo, hi) = pane_range(output, view.start, layout.bar_count, config);
+    let (lo, hi) = pane_range(output, view.start, view.data_len, config);
     let map = |value: f64| {
         if hi <= lo {
             pane.y + pane.h / 2.0
@@ -331,7 +334,7 @@ fn draw_values(
     cr.set_source_rgba(color.0, color.1, color.2, alpha);
     cr.set_line_width(width.max(0.5));
     let mut drawing = false;
-    for local in 0..view.layout.bar_count {
+    for local in 0..view.data_len {
         let global = view.start + local;
         let Some(value) = values.get(global).copied().flatten() else {
             drawing = false;
@@ -361,7 +364,7 @@ fn draw_step_values(
     cr.set_source_rgba(color.0, color.1, color.2, alpha);
     cr.set_line_width(width.max(0.5));
     let mut previous = None;
-    for local in 0..view.layout.bar_count {
+    for local in 0..view.data_len {
         let global = view.start + local;
         let Some(value) = values.get(global).copied().flatten() else {
             previous = None;
@@ -389,7 +392,7 @@ fn draw_fill(
 ) {
     cr.set_source_rgba(color.0, color.1, color.2, 0.16);
     let mut segment = Vec::new();
-    for local in 0..view.layout.bar_count {
+    for local in 0..view.data_len {
         let global = view.start + local;
         let present = fill
             .upper
@@ -483,7 +486,7 @@ fn draw_marks(
     let radius = 2.5;
     cr.set_source_rgba(color.0, color.1, color.2, 1.0);
     cr.set_line_width(width.max(0.5));
-    for local in 0..view.layout.bar_count {
+    for local in 0..view.data_len {
         let global = view.start + local;
         let Some(value) = values.get(global).copied().flatten() else {
             continue;
@@ -526,7 +529,7 @@ fn draw_shapes(
     let offset = 7.0;
     cr.set_source_rgba(color.0, color.1, color.2, 1.0);
     cr.set_line_width(1.5);
-    for local in 0..view.layout.bar_count {
+    for local in 0..view.data_len {
         let global = view.start + local;
         let Some(value) = values.get(global).copied().flatten() else {
             continue;
@@ -591,7 +594,7 @@ fn draw_histogram(
 ) {
     let zero = map(0.0);
     let width = (view.layout.candle_width * 0.7).clamp(1.0, 12.0);
-    for local in 0..view.layout.bar_count {
+    for local in 0..view.data_len {
         let global = view.start + local;
         let Some(value) = values.get(global).copied().flatten() else {
             continue;
@@ -680,8 +683,8 @@ fn legend_text(
     hover: Option<usize>,
 ) -> String {
     let index = hover
-        .filter(|index| *index < view.layout.bar_count)
-        .unwrap_or(view.layout.bar_count.saturating_sub(1));
+        .filter(|index| *index < view.data_len)
+        .unwrap_or(view.data_len.saturating_sub(1));
     let global = view.start + index;
     let mut values = Vec::new();
     for line in &output.lines {

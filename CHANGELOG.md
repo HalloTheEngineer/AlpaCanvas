@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.46.0 — 2026-12-14
+
+### Improved
+
+- The chart can be dragged past both ends of the loaded data. Dragging left
+  from the newest candle opens up to one screen of blank future space;
+  dragging right past the oldest bar does the same on the left. Hover,
+  crosshair, measuring, and drawing hit-testing ignore the blank slots.
+- Horizontal zoom keeps the bar under the cursor fixed even when the view is
+  panned into the blank space, and zooming at the newest edge still pins the
+  latest bar instead of inventing padding.
+- Vertical dragging pans the price range even while **Auto** is on. The first
+  vertical movement freezes the current range, turns Auto off, and updates the
+  toolbar toggle.
+- The chart hint and Auto tooltip now describe drag-to-pan in both Auto and
+  manual modes.
+
+### Notes
+
+- Padding is a view offset, not extra data: the auto price range, indicators,
+  and session shading still use only real bars. **F** returns to the latest
+  bars.
+- Only one screen of blank space is allowed on each side, so the view cannot
+  be lost off the data.
+
 ## 0.45.0 — 2026-12-14
 
 ### Added

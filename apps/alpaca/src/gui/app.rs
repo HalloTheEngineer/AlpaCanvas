@@ -155,7 +155,7 @@ pub struct AppState {
     pub quotes: HashMap<String, QuoteState>,
     pub dirty_quotes: HashSet<String>,
     pub visible: usize,
-    pub offset: usize,
+    pub offset: i64,
     pub hover: Option<(f64, f64)>,
     pub measure: Option<MeasureState>,
     pub drawings: DrawingStore,

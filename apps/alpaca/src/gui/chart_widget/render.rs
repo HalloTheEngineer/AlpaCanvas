@@ -69,15 +69,12 @@ pub(crate) fn draw(
         return;
     }
 
-    let visible = state.visible.max(10).min(all.len());
-    let max_offset = all.len() - visible;
-    let offset = state.offset.min(max_offset);
-    let end = all.len() - offset;
-    let start = end - visible;
-    let bars = &all[start..end];
+    let Some((view, layout)) = chart_view(state, all, width, height) else {
+        return;
+    };
+    let bars = &all[view.start..view.start + view.data_len];
 
     let stack = pane_stack_for(state, width, height);
-    let layout = layout_for(state, bars, width, height);
     let painter = Painter::new(area);
 
     draw_backgrounds(cr, &stack);
@@ -101,7 +98,9 @@ pub(crate) fn draw(
         },
         SeriesView {
             layout: &layout,
-            start,
+            start: view.start,
+            data_len: view.data_len,
+            pad_start: layout.pad_start,
         },
         &stack,
         all,
@@ -121,7 +120,7 @@ pub(crate) fn draw(
                 &layout,
                 bars,
                 index,
-                start + index,
+                view.start + index,
                 state,
                 mouse_x,
                 mouse_y,

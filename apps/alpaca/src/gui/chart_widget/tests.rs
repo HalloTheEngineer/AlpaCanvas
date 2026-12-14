@@ -110,7 +110,7 @@ fn ctrl_zoom_anchors_the_bar_and_price_under_the_pointer() {
     let (visible, offset) = zoom_at(300, 100, 1_000, 1.15, 150.0);
     assert_eq!(visible, 345);
     let before = (1_000 - 100 - 300) as f64 + 150.0;
-    let after = (1_000 - offset - visible) as f64 + 150.0 * 345.0 / 300.0;
+    let after = (1_000 - offset - visible as i64) as f64 + 150.0 * 345.0 / 300.0;
     assert!((before - after).abs() < 1.0);
 
     // Clamping at the newest edge never invents a negative offset.
@@ -211,7 +211,48 @@ fn fit_and_offset_helpers_handle_short_series() {
     assert_eq!(fit_window(260), 260);
     assert_eq!(fit_window(0), MIN_VISIBLE);
     assert_eq!(fit_window(5_000), MAX_VISIBLE);
-    assert_eq!(max_offset(260, 260), 0);
-    assert_eq!(max_offset(10, 20), 0);
-    assert_eq!(max_offset(300, 140), 160);
+}
+
+#[test]
+fn view_padding_lets_the_chart_pan_past_both_ends() {
+    let latest = view_slice(100, 50, 0);
+    assert_eq!(latest.start, 50);
+    assert_eq!(latest.data_len, 50);
+    assert_eq!(latest.pad_start, 0);
+    assert_eq!(latest.pad_end, 0);
+
+    // Dragging left reveals empty space after the newest bar.
+    let future = view_slice(100, 50, -20);
+    assert_eq!(future.start, 70);
+    assert_eq!(future.data_len, 30);
+    assert_eq!(future.pad_start, 0);
+    assert_eq!(future.pad_end, 20);
+
+    // Dragging right past the oldest bar leaves empty space on the left.
+    let past = view_slice(100, 50, 70);
+    assert_eq!(past.start, 0);
+    assert_eq!(past.data_len, 30);
+    assert_eq!(past.pad_start, 20);
+    assert_eq!(past.pad_end, 0);
+
+    // Each side is capped at one screen of padding.
+    let far_future = view_slice(100, 50, -500);
+    assert_eq!(far_future.pad_end, 49);
+    let far_past = view_slice(100, 50, 500);
+    assert_eq!(far_past.pad_start, 49);
+    assert_eq!(clamp_offset(-500, 100, 50), -49);
+    assert_eq!(clamp_offset(500, 100, 50), 99);
+}
+
+#[test]
+fn zooming_a_padded_view_keeps_the_anchor() {
+    // Start with 20 blank future slots and zoom in around the middle.
+    let (visible, offset) = zoom_at(50, -20, 100, 0.8, 40.0);
+    assert!(visible < 50);
+    assert!(offset < 0, "the future view survives zooming");
+
+    // Zooming at the newest edge does not invent future padding.
+    let (visible, offset) = zoom_at(50, 0, 100, 1.2, 25.0);
+    assert!(visible > 50);
+    assert_eq!(offset, 0);
 }
