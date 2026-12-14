@@ -28,6 +28,8 @@ pub(crate) fn open(
     }));
 
     let frame = chrome::dialog(parent, "Theme editor", 560, 780, true, true, false);
+    // Escape reverts the live preview before closing.
+    frame.set_escape_closes(false);
     let dialog = frame.window.clone();
 
     let body = gtk4::Box::new(Orientation::Vertical, 8);

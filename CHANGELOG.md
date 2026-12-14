@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.45.0 — 2026-12-14
+
+### Added
+
+- A **DAY%** column in the Positions dialog: each position's price change
+  since the previous close, direction-adjusted so a short reads positive when
+  the price falls. Blank when the quote has no previous close.
+
+### Improved
+
+- Spin buttons now render as one compact bordered control with flat **−** and
+  **+** halves, instead of inheriting standalone button borders and padding.
+  This covers the indicator editor, script inputs, and notification settings.
+- The chart grid no longer draws a clock line half a slot away from a session
+  or day break. The break marker already draws the stronger line, so the two
+  no longer appear as a visible double line.
+- **Escape closes every dialog**, installed once in the shared dialog helper
+  rather than per window. Sign-in, the keybind capture, and the theme editor
+  keep their special Escape behavior.
+
+### Changed
+
+- Refreshed the dependency lockfile to the latest compatible patch versions.
+
 ## 0.44.1 — 2026-12-12
 
 ### Fixed

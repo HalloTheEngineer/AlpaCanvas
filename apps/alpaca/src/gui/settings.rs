@@ -10,6 +10,8 @@ pub(crate) fn open_settings(
     options: &ResolveOptions,
 ) {
     let frame = chrome::dialog(parent, "Settings", 480, 760, true, true, false);
+    // The keybind editor consumes Escape to cancel a capture first.
+    frame.set_escape_closes(false);
     let dialog = frame.window.clone();
 
     let body = gtk4::Box::new(Orientation::Vertical, 8);

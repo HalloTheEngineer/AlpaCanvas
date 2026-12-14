@@ -27,6 +27,58 @@ entry:focus {
     border-color: @accent;
 }
 
+/* Spin buttons render as a bordered entry with two inner buttons. Styling the
+   container once keeps the +/- halves flat and aligned, instead of inheriting
+   the standalone button padding and borders. */
+spinbutton {
+    background-color: @panel2;
+    border: 1px solid @border;
+    border-radius: 7px;
+    color: @text;
+    min-height: 30px;
+    padding: 0;
+}
+
+spinbutton:focus-within {
+    border-color: @accent;
+}
+
+spinbutton > text {
+    background: none;
+    background-color: transparent;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    min-width: 28px;
+    padding: 0 8px;
+}
+
+spinbutton > button {
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    color: @muted;
+    min-height: 0;
+    min-width: 24px;
+    padding: 0 6px;
+}
+
+spinbutton > button:hover {
+    background-color: alpha(@text, 0.07);
+    color: @text;
+}
+
+spinbutton > button:active {
+    background-color: alpha(@accent, 0.18);
+    color: @text;
+}
+
+spinbutton > button:disabled {
+    color: alpha(@muted, 0.5);
+}
+
 button,
 menubutton > button,
 dropdown > button,

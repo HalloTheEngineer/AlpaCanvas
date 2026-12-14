@@ -38,6 +38,8 @@ pub fn open(
     commands: async_channel::Sender<Command>,
 ) {
     let frame = chrome::dialog(parent, "Sign in to Alpaca", 540, 0, false, true, true);
+    // Escape is ignored while a sign-in request is in flight.
+    frame.set_escape_closes(false);
     let window = frame.window.clone();
     window.add_css_class("auth-window");
 

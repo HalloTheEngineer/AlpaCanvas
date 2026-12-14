@@ -70,6 +70,7 @@ pub(super) struct DialogWindow {
     pub window: Window,
     pub content: GtkBox,
     close_button: Option<Button>,
+    escape_closes: std::rc::Rc<std::cell::Cell<bool>>,
 }
 
 impl DialogWindow {
@@ -78,6 +79,12 @@ impl DialogWindow {
         if let Some(button) = &self.close_button {
             button.set_sensitive(enabled);
         }
+    }
+
+    /// Opt out of the shared Escape handler when a dialog gives Escape a
+    /// different meaning, such as reverting an edit or cancelling a capture.
+    pub fn set_escape_closes(&self, enabled: bool) {
+        self.escape_closes.set(enabled);
     }
 }
 
@@ -135,10 +142,27 @@ pub(super) fn dialog(
         None
     };
 
+    let escape_closes = std::rc::Rc::new(std::cell::Cell::new(true));
+    {
+        let escape_closes = escape_closes.clone();
+        let dialog = window.clone();
+        let keys = gtk4::EventControllerKey::new();
+        keys.set_propagation_phase(gtk4::PropagationPhase::Capture);
+        keys.connect_key_pressed(move |_, key, _, _| {
+            if key == gtk4::gdk::Key::Escape && escape_closes.get() {
+                dialog.close();
+                return gtk4::glib::Propagation::Stop;
+            }
+            gtk4::glib::Propagation::Proceed
+        });
+        window.add_controller(keys);
+    }
+
     DialogWindow {
         window,
         content,
         close_button,
+        escape_closes,
     }
 }
 

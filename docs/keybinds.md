@@ -57,7 +57,8 @@ All bindings require a non-modifier key. Modifier-only presses are ignored.
 - `Delete` removes the focused watchlist row when the watchlist has focus and
   removes the selected drawing when the chart has focus. Both actions are
   remappable and can share a key.
-- Dialog-local `Esc` still closes the dialog.
+- `Esc` closes every dialog from the shared dialog helper. Sign-in, the
+  keybind capture, and the theme editor keep their own Escape behavior.
 - Scroll-to-zoom remains a pointer gesture and is not remappable.
 
 ## Configuration

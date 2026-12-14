@@ -70,6 +70,7 @@ pub(crate) fn position_columns_full() -> Vec<Cell> {
         Cell::new("MKT VAL", 90, true),
         Cell::new("UNREAL", 84, true),
         Cell::new("P&L%", 64, true),
+        Cell::new("DAY%", 56, true),
     ]
 }
 
@@ -297,6 +298,22 @@ pub(crate) fn update_position_row(row: &ListBoxRow, position: &Position, full: b
         if let Some(label) = labels.get(7) {
             label.set_markup(&format!("<span foreground=\"{color}\">{plpc:+.2}%</span>"));
         }
+        if let Some(label) = labels.get(8) {
+            match position.day_pl_pct() {
+                Some(day) => {
+                    let day = day * Decimal::from(100);
+                    let day_color = if day >= Decimal::ZERO {
+                        theme::up_hex()
+                    } else {
+                        theme::down_hex()
+                    };
+                    label.set_markup(&format!(
+                        "<span foreground=\"{day_color}\">{day:+.2}%</span>"
+                    ));
+                }
+                None => label.set_text("—"),
+            }
+        }
     } else {
         if let Some(label) = labels.get(3) {
             label.set_text(&money(position.current_price));
@@ -353,6 +370,20 @@ pub(crate) fn fill_positions_mode(list: &ListBox, positions: &[Position], full: 
         };
         let plpc = position.unrealized_plpc.unwrap_or_default() * Decimal::from(100);
         let side = position.side.clone().unwrap_or_else(|| "long".to_string());
+        let day = position
+            .day_pl_pct()
+            .map(|value| value * Decimal::from(100));
+        let day_text = day.map_or_else(|| "—".to_string(), |value| format!("{value:+.2}%"));
+        let day_color = day.map_or_else(
+            || theme::hex(Token::Muted),
+            |value| {
+                if value >= Decimal::ZERO {
+                    theme::hex(Token::Up)
+                } else {
+                    theme::hex(Token::Down)
+                }
+            },
+        );
 
         let cells = if full {
             vec![
@@ -364,6 +395,7 @@ pub(crate) fn fill_positions_mode(list: &ListBox, positions: &[Position], full: 
                 Cell::new(money(position.market_value), 90, true),
                 Cell::colored(signed(Some(pl)), 84, true, color.clone()),
                 Cell::colored(format!("{plpc:+.2}%"), 64, true, color),
+                Cell::colored(day_text, 56, true, day_color),
             ]
         } else {
             vec![

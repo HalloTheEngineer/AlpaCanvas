@@ -157,6 +157,21 @@ impl Position {
     pub fn is_short(&self) -> bool {
         self.side.as_deref() == Some("short") || self.qty.is_sign_negative()
     }
+
+    /// The position's price change since the previous close, as a fraction of
+    /// the previous close. Short positions invert the instrument's move so a
+    /// falling price reads as a gain.
+    pub fn day_pl_pct(&self) -> Option<Decimal> {
+        let change = self.change_today?;
+        Some(
+            change
+                * if self.is_short() {
+                    Decimal::NEGATIVE_ONE
+                } else {
+                    Decimal::ONE
+                },
+        )
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -421,6 +436,20 @@ mod tests {
         assert_eq!(account.day_pl(), Some(decimal("445.67")));
         assert_eq!(account.daytrade_count, Some(1));
         assert!(account.day_pl_pct().unwrap() > Decimal::ZERO);
+    }
+
+    #[test]
+    fn position_day_pct_follows_the_side() {
+        let long: Position =
+            serde_json::from_str(r#"{"symbol":"AAPL","qty":"10","change_today":"0.02"}"#).unwrap();
+        assert_eq!(long.day_pl_pct(), Some(decimal("0.02")));
+
+        let short: Position =
+            serde_json::from_str(r#"{"symbol":"AAPL","qty":"-10","change_today":"0.02"}"#).unwrap();
+        assert_eq!(short.day_pl_pct(), Some(decimal("-0.02")));
+
+        let missing: Position = serde_json::from_str(r#"{"symbol":"AAPL","qty":"10"}"#).unwrap();
+        assert_eq!(missing.day_pl_pct(), None);
     }
 
     #[test]
