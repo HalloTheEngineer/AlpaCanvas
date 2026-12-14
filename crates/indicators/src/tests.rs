@@ -250,6 +250,13 @@ fn all_params() -> Vec<IndicatorParams> {
         },
         IndicatorParams::Atr { period: 14 },
         IndicatorParams::VolumeMa { period: 20 },
+        IndicatorParams::Supertrend {
+            period: 10,
+            multiplier: 3.0,
+        },
+        IndicatorParams::Ichimoku,
+        IndicatorParams::Wvf,
+        IndicatorParams::Ultimate { strict: false },
     ]
 }
 
@@ -360,6 +367,10 @@ fn normalize_assigns_unique_ids_and_caps_panes() {
 fn kinds_round_trip_their_ids() {
     for kind in IndicatorKind::ALL {
         assert_eq!(IndicatorKind::from_id(kind.id()), Some(kind));
+        let config = kind.default_config();
+        let encoded = toml::to_string(&config).unwrap();
+        let decoded: IndicatorConfig = toml::from_str(&encoded).unwrap();
+        assert_eq!(decoded.params.kind(), kind);
     }
     assert_eq!(IndicatorKind::from_id("unknown"), None);
 }

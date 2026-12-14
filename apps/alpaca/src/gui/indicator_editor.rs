@@ -107,6 +107,14 @@ pub(crate) fn edit_indicator(
     let slow = spin(2.0, 500.0, 1.0, macd_value(&base.params, 1).unwrap_or(26.0));
     let signal = spin(2.0, 500.0, 1.0, macd_value(&base.params, 2).unwrap_or(9.0));
     let deviations = spin(0.1, 10.0, 0.1, bollinger_value(&base.params).unwrap_or(2.0));
+    let multiplier = spin(
+        0.1,
+        50.0,
+        0.1,
+        multiplier_value(&base.params).unwrap_or(3.5),
+    );
+    let strict = gtk4::CheckButton::with_label("Strict entries");
+    strict.set_active(strict_value(&base.params).unwrap_or(false));
 
     let period_row = settings_row("Period", "Bars in the lookback window.", &period);
     let macd_row = {
@@ -120,6 +128,16 @@ pub(crate) fn edit_indicator(
         "Deviations",
         "Standard deviations for the Bollinger bands.",
         &deviations,
+    );
+    let multiplier_row = settings_row(
+        "Multiplier",
+        "ATR band distance for Supertrend.",
+        &multiplier,
+    );
+    let strict_row = settings_row(
+        "Strict entries",
+        "Also require the trend-bias EMA, the entry quality legs, and the 4-hour gate.",
+        &strict,
     );
     let color_button = gtk4::ColorButton::new();
     color_button.set_use_alpha(false);
@@ -139,6 +157,8 @@ pub(crate) fn edit_indicator(
     form.append(&period_row);
     form.append(&macd_row);
     form.append(&deviation_row);
+    form.append(&multiplier_row);
+    form.append(&strict_row);
     form.append(&style_row);
 
     let scroll = gtk4::ScrolledWindow::new();
@@ -153,6 +173,8 @@ pub(crate) fn edit_indicator(
         let period_row = period_row.clone();
         let macd_row = macd_row.clone();
         let deviation_row = deviation_row.clone();
+        let multiplier_row = multiplier_row.clone();
+        let strict_row = strict_row.clone();
         let script_box = script_box.clone();
         move |kind: IndicatorKind| {
             script_box.set_visible(kind == IndicatorKind::Script);
@@ -165,9 +187,12 @@ pub(crate) fn edit_indicator(
                     | IndicatorKind::Bollinger
                     | IndicatorKind::Atr
                     | IndicatorKind::VolumeMa
+                    | IndicatorKind::Supertrend
             ));
             macd_row.set_visible(kind == IndicatorKind::Macd);
             deviation_row.set_visible(kind == IndicatorKind::Bollinger);
+            multiplier_row.set_visible(kind == IndicatorKind::Supertrend);
+            strict_row.set_visible(kind == IndicatorKind::Ultimate);
         }
     };
     update_visibility(base.params.kind());
@@ -177,6 +202,8 @@ pub(crate) fn edit_indicator(
         let slow = slow.clone();
         let signal = signal.clone();
         let deviations = deviations.clone();
+        let multiplier = multiplier.clone();
+        let strict = strict.clone();
         let kind_changed = update_visibility.clone();
         kind.connect_selected_notify(move |dropdown| {
             let Some(kind) = IndicatorKind::ALL
@@ -198,6 +225,8 @@ pub(crate) fn edit_indicator(
                 signal.set_value(value);
             }
             deviations.set_value(bollinger_value(&defaults).unwrap_or(deviations.value()));
+            multiplier.set_value(multiplier_value(&defaults).unwrap_or(multiplier.value()));
+            strict.set_active(strict_value(&defaults).unwrap_or(false));
         });
     }
 
@@ -236,6 +265,8 @@ pub(crate) fn edit_indicator(
         let slow = slow.clone();
         let signal = signal.clone();
         let deviations = deviations.clone();
+        let multiplier = multiplier.clone();
+        let strict = strict.clone();
         let color_button = color_button.clone();
         let width = width.clone();
         let visible = visible.clone();
@@ -313,6 +344,15 @@ pub(crate) fn edit_indicator(
                     },
                     IndicatorKind::VolumeMa => IndicatorParams::VolumeMa {
                         period: period.value_as_int() as usize,
+                    },
+                    IndicatorKind::Supertrend => IndicatorParams::Supertrend {
+                        period: period.value_as_int() as usize,
+                        multiplier: multiplier.value(),
+                    },
+                    IndicatorKind::Ichimoku => IndicatorParams::Ichimoku,
+                    IndicatorKind::Wvf => IndicatorParams::Wvf,
+                    IndicatorKind::Ultimate => IndicatorParams::Ultimate {
+                        strict: strict.is_active(),
                     },
                     IndicatorKind::Script => unreachable!(),
                 };
@@ -401,6 +441,7 @@ fn period_value(params: &IndicatorParams) -> Option<f64> {
         | IndicatorParams::Bollinger { period, .. }
         | IndicatorParams::Atr { period }
         | IndicatorParams::VolumeMa { period } => Some(*period as f64),
+        IndicatorParams::Supertrend { period, .. } => Some(*period as f64),
         _ => None,
     }
 }
@@ -419,6 +460,20 @@ fn macd_value(params: &IndicatorParams, position: usize) -> Option<f64> {
 fn bollinger_value(params: &IndicatorParams) -> Option<f64> {
     match params {
         IndicatorParams::Bollinger { deviations, .. } => Some(*deviations),
+        _ => None,
+    }
+}
+
+fn multiplier_value(params: &IndicatorParams) -> Option<f64> {
+    match params {
+        IndicatorParams::Supertrend { multiplier, .. } => Some(*multiplier),
+        _ => None,
+    }
+}
+
+fn strict_value(params: &IndicatorParams) -> Option<bool> {
+    match params {
+        IndicatorParams::Ultimate { strict } => Some(*strict),
         _ => None,
     }
 }

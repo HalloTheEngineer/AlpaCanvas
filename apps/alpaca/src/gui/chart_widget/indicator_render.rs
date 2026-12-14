@@ -682,6 +682,9 @@ fn legend_text(
     view: SeriesView<'_>,
     hover: Option<usize>,
 ) -> String {
+    if config.params.kind() == alpa_indicators::IndicatorKind::Ultimate {
+        return config.label();
+    }
     let index = hover
         .filter(|index| *index < view.data_len)
         .unwrap_or(view.data_len.saturating_sub(1));
@@ -709,7 +712,9 @@ fn value_label(config: &IndicatorConfig, value: f64) -> String {
     match config.params.kind() {
         alpa_indicators::IndicatorKind::Rsi => format!("{value:.1}"),
         alpa_indicators::IndicatorKind::VolumeMa => format_volume(value.max(0.0).round() as u64),
-        alpa_indicators::IndicatorKind::Macd => format!("{value:.2}"),
+        alpa_indicators::IndicatorKind::Macd | alpa_indicators::IndicatorKind::Wvf => {
+            format!("{value:.2}")
+        }
         alpa_indicators::IndicatorKind::Script => format_price(value),
         _ => format_price(value),
     }

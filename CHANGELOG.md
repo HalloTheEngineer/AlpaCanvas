@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.47.0 — 2026-12-14
+
+### Added
+
+- Four native Rust indicators port the reference Ultimate suite:
+  **Supertrend** (ATR bands and flip markers), **Ichimoku** (five lines, the
+  Kumo cloud, and Tenkan/Kumo signals), **Williams Vix Fix** (signed
+  exhaustion histogram), and **Ultimate** (the merged overlay).
+- **Ultimate** combines Supertrend, Ichimoku, the 200-bar trend-bias EMA, and
+  the confluence markers: gold squares for ALL, cyan crosses for ENTRY, and
+  circles for filtered or aggressive WVF reversals. **Strict entries** adds
+  the bias EMA, the entry quality legs, and a 4-hour higher-timeframe gate.
+- The indicator editor exposes the Supertrend multiplier, the Supertrend
+  period, and the Ultimate strict-entry switch.
+
+### Notes
+
+- The native port keeps the reference defaults and math, including the
+  Ichimoku 26-bar displacement and the WVF percentile thresholds.
+- Pine-only alert conditions, bar colouring, the status table, and the future
+  cloud projection are not rendered. The reference script remains in the
+  tree as a fixture.
+- The Ultimate overlay draws from the loaded bars only, so the Ichimoku cloud
+  ends at the newest bar instead of extending into blank future space.
+
 ## 0.46.0 — 2026-12-14
 
 ### Improved

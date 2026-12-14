@@ -25,11 +25,15 @@ pub enum IndicatorKind {
     Bollinger,
     Atr,
     VolumeMa,
+    Supertrend,
+    Ichimoku,
+    Wvf,
+    Ultimate,
     Script,
 }
 
 impl IndicatorKind {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 14] = [
         Self::Sma,
         Self::Ema,
         Self::Wma,
@@ -39,6 +43,10 @@ impl IndicatorKind {
         Self::Bollinger,
         Self::Atr,
         Self::VolumeMa,
+        Self::Supertrend,
+        Self::Ichimoku,
+        Self::Wvf,
+        Self::Ultimate,
         Self::Script,
     ];
 
@@ -53,6 +61,10 @@ impl IndicatorKind {
             Self::Bollinger => "bollinger",
             Self::Atr => "atr",
             Self::VolumeMa => "volume-ma",
+            Self::Supertrend => "supertrend",
+            Self::Ichimoku => "ichimoku",
+            Self::Wvf => "wvf",
+            Self::Ultimate => "ultimate",
             Self::Script => "script",
         }
     }
@@ -68,16 +80,26 @@ impl IndicatorKind {
             Self::Bollinger => "Bollinger Bands",
             Self::Atr => "ATR",
             Self::VolumeMa => "Volume MA",
+            Self::Supertrend => "Supertrend",
+            Self::Ichimoku => "Ichimoku",
+            Self::Wvf => "WVF",
+            Self::Ultimate => "Ultimate",
             Self::Script => "Script",
         }
     }
 
     pub const fn pane(self) -> Pane {
         match self {
-            Self::Sma | Self::Ema | Self::Wma | Self::Vwap | Self::Bollinger | Self::Script => {
-                Pane::Overlay
-            }
-            Self::Rsi | Self::Macd | Self::Atr | Self::VolumeMa => Pane::Separate,
+            Self::Sma
+            | Self::Ema
+            | Self::Wma
+            | Self::Vwap
+            | Self::Bollinger
+            | Self::Supertrend
+            | Self::Ichimoku
+            | Self::Ultimate
+            | Self::Script => Pane::Overlay,
+            Self::Rsi | Self::Macd | Self::Atr | Self::VolumeMa | Self::Wvf => Pane::Separate,
         }
     }
 
@@ -104,6 +126,13 @@ impl IndicatorKind {
             },
             Self::Atr => IndicatorParams::Atr { period: 14 },
             Self::VolumeMa => IndicatorParams::VolumeMa { period: 20 },
+            Self::Supertrend => IndicatorParams::Supertrend {
+                period: 14,
+                multiplier: 3.5,
+            },
+            Self::Ichimoku => IndicatorParams::Ichimoku,
+            Self::Wvf => IndicatorParams::Wvf,
+            Self::Ultimate => IndicatorParams::Ultimate { strict: false },
             Self::Script => IndicatorParams::Script {
                 source: SCRIPT_EXAMPLE.to_string(),
                 overlay: true,
@@ -154,6 +183,16 @@ pub enum IndicatorParams {
     VolumeMa {
         period: usize,
     },
+    Supertrend {
+        period: usize,
+        multiplier: f64,
+    },
+    Ichimoku,
+    Wvf,
+    Ultimate {
+        #[serde(default)]
+        strict: bool,
+    },
     Script {
         source: String,
         #[serde(default = "default_overlay")]
@@ -175,6 +214,10 @@ impl IndicatorParams {
             Self::Bollinger { .. } => IndicatorKind::Bollinger,
             Self::Atr { .. } => IndicatorKind::Atr,
             Self::VolumeMa { .. } => IndicatorKind::VolumeMa,
+            Self::Supertrend { .. } => IndicatorKind::Supertrend,
+            Self::Ichimoku => IndicatorKind::Ichimoku,
+            Self::Wvf => IndicatorKind::Wvf,
+            Self::Ultimate { .. } => IndicatorKind::Ultimate,
             Self::Script { .. } => IndicatorKind::Script,
         }
     }
@@ -206,6 +249,18 @@ impl IndicatorParams {
             }
             Self::Atr { period } => format!("ATR {period}"),
             Self::VolumeMa { period } => format!("Volume MA {period}"),
+            Self::Supertrend { period, multiplier } => {
+                format!("Supertrend {period} {}", trim_float(*multiplier))
+            }
+            Self::Ichimoku => "Ichimoku".to_string(),
+            Self::Wvf => "WVF".to_string(),
+            Self::Ultimate { strict } => {
+                if *strict {
+                    "Ultimate strict".to_string()
+                } else {
+                    "Ultimate".to_string()
+                }
+            }
             Self::Script { .. } => "Script".to_string(),
         }
     }
@@ -223,6 +278,14 @@ impl IndicatorParams {
             | Self::Atr { period }
             | Self::VolumeMa { period } => validate_period(*period),
             Self::Vwap => Ok(()),
+            Self::Supertrend { period, multiplier } => {
+                validate_period(*period)?;
+                if !multiplier.is_finite() || !(0.1..=50.0).contains(multiplier) {
+                    return Err("Supertrend multiplier must be between 0.1 and 50".to_string());
+                }
+                Ok(())
+            }
+            Self::Ichimoku | Self::Wvf | Self::Ultimate { .. } => Ok(()),
             Self::Macd { fast, slow, signal } => {
                 validate_period(*fast)?;
                 validate_period(*slow)?;

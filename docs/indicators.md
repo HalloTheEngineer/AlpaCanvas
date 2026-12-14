@@ -2,7 +2,7 @@
 
 AlpaCanvas computes indicators in Rust from the bars the chart is currently
 showing. Overlays are painted on the price pane; oscillators get their own
-stacked panes below it. Nine built-in families cover common studies, and a
+stacked panes below it. Thirteen built-in families cover common studies, and a
 sandboxed Pine-like script type adds custom plots, markers, horizontal
 levels, band fills, and typed input controls. There is no Python sidecar.
 
@@ -13,7 +13,7 @@ levels, band fills, and typed input controls. There is no Python sidecar.
 Open the manager with the indicator button in the chart toolbar (the bar-chart
 icon, left of the timeframe buttons).
 
-![Indicator manager with all nine built-in families](indicators-manager.png)
+![Indicator manager with the built-in families](indicators-manager.png)
 
 Each row has a visibility checkbox, the indicator name, its `overlay` or
 `pane` placement, **Edit**, move up/down, and delete. **Add indicator…** opens
@@ -21,12 +21,15 @@ the editor; **Done** closes the manager.
 
 The editor exposes:
 
-- **Type** — one of the nine built-in families or **Script**. Changing a
+- **Type** — one of the thirteen built-in families or **Script**. Changing a
   built-in type resets the parameter fields to that family's defaults; choosing
   **Script** shows the code editor.
 - **Period** — 2–500 bars.
 - **MACD periods** — fast, slow, and signal; fast must be shorter than slow.
 - **Deviations** — Bollinger width, 0.1–10.
+- **Multiplier** — Supertrend band distance, 0.1–50 ATRs.
+- **Strict entries** — for Ultimate, also require the trend-bias EMA, the
+  quality legs, and the higher-timeframe gate.
 - **Inputs** — for scripts, one generated control per `input.*` declaration,
   rebuilt when the script's declarations change.
 - **Color** — stored per instance as `#rrggbb`.
@@ -46,6 +49,10 @@ The editor exposes:
 | MACD | `macd` | 12/26/9 | pane | MACD, signal, histogram |
 | Average true range | `atr` | 14 | pane | true range |
 | Volume moving average | `volume-ma` | 20 | pane | bar volume |
+| Supertrend | <code>supertrend</code> | 14, 3.5 | overlay | ATR trail bands, flip markers |
+| Ichimoku | <code>ichimoku</code> | 9/26/52, 26 | overlay | five lines, Kumo cloud, signals |
+| Williams Vix Fix | <code>wvf</code> | 22, 20, 2σ | pane | signed exhaustion histogram |
+| Ultimate | <code>ultimate</code> | suite | overlay | Supertrend + Ichimoku + confluence |
 
 - **SMA/EMA/WMA** use the bar close. EMA seeds with the simple average of the
   first *period* values; WMA weights recent closes linearly.
@@ -64,6 +71,47 @@ The editor exposes:
 Warm-up bars return no value and are not drawn; the series resumes once enough
 bars exist. Changing symbol, timeframe, or **Ext** recomputes from the displayed
 bar set.
+
+## Ultimate suite
+
+![The Ultimate overlay and the WVF pane on the AAPL daily chart](ultimate.png)
+
+The four Ultimate indicators are a native Rust port of the reference
+<code>ULTIMATE_INDICATOR.pine</code> modules. They use the reference defaults
+and share the same math:
+
+- **Supertrend** trails the price with an ATR band (14 bars, 3.5 ATRs by
+  default), flips the active band when price crosses it, and marks each flip.
+  The period and multiplier are editable.
+- **Ichimoku** uses Tenkan 9, Kijun 26, Senkou B 52, and a 26-bar displacement.
+  Tenkan and Kijun crossings, plus Kumo twists, draw the signal triangles. The
+  Kumo cloud fills between the displaced Senkou spans, and Chikou is drawn 26
+  bars back.
+- **Williams Vix Fix** hunts exhaustion bottoms and tops with a 22-bar lookback,
+  a 20-bar 2σ band, and a 50-bar percentile threshold. Bottom pings point up
+  and top pings point down, so the two histograms do not collide.
+- **Ultimate** draws Supertrend, Ichimoku, the 200-bar bias EMA, and the
+  confluence markers together. **Strict entries** adds the bias EMA, the
+  entry quality legs (RSI divergence, short-RSI stretch, and the volume spike
+  cap), and a 4-hour higher-timeframe gate to the ENTRY marker.
+
+Marker shapes in Ultimate:
+
+- **Triangles** — Supertrend and Ichimoku direction signals.
+- **Yellow square** — the ALL confluence pill: price on the same side of the
+  displaced Kumo, Supertrend, and a fresh side-matched WVF confirmation.
+- **Cyan cross** — the ENTRY trigger bar.
+- **Yellow circle / purple circle** — filtered or aggressive WVF reversals that
+  are not already suppressed by a confluence or ENTRY bar.
+
+The native port computes the cloud and spans on the loaded bars. It does not
+draw a projection into blank future space, and it omits the Pine-only alert
+conditions, bar colouring, and status table. The reference alert rules remain
+in the source fixture as documentation; use the chart markers for now.
+
+The 4-hour gate resamples the loaded bars. On a chart at or above four hours
+there is no higher timeframe to resample, so the gate is neutral and Strict
+entries rely on the bias and quality legs alone.
 
 ## Script indicators
 

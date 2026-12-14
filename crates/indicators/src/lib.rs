@@ -8,6 +8,8 @@ pub mod calc;
 pub mod config;
 pub mod input;
 
+mod ultimate;
+
 pub use calc::{
     compute, FillValues, HLineStyle, Incremental, LineRole, LineStyle, LineValues, MarkerLocation,
     Output, PlotColor, PlotStyle, ShapeStyle,

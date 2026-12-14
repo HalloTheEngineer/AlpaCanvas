@@ -5,6 +5,7 @@
 //! a forming bar can be replaced without recomputing the whole series.
 
 use crate::config::{IndicatorParams, Pane};
+use crate::ultimate;
 use alpa_domain::Bar;
 use chrono::NaiveDate;
 use chrono_tz::America::New_York;
@@ -290,7 +291,11 @@ impl Calculator {
                 window: VecDeque::with_capacity(*period),
                 sum: 0.0,
             },
-            IndicatorParams::Script { .. } => Self::Script,
+            IndicatorParams::Supertrend { .. }
+            | IndicatorParams::Ichimoku
+            | IndicatorParams::Wvf
+            | IndicatorParams::Ultimate { .. }
+            | IndicatorParams::Script { .. } => Self::Script,
         }
     }
 
@@ -513,13 +518,33 @@ fn fixed_range(params: &IndicatorParams) -> Option<(f64, f64)> {
 #[derive(Clone)]
 pub struct Incremental {
     params: IndicatorParams,
-    calculator: Calculator,
-    before_last: Option<Calculator>,
-    lines: Vec<LineValues>,
+    state: State,
+}
+
+#[derive(Clone)]
+enum State {
+    Series {
+        calculator: Calculator,
+        before_last: Option<Calculator>,
+        lines: Vec<LineValues>,
+    },
+    Composite {
+        bars: Vec<Bar>,
+        output: Output,
+    },
 }
 
 impl Incremental {
     pub fn new(params: &IndicatorParams, bars: &[Bar]) -> Self {
+        if ultimate::is_composite(params) {
+            return Self {
+                params: params.clone(),
+                state: State::Composite {
+                    bars: bars.to_vec(),
+                    output: ultimate::compute(params, bars),
+                },
+            };
+        }
         let mut calculator = Calculator::new(params);
         let mut before_last = None;
         let mut lines = line_roles(params)
@@ -535,43 +560,82 @@ impl Incremental {
         }
         Self {
             params: params.clone(),
-            calculator,
-            before_last,
-            lines,
+            state: State::Series {
+                calculator,
+                before_last,
+                lines,
+            },
         }
     }
 
     pub fn append(&mut self, bar: &Bar) {
-        self.before_last = Some(self.calculator.clone());
-        let point = self.calculator.apply(bar);
-        for (line, value) in self.lines.iter_mut().zip(point) {
-            line.values.push(value);
+        let Self { params, state } = self;
+        match state {
+            State::Series {
+                calculator,
+                before_last,
+                lines,
+            } => {
+                *before_last = Some(calculator.clone());
+                let point = calculator.apply(bar);
+                for (line, value) in lines.iter_mut().zip(point) {
+                    line.values.push(value);
+                }
+            }
+            State::Composite { bars, output } => {
+                bars.push(bar.clone());
+                *output = ultimate::compute(params, bars);
+            }
         }
     }
 
     /// Replace the last bar in place. This is the live-trade path.
     pub fn replace_last(&mut self, bar: &Bar) {
-        let Some(before) = self.before_last.clone() else {
-            self.append(bar);
-            return;
-        };
-        self.calculator = before;
-        let point = self.calculator.apply(bar);
-        for (line, value) in self.lines.iter_mut().zip(point) {
-            if let Some(last) = line.values.last_mut() {
-                *last = value;
-            } else {
-                line.values.push(value);
+        let Self { params, state } = self;
+        match state {
+            State::Series {
+                calculator,
+                before_last,
+                lines,
+            } => {
+                let Some(before) = before_last.clone() else {
+                    *before_last = Some(calculator.clone());
+                    let point = calculator.apply(bar);
+                    for (line, value) in lines.iter_mut().zip(point) {
+                        line.values.push(value);
+                    }
+                    return;
+                };
+                *calculator = before;
+                let point = calculator.apply(bar);
+                for (line, value) in lines.iter_mut().zip(point) {
+                    if let Some(last) = line.values.last_mut() {
+                        *last = value;
+                    } else {
+                        line.values.push(value);
+                    }
+                }
+            }
+            State::Composite { bars, output } => {
+                if let Some(last) = bars.last_mut() {
+                    *last = bar.clone();
+                } else {
+                    bars.push(bar.clone());
+                }
+                *output = ultimate::compute(params, bars);
             }
         }
     }
 
     pub fn output(&self) -> Output {
-        Output {
-            pane: self.params.pane(),
-            range: fixed_range(&self.params),
-            lines: self.lines.clone(),
-            fills: Vec::new(),
+        match &self.state {
+            State::Series { lines, .. } => Output {
+                pane: self.params.pane(),
+                range: fixed_range(&self.params),
+                lines: lines.clone(),
+                fills: Vec::new(),
+            },
+            State::Composite { output, .. } => output.clone(),
         }
     }
 }
