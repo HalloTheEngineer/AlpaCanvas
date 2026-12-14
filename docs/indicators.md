@@ -118,8 +118,9 @@ entries rely on the bias and quality legs alone.
 
 **Script** compiles a sandboxed Pine-like subset from the indicator editor.
 Scripts can use price and volume series, arithmetic, series history, ternaries,
-and a fixed set of technical functions, then draw up to four plots, markers,
-levels, or fills. `plot()` accepts per-plot colors, widths, offsets, and
+typed variables, `if` blocks, `var` state, reassignment, `switch`, and a fixed
+set of technical functions, then draw up to 48 plots, markers, levels, or
+fills. `plot()` accepts per-plot colors, widths, offsets, and
 line/step/histogram/cross/circle styles. `plotshape()` adds circle, square,
 triangle, or cross markers above or below price bars on overlays. `hline()`
 draws solid, dashed, or dotted levels, and `fill()` shades a band between two
@@ -127,7 +128,7 @@ series. The optional
 `indicator("Title", overlay=true|false)` call supplies the label and chooses
 the price pane or a separate pane.
 
-Scripts can declare up to 12 typed `input.int`, `input.float`, `input.bool`,
+Scripts can declare up to 128 typed `input.int`, `input.float`, `input.bool`,
 and `input.source` values. Each declaration adds a control under **Inputs** in
 the editor, and the values are saved with the indicator. Missing values use
 the script's defaults; unknown, mistyped, or out-of-range values are dropped

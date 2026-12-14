@@ -15,6 +15,7 @@ pub(super) fn find_input_call(expr: &Expr) -> Option<(usize, usize)> {
             args,
             line,
             column,
+            ..
         } => {
             if name.starts_with("input.") {
                 return Some((*line, *column));
@@ -33,6 +34,20 @@ pub(super) fn find_input_call(expr: &Expr) -> Option<(usize, usize)> {
         } => find_input_call(condition)
             .or_else(|| find_input_call(when_true))
             .or_else(|| find_input_call(when_false)),
+        Expr::Switch {
+            subject,
+            arms,
+            default,
+            ..
+        } => subject
+            .as_deref()
+            .and_then(find_input_call)
+            .or_else(|| {
+                arms.iter().find_map(|(case, value)| {
+                    find_input_call(case).or_else(|| find_input_call(value))
+                })
+            })
+            .or_else(|| default.as_deref().and_then(find_input_call)),
         Expr::Index { series, offset, .. } => {
             find_input_call(series).or_else(|| find_input_call(offset))
         }

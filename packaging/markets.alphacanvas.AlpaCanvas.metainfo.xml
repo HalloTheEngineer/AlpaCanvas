@@ -29,6 +29,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.48.0" date="2026-12-14">
+      <description>
+        <p>Gives Pine-like scripts a bar-by-bar runtime with var state, := reassignment, indented if/else blocks, switch expressions, checked type annotations, and much higher source, input, and drawing limits.</p>
+      </description>
+    </release>
     <release version="0.47.0" date="2026-12-14">
       <description>
         <p>Adds native Supertrend, Ichimoku, Williams Vix Fix, and the merged Ultimate overlay, with confluence markers, strict entries, and an editable Supertrend multiplier.</p>

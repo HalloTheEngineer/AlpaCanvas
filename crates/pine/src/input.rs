@@ -5,7 +5,7 @@ use alpa_indicators::ScriptInputValue;
 use std::collections::BTreeMap;
 
 /// Upper bound on input declarations in one script.
-pub const MAX_SCRIPT_INPUTS: usize = 12;
+pub const MAX_SCRIPT_INPUTS: usize = 128;
 
 /// Series accepted by `input.source`.
 pub const INPUT_SOURCES: [&str; 8] = [

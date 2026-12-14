@@ -6,6 +6,7 @@ use crate::diagnostics::{Diagnostic, Result};
 pub enum TokenKind {
     Number(f64),
     String(String),
+    HexColor(u32),
     Ident(String),
     True,
     False,
@@ -19,6 +20,8 @@ pub enum TokenKind {
     RBracket,
     Comma,
     Assign,
+    ColonAssign,
+    Arrow,
     Plus,
     Minus,
     Star,
@@ -33,6 +36,8 @@ pub enum TokenKind {
     Question,
     Colon,
     Newline,
+    Indent,
+    Dedent,
     Eof,
 }
 
@@ -42,6 +47,9 @@ pub struct Token {
     pub line: usize,
     pub column: usize,
 }
+
+/// Width assumed for a tab when measuring block indentation.
+const TAB_WIDTH: usize = 4;
 
 pub fn lex(source: &str) -> Result<Vec<Token>> {
     let chars = source
@@ -53,21 +61,64 @@ pub fn lex(source: &str) -> Result<Vec<Token>> {
     let mut line = 1;
     let mut column = 1;
     let mut depth = 0usize;
+    let mut line_start = true;
+    let mut indent = 0usize;
+    let mut indents = vec![0usize];
 
     while index < chars.len() {
         let ch = chars[index];
+
+        if line_start {
+            match ch {
+                ' ' => {
+                    indent += 1;
+                    index += 1;
+                    column += 1;
+                    continue;
+                }
+                '\t' => {
+                    indent += TAB_WIDTH;
+                    index += 1;
+                    column += 1;
+                    continue;
+                }
+                '\r' => {
+                    index += 1;
+                    column += 1;
+                    continue;
+                }
+                '\n' => {
+                    tokens.push(simple(TokenKind::Newline, line, column));
+                    index += 1;
+                    line += 1;
+                    column = 1;
+                    indent = 0;
+                    continue;
+                }
+                '/' if chars.get(index + 1) == Some(&'/') => {
+                    while index < chars.len() && chars[index] != '\n' {
+                        index += 1;
+                        column += 1;
+                    }
+                    continue;
+                }
+                _ => {
+                    open_block(&mut tokens, &mut indents, indent, line, column)?;
+                    line_start = false;
+                }
+            }
+        }
+
         match ch {
             ' ' | '\t' | '\r' => {
                 index += 1;
                 column += 1;
             }
             '\n' => {
-                if depth == 0 {
-                    tokens.push(Token {
-                        kind: TokenKind::Newline,
-                        line,
-                        column,
-                    });
+                if depth == 0 && !continues(tokens.last()) {
+                    tokens.push(simple(TokenKind::Newline, line, column));
+                    line_start = true;
+                    indent = 0;
                 }
                 index += 1;
                 line += 1;
@@ -114,9 +165,15 @@ pub fn lex(source: &str) -> Result<Vec<Token>> {
                 column += 1;
             }
             ':' => {
-                tokens.push(simple(TokenKind::Colon, line, column));
-                index += 1;
-                column += 1;
+                if chars.get(index + 1) == Some(&'=') {
+                    tokens.push(simple(TokenKind::ColonAssign, line, column));
+                    index += 2;
+                    column += 2;
+                } else {
+                    tokens.push(simple(TokenKind::Colon, line, column));
+                    index += 1;
+                    column += 1;
+                }
             }
             '+' => {
                 tokens.push(simple(TokenKind::Plus, line, column));
@@ -145,7 +202,11 @@ pub fn lex(source: &str) -> Result<Vec<Token>> {
             }
             '=' => {
                 let next = chars.get(index + 1);
-                if next == Some(&'=') {
+                if next == Some(&'>') {
+                    tokens.push(simple(TokenKind::Arrow, line, column));
+                    index += 2;
+                    column += 2;
+                } else if next == Some(&'=') {
                     tokens.push(simple(TokenKind::Equal, line, column));
                     index += 2;
                     column += 2;
@@ -190,63 +251,25 @@ pub fn lex(source: &str) -> Result<Vec<Token>> {
                     column += 1;
                 }
             }
-            '"' => {
-                let start_line = line;
-                let start_column = column;
-                index += 1;
-                column += 1;
-                let mut value = String::new();
-                let mut closed = false;
-                while index < chars.len() {
-                    let current = chars[index];
-                    if current == '"' {
-                        index += 1;
-                        column += 1;
-                        closed = true;
-                        break;
-                    }
-                    if current == '\n' {
-                        break;
-                    }
-                    if current == '\\' {
-                        let Some(escaped) = chars.get(index + 1).copied() else {
-                            break;
-                        };
-                        let replacement = match escaped {
-                            'n' => '\n',
-                            't' => '\t',
-                            'r' => '\r',
-                            '\\' => '\\',
-                            '"' => '"',
-                            other => {
-                                return Err(Diagnostic::new(
-                                    format!("unsupported string escape \\{other}"),
-                                    line,
-                                    column,
-                                ));
-                            }
-                        };
-                        value.push(replacement);
-                        index += 2;
-                        column += 2;
-                        continue;
-                    }
-                    value.push(current);
-                    index += 1;
-                    column += 1;
-                }
-                if !closed {
-                    return Err(Diagnostic::new(
-                        "unterminated string literal",
-                        start_line,
-                        start_column,
-                    ));
-                }
+            '#' => {
+                let (value, consumed) = hex_color(&chars, index, line, column)?;
+                tokens.push(Token {
+                    kind: TokenKind::HexColor(value),
+                    line,
+                    column,
+                });
+                index += consumed;
+                column += consumed;
+            }
+            '"' | '\'' => {
+                let (value, consumed) = quoted(&chars, index, ch, line, column)?;
                 tokens.push(Token {
                     kind: TokenKind::String(value),
-                    line: start_line,
-                    column: start_column,
+                    line,
+                    column,
                 });
+                index += consumed;
+                column += consumed;
             }
             _ if ch.is_ascii_digit()
                 || (ch == '.'
@@ -344,6 +367,10 @@ pub fn lex(source: &str) -> Result<Vec<Token>> {
         }
     }
 
+    while indents.len() > 1 {
+        indents.pop();
+        tokens.push(simple(TokenKind::Dedent, line, column));
+    }
     tokens.push(Token {
         kind: TokenKind::Eof,
         line,
@@ -354,4 +381,141 @@ pub fn lex(source: &str) -> Result<Vec<Token>> {
 
 fn simple(kind: TokenKind, line: usize, column: usize) -> Token {
     Token { kind, line, column }
+}
+
+/// Emits the indentation change for the first token on a line.
+fn open_block(
+    tokens: &mut Vec<Token>,
+    indents: &mut Vec<usize>,
+    indent: usize,
+    line: usize,
+    column: usize,
+) -> Result<()> {
+    let current = *indents.last().expect("indentation stack is never empty");
+    if indent > current {
+        indents.push(indent);
+        tokens.push(simple(TokenKind::Indent, line, column));
+        return Ok(());
+    }
+    while indent < *indents.last().expect("indentation stack is never empty") {
+        indents.pop();
+        tokens.push(simple(TokenKind::Dedent, line, column));
+    }
+    if indent != *indents.last().expect("indentation stack is never empty") {
+        return Err(Diagnostic::new(
+            "inconsistent indentation; align the block with an enclosing statement",
+            line,
+            column,
+        ));
+    }
+    Ok(())
+}
+
+/// True when the previous token cannot end a statement, so the next line is a
+/// continuation of the same expression.
+fn continues(previous: Option<&Token>) -> bool {
+    matches!(
+        previous.map(|token| &token.kind),
+        Some(
+            TokenKind::Assign
+                | TokenKind::ColonAssign
+                | TokenKind::Arrow
+                | TokenKind::Plus
+                | TokenKind::Minus
+                | TokenKind::Star
+                | TokenKind::Slash
+                | TokenKind::Percent
+                | TokenKind::Equal
+                | TokenKind::NotEqual
+                | TokenKind::Less
+                | TokenKind::LessEqual
+                | TokenKind::Greater
+                | TokenKind::GreaterEqual
+                | TokenKind::Question
+                | TokenKind::Colon
+                | TokenKind::Comma
+                | TokenKind::And
+                | TokenKind::Or
+                | TokenKind::Not
+                | TokenKind::LParen
+                | TokenKind::LBracket
+        )
+    )
+}
+
+fn quoted(
+    chars: &[char],
+    start: usize,
+    quote: char,
+    line: usize,
+    column: usize,
+) -> Result<(String, usize)> {
+    let mut index = start + 1;
+    let mut value = String::new();
+    while index < chars.len() {
+        let current = chars[index];
+        if current == quote {
+            return Ok((value, index + 1 - start));
+        }
+        if current == '\n' {
+            break;
+        }
+        if current == '\\' {
+            let Some(escaped) = chars.get(index + 1).copied() else {
+                break;
+            };
+            let replacement = match escaped {
+                'n' => '\n',
+                't' => '\t',
+                'r' => '\r',
+                '\\' => '\\',
+                '"' => '"',
+                '\'' => '\'',
+                other => {
+                    return Err(Diagnostic::new(
+                        format!("unsupported string escape \\{other}"),
+                        line,
+                        column,
+                    ));
+                }
+            };
+            value.push(replacement);
+            index += 2;
+            continue;
+        }
+        value.push(current);
+        index += 1;
+    }
+    Err(Diagnostic::new("unterminated string literal", line, column))
+}
+
+fn hex_color(chars: &[char], start: usize, line: usize, column: usize) -> Result<(u32, usize)> {
+    let mut end = start + 1;
+    while end < chars.len() && chars[end].is_ascii_hexdigit() {
+        end += 1;
+    }
+    let digits = &chars[start + 1..end];
+    let value = match digits.len() {
+        3 | 4 => {
+            let mut expanded = String::new();
+            for digit in digits {
+                expanded.push(*digit);
+                expanded.push(*digit);
+            }
+            let alpha = if digits.len() == 4 { "" } else { "ff" };
+            format!("{expanded}{alpha}")
+        }
+        6 => format!("{}ff", digits.iter().collect::<String>()),
+        8 => digits.iter().collect::<String>(),
+        _ => {
+            return Err(Diagnostic::new(
+                "colour literals need 3, 4, 6, or 8 hex digits",
+                line,
+                column,
+            ));
+        }
+    };
+    let value = u32::from_str_radix(&value, 16)
+        .map_err(|_| Diagnostic::new("invalid colour literal", line, column))?;
+    Ok((value, end - start))
 }

@@ -20,7 +20,7 @@ pub use input::ScriptInputValue;
 use std::collections::BTreeSet;
 
 /// Upper bound on a script indicator's source size.
-pub const MAX_SCRIPT_BYTES: usize = 8192;
+pub const MAX_SCRIPT_BYTES: usize = 128 * 1024;
 /// More than four stacked oscillator panes would leave no room for price.
 pub const MAX_PANE_INDICATORS: usize = 4;
 /// Hard cap on configured instances, including overlays.

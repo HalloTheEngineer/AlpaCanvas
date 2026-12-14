@@ -91,7 +91,7 @@ pub(crate) fn edit_indicator(
     script_name.add_css_class("settings-row-title");
     script_name.set_xalign(0.0);
     let script_hint = Label::new(Some(
-        "Pine-like subset. Use indicator(), input.*, assignments, plot(), plotshape(), hline(), fill(), bgcolor(), and the built-in series and functions. No loops, security, strategy, or alerts.",
+        "Pine-like subset. Use indicator(), input.*, typed variables, var, :=, if/else, switch, plot(), plotshape(), hline(), fill(), bgcolor(), and the built-in series and functions. No loops, security, strategy, or alerts.",
     ));
     script_hint.add_css_class("settings-row-detail");
     script_hint.set_xalign(0.0);
@@ -239,12 +239,23 @@ pub(crate) fn edit_indicator(
     {
         let script_buffer = script_buffer.clone();
         let script_inputs = script_inputs.clone();
+        let generation = Rc::new(StdCell::new(0u64));
         script_buffer.connect_changed(move |buffer| {
-            let (start, end) = buffer.bounds();
-            let source = buffer.text(&start, &end, false).to_string();
-            if let Ok(program) = alpa_pine::compile(&source) {
-                script_inputs.sync(&program.inputs);
-            }
+            let current = generation.get().wrapping_add(1);
+            generation.set(current);
+            let buffer = buffer.clone();
+            let script_inputs = script_inputs.clone();
+            let generation = generation.clone();
+            glib::timeout_add_local_once(std::time::Duration::from_millis(200), move || {
+                if generation.get() != current {
+                    return;
+                }
+                let (start, end) = buffer.bounds();
+                let source = buffer.text(&start, &end, false).to_string();
+                if let Ok(program) = alpa_pine::compile(&source) {
+                    script_inputs.sync(&program.inputs);
+                }
+            });
         });
     }
 

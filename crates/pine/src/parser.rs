@@ -1,6 +1,6 @@
 //! Recursive-descent parser for the supported Pine subset.
 
-use crate::ast::{Arg, BinaryOp, Expr, Meta, Script, Stmt, UnaryOp};
+use crate::ast::{Arg, Expr, Meta, Script, Stmt, VarType};
 use crate::diagnostics::{Diagnostic, Result};
 use crate::input::MAX_SCRIPT_INPUTS;
 use crate::lexer::{Token, TokenKind};
@@ -8,6 +8,7 @@ use crate::MAX_AST_NODES;
 use std::collections::BTreeSet;
 
 mod drawings;
+mod expr;
 mod input;
 mod plot_args;
 use self::input::{find_input_call, input_definition};
@@ -15,21 +16,31 @@ use self::input::{find_input_call, input_definition};
 const UNSUPPORTED: &[&str] = &[
     "for",
     "while",
-    "if",
-    "var",
     "strategy",
     "security",
     "alert",
     "alertcondition",
+    "barcolor",
     "input",
     "array",
     "matrix",
-    "table",
-    "label",
-    "line",
-    "box",
     "request",
     "runtime",
+];
+
+const IGNORED_INDICATOR_ARGS: &[&str] = &[
+    "precision",
+    "format",
+    "timeframe",
+    "timeframe_gaps",
+    "max_bars_back",
+    "max_labels_count",
+    "max_lines_count",
+    "max_boxes_count",
+    "max_polylines_count",
+    "explicit_plot_zorder",
+    "behind_chart",
+    "scale",
 ];
 
 const RESERVED_SERIES: &[&str] = &[
@@ -51,10 +62,12 @@ pub fn parse(tokens: Vec<Token>) -> Result<Script> {
         nodes: 0,
         plots: 0,
         inputs: 0,
+        next_id: 0,
         indicator_seen: false,
         shape_line: None,
         bg_line: None,
         assigned: BTreeSet::new(),
+        line_closed: false,
     }
     .script()
 }
@@ -65,10 +78,13 @@ struct Parser {
     nodes: usize,
     plots: usize,
     inputs: usize,
+    next_id: u32,
     indicator_seen: bool,
     shape_line: Option<(usize, usize)>,
     bg_line: Option<(usize, usize)>,
     assigned: BTreeSet<String>,
+    /// True when the previous construct already consumed its trailing newline.
+    line_closed: bool,
 }
 
 impl Parser {
@@ -77,10 +93,15 @@ impl Parser {
         let mut meta = Meta::default();
         loop {
             self.skip_newlines();
-            if matches!(self.peek().kind, TokenKind::Eof) {
-                break;
+            match self.peek().kind {
+                TokenKind::Eof => break,
+                TokenKind::Dedent => {
+                    self.advance();
+                    continue;
+                }
+                _ => {}
             }
-            match self.statement()? {
+            match self.statement(false)? {
                 Some(Stmt::Indicator { title, overlay, .. }) => {
                     if self.indicator_seen {
                         return Err(self.error_here("indicator() may only appear once"));
@@ -118,9 +139,29 @@ impl Parser {
         Ok(Script { meta, statements })
     }
 
-    fn statement(&mut self) -> Result<Option<Stmt>> {
+    fn statement(&mut self, local: bool) -> Result<Option<Stmt>> {
+        self.line_closed = false;
         let token = self.peek().clone();
         if let TokenKind::Ident(name) = &token.kind {
+            if name == "if" {
+                return self.if_statement().map(Some);
+            }
+            if name == "else" {
+                return Err(Diagnostic::new(
+                    "'else' must follow an if block",
+                    token.line,
+                    token.column,
+                ));
+            }
+            if name == "var" {
+                return self.var_statement(local).map(Some);
+            }
+            if let Some(var_type) = VarType::from_name(name) {
+                if matches!(self.peek_kind(1), TokenKind::Ident(_)) {
+                    self.advance();
+                    return self.assignment(local, Some(var_type)).map(Some);
+                }
+            }
             if UNSUPPORTED.contains(&name.as_str()) {
                 return Err(Diagnostic::new(
                     format!("'{name}' is not supported in this subset"),
@@ -129,6 +170,13 @@ impl Parser {
                 ));
             }
             if name == "indicator" && matches!(self.peek_kind(1), TokenKind::LParen) {
+                if local {
+                    return Err(Diagnostic::new(
+                        "indicator() must appear at the top level",
+                        token.line,
+                        token.column,
+                    ));
+                }
                 return self.indicator_statement().map(Some);
             }
             if name == "plot" && matches!(self.peek_kind(1), TokenKind::LParen) {
@@ -153,47 +201,100 @@ impl Parser {
                     token.column,
                 ));
             }
-            if matches!(self.peek_kind(1), TokenKind::Colon) {
-                return Err(Diagnostic::new(
-                    "reassignment ':=' is not supported in this subset",
-                    token.line,
-                    token.column,
-                ));
+            if matches!(self.peek_kind(1), TokenKind::ColonAssign) {
+                self.advance();
+                self.advance();
+                let expr = self.expression()?;
+                return Ok(Some(Stmt::Reassign {
+                    name: name.clone(),
+                    expr,
+                    line: token.line,
+                }));
+            }
+            if matches!(self.peek_kind(1), TokenKind::Assign) {
+                return self.assignment(local, None).map(Some);
+            }
+            if matches!(self.peek_kind(1), TokenKind::LParen) {
+                let expr = self.expression()?;
+                return Ok(Some(Stmt::Expr {
+                    expr,
+                    line: token.line,
+                }));
             }
         }
 
+        Err(Diagnostic::new(
+            "expected an assignment, if, var, indicator(), plot(), plotshape(), hline(), fill(), or bgcolor()",
+            token.line,
+            token.column,
+        ))
+    }
+
+    fn var_statement(&mut self, local: bool) -> Result<Stmt> {
+        let token = self.advance();
+        let var_type = self.type_annotation();
+        let TokenKind::Ident(name) = self.peek().kind.clone() else {
+            return Err(self.error_here("expected a variable name after var"));
+        };
+        self.advance();
+        self.expect(&TokenKind::Assign, "'=' after the variable name")?;
+        let expr = self.expression()?;
+        self.assignment_with(name, expr, true, local, var_type, token.line)
+    }
+
+    fn assignment(&mut self, local: bool, var_type: Option<VarType>) -> Result<Stmt> {
+        let token = self.advance();
         let TokenKind::Ident(name) = token.kind else {
             return Err(Diagnostic::new(
-                "expected an assignment, indicator(), plot(), plotshape(), hline(), fill(), or bgcolor()",
+                "expected a variable name",
                 token.line,
                 token.column,
             ));
         };
+        self.expect(&TokenKind::Assign, "'=' after the variable name")?;
+        let expr = self.expression()?;
+        self.assignment_with(name, expr, false, local, var_type, token.line)
+    }
+
+    fn assignment_with(
+        &mut self,
+        name: String,
+        expr: Expr,
+        var: bool,
+        local: bool,
+        var_type: Option<VarType>,
+        line: usize,
+    ) -> Result<Stmt> {
         if RESERVED_SERIES.contains(&name.as_str()) {
             return Err(Diagnostic::new(
                 format!("cannot assign to built-in series '{name}'"),
-                token.line,
-                token.column,
+                line,
+                1,
             ));
         }
-        if !self.assigned.insert(name.clone()) {
+        if !local && !self.assigned.insert(name.clone()) {
             return Err(Diagnostic::new(
-                format!("variable '{name}' is already defined"),
-                token.line,
-                token.column,
+                format!("variable '{name}' is already defined; use ':=' to reassign it"),
+                line,
+                1,
             ));
         }
-        self.advance();
-        self.expect(&TokenKind::Assign, "'=' after the variable name")?;
-        let expr = self.expression()?;
         if let Expr::Call {
             name: function,
             args,
             line,
             column,
+            ..
         } = &expr
         {
             if function.starts_with("input.") {
+                if local {
+                    return Err(Diagnostic::new(
+                        "input.* declarations must be assigned at the top level",
+                        *line,
+                        *column,
+                    ));
+                }
                 self.inputs += 1;
                 if self.inputs > MAX_SCRIPT_INPUTS {
                     return Err(Diagnostic::new(
@@ -203,10 +304,7 @@ impl Parser {
                     ));
                 }
                 let def = input_definition(&name, function, args, *line, *column)?;
-                return Ok(Some(Stmt::Input {
-                    def,
-                    line: token.line,
-                }));
+                return Ok(Stmt::Input { def, line: *line });
             }
         }
         if let Some((line, column)) = find_input_call(&expr) {
@@ -216,11 +314,81 @@ impl Parser {
                 column,
             ));
         }
-        Ok(Some(Stmt::Assign {
+        Ok(Stmt::Assign {
             name,
             expr,
+            var,
+            local,
+            var_type,
+            line,
+        })
+    }
+
+    fn type_annotation(&mut self) -> Option<VarType> {
+        let TokenKind::Ident(name) = &self.peek().kind else {
+            return None;
+        };
+        let var_type = VarType::from_name(name)?;
+        if !matches!(self.peek_kind(1), TokenKind::Ident(_)) {
+            return None;
+        }
+        self.advance();
+        Some(var_type)
+    }
+
+    fn if_statement(&mut self) -> Result<Stmt> {
+        let token = self.advance();
+        let condition = self.expression()?;
+        let body = self.block("if")?;
+        let mut branches = vec![(condition, body)];
+        let mut otherwise = None;
+        while let TokenKind::Ident(name) = &self.peek().kind {
+            if name != "else" {
+                break;
+            }
+            self.advance();
+            if matches!(self.peek().kind, TokenKind::Ident(ref name) if name == "if") {
+                self.advance();
+                let condition = self.expression()?;
+                let body = self.block("else if")?;
+                branches.push((condition, body));
+            } else {
+                otherwise = Some(self.block("else")?);
+                break;
+            }
+        }
+        Ok(Stmt::If {
+            branches,
+            otherwise,
             line: token.line,
-        }))
+        })
+    }
+
+    fn block(&mut self, owner: &str) -> Result<Vec<Stmt>> {
+        if !matches!(self.peek().kind, TokenKind::Newline) {
+            return Err(self.error_here(format!("expected an indented block after {owner}")));
+        }
+        self.advance();
+        self.skip_newlines();
+        if !self.eat(&TokenKind::Indent) {
+            return Err(self.error_here(format!("expected an indented block after {owner}")));
+        }
+        let mut statements = Vec::new();
+        loop {
+            self.skip_newlines();
+            if self.eat(&TokenKind::Dedent) {
+                break;
+            }
+            if matches!(self.peek().kind, TokenKind::Eof) {
+                break;
+            }
+            if let Some(statement) = self.statement(true)? {
+                statements.push(statement);
+            }
+            self.terminator()?;
+        }
+        self.line_closed = true;
+        Ok(statements)
     }
 
     fn indicator_statement(&mut self) -> Result<Stmt> {
@@ -233,6 +401,8 @@ impl Parser {
             match arg.name.as_deref() {
                 Some("title") => title = Some(string_arg(arg.value, token.line)?),
                 Some("overlay") => overlay = bool_arg(arg.value, token.line)?,
+                Some("shorttitle") => {}
+                Some(other) if IGNORED_INDICATOR_ARGS.contains(&other) => {}
                 Some(other) => {
                     return Err(Diagnostic::new(
                         format!("indicator() does not support the '{other}' argument"),
@@ -240,18 +410,20 @@ impl Parser {
                         token.column,
                     ));
                 }
-                None => {
-                    if positional == 0 {
-                        title = Some(string_arg(arg.value, token.line)?);
-                    } else {
+                None => match positional {
+                    0 => title = Some(string_arg(arg.value, token.line)?),
+                    1 => {}
+                    _ => {
                         return Err(Diagnostic::new(
-                            "indicator() accepts only one positional title",
+                            "indicator() accepts only a title and a short title",
                             token.line,
                             token.column,
                         ));
                     }
-                    positional += 1;
-                }
+                },
+            }
+            if arg.name.is_none() {
+                positional += 1;
             }
         }
         if let Some(title) = &title {
@@ -299,209 +471,17 @@ impl Parser {
         }
     }
 
-    fn expression(&mut self) -> Result<Expr> {
-        self.ternary()
-    }
-
-    fn ternary(&mut self) -> Result<Expr> {
-        let condition = self.parse_or()?;
-        if !self.eat(&TokenKind::Question) {
-            return Ok(condition);
-        }
-        let token = self.peek().clone();
-        let when_true = self.expression()?;
-        self.expect(&TokenKind::Colon, "':' in a ternary expression")?;
-        let when_false = self.expression()?;
-        Ok(Expr::Ternary {
-            condition: Box::new(condition),
-            when_true: Box::new(when_true),
-            when_false: Box::new(when_false),
-            line: token.line,
-            column: token.column,
-        })
-    }
-
-    fn parse_or(&mut self) -> Result<Expr> {
-        self.binary(Self::parse_and, &[(TokenKind::Or, BinaryOp::Or)])
-    }
-
-    fn parse_and(&mut self) -> Result<Expr> {
-        self.binary(Self::parse_equality, &[(TokenKind::And, BinaryOp::And)])
-    }
-
-    fn parse_equality(&mut self) -> Result<Expr> {
-        self.binary(
-            Self::parse_comparison,
-            &[
-                (TokenKind::Equal, BinaryOp::Equal),
-                (TokenKind::NotEqual, BinaryOp::NotEqual),
-            ],
-        )
-    }
-
-    fn parse_comparison(&mut self) -> Result<Expr> {
-        self.binary(
-            Self::parse_additive,
-            &[
-                (TokenKind::Less, BinaryOp::Less),
-                (TokenKind::LessEqual, BinaryOp::LessEqual),
-                (TokenKind::Greater, BinaryOp::Greater),
-                (TokenKind::GreaterEqual, BinaryOp::GreaterEqual),
-            ],
-        )
-    }
-
-    fn parse_additive(&mut self) -> Result<Expr> {
-        self.binary(
-            Self::parse_multiplicative,
-            &[
-                (TokenKind::Plus, BinaryOp::Add),
-                (TokenKind::Minus, BinaryOp::Subtract),
-            ],
-        )
-    }
-
-    fn parse_multiplicative(&mut self) -> Result<Expr> {
-        self.binary(
-            Self::parse_unary,
-            &[
-                (TokenKind::Star, BinaryOp::Multiply),
-                (TokenKind::Slash, BinaryOp::Divide),
-                (TokenKind::Percent, BinaryOp::Remainder),
-            ],
-        )
-    }
-
-    fn binary(
-        &mut self,
-        next: fn(&mut Self) -> Result<Expr>,
-        operators: &[(TokenKind, BinaryOp)],
-    ) -> Result<Expr> {
-        let mut left = next(self)?;
-        while let Some(op) = operators
-            .iter()
-            .find(|(kind, _)| self.peek().kind == *kind)
-            .map(|(_, op)| *op)
-        {
-            let token = self.advance();
-            let right = next(self)?;
-            self.node(token.line, token.column)?;
-            left = Expr::Binary {
-                op,
-                left: Box::new(left),
-                right: Box::new(right),
-                line: token.line,
-                column: token.column,
-            };
-        }
-        Ok(left)
-    }
-
-    fn parse_unary(&mut self) -> Result<Expr> {
-        let token = self.peek().clone();
-        let op = match token.kind {
-            TokenKind::Minus => Some(UnaryOp::Negate),
-            TokenKind::Plus => None,
-            TokenKind::Not => Some(UnaryOp::Not),
-            _ => return self.postfix(),
-        };
-        self.advance();
-        let expr = self.parse_unary()?;
-        let Some(op) = op else {
-            return Ok(expr);
-        };
-        self.node(token.line, token.column)?;
-        Ok(Expr::Unary {
-            op,
-            expr: Box::new(expr),
-            line: token.line,
-            column: token.column,
-        })
-    }
-
-    fn postfix(&mut self) -> Result<Expr> {
-        let mut expr = self.primary()?;
-        loop {
-            if !self.eat(&TokenKind::LBracket) {
-                break;
-            }
-            let token = self.peek().clone();
-            let offset = self.expression()?;
-            self.expect(&TokenKind::RBracket, "']'")?;
-            self.node(token.line, token.column)?;
-            expr = Expr::Index {
-                series: Box::new(expr),
-                offset: Box::new(offset),
-                line: token.line,
-                column: token.column,
-            };
-        }
-        Ok(expr)
-    }
-
-    fn primary(&mut self) -> Result<Expr> {
-        let token = self.advance();
-        let line = token.line;
-        let column = token.column;
-        let expr = match token.kind {
-            TokenKind::Number(value) => Expr::Number(value),
-            TokenKind::String(value) => Expr::String {
-                value,
-                line,
-                column,
-            },
-            TokenKind::True => Expr::Bool(true),
-            TokenKind::False => Expr::Bool(false),
-            TokenKind::Na if matches!(self.peek().kind, TokenKind::LParen) => {
-                let args = self.arguments()?;
-                Expr::Call {
-                    name: "na".to_string(),
-                    args,
-                    line,
-                    column,
-                }
-            }
-            TokenKind::Na => Expr::Na,
-            TokenKind::Ident(name) => {
-                if matches!(self.peek().kind, TokenKind::LParen) {
-                    let args = self.arguments()?;
-                    Expr::Call {
-                        name,
-                        args,
-                        line,
-                        column,
-                    }
-                } else {
-                    Expr::Ident { name, line, column }
-                }
-            }
-            TokenKind::LParen => {
-                let inner = self.expression()?;
-                self.expect(&TokenKind::RParen, "')'")?;
-                return Ok(inner);
-            }
-            TokenKind::Newline | TokenKind::Eof => {
-                return Err(Diagnostic::new("expected an expression", line, column));
-            }
-            other => {
-                return Err(Diagnostic::new(
-                    format!("expected an expression, found {}", describe(&other)),
-                    line,
-                    column,
-                ));
-            }
-        };
-        self.node(line, column)?;
-        Ok(expr)
-    }
-
     fn terminator(&mut self) -> Result<()> {
+        if self.line_closed {
+            self.line_closed = false;
+            return Ok(());
+        }
         match self.peek().kind {
             TokenKind::Newline => {
                 self.advance();
                 Ok(())
             }
-            TokenKind::Eof => Ok(()),
+            TokenKind::Eof | TokenKind::Dedent => Ok(()),
             _ => Err(self.error_here("expected a newline after the statement")),
         }
     }
@@ -516,6 +496,12 @@ impl Parser {
             ));
         }
         Ok(())
+    }
+
+    pub(super) fn drawing_id(&mut self) -> u32 {
+        let id = self.next_id;
+        self.next_id += 1;
+        id
     }
 
     fn skip_newlines(&mut self) {
@@ -588,6 +574,7 @@ fn describe(kind: &TokenKind) -> &'static str {
     match kind {
         TokenKind::Number(_) => "a number",
         TokenKind::String(_) => "a string",
+        TokenKind::HexColor(_) => "a colour literal",
         TokenKind::Ident(_) => "an identifier",
         TokenKind::True | TokenKind::False => "a boolean",
         TokenKind::Na => "na",
@@ -600,6 +587,8 @@ fn describe(kind: &TokenKind) -> &'static str {
         TokenKind::RBracket => "']'",
         TokenKind::Comma => "','",
         TokenKind::Assign => "'='",
+        TokenKind::ColonAssign => "':='",
+        TokenKind::Arrow => "'=>'",
         TokenKind::Plus => "'+'",
         TokenKind::Minus => "'-'",
         TokenKind::Star => "'*'",
@@ -614,6 +603,8 @@ fn describe(kind: &TokenKind) -> &'static str {
         TokenKind::Question => "'?'",
         TokenKind::Colon => "':'",
         TokenKind::Newline => "a newline",
+        TokenKind::Indent => "an indented block",
+        TokenKind::Dedent => "the end of a block",
         TokenKind::Eof => "the end of the script",
     }
 }

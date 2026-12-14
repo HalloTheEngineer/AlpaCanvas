@@ -7,7 +7,8 @@ order entry, no network, and no Python sidecar.
 
 This is not a Pine Script interpreter. It is a deliberately small subset for
 indicator math, with explicit validation errors when a script uses an
-unsupported feature.
+unsupported feature. Scripts evaluate bar by bar, so they can keep state with
+`var`, branch with `if`, and choose values with `switch`.
 
 Scripts can declare typed `input.*` values — integers, numbers, booleans, and
 price/volume sources — that appear as generated controls in the editor and are
@@ -44,8 +45,8 @@ before accepting it. Compile and evaluation errors stay in the editor with a
   pane and counts toward the four-pane limit shared with RSI, MACD, ATR, and
   Volume MA.
 - The indicator title is limited to 60 characters.
-- A script must contain at least one and at most four `plot()` and
-  `plotshape()` calls combined.
+- A script must contain at least one and at most 48 drawings: `plot()`,
+  `plotshape()`, `hline()`, `fill()`, and `bgcolor()` combined.
 - Plot colors default to the instance color for the first plot and theme
   series colors after that. Each plot can override its color, width, and
   drawing style. The indicator-wide **Color** and **Width** controls still
@@ -55,7 +56,7 @@ before accepting it. Compile and evaluation errors stay in the editor with a
 
 ## Inputs
 
-A script can declare up to **12** typed inputs. Each declaration is a direct
+A script can declare up to **128** typed inputs. Each declaration is a direct
 top-level assignment; putting an `input.*` call inside another expression is a
 compile error.
 
@@ -224,8 +225,20 @@ A script is a sequence of statements separated by newlines:
 - `indicator("Title", overlay=true)` — optional, once per script.
 - `plot()`, `plotshape()`, `hline()`, `fill()`, and `bgcolor()` —
   drawings, described above.
-- `name = expression` — bind a series to a name. Each name may be assigned
-  only once; reassignment with `:=` is rejected.
+- `name = expression` — bind a value. A top-level name may be declared only
+  once.
+- `var name = expression` — declare state that is initialized on the first
+  bar and keeps its value on later bars. Use `:=` to change it.
+- `name := expression` — reassign a variable declared earlier.
+- `if condition`, `else if condition`, and `else` — branch on a condition.
+  The body is an indented block, and only the chosen branch is evaluated.
+- `switch value` — choose one expression from an indented list of
+  `case => value` arms, with an optional `=> value` default. Without a
+  subject, the arms are boolean conditions.
+- `bool`, `int`, `float`, `string`, `color`, `line`, `label`, `table`, and
+  `box` may prefix a declaration, for example `float atr = ta.atr(14)`.
+  Values are checked against the annotation; `int` also requires a whole
+  number.
 - `name = input.*(...)` — declare a typed input (see [Inputs](#inputs)).
 - `plot(expression, title="Name", style=, color=, width=, offset=)` — draw
   one series. See [Plot styles](#plot-styles).
@@ -237,8 +250,15 @@ A script is a sequence of statements separated by newlines:
   [Band fills](#band-fills).
 
 `//` starts a comment that runs to the end of the line. Literals are decimal
-numbers, `true`, `false`, `na`, and strings in titles. Strings cannot be used
-as values.
+numbers, `true`, `false`, `na`, strings in single or double quotes, and hex
+colours such as `#ff0000` or `#ff000080`. Strings can be compared and used in
+`switch` arms; plot series must be numeric.
+
+An expression continues on the next line when the line ends with an operator
+such as `and`, `?`, or `:`, or while inside parentheses or brackets. Block
+bodies must be indented consistently; indentation that does not match an
+enclosing block is a compile error. Statements can run inside a block,
+including assignments, nested `if` statements, and drawing calls.
 
 ### Built-in series
 
@@ -251,9 +271,11 @@ as values.
 | `ohlc4` | `(open + high + low + close) / 4` |
 | `bar_index` | Zero-based index of the bar in the loaded chart |
 
-History uses a constant offset: `close[1]` is the previous close,
-`close[5]` is five bars back, and values before the start of the chart are
-`na`. The offset must be a non-negative constant.
+History uses a non-negative whole-number offset from 0 to 5000: `close[1]` is
+the previous close, `close[5]` is five bars back, and values before the start
+of the chart are `na`. A reassigned variable stores its final value for the
+bar, so `x[1]` sees the value left by the previous bar's last `:=`.
+`ta.tr` is the true range of the current bar and can also be indexed.
 
 ### Operators
 
@@ -262,9 +284,9 @@ History uses a constant offset: `close[1]` is the previous close,
 - Boolean: `and`, `or`, `not`
 - Ternary: `condition ? when_true : when_false`
 
-Comparisons and booleans produce `1` or `0` series. A `na` input propagates
-through the expression, and the ternary yields `na` when its condition is
-`na`.
+Comparisons produce booleans, which plot as `1` or `0`. `and` and `or`
+short-circuit and use three-valued logic with `na`; arithmetic propagates
+`na`; and the ternary yields `na` when its condition is `na`.
 
 ### Functions
 
@@ -293,8 +315,9 @@ through the expression, and the ternary yields `na` when its condition is
 | `abs`, `sqrt`, `log`, `round`, `floor`, `ceil` | Element-wise math |
 | `min(a, b)`, `max(a, b)`, `pow(a, b)` | Element-wise math |
 
-A `ta.` or `math.` prefix is accepted, so `ta.sma(close, 20)` and
-`math.abs(x)` work. Lengths must be constants from 1 to 5000.
+A `ta.` or `math.` prefix is accepted, so `ta.sma(close, 20)`,
+`math.abs(x)`, and `ta.tr` work. Lengths must stay constant from bar to bar
+(usually an `input.int` or a literal) and lie from 1 to 5000.
 
 Warm-up bars produce `na` and are not drawn:
 
@@ -370,18 +393,19 @@ plotshape(crossover(fast, slow), title="Cross up",
 
 ## Limits and unsupported features
 
-- Source is capped at **8 KiB**, **500 expression nodes**, and
-  **50 million** approximate series operations per evaluation. A script may
-  declare at most **12 inputs**.
-- A script may draw at most **4 plots, markers, levels, fills, and
-  background bands combined**. The manager keeps at most 16 indicators and 4 visible separate
-  panes across native and script entries.
+- Source is capped at **128 KiB**, **20,000 expression nodes**, and
+  **50 million** approximate operations per evaluation. A script may declare
+  at most **128 inputs**.
+- A script may draw at most **48 plots, markers, levels, fills, and
+  background bands combined**. The manager keeps at most 16 indicators and 4
+  visible separate panes across native and script entries.
 - Plot and marker offsets are limited to **-500 to 500** bars.
-- There are no user-defined functions, loops, `if`/`var` statements,
-  arrays, matrices, objects, tables, labels, lines, boxes, `barcolor`, `input.string`, `input.color`, `input.timeframe`,
-  `input.symbol`, `security()`, `request.*()`, strategies, alerts,
-  `plotchar`, or recursion. Use a ternary instead of `if`.
-- `fill()` takes two series expressions rather than Pine plot handles.
+- There are no user-defined functions, loops, arrays, matrices, objects,
+  tables, labels, lines, boxes, `barcolor`, `input.string`, `input.color`,
+  `input.timeframe`, `input.symbol`, `security()`, `request.*()`,
+  strategies, alerts, `plotchar`, or recursion. `if` is a statement, not an
+  expression, and `fill()` takes two series expressions rather than Pine
+  plot handles.
 - Scripts only see the chart's loaded bars. They cannot fetch other symbols or
   timeframes, read files, or persist state between evaluations.
 

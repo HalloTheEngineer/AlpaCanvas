@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.48.0 — 2026-12-14
+
+### Added
+
+- Scripts now evaluate bar by bar with typed values. `var` keeps state across
+  bars, `:=` reassigns a declared variable, and indented `if` / `else if` /
+  `else` blocks run only the chosen branch.
+- `switch` expressions choose one arm from a list of `case => value` arms,
+  with an optional default and either a subject value or boolean cases.
+- Type annotations such as `bool`, `int`, `float`, `string`, `color`,
+  `line`, `label`, `table`, and `box` are checked against the assigned
+  value.
+- Single-quoted strings, hex colour literals, multiline expressions that
+  continue after an operator, and extra `indicator()` visual arguments are
+  accepted.
+- Source, input, expression-node, and drawing limits rise to 128 KiB, 128
+  inputs, 20,000 nodes, and 48 drawings.
+
+### Improved
+
+- The script editor waits for a short pause before recompiling the source,
+  so typing in a long script does not rebuild on every keystroke.
+
+### Notes
+
+- Stateful builtins keep one incremental state per call site, so `sma()`,
+  `rsi()`, `atr()`, and the other series functions compose with branches and
+  `var`.
+- `if` and `switch` evaluate only the chosen branch; `and` and `or`
+  short-circuit.
+- The full Ultimate reference still needs typed `input.string`,
+  `input.color`, and `input.timeframe` controls, `request.security`, tables,
+  labels, lines, alerts, and bar colouring. This release is the sequential
+  runtime foundation for those features.
+
 ## 0.47.0 — 2026-12-14
 
 ### Added

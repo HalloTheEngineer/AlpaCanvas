@@ -18,6 +18,51 @@ impl Default for Meta {
     }
 }
 
+/// An optional type annotation on a variable declaration.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VarType {
+    Bool,
+    Int,
+    Float,
+    String,
+    Color,
+    Line,
+    Label,
+    Table,
+    Box,
+}
+
+impl VarType {
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "bool" => Some(Self::Bool),
+            "int" => Some(Self::Int),
+            "float" => Some(Self::Float),
+            "string" => Some(Self::String),
+            "color" => Some(Self::Color),
+            "line" => Some(Self::Line),
+            "label" => Some(Self::Label),
+            "table" => Some(Self::Table),
+            "box" => Some(Self::Box),
+            _ => None,
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Bool => "bool",
+            Self::Int => "int",
+            Self::Float => "float",
+            Self::String => "string",
+            Self::Color => "color",
+            Self::Line => "line",
+            Self::Label => "label",
+            Self::Table => "table",
+            Self::Box => "box",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Stmt {
     Indicator {
@@ -28,19 +73,34 @@ pub enum Stmt {
     Assign {
         name: String,
         expr: Expr,
+        var: bool,
+        local: bool,
+        var_type: Option<VarType>,
+        line: usize,
+    },
+    Reassign {
+        name: String,
+        expr: Expr,
         line: usize,
     },
     Input {
         def: InputDef,
         line: usize,
     },
+    If {
+        branches: Vec<(Expr, Vec<Stmt>)>,
+        otherwise: Option<Vec<Stmt>>,
+        line: usize,
+    },
     Plot {
+        id: u32,
         series: Expr,
         title: Option<String>,
         options: PlotOptions,
         line: usize,
     },
     PlotShape {
+        id: u32,
         series: Expr,
         title: Option<String>,
         shape: ShapeStyle,
@@ -50,6 +110,7 @@ pub enum Stmt {
         line: usize,
     },
     HLine {
+        id: u32,
         price: f64,
         title: Option<String>,
         style: HLineStyle,
@@ -58,15 +119,22 @@ pub enum Stmt {
         line: usize,
     },
     Fill {
+        id: u32,
         upper: Expr,
         lower: Expr,
         color: PlotColor,
         line: usize,
     },
     BgColor {
+        id: u32,
         series: Expr,
         color: PlotColor,
         offset: i32,
+        line: usize,
+    },
+    /// A bare expression statement such as `line.delete(...)`.
+    Expr {
+        expr: Expr,
         line: usize,
     },
 }
@@ -121,6 +189,7 @@ pub enum Expr {
         line: usize,
         column: usize,
     },
+    Color(u32),
     Bool(bool),
     Na,
     Ident {
@@ -148,7 +217,15 @@ pub enum Expr {
         line: usize,
         column: usize,
     },
+    Switch {
+        subject: Option<Box<Expr>>,
+        arms: Vec<(Expr, Expr)>,
+        default: Option<Box<Expr>>,
+        line: usize,
+        column: usize,
+    },
     Call {
+        id: u32,
         name: String,
         args: Vec<Arg>,
         line: usize,

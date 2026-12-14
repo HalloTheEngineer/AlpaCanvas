@@ -1,11 +1,13 @@
 //! A small, sandboxed Pine-like script engine for chart indicators.
 //!
-//! The engine is deliberately not a Pine interpreter. It supports a
-//! side-effect-free, vectorized subset: assignments, arithmetic, ternaries,
+//! The engine evaluates scripts bar by bar with a typed value model, variable
+//! history, and per-call-site indicator state. It supports assignments,
+//! `if` blocks, `var` state, reassignment, switches, arithmetic, ternaries,
 //! series history, common technical functions, and drawing statements. Plots
 //! can carry per-line colors and styles, markers can be placed above or below
 //! price bars, and bands and horizontal levels can be filled or drawn. There
-//! are no loops, arrays, account calls, security requests, or I/O.
+//! are no loops, user-defined functions, arrays, account calls, security
+//! requests, or I/O.
 
 mod ast;
 mod builtins;
@@ -28,10 +30,10 @@ use std::collections::BTreeMap;
 pub const MAX_SOURCE_BYTES: usize = alpa_indicators::MAX_SCRIPT_BYTES;
 /// Maximum number of plot(), plotshape(), hline(), fill(), and bgcolor()
 /// drawings per script.
-pub const MAX_SCRIPT_PLOTS: usize = 4;
+pub const MAX_SCRIPT_PLOTS: usize = 48;
 /// Maximum number of expression nodes in one script.
-pub const MAX_AST_NODES: usize = 500;
-/// Approximate ceiling on series values touched during one evaluation.
+pub const MAX_AST_NODES: usize = 20_000;
+/// Approximate ceiling on values touched during one evaluation.
 const MAX_OPERATIONS: u64 = 50_000_000;
 
 pub(crate) type Series = Vec<Option<f64>>;
@@ -46,28 +48,59 @@ pub struct Program {
 impl Program {
     /// Number of plot() statements.
     pub fn plot_count(&self) -> usize {
-        self.statements
-            .iter()
-            .filter(|statement| matches!(statement, ast::Stmt::Plot { .. }))
-            .count()
+        count_plots(&self.statements)
     }
 
     /// Number of plot(), plotshape(), hline(), fill(), and bgcolor() drawings.
     pub fn drawing_count(&self) -> usize {
-        self.statements
-            .iter()
-            .filter(|statement| {
-                matches!(
-                    statement,
-                    ast::Stmt::Plot { .. }
-                        | ast::Stmt::PlotShape { .. }
-                        | ast::Stmt::HLine { .. }
-                        | ast::Stmt::Fill { .. }
-                        | ast::Stmt::BgColor { .. }
-                )
-            })
-            .count()
+        count_drawings(&self.statements)
     }
+}
+
+fn count_plots(statements: &[ast::Stmt]) -> usize {
+    statements
+        .iter()
+        .map(|statement| match statement {
+            ast::Stmt::Plot { .. } => 1,
+            ast::Stmt::If {
+                branches,
+                otherwise,
+                ..
+            } => {
+                branches
+                    .iter()
+                    .map(|(_, body)| count_plots(body))
+                    .sum::<usize>()
+                    + otherwise.as_deref().map_or(0, count_plots)
+            }
+            _ => 0,
+        })
+        .sum()
+}
+
+fn count_drawings(statements: &[ast::Stmt]) -> usize {
+    statements
+        .iter()
+        .map(|statement| match statement {
+            ast::Stmt::Plot { .. }
+            | ast::Stmt::PlotShape { .. }
+            | ast::Stmt::HLine { .. }
+            | ast::Stmt::Fill { .. }
+            | ast::Stmt::BgColor { .. } => 1,
+            ast::Stmt::If {
+                branches,
+                otherwise,
+                ..
+            } => {
+                branches
+                    .iter()
+                    .map(|(_, body)| count_drawings(body))
+                    .sum::<usize>()
+                    + otherwise.as_deref().map_or(0, count_drawings)
+            }
+            _ => 0,
+        })
+        .sum()
 }
 
 /// Compile a script into a reusable program.

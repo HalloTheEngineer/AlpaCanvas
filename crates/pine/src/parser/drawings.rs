@@ -74,7 +74,9 @@ impl Parser {
             ));
         }
         self.count_drawing(token.line, token.column)?;
+        let id = self.drawing_id();
         Ok(Stmt::Plot {
+            id,
             series,
             title,
             options: PlotOptions {
@@ -149,10 +151,12 @@ impl Parser {
             ));
         }
         self.count_drawing(token.line, token.column)?;
+        let id = self.drawing_id();
         if self.shape_line.is_none() {
             self.shape_line = Some((token.line, token.column));
         }
         Ok(Stmt::PlotShape {
+            id,
             series,
             title,
             shape,
@@ -215,7 +219,9 @@ impl Parser {
         };
         let price = price_arg(&price, token.line, token.column)?;
         self.count_drawing(token.line, token.column)?;
+        let id = self.drawing_id();
         Ok(Stmt::HLine {
+            id,
             price,
             title,
             style,
@@ -286,7 +292,9 @@ impl Parser {
             }
         }
         self.count_drawing(token.line, token.column)?;
+        let id = self.drawing_id();
         Ok(Stmt::Fill {
+            id,
             upper,
             lower,
             color,
@@ -343,7 +351,9 @@ impl Parser {
             ));
         }
         self.count_drawing(token.line, token.column)?;
+        let id = self.drawing_id();
         Ok(Stmt::BgColor {
+            id,
             series,
             color,
             offset,

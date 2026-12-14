@@ -1,3 +1,5 @@
+mod control;
+
 use super::*;
 use alpa_domain::Bar;
 use alpa_indicators::{
@@ -366,8 +368,8 @@ fn hline_fill_and_offset_errors_are_specific() {
             "{source}: {error} (expected {expected})"
         );
     }
-    let error =
-        compile("plot(close)\nplot(close)\nplot(close)\nhline(1)\nfill(close, close)").unwrap_err();
+    let source = vec!["plot(close)"; MAX_SCRIPT_PLOTS + 1].join("\n");
+    let error = compile(&source).unwrap_err();
     assert!(error.message.contains("at most"), "{error}");
 }
 
@@ -396,9 +398,8 @@ fn plot_and_plotshape_errors_are_specific() {
             "{source}: {error} (expected {expected})"
         );
     }
-    let error =
-        compile("plot(close)\nplot(close)\nplot(close)\nplotshape(close)\nplotshape(close)")
-            .unwrap_err();
+    let source = vec!["plot(close)"; MAX_SCRIPT_PLOTS + 1].join("\n");
+    let error = compile(&source).unwrap_err();
     assert!(error.message.contains("at most"), "{error}");
 }
 
@@ -415,12 +416,12 @@ fn overlay_false_uses_a_separate_pane() {
 fn compile_errors_are_specific() {
     let error = compile("for i = 0 to 10\nplot(close)").unwrap_err();
     assert!(error.message.contains("not supported"), "{error}");
-    let error =
-        compile("plot(close)\nplot(close)\nplot(close)\nplot(close)\nplot(close)").unwrap_err();
+    let source = vec!["plot(close)"; MAX_SCRIPT_PLOTS + 1].join("\n");
+    let error = compile(&source).unwrap_err();
     assert!(error.message.contains("at most"), "{error}");
     let error = compile("").unwrap_err();
     assert!(error.message.contains("empty"), "{error}");
-    let error = compile(&"plot(close)\n".repeat(1000)).unwrap_err();
+    let error = compile(&"plot(close)\n".repeat(20_000)).unwrap_err();
     assert!(error.message.contains("larger"), "{error}");
 }
 
@@ -560,24 +561,12 @@ fn input_errors_are_specific() {
     assert!(error.message.contains("default"), "{error}");
     let error = compile("x = input.mystery(1)\nplot(close)").unwrap_err();
     assert!(error.message.contains("unknown input function"), "{error}");
-    let error = compile(
-        "indicator(\"x\")\n\
-one = input.int(1)\n\
-two = input.int(2)\n\
-three = input.int(3)\n\
-four = input.int(4)\n\
-five = input.int(5)\n\
-six = input.int(6)\n\
-seven = input.int(7)\n\
-eight = input.int(8)\n\
-nine = input.int(9)\n\
-ten = input.int(10)\n\
-eleven = input.int(11)\n\
-twelve = input.int(12)\n\
-thirteen = input.int(13)\n\
-plot(close)",
-    )
-    .unwrap_err();
+    let mut source = String::from("indicator(\"x\")\n");
+    for index in 0..=MAX_SCRIPT_INPUTS {
+        source.push_str(&format!("input{index} = input.int({index})\n"));
+    }
+    source.push_str("plot(close)");
+    let error = compile(&source).unwrap_err();
     assert!(error.message.contains("at most"), "{error}");
 
     let error = compile("indicator(\"x\")\nplot(sma(close, input.int(2)))").unwrap_err();
@@ -716,8 +705,8 @@ fn bgcolor_offsets_and_errors() {
 
 #[test]
 fn bgcolor_counts_toward_the_drawing_cap() {
-    let source = "bgcolor(1)\nbgcolor(1)\nbgcolor(1)\nbgcolor(1)\nbgcolor(1)";
-    let error = compile(source).unwrap_err();
+    let source = vec!["bgcolor(1)"; MAX_SCRIPT_PLOTS + 1].join("\n");
+    let error = compile(&source).unwrap_err();
     assert!(error.message.contains("at most"), "{error}");
     let program = compile("plot(close)\nbgcolor(close > 2)").unwrap();
     assert_eq!(program.drawing_count(), 2);

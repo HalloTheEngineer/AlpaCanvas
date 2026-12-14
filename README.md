@@ -3,12 +3,13 @@
 A native Alpaca trading dashboard built as a headless core plus thin shells.
 Linux-first, Rust, GTK4, no webview.
 
-**Status: v0.47.0.** Read-only by construction — there is no order-submission code
+**Status: v0.48.0.** Read-only by construction — there is no order-submission code
 in this workspace. Authentication (API keys or paper OAuth), REST reads,
 websocket smoke tests, a native candlestick chart with indicators and sandboxed
 Pine-like scripts, desktop sign-in, and an end-to-end access check are
-implemented. Scripts can draw horizontal levels, translucent band fills, and
-background shading, and keybinds support up to three keys per action with
+implemented. Scripts can branch with `if`, keep `var` state, reassign with
+`:=`, choose values with `switch`, and draw levels, band fills, and
+background shading; keybinds support up to three keys per action with
 explicit pane toggles and remappable watchlist deletion. An optional, unofficial TradingView source
 can stream chart bars and watchlist quotes, with an optional signed-in account
 session for plan entitlements; Alpaca account data stays on Alpaca. A
@@ -47,8 +48,8 @@ Prebuilt Linux tarballs are published on
 
 ```bash
 # download both files from the release first
-sha256sum -c alpacanvas-0.47.0-x86_64-linux.tar.gz.sha256
-tar -xzf alpacanvas-0.47.0-x86_64-linux.tar.gz
+sha256sum -c alpacanvas-0.48.0-x86_64-linux.tar.gz.sha256
+tar -xzf alpacanvas-0.48.0-x86_64-linux.tar.gz
 cd alpacanvas
 ./install.sh
 alpa
@@ -195,7 +196,8 @@ On a headless machine, bare `alpa` prints the command list instead.
 - Thirteen native indicators — SMA, EMA, WMA, VWAP, RSI, MACD, Bollinger
   Bands, ATR, volume MA, Supertrend, Ichimoku, Williams Vix Fix, and the
   combined Ultimate suite — plus **Script** indicators using a sandboxed
-  Pine-like subset with up to four drawings, per-plot colors, widths,
+  Pine-like subset with up to 48 drawings, bar-by-bar state, `if`/`var`/
+  `switch` control flow, per-plot colors, widths,
   offsets, and line/step/histogram/cross/circle styles, `plotshape()` markers, `hline()`
   levels, `fill()` band fills, line/column validation, typed `input.*`
   declarations with generated editor controls, price overlays, up to four
