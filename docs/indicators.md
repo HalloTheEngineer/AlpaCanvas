@@ -107,8 +107,8 @@ Marker shapes in Ultimate:
 The native port computes the cloud and spans on the loaded bars. It does not
 draw a projection into blank future space, and it omits the Pine-only alert
 conditions, bar colouring, the status table, and the divergence connector
-lines. The reference alert rules remain in the source fixture as
-documentation; use the chart markers for now.
+lines. The reference alert rules stay in the source script used for the port;
+use the chart markers for now.
 
 The 4-hour gate resamples the loaded bars. On a chart at or above four hours
 there is no higher timeframe to resample, so the gate is neutral and Strict
