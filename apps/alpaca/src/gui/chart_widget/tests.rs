@@ -17,7 +17,7 @@ fn session_marker_labels_skip_collisions_and_overflow() {
 }
 
 #[test]
-fn time_ticks_skip_positions_already_marked_as_session_breaks() {
+fn clock_ticks_share_the_break_marker_boundary() {
     use alpa_chart::SessionMarker;
     let markers = vec![
         SessionMarker {
@@ -29,14 +29,14 @@ fn time_ticks_skip_positions_already_marked_as_session_breaks() {
             label: "OPEN".to_string(),
         },
     ];
-    let near = super::render::tick_near_session_break;
-    assert!(near(102.0, &markers, 8.0));
-    // A clock tick sits half a slot after the bar boundary.
-    assert!(near(104.0, &markers, 8.0));
-    assert!(near(296.5, &markers, 8.0));
-    assert!(!near(108.0, &markers, 8.0));
-    assert!(!near(250.0, &markers, 8.0));
-    assert!(!near(100.0, &markers, 0.0));
+    let on_break = super::render::tick_on_session_break;
+    // Ticks are laid out on the same boundary as the break marker.
+    assert!(on_break(100.0, &markers, 8.0));
+    assert!(on_break(300.0, &markers, 8.0));
+    // Half a slot away is a different boundary, not the break.
+    assert!(!on_break(104.0, &markers, 8.0));
+    assert!(!on_break(250.0, &markers, 8.0));
+    assert!(!on_break(100.0, &markers, 0.0));
 }
 
 #[test]

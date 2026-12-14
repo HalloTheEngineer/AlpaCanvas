@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.48.1 — 2026-12-14
+
+### Fixed
+
+- Chart clock lines now sit on bar boundaries, the same position as session
+  and day-break markers, so the time grid lines up with daily breaks instead
+  of sitting half a slot to their right.
+- A clock tick that lands on a session break keeps its time label; the
+  stronger break line replaces only the grid line. This keeps the time axis
+  labelled at wide zoom levels where day ticks repeat the break dates.
+
 ## 0.48.0 — 2026-12-14
 
 ### Added

@@ -115,6 +115,77 @@ fn intraday_ticks_snap_to_round_clock_steps() {
 }
 
 #[test]
+fn time_ticks_sit_on_bar_boundaries() {
+    let start = New_York
+        .with_ymd_and_hms(2026, 12, 1, 9, 30, 0)
+        .single()
+        .unwrap()
+        .with_timezone(&Utc);
+    let bars = (0..78)
+        .map(|index| Bar {
+            time: start + TimeDelta::minutes(index * 5),
+            open: Decimal::from(100),
+            high: Decimal::from(101),
+            low: Decimal::from(99),
+            close: Decimal::from(100),
+            volume: 10,
+            trade_count: None,
+            vwap: None,
+        })
+        .collect::<Vec<_>>();
+    let layout = layout(&bars, 1_000.0, 600.0, Timeframe::Min5);
+    let slot = layout.slot;
+    for tick in &layout.time_ticks {
+        let slots = (tick.x - layout.plot.x) / slot;
+        assert!(
+            (slots - slots.round()).abs() < 1e-9,
+            "a clock line must sit on a bar boundary"
+        );
+    }
+    let ten = layout
+        .time_ticks
+        .iter()
+        .find(|tick| tick.label == "10:00")
+        .expect("the 10:00 bar gets a tick");
+    assert!((ten.x - (layout.plot.x + 6.0 * slot)).abs() < 1e-9);
+}
+
+#[test]
+fn day_break_markers_share_the_time_tick_boundary() {
+    let start = New_York
+        .with_ymd_and_hms(2026, 12, 1, 4, 0, 0)
+        .single()
+        .unwrap()
+        .with_timezone(&Utc);
+    let bars = (0..49)
+        .map(|index| Bar {
+            time: start + TimeDelta::minutes(index * 30),
+            open: Decimal::from(100),
+            high: Decimal::from(101),
+            low: Decimal::from(99),
+            close: Decimal::from(100),
+            volume: 10,
+            trade_count: None,
+            vwap: None,
+        })
+        .collect::<Vec<_>>();
+    let layout = layout(&bars, 1_200.0, 600.0, Timeframe::Min30);
+    let slot = layout.slot;
+    let marker = layout
+        .session_markers
+        .iter()
+        .find(|marker| marker.label == "Dec 02")
+        .expect("the second day starts a new break");
+    assert!((marker.x - (layout.plot.x + 48.0 * slot)).abs() < 1e-9);
+    let tick = layout
+        .time_ticks
+        .iter()
+        .find(|tick| tick.label == "04:00" && (tick.x - marker.x).abs() < 0.5)
+        .expect("the day opens on an even 04:00 clock line");
+    assert!((tick.x - marker.x).abs() < 1e-9);
+}
+
+#[test]
 fn hourly_ticks_anchor_to_half_past_bars() {
     let start = New_York
         .with_ymd_and_hms(2026, 12, 1, 9, 30, 0)

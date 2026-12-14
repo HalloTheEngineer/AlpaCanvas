@@ -225,14 +225,12 @@ pub(crate) fn draw_grid(
     }
 
     for tick in &layout.time_ticks {
-        // A session or day break already draws a stronger line at the bar
-        // boundary. The clock tick sits half a slot later, so drawing both
-        // leaves a visible double line; skip the grid line and label and let
-        // the break marker stand in for them.
-        if tick_near_session_break(tick.x, &layout.session_markers, layout.slot) {
-            continue;
+        // Clock ticks and break markers share the bar boundary. When they
+        // coincide, the stronger break line stands in for the grid line, but
+        // the axis label stays so wide day steps keep a labelled x axis.
+        if !tick_on_session_break(tick.x, &layout.session_markers, layout.slot) {
+            line(cr, tick.x, layout.plot.y, tick.x, bottom, grid(), 1.0);
         }
-        line(cr, tick.x, layout.plot.y, tick.x, bottom, grid(), 1.0);
         let (label_width, _) = painter.measure(&tick.label, 10);
         let half = f64::from(label_width) / 2.0;
         let (label_x, align) = if tick.x - half < layout.plot.x {
@@ -256,9 +254,9 @@ pub(crate) fn draw_grid(
     );
 }
 
-/// Whether a time tick falls close enough to a session or day break that
-/// drawing it would duplicate the break line.
-pub(crate) fn tick_near_session_break(
+/// Whether a time tick sits on the same bar boundary as a session or day
+/// break, where the stronger break line replaces the grid line.
+pub(crate) fn tick_on_session_break(
     x: f64,
     markers: &[alpa_chart::SessionMarker],
     slot: f64,
@@ -266,7 +264,7 @@ pub(crate) fn tick_near_session_break(
     slot > 0.0
         && markers
             .iter()
-            .any(|marker| (marker.x - x).abs() < slot * 0.6)
+            .any(|marker| (marker.x - x).abs() < 0.5_f64.min(slot * 0.05))
 }
 
 fn hover_index(

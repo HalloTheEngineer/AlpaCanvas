@@ -443,7 +443,7 @@ fn time_ticks(
                 last.is_none_or(|previous| date.signed_duration_since(previous).num_days() >= days);
             if due {
                 ticks.push(TimeTick {
-                    x: plot.x + (index as f64 + 0.5) * slot,
+                    x: plot.x + index as f64 * slot,
                     label: date.format("%b %d").to_string(),
                 });
                 last = Some(date);
@@ -487,8 +487,12 @@ fn clock_ticks(
         let seconds =
             i64::from(et.hour()) * 3_600 + i64::from(et.minute()) * 60 + i64::from(et.second());
         if (seconds - offset).rem_euclid(step) == 0 {
+            // Ticks sit on the boundary where the bar starts, the same
+            // position as session and day-break markers. A bar labelled
+            // 10:00 covers 10:00 to 10:15, so its grid line belongs at the
+            // left edge rather than the candle centre.
             ticks.push(TimeTick {
-                x: plot.x + (index as f64 + 0.5) * slot,
+                x: plot.x + index as f64 * slot,
                 label: time_label(bar.time, timeframe),
             });
         }
@@ -511,7 +515,7 @@ fn stride_time_ticks(
             continue;
         }
         ticks.push(TimeTick {
-            x: plot.x + (index as f64 + 0.5) * slot,
+            x: plot.x + index as f64 * slot,
             label: time_label(bar.time, timeframe),
         });
     }

@@ -70,7 +70,9 @@ when no trade arrives.
 - Bars remain equally spaced by index, so overnight and weekend gaps stay
   compressed. The separation is shown by the session markers instead.
 - Intraday time-grid lines snap to round clock intervals (for example 10:00,
-  11:00, or 10:30) rather than an arbitrary number of bars.
+  11:00, or 10:30) rather than an arbitrary number of bars. A line sits on the
+  boundary where its bar starts, the same position as a session or day-break
+  marker, so the grid and the breaks line up.
 - Ext is enabled by default and persisted in `ui.toml`.
 - Session classification uses New York local time, weekdays, DST, recurring
   NYSE holidays, and scheduled early closes. On early-close days, regular
