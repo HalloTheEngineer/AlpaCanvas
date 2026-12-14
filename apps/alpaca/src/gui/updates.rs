@@ -599,10 +599,10 @@ pub(crate) fn update_snapshot(ui: &Ui, snapshot: &Snapshot) {
             signed(pl)
         ));
     }
-    if let Some(clock) = snapshot.clock {
-        ui.market
-            .set_text(if clock.is_open { "Open" } else { "Closed" });
-    }
+    // The stat describes the exchange, not the selected symbol, so it does
+    // not need a provider close date: the session calendar fills that in.
+    let phase = app::quote_phase(snapshot.clock, Utc::now(), None);
+    ui.market.set_text(phase.label());
 
     fill_positions(&ui.positions_list, &snapshot.positions);
     ui.positions_tab

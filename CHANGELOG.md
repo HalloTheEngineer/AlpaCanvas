@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.48.3 — 2026-12-14
+
+### Fixed
+
+- Clock labels on the chart's x axis no longer merge. At zoom levels where
+  the grid steps three hours, the last bar of a session (`15:30`) and the
+  next open (`09:30`) sit one slot apart, and both labels used to be drawn on
+  top of each other. Session and day-break labels are now placed first and a
+  neighbouring label is only drawn when it clears them, so the break stays
+  readable. The grid lines and the date labels are unchanged.
+- The dashed after-hours price line now appears when quotes come from
+  TradingView. TradingView does not report a last-close date, so the market
+  phase fell back to "closed" for the whole evening, and the line, its
+  session colour, and its price tag were never drawn. The phase now falls back
+  to the exchange session calendar the chart already shades with, including
+  holidays and early closes.
+- The header's `MARKET` stat reports the session instead of only Open or
+  Closed, so it reads `Pre-market` and `After hours` during extended trading.
+
 ## 0.48.2 — 2026-12-14
 
 ### Fixed

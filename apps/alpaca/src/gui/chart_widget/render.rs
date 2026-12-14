@@ -178,6 +178,75 @@ pub(super) fn marker_label_x(
     Some(x)
 }
 
+/// Minimum gap between two clock labels on the x axis.
+const CLOCK_LABEL_GAP: f64 = 6.0;
+
+/// One clock tick measured for label placement.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct ClockLabelTick {
+    /// Tick centre, in the same space as the plot.
+    pub x: f64,
+    /// Measured label width.
+    pub width: f64,
+    /// Whether a session or day break shares this boundary.
+    pub on_break: bool,
+}
+
+/// Resolve a clock label against the plot edges.
+fn clock_label_box(tick: &ClockLabelTick, plot: &Rect) -> Option<(f64, f64, Align)> {
+    let half = tick.width / 2.0;
+    let (x, align, left) = if tick.x - half < plot.x {
+        (plot.x, Align::Left, plot.x)
+    } else if tick.x + half > plot.right() {
+        (plot.right(), Align::Right, plot.right() - tick.width)
+    } else {
+        (tick.x, Align::Center, tick.x - half)
+    };
+    let right = left + tick.width;
+    if left < plot.x - 0.5 || right > plot.right() + 0.5 {
+        return None;
+    }
+    Some((x, left, align))
+}
+
+/// Place the clock labels so they never overlap.
+///
+/// Session and day breaks are placed first: at a tight zoom the last bar of
+/// one session and the next open are one slot apart, so their labels merge
+/// into one unreadable blob. Keeping the break readable leaves a clean axis
+/// and the grid lines still mark both boundaries.
+pub(super) fn place_clock_labels(
+    ticks: &[ClockLabelTick],
+    plot: &Rect,
+) -> Vec<Option<(f64, Align)>> {
+    let boxes: Vec<_> = ticks
+        .iter()
+        .map(|tick| clock_label_box(tick, plot))
+        .collect();
+    let mut placed = vec![None; ticks.len()];
+    let mut occupied: Vec<(f64, f64)> = Vec::new();
+    for on_break in [true, false] {
+        for (index, tick) in ticks.iter().enumerate() {
+            if tick.on_break != on_break {
+                continue;
+            }
+            let Some((x, left, align)) = boxes[index] else {
+                continue;
+            };
+            let right = left + tick.width;
+            let collides = occupied.iter().any(|&(other_left, other_right)| {
+                left < other_right + CLOCK_LABEL_GAP && other_left < right + CLOCK_LABEL_GAP
+            });
+            if collides {
+                continue;
+            }
+            occupied.push((left, right));
+            placed[index] = Some((x, align));
+        }
+    }
+    placed
+}
+
 pub(crate) fn draw_grid(
     cr: &cairo::Context,
     painter: &Painter,
@@ -224,23 +293,31 @@ pub(crate) fn draw_grid(
         );
     }
 
-    for tick in &layout.time_ticks {
+    let clock_ticks: Vec<_> = layout
+        .time_ticks
+        .iter()
+        .map(|tick| {
+            let (label_width, _) = painter.measure(&tick.label, 10);
+            ClockLabelTick {
+                x: tick.x,
+                width: f64::from(label_width),
+                on_break: tick_on_session_break(tick.x, &layout.session_markers, layout.slot),
+            }
+        })
+        .collect();
+    let labels = place_clock_labels(&clock_ticks, &layout.plot);
+    for ((tick, spec), label) in layout.time_ticks.iter().zip(&clock_ticks).zip(labels) {
         // Clock ticks and break markers share the bar boundary. When they
         // coincide, the stronger break line stands in for the grid line, but
         // the axis label stays so wide day steps keep a labelled x axis.
-        if !tick_on_session_break(tick.x, &layout.session_markers, layout.slot) {
+        if !spec.on_break {
             line(cr, tick.x, layout.plot.y, tick.x, bottom, grid(), 1.0);
         }
-        let (label_width, _) = painter.measure(&tick.label, 10);
-        let half = f64::from(label_width) / 2.0;
-        let (label_x, align) = if tick.x - half < layout.plot.x {
-            (layout.plot.x, Align::Left)
-        } else if tick.x + half > layout.plot.right() {
-            (layout.plot.right(), Align::Right)
-        } else {
-            (tick.x, Align::Center)
-        };
-        painter.text(cr, label_x, label_y, &tick.label, dim(), 10, align);
+        // A label that would collide with a break or an already placed
+        // neighbour is dropped; its grid line still marks the boundary.
+        if let Some((label_x, align)) = label {
+            painter.text(cr, label_x, label_y, &tick.label, dim(), 10, align);
+        }
     }
 
     line(

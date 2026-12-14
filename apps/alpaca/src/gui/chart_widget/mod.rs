@@ -104,7 +104,7 @@ pub(crate) fn draw_selected() -> (f64, f64, f64) {
 }
 pub(crate) const DRAW_TOLERANCE: f64 = 6.0;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Align {
     Left,
     Center,

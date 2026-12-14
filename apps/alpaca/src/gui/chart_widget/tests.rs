@@ -40,6 +40,136 @@ fn clock_ticks_share_the_break_marker_boundary() {
 }
 
 #[test]
+fn clock_labels_keep_the_break_when_its_neighbour_collides() {
+    let plot = Rect {
+        x: 0.0,
+        y: 26.0,
+        w: 600.0,
+        h: 300.0,
+    };
+    let ticks = [
+        super::render::ClockLabelTick {
+            x: 100.0,
+            width: 30.0,
+            on_break: false,
+        },
+        // The last bar before a day break and the next open are one slot
+        // apart, so their labels would merge.
+        super::render::ClockLabelTick {
+            x: 380.0,
+            width: 30.0,
+            on_break: false,
+        },
+        super::render::ClockLabelTick {
+            x: 400.0,
+            width: 30.0,
+            on_break: true,
+        },
+    ];
+    let placed = super::render::place_clock_labels(&ticks, &plot);
+    assert_eq!(placed[0], Some((100.0, Align::Center)));
+    assert_eq!(placed[1], None);
+    assert_eq!(placed[2], Some((400.0, Align::Center)));
+}
+
+#[test]
+fn clock_labels_keep_both_when_they_clear() {
+    let plot = Rect {
+        x: 0.0,
+        y: 26.0,
+        w: 600.0,
+        h: 300.0,
+    };
+    let ticks = [
+        super::render::ClockLabelTick {
+            x: 100.0,
+            width: 30.0,
+            on_break: false,
+        },
+        super::render::ClockLabelTick {
+            x: 400.0,
+            width: 30.0,
+            on_break: true,
+        },
+    ];
+    let placed = super::render::place_clock_labels(&ticks, &plot);
+    assert_eq!(
+        placed,
+        [Some((100.0, Align::Center)), Some((400.0, Align::Center))]
+    );
+}
+
+#[test]
+fn clock_labels_clamp_to_the_plot_edges() {
+    let plot = Rect {
+        x: 10.0,
+        y: 26.0,
+        w: 500.0,
+        h: 300.0,
+    };
+    let ticks = [
+        super::render::ClockLabelTick {
+            x: 15.0,
+            width: 40.0,
+            on_break: false,
+        },
+        super::render::ClockLabelTick {
+            x: 505.0,
+            width: 40.0,
+            on_break: false,
+        },
+    ];
+    let placed = super::render::place_clock_labels(&ticks, &plot);
+    assert_eq!(placed[0], Some((10.0, Align::Left)));
+    assert_eq!(placed[1], Some((510.0, Align::Right)));
+
+    // A label wider than the plot has nowhere to go.
+    let wide_plot = Rect {
+        x: 10.0,
+        y: 26.0,
+        w: 80.0,
+        h: 300.0,
+    };
+    let wide = [super::render::ClockLabelTick {
+        x: 50.0,
+        width: 120.0,
+        on_break: true,
+    }];
+    assert_eq!(super::render::place_clock_labels(&wide, &wide_plot), [None]);
+}
+
+#[test]
+fn clock_labels_without_a_break_drop_only_the_collision() {
+    let plot = Rect {
+        x: 0.0,
+        y: 26.0,
+        w: 600.0,
+        h: 300.0,
+    };
+    let ticks = [
+        super::render::ClockLabelTick {
+            x: 100.0,
+            width: 30.0,
+            on_break: false,
+        },
+        super::render::ClockLabelTick {
+            x: 120.0,
+            width: 30.0,
+            on_break: false,
+        },
+        super::render::ClockLabelTick {
+            x: 400.0,
+            width: 30.0,
+            on_break: false,
+        },
+    ];
+    let placed = super::render::place_clock_labels(&ticks, &plot);
+    assert_eq!(placed[0], Some((100.0, Align::Center)));
+    assert_eq!(placed[1], None);
+    assert_eq!(placed[2], Some((400.0, Align::Center)));
+}
+
+#[test]
 fn zoom_clamps_to_the_loaded_data() {
     assert_eq!(zoom_window(600, 0.87, 100), 87);
     assert_eq!(zoom_window(600, 1.15, 100), 100);

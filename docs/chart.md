@@ -61,7 +61,9 @@ when no trade arrives.
   intraday timeframes.
 - During pre-market or after-hours, if **Ext** is off (or the chart is on 1D),
   a dashed line marks the live quote price using the session color, so the
-  current pre/post price is still visible when those bars are hidden.
+  current pre/post price is still visible when those bars are hidden. The
+  session comes from the exchange calendar, so the line also appears when
+  quotes come from TradingView, which does not report a last-close date.
 - Pre-market (04:00–09:30 ET) and after-hours (16:00–20:00 ET, or
   13:00–17:00 ET on early-close days) are shaded and their candles and volume
   are dimmed.

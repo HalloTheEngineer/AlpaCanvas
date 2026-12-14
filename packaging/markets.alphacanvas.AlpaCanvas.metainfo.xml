@@ -29,6 +29,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.48.3" date="2026-12-14">
+      <description>
+        <p>Keeps chart clock labels readable when zooming into a day break, shows the after-hours price line with TradingView data, and names the current session in the header.</p>
+      </description>
+    </release>
     <release version="0.48.2" date="2026-12-14">
       <description>
         <p>Anchors hourly chart time grids to the session open, so clock lines line up with daily breaks instead of the first visible bar.</p>

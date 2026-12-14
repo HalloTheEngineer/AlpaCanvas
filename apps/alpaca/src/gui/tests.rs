@@ -137,8 +137,30 @@ fn quote_phase_uses_the_exchange_clock() {
         quote_phase(Some(next_session), early_close, today),
         QuotePhase::AfterHours
     );
+    // TradingView reports no close date. The session calendar still knows
+    // the regular close happened, so after-hours is not mistaken for closed.
     assert_eq!(
         quote_phase(Some(next_session), after_hours_now, None),
+        QuotePhase::AfterHours
+    );
+
+    // Outside the extended window the calendar agrees the day is over.
+    let late = Utc
+        .with_ymd_and_hms(2026, 12, 2, 1, 30, 0)
+        .single()
+        .unwrap();
+    assert_eq!(
+        quote_phase(Some(next_session), late, None),
+        QuotePhase::Closed
+    );
+
+    // A holiday is closed even though the clock says the next open is past.
+    let holiday = Utc
+        .with_ymd_and_hms(2026, 12, 25, 22, 0, 0)
+        .single()
+        .unwrap();
+    assert_eq!(
+        quote_phase(Some(next_session), holiday, None),
         QuotePhase::Closed
     );
     let weekend = Utc
@@ -149,6 +171,10 @@ fn quote_phase_uses_the_exchange_clock() {
         quote_phase(Some(next_session), weekend, today),
         QuotePhase::Closed
     );
+    assert_eq!(
+        quote_phase(Some(next_session), weekend, None),
+        QuotePhase::Closed
+    );
 
     // Before the 04:00 pre-market window the market is still closed.
     let overnight = Utc.with_ymd_and_hms(2026, 12, 1, 7, 0, 0).single().unwrap();
@@ -156,6 +182,14 @@ fn quote_phase_uses_the_exchange_clock() {
         quote_phase(Some(premarket_clock), overnight, None),
         QuotePhase::Closed
     );
+}
+
+#[test]
+fn market_phase_labels_name_the_session() {
+    assert_eq!(QuotePhase::Regular.label(), "Open");
+    assert_eq!(QuotePhase::PreMarket.label(), "Pre-market");
+    assert_eq!(QuotePhase::AfterHours.label(), "After hours");
+    assert_eq!(QuotePhase::Closed.label(), "Closed");
 }
 
 #[test]

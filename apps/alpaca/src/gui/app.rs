@@ -39,6 +39,9 @@ pub enum QuotePhase {
 /// The exchange clock handles holidays and early closes that a wall-clock
 /// weekday cannot: `next_open` tells us whether today still opens, and the
 /// last completed close date tells us whether today already traded.
+/// Providers that do not report a close date (TradingView) fall back to the
+/// session calendar the chart shades with, so the phase cannot disagree with
+/// the extended-hours bands.
 pub fn quote_phase(
     clock: Option<alpa_domain::Clock>,
     now: chrono::DateTime<chrono::Utc>,
@@ -59,12 +62,31 @@ pub fn quote_phase(
     if next_open == today && et.time() >= chrono::NaiveTime::from_hms_opt(4, 0, 0).unwrap() {
         return QuotePhase::PreMarket;
     }
-    if last_close_date == Some(today)
-        && et.time() < chrono::NaiveTime::from_hms_opt(20, 0, 0).unwrap()
-    {
+    // TradingView quotes carry no last-close date. Trust the session
+    // calendar there instead of reporting the whole evening as closed.
+    let traded_today = match last_close_date {
+        Some(date) => date == today,
+        None => matches!(
+            alpa_chart::session_at(now),
+            alpa_chart::MarketSession::AfterHours
+        ),
+    };
+    if traded_today && et.time() < chrono::NaiveTime::from_hms_opt(20, 0, 0).unwrap() {
         return QuotePhase::AfterHours;
     }
     QuotePhase::Closed
+}
+
+impl QuotePhase {
+    /// Header text for the MARKET stat.
+    pub fn label(self) -> &'static str {
+        match self {
+            QuotePhase::Regular => "Open",
+            QuotePhase::PreMarket => "Pre-market",
+            QuotePhase::AfterHours => "After hours",
+            QuotePhase::Closed => "Closed",
+        }
+    }
 }
 
 fn legacy_phase(now: chrono::DateTime<chrono::Utc>) -> QuotePhase {
