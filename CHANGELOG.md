@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.48.2 — 2026-12-14
+
+### Fixed
+
+- Hourly and four-hour charts now phase their clock grid from the session
+  open (09:30 ET, or 04:00 with extended hours) instead of the first bar in
+  view. A chart scrolled to the middle of a session used to put its only
+  clock line at, for example, 11:30 and leave every 09:30 session open
+  unlabelled; the grid now restarts at each open and lines up with every
+  daily break.
+- If one day in view is missing its opening bar, the phase still comes from
+  the earliest open in view, so a single gap cannot shift the rest of the
+  grid.
+
 ## 0.48.1 — 2026-12-14
 
 ### Fixed

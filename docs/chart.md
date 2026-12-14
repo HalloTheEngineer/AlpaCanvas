@@ -73,6 +73,9 @@ when no trade arrives.
   11:00, or 10:30) rather than an arbitrary number of bars. A line sits on the
   boundary where its bar starts, the same position as a session or day-break
   marker, so the grid and the breaks line up.
+- On 1-hour and 4-hour charts the clock phase comes from the session open, so
+  the grid starts at 09:30 (or 04:00 with extended hours) and a line lands on
+  every daily break even when the view starts mid-session.
 - Ext is enabled by default and persisted in `ui.toml`.
 - Session classification uses New York local time, weekdays, DST, recurring
   NYSE holidays, and scheduled early closes. On early-close days, regular

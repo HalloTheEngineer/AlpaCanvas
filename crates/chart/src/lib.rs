@@ -450,20 +450,18 @@ fn time_ticks(
             }
         }
     } else {
-        ticks = clock_ticks(bars, step, slot, plot, timeframe, 0);
+        // Hourly bars often start at 09:30 (or 04:00 with extended hours)
+        // and not on a midnight multiple. Anchor their grid to a session
+        // open, not the first visible bar: a view that starts mid-session
+        // would otherwise shift the whole clock grid away from the breaks.
+        let offset = if matches!(timeframe, Timeframe::Hour1 | Timeframe::Hour4) {
+            session_anchor(bars)
+        } else {
+            0
+        };
+        ticks = clock_ticks(bars, step, slot, plot, timeframe, offset);
         if ticks.is_empty() {
-            // Hourly bars often open at 09:30 and never land on a midnight
-            // multiple. Anchor the step to the first visible bar in that case.
-            let offset = bars
-                .first()
-                .map(|bar| {
-                    let et = bar.time.with_timezone(&New_York);
-                    i64::from(et.hour()) * 3_600
-                        + i64::from(et.minute()) * 60
-                        + i64::from(et.second())
-                })
-                .unwrap_or(0);
-            ticks = clock_ticks(bars, step, slot, plot, timeframe, offset);
+            ticks = clock_ticks(bars, step, slot, plot, timeframe, session_anchor(bars));
         }
     }
     if ticks.is_empty() {
@@ -471,6 +469,37 @@ fn time_ticks(
     } else {
         ticks
     }
+}
+
+/// Seconds since midnight in New York for the start of a bar.
+fn et_seconds_of_day(time: DateTime<Utc>) -> i64 {
+    let et = time.with_timezone(&New_York);
+    i64::from(et.hour()) * 3_600 + i64::from(et.minute()) * 60 + i64::from(et.second())
+}
+
+/// Pick the clock phase from a trading-day open. The first bar of a day is the
+/// session open (09:30 normally, 04:00 with extended hours), so the grid lines
+/// up with every daily break even when the view starts mid-session. Use the
+/// earliest open in view so a single day with a missing opening bar cannot
+/// shift the phase for every other day.
+fn session_anchor(bars: &[Bar]) -> i64 {
+    let mut previous_date = bars
+        .first()
+        .map(|bar| bar.time.with_timezone(&New_York).date_naive());
+    let mut anchor: Option<i64> = None;
+    for bar in bars.iter().skip(1) {
+        let date = bar.time.with_timezone(&New_York).date_naive();
+        if Some(date) != previous_date {
+            let seconds = et_seconds_of_day(bar.time);
+            anchor = Some(anchor.map_or(seconds, |earliest| earliest.min(seconds)));
+        }
+        previous_date = Some(date);
+    }
+    anchor.unwrap_or_else(|| {
+        bars.first()
+            .map(|bar| et_seconds_of_day(bar.time))
+            .unwrap_or(0)
+    })
 }
 
 fn clock_ticks(
@@ -483,9 +512,7 @@ fn clock_ticks(
 ) -> Vec<TimeTick> {
     let mut ticks = Vec::new();
     for (index, bar) in bars.iter().enumerate() {
-        let et = bar.time.with_timezone(&New_York);
-        let seconds =
-            i64::from(et.hour()) * 3_600 + i64::from(et.minute()) * 60 + i64::from(et.second());
+        let seconds = et_seconds_of_day(bar.time);
         if (seconds - offset).rem_euclid(step) == 0 {
             // Ticks sit on the boundary where the bar starts, the same
             // position as session and day-break markers. A bar labelled

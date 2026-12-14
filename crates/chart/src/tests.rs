@@ -186,6 +186,128 @@ fn day_break_markers_share_the_time_tick_boundary() {
 }
 
 #[test]
+fn fallback_clock_ticks_anchor_to_the_session_open() {
+    let start = New_York
+        .with_ymd_and_hms(2026, 12, 8, 9, 30, 0)
+        .single()
+        .unwrap()
+        .with_timezone(&Utc);
+    let bars = (0..21)
+        .map(|index| {
+            let day = index / 7;
+            let hour = index % 7;
+            Bar {
+                time: start + TimeDelta::days(day) + TimeDelta::hours(hour),
+                open: Decimal::from(100),
+                high: Decimal::from(101),
+                low: Decimal::from(99),
+                close: Decimal::from(100),
+                volume: 10,
+                trade_count: None,
+                vwap: None,
+            }
+        })
+        .collect::<Vec<_>>();
+    // A view scrolled to 11:30 on the first day used to phase the whole grid
+    // to 11:30, hiding the 09:30 session open on the next day.
+    let layout = layout(&bars[2..], 700.0, 600.0, Timeframe::Hour1);
+    let slot = layout.slot;
+    let marker = layout
+        .session_markers
+        .iter()
+        .find(|marker| marker.label == "Dec 09")
+        .expect("the second day starts a new break");
+    assert!((marker.x - (layout.plot.x + 5.0 * slot)).abs() < 1e-9);
+    let tick = layout
+        .time_ticks
+        .iter()
+        .find(|tick| tick.label == "09:30" && (tick.x - marker.x).abs() < 0.5)
+        .expect("the session open gets a clock tick even when the view starts mid-session");
+    assert!((tick.x - marker.x).abs() < 1e-9);
+}
+
+#[test]
+fn session_anchor_ignores_a_day_with_a_missing_open() {
+    let start = New_York
+        .with_ymd_and_hms(2026, 12, 7, 9, 30, 0)
+        .single()
+        .unwrap()
+        .with_timezone(&Utc);
+    let mut bars = Vec::new();
+    // The first two days open at 09:30; the third is missing its opening bar.
+    for day in 0..2 {
+        for hour in 0..7 {
+            bars.push(Bar {
+                time: start + TimeDelta::days(day) + TimeDelta::hours(hour),
+                open: Decimal::from(100),
+                high: Decimal::from(101),
+                low: Decimal::from(99),
+                close: Decimal::from(100),
+                volume: 10,
+                trade_count: None,
+                vwap: None,
+            });
+        }
+    }
+    for hour in 1..5 {
+        bars.push(Bar {
+            time: start + TimeDelta::days(2) + TimeDelta::hours(hour),
+            open: Decimal::from(100),
+            high: Decimal::from(101),
+            low: Decimal::from(99),
+            close: Decimal::from(100),
+            volume: 10,
+            trade_count: None,
+            vwap: None,
+        });
+    }
+    // A view that starts mid-session still anchors to 09:30, and the gapped
+    // day's 10:30 cannot drag the whole grid away from the other breaks.
+    assert_eq!(session_anchor(&bars[2..]), 9 * 3_600 + 30 * 60);
+}
+
+#[test]
+fn fallback_clock_ticks_anchor_to_the_extended_session_open() {
+    let start = New_York
+        .with_ymd_and_hms(2026, 12, 1, 4, 0, 0)
+        .single()
+        .unwrap()
+        .with_timezone(&Utc);
+    let bars = (0..32)
+        .map(|index| {
+            let day = index / 16;
+            let hour = index % 16;
+            Bar {
+                time: start + TimeDelta::days(day) + TimeDelta::hours(hour),
+                open: Decimal::from(100),
+                high: Decimal::from(101),
+                low: Decimal::from(99),
+                close: Decimal::from(100),
+                volume: 10,
+                trade_count: None,
+                vwap: None,
+            }
+        })
+        .collect::<Vec<_>>();
+    // Extended-hours data opens at 04:00. A view that starts at 11:00 must
+    // still put the next day's 04:00 break on the clock grid.
+    let layout = layout(&bars[7..], 800.0, 600.0, Timeframe::Hour1);
+    let slot = layout.slot;
+    let marker = layout
+        .session_markers
+        .iter()
+        .find(|marker| marker.label == "Dec 02")
+        .expect("the second day starts a new break");
+    assert!((marker.x - (layout.plot.x + 9.0 * slot)).abs() < 1e-9);
+    let tick = layout
+        .time_ticks
+        .iter()
+        .find(|tick| tick.label == "04:00" && (tick.x - marker.x).abs() < 0.5)
+        .expect("the extended session open gets a clock tick");
+    assert!((tick.x - marker.x).abs() < 1e-9);
+}
+
+#[test]
 fn hourly_ticks_anchor_to_half_past_bars() {
     let start = New_York
         .with_ymd_and_hms(2026, 12, 1, 9, 30, 0)

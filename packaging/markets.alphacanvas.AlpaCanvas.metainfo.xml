@@ -29,6 +29,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.48.2" date="2026-12-14">
+      <description>
+        <p>Anchors hourly chart time grids to the session open, so clock lines line up with daily breaks instead of the first visible bar.</p>
+      </description>
+    </release>
     <release version="0.48.1" date="2026-12-14">
       <description>
         <p>Aligns the chart time grid with session and day breaks: clock lines now sit on the bar boundary where break markers are drawn.</p>
