@@ -3,7 +3,8 @@
 use crate::error::{Result, TvError};
 use crate::transport::Transport;
 use crate::types::{
-    decimal_value, normalize_resolution, Quote, SearchHit, SessionInfo, SymbolInfo,
+    decimal_value, extended_quote_spec, normalize_resolution, Quote, SearchHit, SessionInfo,
+    SymbolInfo,
 };
 use alpa_domain::Bar;
 use chrono::DateTime;
@@ -30,6 +31,12 @@ pub(crate) const QUOTE_FIELDS: &[&str] = &[
     "volume",
     "update_mode",
     "current_session",
+    "rtc",
+    "rtc_time",
+    "regular_close",
+    "regular_close_time",
+    "prev_close_price",
+    "extended_hours_loaded",
     "pro_name",
     "short_name",
     "description",
@@ -222,8 +229,12 @@ impl TvClient {
         self.transport
             .send_method("quote_set_fields", json!(fields))
             .await?;
+        let subscriptions = symbols
+            .iter()
+            .map(|symbol| extended_quote_spec(symbol))
+            .collect::<Vec<_>>();
         let mut add = vec![json!(qs)];
-        add.extend(symbols.iter().map(|symbol| json!(symbol)));
+        add.extend(subscriptions.iter().map(|spec| json!(spec)));
         self.transport
             .send_method("quote_add_symbols", json!(add.clone()))
             .await?;
@@ -252,7 +263,12 @@ impl TvClient {
                             .find(|requested| same_symbol(requested, &quote.symbol))
                             .cloned()
                             .unwrap_or_else(|| quote.symbol.clone());
-                        quotes.insert(matched, quote);
+                        // Quotes arrive in several partial frames; merge them
+                        // so the last frame cannot drop the price.
+                        quotes
+                            .entry(matched)
+                            .and_modify(|existing| existing.merge(&quote))
+                            .or_insert(quote);
                     }
                 }
                 "quote_completed" => {
@@ -263,7 +279,7 @@ impl TvClient {
                     {
                         completed.insert(symbol.to_string());
                     }
-                    if completed.len() >= symbols.len() {
+                    if completed.len() >= subscriptions.len() {
                         break;
                     }
                 }

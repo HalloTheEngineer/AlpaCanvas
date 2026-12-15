@@ -8,6 +8,9 @@ use rust_decimal::Decimal;
 pub(super) struct TvQuote {
     pub requested: String,
     pub last: Decimal,
+    pub extended: Option<Decimal>,
+    pub regular_close: Option<Decimal>,
+    pub previous_close: Option<Decimal>,
     pub change_percent: Option<Decimal>,
     pub update_mode: Option<String>,
 }
@@ -206,6 +209,9 @@ impl TvMarket {
                     .map(|quote| TvQuote {
                         requested: requested.clone(),
                         last: quote.last.unwrap_or(Decimal::ZERO),
+                        extended: quote.extended,
+                        regular_close: quote.regular_close,
+                        previous_close: quote.previous_close,
                         change_percent: quote.change_percent,
                         update_mode: quote.update_mode.clone(),
                     })

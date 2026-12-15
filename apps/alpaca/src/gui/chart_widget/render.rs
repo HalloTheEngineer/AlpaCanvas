@@ -493,11 +493,16 @@ fn market_session(phase: crate::gui::QuotePhase) -> alpa_chart::MarketSession {
 /// Live extended-hours price that should be visible on the chart, if any.
 pub(super) fn extended_live_price(state: &AppState, bars: &[alpa_domain::Bar]) -> Option<f64> {
     let close = bars.last().map(|bar| alpa_chart::to_f64(bar.close))?;
+    let phase = current_phase(state);
+    let live = state
+        .quotes
+        .get(&state.selected)
+        .map(|quote| alpa_chart::to_f64(quote.display_price(phase)));
     extended_price_line(
         state.chart_extended_hours,
         state.timeframe,
-        market_session(current_phase(state)),
-        live_price(state),
+        market_session(phase),
+        live,
         close,
     )
 }
@@ -520,21 +525,6 @@ pub(super) fn extended_price_line(
         return None;
     }
     Some(quote.unwrap_or(close))
-}
-
-/// Latest trade price for the selected chart, preferring the watchlist quote.
-fn live_price(state: &AppState) -> Option<f64> {
-    state
-        .quotes
-        .get(&state.selected)
-        .map(|quote| alpa_chart::to_f64(quote.price))
-        .or_else(|| {
-            state
-                .bars
-                .get(&(state.selected.clone(), state.timeframe))
-                .and_then(|bars| bars.last())
-                .map(|bar| alpa_chart::to_f64(bar.close))
-        })
 }
 
 pub(crate) fn draw_position_levels(

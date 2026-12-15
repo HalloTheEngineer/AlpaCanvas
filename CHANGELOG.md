@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.48.4 — 2026-12-14
+
+### Fixed
+
+- The dashed pre/post price line and the watchlist now use TradingView's live
+  extended-hours price. TradingView's plain quote only carries the
+  regular-session last price (`lp`), which stays at the close after 16:00 ET,
+  so the line sat on the close while the stock kept trading. Quotes are now
+  subscribed with TradingView's `24h` session spec, which adds `rtc` (last
+  trade including pre- and post-market), the regular close, and the previous
+  close, and the client merges the partial quote frames per symbol.
+- Watchlist percentages follow the same price. After hours the daily move is
+  measured from the previous close and the `(AH x%)` bracket from the regular
+  close, instead of pairing an extended price with the regular-session change.
+  The regular session still uses TradingView's own change value.
+- Alerts follow the price shown on the row, so an alert can trigger on a
+  pre- or post-market trade when the chart is not showing extended bars.
+- `alpa tv quote` prints the extended price in its own column.
+
 ## 0.48.3 — 2026-12-14
 
 ### Fixed

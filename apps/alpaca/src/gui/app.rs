@@ -17,8 +17,13 @@ pub struct MeasureState {
 
 #[derive(Clone, Copy, Debug)]
 pub struct QuoteState {
+    /// Last regular-session trade.
     pub price: Decimal,
+    /// Last trade including pre- and post-market, when the provider sends it.
+    pub extended: Option<Decimal>,
+    /// Close of the most recent regular session.
     pub last_close: Option<Decimal>,
+    /// Close of the session before that.
     pub prior_close: Option<Decimal>,
     pub last_close_date: Option<chrono::NaiveDate>,
     /// A provider-computed change percentage, used by TradingView quotes.
@@ -99,12 +104,24 @@ fn legacy_phase(now: chrono::DateTime<chrono::Utc>) -> QuotePhase {
 }
 
 impl QuoteState {
+    /// Price to show for a phase: the extended last trade outside the regular
+    /// session, the regular last trade during it.
+    pub fn display_price(&self, phase: QuotePhase) -> Decimal {
+        match phase {
+            QuotePhase::Regular => self.price,
+            _ => self.extended.unwrap_or(self.price),
+        }
+    }
+
     /// Main and extended percentage moves for the watchlist.
     ///
     /// The main number is always the move from the previous trading day's
     /// close, so it means the same thing during regular and extended hours.
     /// The extended bracket is the move since the regular close and is only
     /// shown after hours, where it differs from the main number.
+    ///
+    /// When the provider sends a separate extended price, the moves use it so
+    /// the percentage matches the price on the same row.
     pub fn percentages(
         &self,
         symbol: &str,
@@ -112,9 +129,6 @@ impl QuoteState {
         clock: Option<alpa_domain::Clock>,
     ) -> (Option<Decimal>, Option<Decimal>, QuotePhase) {
         let phase = quote_phase(clock, now, self.last_close_date);
-        if let Some(change) = self.direct_change {
-            return (Some(change), None, phase);
-        }
         if Market::from_symbol(symbol).is_crypto() {
             return (
                 percent_change(self.price, self.last_close),
@@ -122,16 +136,43 @@ impl QuoteState {
                 QuotePhase::Regular,
             );
         }
+        let price = self.display_price(phase);
+        if self.extended.is_some() {
+            match phase {
+                QuotePhase::PreMarket => {
+                    if let Some(daily) = percent_change(price, self.last_close) {
+                        return (Some(daily), None, phase);
+                    }
+                }
+                QuotePhase::AfterHours => {
+                    if let (Some(daily), Some(bracket)) = (
+                        percent_change(price, self.prior_close),
+                        percent_change(price, self.last_close),
+                    ) {
+                        return (Some(daily), Some(bracket), phase);
+                    }
+                }
+                QuotePhase::Closed => {
+                    if let Some(daily) = percent_change(price, self.prior_close) {
+                        return (Some(daily), None, phase);
+                    }
+                }
+                QuotePhase::Regular => {}
+            }
+        }
+        if let Some(change) = self.direct_change {
+            return (Some(change), None, phase);
+        }
         match phase {
             QuotePhase::Regular | QuotePhase::PreMarket => {
-                (percent_change(self.price, self.last_close), None, phase)
+                (percent_change(price, self.last_close), None, phase)
             }
             QuotePhase::AfterHours => (
-                percent_change(self.price, self.prior_close),
-                percent_change(self.price, self.last_close),
+                percent_change(price, self.prior_close),
+                percent_change(price, self.last_close),
                 phase,
             ),
-            QuotePhase::Closed => (percent_change(self.price, self.prior_close), None, phase),
+            QuotePhase::Closed => (percent_change(price, self.prior_close), None, phase),
         }
     }
 }

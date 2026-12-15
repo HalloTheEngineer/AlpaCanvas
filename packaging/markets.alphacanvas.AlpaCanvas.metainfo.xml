@@ -29,6 +29,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.48.4" date="2026-12-14">
+      <description>
+        <p>Uses TradingView's extended-hours quote so the dashed price line and the watchlist show the live pre- and post-market price instead of the regular close.</p>
+      </description>
+    </release>
     <release version="0.48.3" date="2026-12-14">
       <description>
         <p>Keeps chart clock labels readable when zooming into a day break, shows the after-hours price line with TradingView data, and names the current session in the header.</p>

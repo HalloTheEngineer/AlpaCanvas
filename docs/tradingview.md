@@ -45,7 +45,7 @@ Live guest and authenticated reference runs from the development machine:
 | Resolve `CRYPTO:BTCUSD` | `CRYPTO:BTCUSD`, 24x7 |
 | Daily history | 5 bars, and 120 bars with `--total` paging |
 | Five-minute history | recent intraday bars with volume |
-| Quotes | last, change, change %, session, update mode |
+| Quotes | last, extended last, change, change %, session, update mode |
 | Search `AAPL` | `NASDAQ:AAPL`, `TSX:AAPL`, `BMV:AAPL` |
 | Second/tick history | explicit `seconds_not_entitled` / `ticks_not_entitled` |
 | Live bars | initial 30 bars, then `du` updates for the forming candle |
@@ -76,6 +76,12 @@ Observed session release: `release_210-28`.
 - Quotes use `quote_create_session`, `quote_set_fields`,
   `quote_add_symbols`, and `quote_fast_symbols`; updates arrive as `qsd`.
   Quote frames are partial, so the client merges each field per symbol.
+- Symbols are subscribed with a session spec,
+  `={"session":"24h","symbol":"NASDAQ:NVDA"}`, rather than the bare symbol.
+  The plain subscription only carries the regular-session price (`lp`); the
+  `24h` session adds `rtc` and `rtc_time` (last trade including pre- and
+  post-market), `regular_close`, and `prev_close_price`. The reply echoes
+  the spec in `n`, so the client parses the symbol back out of it.
 - Symbol search is the public REST endpoint at
   `symbol-search.tradingview.com/symbol_search/v3/`; it requires
   `Origin`, `Referer: https://www.tradingview.com/chart/`, and
@@ -148,8 +154,11 @@ the supported Alpaca feed and the unofficial TradingView guest source.
   resubscribes to the last chart and quote set. The header shows
   `● streaming · TradingView`; the tooltip repeats that the source is
   unofficial and may be delayed.
-- Watchlist percentages use TradingView's own `chp` change value, so no local
-  regular-close reconstruction is involved.
+- The watchlist and dashed chart price use `rtc` as the live price outside
+  the regular session. Percentages use `regular_close` for the after-hours
+  bracket and `prev_close_price` for the daily move, so the number matches the
+  price shown for that phase. During the regular session TradingView's own
+  `chp` change value is used.
 - Symbol search uses TradingView's REST directory while this source is
   selected. Results are debounced and mapped to provider-neutral symbols:
   US listings drop the exchange prefix (`NASDAQ:AAPL` → `AAPL`), crypto

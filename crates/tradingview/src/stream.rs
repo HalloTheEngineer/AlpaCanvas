@@ -8,7 +8,7 @@
 use crate::error::{Result, TvError};
 use crate::market::{collect_bars, method, protocol_error, series_error};
 use crate::transport::Transport;
-use crate::types::{normalize_resolution, Quote};
+use crate::types::{extended_quote_spec, normalize_resolution, Quote};
 use alpa_domain::Bar;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
@@ -26,7 +26,7 @@ pub enum TvStreamEvent {
     /// Live updates to the current candle, or newly closed candles.
     BarUpdate(Vec<Bar>),
     /// A streaming quote update.
-    Quote(Quote),
+    Quote(Box<Quote>),
 }
 
 struct ChartState {
@@ -121,8 +121,8 @@ impl SessionState {
                                 .quote_cache
                                 .entry(quote.symbol.clone())
                                 .or_insert_with(|| quote.clone());
-                            merge_quote(merged, &quote);
-                            TvStreamEvent::Quote(merged.clone())
+                            merged.merge(&quote);
+                            TvStreamEvent::Quote(Box::new(merged.clone()))
                         })
                 }
             }
@@ -148,33 +148,6 @@ impl SessionState {
 
 fn session_id(value: &Value) -> Option<&str> {
     value.get("p")?.get(0)?.as_str()
-}
-
-fn merge_quote(into: &mut Quote, from: &Quote) {
-    if from.status.is_some() {
-        into.status = from.status.clone();
-    }
-    if from.last.is_some() {
-        into.last = from.last;
-    }
-    if from.change.is_some() {
-        into.change = from.change;
-    }
-    if from.change_percent.is_some() {
-        into.change_percent = from.change_percent;
-    }
-    if from.volume.is_some() {
-        into.volume = from.volume;
-    }
-    if from.update_mode.is_some() {
-        into.update_mode = from.update_mode.clone();
-    }
-    if from.session.is_some() {
-        into.session = from.session.clone();
-    }
-    if from.time.is_some() {
-        into.time = from.time;
-    }
 }
 
 pub struct TvStream {
@@ -266,14 +239,22 @@ impl TvStream {
                 .collect::<Vec<_>>();
             if !removed.is_empty() {
                 let mut params = vec![serde_json::json!(quotes.session)];
-                params.extend(removed.iter().map(|symbol| serde_json::json!(symbol)));
+                params.extend(
+                    removed
+                        .iter()
+                        .map(|symbol| serde_json::json!(extended_quote_spec(symbol))),
+                );
                 self.transport
                     .send_method("quote_remove_symbols", Value::Array(params))
                     .await?;
             }
             if !added.is_empty() {
                 let mut params = vec![serde_json::json!(quotes.session)];
-                params.extend(added.iter().map(|symbol| serde_json::json!(symbol)));
+                params.extend(
+                    added
+                        .iter()
+                        .map(|symbol| serde_json::json!(extended_quote_spec(symbol))),
+                );
                 self.transport
                     .send_method("quote_add_symbols", Value::Array(params.clone()))
                     .await?;
@@ -301,7 +282,10 @@ impl TvStream {
             .send_method("quote_set_fields", Value::Array(fields))
             .await?;
         let mut params = vec![serde_json::json!(qs)];
-        params.extend(next.iter().map(|symbol| serde_json::json!(symbol)));
+        params.extend(
+            next.iter()
+                .map(|symbol| serde_json::json!(extended_quote_spec(symbol))),
+        );
         self.transport
             .send_method("quote_add_symbols", Value::Array(params.clone()))
             .await?;

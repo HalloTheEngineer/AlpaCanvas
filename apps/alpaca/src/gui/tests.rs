@@ -72,11 +72,16 @@ fn rest_reconciliation_keeps_the_live_candle_extremes() {
 fn quote_state(price: i64, last_close: Option<i64>, prior_close: Option<i64>) -> QuoteState {
     QuoteState {
         price: Decimal::from(price),
+        extended: None,
         last_close: last_close.map(Decimal::from),
         prior_close: prior_close.map(Decimal::from),
         last_close_date: Some(chrono::NaiveDate::from_ymd_opt(2026, 12, 1).unwrap()),
         direct_change: None,
     }
+}
+
+fn dec(value: &str) -> Decimal {
+    Decimal::from_str(value).unwrap()
 }
 
 fn clock(is_open: bool, next_open: &str, next_close: &str) -> Clock {
@@ -190,6 +195,105 @@ fn market_phase_labels_name_the_session() {
     assert_eq!(QuotePhase::PreMarket.label(), "Pre-market");
     assert_eq!(QuotePhase::AfterHours.label(), "After hours");
     assert_eq!(QuotePhase::Closed.label(), "Closed");
+}
+
+#[test]
+fn extended_price_drives_the_after_hours_row() {
+    let quote = QuoteState {
+        price: dec("123.62"),
+        extended: Some(dec("124.10")),
+        last_close: Some(dec("123.62")),
+        prior_close: Some(dec("127.53")),
+        last_close_date: Some(chrono::NaiveDate::from_ymd_opt(2026, 12, 1).unwrap()),
+        direct_change: Some(dec("-3.07")),
+    };
+    let now = Utc
+        .with_ymd_and_hms(2026, 12, 1, 22, 0, 0)
+        .single()
+        .unwrap();
+    assert_eq!(quote.display_price(QuotePhase::AfterHours), dec("124.10"));
+    let (daily, extended, phase) = quote.percentages("AAPL", now, None);
+    assert_eq!(phase, QuotePhase::AfterHours);
+    assert_eq!(
+        daily,
+        Some((dec("124.10") - dec("127.53")) / dec("127.53") * Decimal::from(100))
+    );
+    assert_eq!(
+        extended,
+        Some((dec("124.10") - dec("123.62")) / dec("123.62") * Decimal::from(100))
+    );
+}
+
+#[test]
+fn extended_price_leads_the_pre_market_row_without_a_bracket() {
+    let quote = QuoteState {
+        price: dec("123.62"),
+        extended: Some(dec("124.00")),
+        last_close: Some(dec("123.62")),
+        prior_close: Some(dec("127.53")),
+        last_close_date: Some(chrono::NaiveDate::from_ymd_opt(2026, 12, 1).unwrap()),
+        direct_change: Some(dec("-3.07")),
+    };
+    // 07:00 ET on a trading day.
+    let now = Utc
+        .with_ymd_and_hms(2026, 12, 1, 12, 0, 0)
+        .single()
+        .unwrap();
+    assert_eq!(quote.display_price(QuotePhase::PreMarket), dec("124.00"));
+    let (daily, extended, phase) = quote.percentages("AAPL", now, None);
+    assert_eq!(phase, QuotePhase::PreMarket);
+    assert_eq!(
+        daily,
+        Some((dec("124.00") - dec("123.62")) / dec("123.62") * Decimal::from(100))
+    );
+    assert_eq!(extended, None);
+}
+
+#[test]
+fn extended_price_survives_the_closed_phase() {
+    let quote = QuoteState {
+        price: dec("123.62"),
+        extended: Some(dec("124.10")),
+        last_close: Some(dec("123.62")),
+        prior_close: Some(dec("127.53")),
+        last_close_date: Some(chrono::NaiveDate::from_ymd_opt(2026, 12, 1).unwrap()),
+        direct_change: Some(dec("-3.07")),
+    };
+    // 20:30 ET: the extended window has ended but its last price still shows.
+    let now = Utc
+        .with_ymd_and_hms(2026, 12, 2, 1, 30, 0)
+        .single()
+        .unwrap();
+    assert_eq!(quote.display_price(QuotePhase::Closed), dec("124.10"));
+    let (daily, extended, phase) = quote.percentages("AAPL", now, None);
+    assert_eq!(phase, QuotePhase::Closed);
+    assert_eq!(
+        daily,
+        Some((dec("124.10") - dec("127.53")) / dec("127.53") * Decimal::from(100))
+    );
+    assert_eq!(extended, None);
+}
+
+#[test]
+fn regular_session_keeps_the_provider_change() {
+    let quote = QuoteState {
+        price: dec("123.62"),
+        extended: Some(dec("124.10")),
+        last_close: Some(dec("123.62")),
+        prior_close: Some(dec("127.53")),
+        last_close_date: Some(chrono::NaiveDate::from_ymd_opt(2026, 12, 1).unwrap()),
+        direct_change: Some(dec("-3.07")),
+    };
+    // 10:00 ET.
+    let now = Utc
+        .with_ymd_and_hms(2026, 12, 1, 15, 0, 0)
+        .single()
+        .unwrap();
+    assert_eq!(quote.display_price(QuotePhase::Regular), dec("123.62"));
+    let (daily, extended, phase) = quote.percentages("AAPL", now, None);
+    assert_eq!(phase, QuotePhase::Regular);
+    assert_eq!(daily, Some(dec("-3.07")));
+    assert_eq!(extended, None);
 }
 
 #[test]

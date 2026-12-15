@@ -268,8 +268,9 @@ async fn run(
                                             .send(Update::WatchQuote {
                                                 symbol,
                                                 price: quote.last,
-                                                last_close: None,
-                                                prior_close: None,
+                                                extended: quote.extended,
+                                                last_close: quote.regular_close,
+                                                prior_close: quote.previous_close,
                                                 last_close_date: None,
                                                 direct_change: quote.change_percent,
                                             })

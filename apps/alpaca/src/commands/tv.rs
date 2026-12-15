@@ -131,14 +131,15 @@ pub async fn quote(options: &ResolveOptions, symbols: &[String], json: bool) -> 
         return Ok(());
     }
     println!(
-        "{:<22} {:>12} {:>10} {:>9} {:>16}",
-        "symbol", "last", "change", "change%", "update"
+        "{:<22} {:>12} {:>12} {:>10} {:>9} {:>16}",
+        "symbol", "last", "extended", "change", "change%", "update"
     );
     for quote in &quotes {
         println!(
-            "{:<22} {:>12} {:>10} {:>9} {:>16}",
+            "{:<22} {:>12} {:>12} {:>10} {:>9} {:>16}",
             quote.symbol,
             quote.last.map(money).unwrap_or_else(|| "-".to_string()),
+            quote.extended.map(money).unwrap_or_else(|| "-".to_string()),
             quote
                 .change
                 .map(|value| format!("{value:+.2}"))

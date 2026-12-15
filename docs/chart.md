@@ -64,6 +64,9 @@ when no trade arrives.
   current pre/post price is still visible when those bars are hidden. The
   session comes from the exchange calendar, so the line also appears when
   quotes come from TradingView, which does not report a last-close date.
+- With TradingView quotes the line, its tag, and the watchlist row use the
+  extended last trade (`rtc`) rather than the regular-session close, and the
+  after-hours bracket is measured from the regular close.
 - Pre-market (04:00–09:30 ET) and after-hours (16:00–20:00 ET, or
   13:00–17:00 ET on early-close days) are shaded and their candles and volume
   are dimmed.

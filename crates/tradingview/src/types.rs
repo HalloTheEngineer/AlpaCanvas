@@ -80,6 +80,7 @@ impl SymbolInfo {
 pub struct Quote {
     pub symbol: String,
     pub status: Option<String>,
+    /// Last regular-session trade.
     pub last: Option<Decimal>,
     pub change: Option<Decimal>,
     pub change_percent: Option<Decimal>,
@@ -87,12 +88,19 @@ pub struct Quote {
     pub update_mode: Option<String>,
     pub session: Option<String>,
     pub time: Option<DateTime<Utc>>,
+    /// Last trade including pre- and post-market, when the session spec
+    /// carried by `extended_quote_spec` is subscribed.
+    pub extended: Option<Decimal>,
+    /// Close of the most recent regular session.
+    pub regular_close: Option<Decimal>,
+    /// Close of the session before that, used for the daily change.
+    pub previous_close: Option<Decimal>,
 }
 
 impl Quote {
     pub fn from_qsd(value: &Value) -> Option<Self> {
         let entry = value.as_object()?;
-        let symbol = entry.get("n")?.as_str()?.to_string();
+        let symbol = quote_symbol(entry.get("n")?.as_str()?);
         let fields = entry.get("v").and_then(Value::as_object);
         let field = |key: &str| fields.and_then(|fields| fields.get(key));
         Some(Self {
@@ -109,7 +117,47 @@ impl Quote {
                 .and_then(Value::as_str)
                 .map(str::to_string),
             time: field("lp_time").and_then(timestamp_value),
+            extended: field("rtc").and_then(decimal_value),
+            regular_close: field("regular_close").and_then(decimal_value),
+            previous_close: field("prev_close_price").and_then(decimal_value),
         })
+    }
+
+    /// Fill fields from a partial update, keeping the ones it omits.
+    pub fn merge(&mut self, from: &Self) {
+        if from.status.is_some() {
+            self.status = from.status.clone();
+        }
+        if from.last.is_some() {
+            self.last = from.last;
+        }
+        if from.change.is_some() {
+            self.change = from.change;
+        }
+        if from.change_percent.is_some() {
+            self.change_percent = from.change_percent;
+        }
+        if from.volume.is_some() {
+            self.volume = from.volume;
+        }
+        if from.update_mode.is_some() {
+            self.update_mode = from.update_mode.clone();
+        }
+        if from.session.is_some() {
+            self.session = from.session.clone();
+        }
+        if from.time.is_some() {
+            self.time = from.time;
+        }
+        if from.extended.is_some() {
+            self.extended = from.extended;
+        }
+        if from.regular_close.is_some() {
+            self.regular_close = from.regular_close;
+        }
+        if from.previous_close.is_some() {
+            self.previous_close = from.previous_close;
+        }
     }
 
     pub fn delayed(&self) -> bool {
@@ -117,6 +165,34 @@ impl Quote {
             .as_deref()
             .is_some_and(|mode| mode.starts_with("delayed"))
     }
+}
+
+/// Canonical symbol from a quote `n` field.
+///
+/// TradingView echoes session-qualified subscriptions as a spec such as
+/// `={"session":"24h","symbol":"NASDAQ:NVDA"}`; the plain symbol is used for
+/// ordinary subscriptions.
+fn quote_symbol(raw: &str) -> String {
+    raw.strip_prefix('=')
+        .and_then(|spec| serde_json::from_str::<Value>(spec).ok())
+        .and_then(|spec| {
+            spec.get("symbol")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+        })
+        .unwrap_or_else(|| raw.to_string())
+}
+
+/// Quote subscription that includes pre- and post-market prices.
+///
+/// The plain symbol only carries the regular-session last price (`lp`). The
+/// `24h` session spec adds `rtc` (last trade including extended sessions),
+/// `regular_close`, and `prev_close_price`.
+pub fn extended_quote_spec(symbol: &str) -> String {
+    format!(
+        "={}",
+        serde_json::json!({"session": "24h", "symbol": symbol})
+    )
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -296,6 +372,72 @@ mod tests {
         assert_eq!(quote.symbol, "NASDAQ:AAPL");
         assert_eq!(quote.last, Some(Decimal::from_str("190.12").unwrap()));
         assert_eq!(quote.session, None);
+        assert_eq!(quote.extended, None);
         assert!(!quote.delayed());
+    }
+
+    #[test]
+    fn parses_extended_quotes_and_session_specs() {
+        let quote = Quote::from_qsd(&json!({
+            "n": "={\"session\":\"24h\",\"symbol\":\"NASDAQ:NVDA\"}",
+            "s": "ok",
+            "v": {
+                "lp": 123.62,
+                "ch": -3.91,
+                "chp": -3.07,
+                "rtc": 124.10,
+                "rtc_time": 1_797_287_442,
+                "regular_close": 123.62,
+                "prev_close_price": 127.53,
+                "current_session": "post_market"
+            }
+        }))
+        .unwrap();
+        // The session spec is reported as the symbol; the canonical symbol is
+        // what the rest of the app matches against.
+        assert_eq!(quote.symbol, "NASDAQ:NVDA");
+        assert_eq!(quote.last, Some(Decimal::from_str("123.62").unwrap()));
+        assert_eq!(quote.extended, Some(Decimal::from_str("124.10").unwrap()));
+        assert_eq!(
+            quote.regular_close,
+            Some(Decimal::from_str("123.62").unwrap())
+        );
+        assert_eq!(
+            quote.previous_close,
+            Some(Decimal::from_str("127.53").unwrap())
+        );
+        assert_eq!(quote.session.as_deref(), Some("post_market"));
+    }
+
+    #[test]
+    fn merges_partial_quote_updates_into_the_extended_fields() {
+        let mut quote = Quote::from_qsd(&json!({
+            "n": "NASDAQ:NVDA",
+            "s": "ok",
+            "v": {"lp": 123.62, "rtc": 124.10, "regular_close": 123.62}
+        }))
+        .unwrap();
+        quote.merge(
+            &Quote::from_qsd(&json!({
+                "n": "NASDAQ:NVDA",
+                "s": "ok",
+                "v": {"rtc": 124.17}
+            }))
+            .unwrap(),
+        );
+        assert_eq!(quote.last, Some(Decimal::from_str("123.62").unwrap()));
+        assert_eq!(quote.extended, Some(Decimal::from_str("124.17").unwrap()));
+        assert_eq!(
+            quote.regular_close,
+            Some(Decimal::from_str("123.62").unwrap())
+        );
+    }
+
+    #[test]
+    fn builds_extended_quote_specs() {
+        assert_eq!(
+            extended_quote_spec("NASDAQ:NVDA"),
+            "={\"session\":\"24h\",\"symbol\":\"NASDAQ:NVDA\"}"
+        );
     }
 }

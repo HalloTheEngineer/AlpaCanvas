@@ -383,6 +383,7 @@ async fn emit_cached_quotes(updates: &Sender<Update>, cache: &QuoteCache, symbol
                 .send(Update::WatchQuote {
                     symbol: symbol.clone(),
                     price: Some(price),
+                    extended: None,
                     last_close,
                     prior_close,
                     last_close_date,

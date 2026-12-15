@@ -63,6 +63,9 @@ pub enum Update {
     WatchQuote {
         symbol: String,
         price: Option<Decimal>,
+        /// Last trade including pre- and post-market, when the provider
+        /// reports it separately from the regular price.
+        extended: Option<Decimal>,
         last_close: Option<Decimal>,
         prior_close: Option<Decimal>,
         last_close_date: Option<chrono::NaiveDate>,

@@ -6,40 +6,74 @@ use super::*;
 use crate::gui::theme;
 use chrono::Utc;
 
-pub(crate) fn apply_watch_quote(
-    state: &Rc<RefCell<AppState>>,
-    symbol: &str,
-    price: Option<Decimal>,
-    last_close: Option<Decimal>,
-    prior_close: Option<Decimal>,
-    last_close_date: Option<chrono::NaiveDate>,
-    direct_change: Option<Decimal>,
-) {
-    if let Some(price) = price {
-        let mut state = state.borrow_mut();
-        let entry = state
-            .quotes
-            .entry(symbol.to_string())
-            .or_insert(QuoteState {
+/// One frame of watchlist quote data. Fields are optional because
+/// TradingView sends partial frames: a tick may carry only the extended
+/// price, and the regular close arrives on its own poll.
+pub(crate) struct WatchQuote {
+    pub price: Option<Decimal>,
+    pub extended: Option<Decimal>,
+    pub last_close: Option<Decimal>,
+    pub prior_close: Option<Decimal>,
+    pub last_close_date: Option<chrono::NaiveDate>,
+    pub direct_change: Option<Decimal>,
+}
+
+pub(crate) fn apply_watch_quote(state: &Rc<RefCell<AppState>>, symbol: &str, quote: WatchQuote) {
+    let WatchQuote {
+        price,
+        extended,
+        last_close,
+        prior_close,
+        last_close_date,
+        direct_change,
+    } = quote;
+    if price.is_none() && extended.is_none() {
+        return;
+    }
+    use std::collections::hash_map::Entry;
+
+    let mut state = state.borrow_mut();
+    match state.quotes.entry(symbol.to_string()) {
+        Entry::Occupied(mut occupied) => {
+            let entry = occupied.get_mut();
+            // Extended ticks arrive without the regular price, and a poll can
+            // arrive before the session-close cache is complete. Keep the
+            // last known good values instead of blanking the row or its
+            // percentages.
+            if let Some(price) = price {
+                entry.price = price;
+            }
+            if extended.is_some() {
+                entry.extended = extended;
+            }
+            if direct_change.is_some() {
+                entry.direct_change = direct_change;
+            }
+            if last_close.is_some() {
+                entry.last_close = last_close;
+                entry.last_close_date = last_close_date;
+            }
+            if prior_close.is_some() {
+                entry.prior_close = prior_close;
+            }
+        }
+        Entry::Vacant(vacant) => {
+            // Without a regular price there is nothing to display yet; a
+            // later frame carries it.
+            let Some(price) = price else {
+                return;
+            };
+            vacant.insert(QuoteState {
                 price,
+                extended,
                 last_close,
                 prior_close,
                 last_close_date,
                 direct_change,
             });
-        entry.price = price;
-        entry.direct_change = direct_change;
-        // A later poll can arrive before the session-close cache is complete.
-        // Keep the last known good bases instead of blanking the percentages.
-        if last_close.is_some() {
-            entry.last_close = last_close;
-            entry.last_close_date = last_close_date;
         }
-        if prior_close.is_some() {
-            entry.prior_close = prior_close;
-        }
-        state.dirty_quotes.insert(symbol.to_string());
     }
+    state.dirty_quotes.insert(symbol.to_string());
 }
 
 pub(crate) fn apply_watch_price(state: &Rc<RefCell<AppState>>, symbol: &str, price: Decimal) {
@@ -49,6 +83,7 @@ pub(crate) fn apply_watch_price(state: &Rc<RefCell<AppState>>, symbol: &str, pri
         .entry(symbol.to_string())
         .or_insert(QuoteState {
             price,
+            extended: None,
             last_close: None,
             prior_close: None,
             last_close_date: None,
@@ -86,7 +121,7 @@ pub(crate) fn flush_watch_quotes(state: &Rc<RefCell<AppState>>, rows: &WatchRows
         set_watch_quote(
             rows,
             &symbol,
-            Some(quote.price),
+            Some(quote.display_price(phase)),
             daily,
             extended,
             WatchQuoteMeta {
@@ -370,6 +405,7 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
         Update::WatchQuote {
             symbol,
             price,
+            extended,
             last_close,
             prior_close,
             last_close_date,
@@ -378,14 +414,29 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
             apply_watch_quote(
                 state,
                 &symbol,
-                price,
-                last_close,
-                prior_close,
-                last_close_date,
-                direct_change,
+                WatchQuote {
+                    price,
+                    extended,
+                    last_close,
+                    prior_close,
+                    last_close_date,
+                    direct_change,
+                },
             );
-            if let Some(price) = price {
-                alerts_ui::check(ui, state, &symbol, alpa_chart::to_f64(price));
+            if price.is_some() || extended.is_some() {
+                // Alerts follow the price shown on the row, which is the
+                // extended trade outside the regular session.
+                let shown = {
+                    let state = state.borrow();
+                    let phase = app::quote_phase(state.clock, Utc::now(), last_close_date);
+                    state
+                        .quotes
+                        .get(&symbol)
+                        .map(|quote| quote.display_price(phase))
+                };
+                if let Some(shown) = shown {
+                    alerts_ui::check(ui, state, &symbol, alpa_chart::to_f64(shown));
+                }
             }
         }
         Update::WatchPrice { symbol, price } => {
