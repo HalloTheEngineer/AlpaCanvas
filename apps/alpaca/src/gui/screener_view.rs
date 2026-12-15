@@ -12,31 +12,10 @@ use gtk4::{Entry, Label, Orientation};
 pub(crate) const LOCAL_NOTE: &str =
     "Covers the selected symbol, watchlists, positions, movers, and Alpaca's most active stocks. Fundamentals are unavailable.";
 pub(crate) const LOCAL_FUNDAMENTALS_NOTE: &str = "Covers the selected symbol, watchlists, positions, movers, and Alpaca's most active stocks. Fundamentals come from TradingView's public scanner and may be delayed.";
+pub(crate) const FINNHUB_NOTE: &str = "Covers the selected symbol, watchlists, positions, movers, and Alpaca's most active stocks. Fundamentals come from Finnhub's free API with your key; the first scan is slower, then cached.";
 pub(crate) const TRADINGVIEW_NOTE: &str = "Scans US stocks through TradingView's public scanner.";
 
-pub(crate) const SECTORS: [&str; 21] = [
-    "Any sector",
-    "Commercial Services",
-    "Communications",
-    "Consumer Durables",
-    "Consumer Non-Durables",
-    "Consumer Services",
-    "Distribution Services",
-    "Electronic Technology",
-    "Energy Minerals",
-    "Finance",
-    "Health Services",
-    "Health Technology",
-    "Industrial Services",
-    "Miscellaneous",
-    "Non-Energy Minerals",
-    "Process Industries",
-    "Producer Manufacturing",
-    "Retail Trade",
-    "Technology Services",
-    "Transportation",
-    "Utilities",
-];
+pub(crate) use alpa_domain::SECTORS;
 
 pub(crate) const TRENDS: [&str; 7] = [
     "Any trend",

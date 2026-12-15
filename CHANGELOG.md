@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.54.0 — 2026-12-15
+
+### Added
+
+- **Finnhub** as a second opt-in fundamentals source for local screens. It
+  uses your own free API key, fills name, market cap, trailing P/E, dividend
+  yield, and sector, and fails the batch on a rejected key instead of retrying
+  every symbol.
+- A masked key row in **Settings → Screener fundamentals** with Save and
+  Clear. `FINNHUB_API_KEY` takes precedence, and the key is stored in the
+  configured secret backend.
+- Page-first fundamentals: a scan without a fundamental filter or sort runs
+  the Alpaca bar scan first and fetches fundamentals only for the displayed
+  rows. Fundamental filters and sorts still fetch the whole universe first.
+- An on-disk fundamentals cache shared by the CLI and GUI: profiles for 30
+  days, metrics for 24 hours, pruned after 90 days, written atomically with
+  owner-only permissions.
+- Finnhub industries map onto the screener's sector vocabulary so saved sector
+  filters keep working across sources.
+- **Finnhub HTTP** entries in the developer network panel.
+
+### Changed
+
+- `FundamentalsSource` and the screener sector list moved to `alpa-domain`,
+  shared by the GUI, CLI, and providers. Existing `ui.toml` values still load.
+- `alpa screen --fundamentals` accepts `none`, `tradingview`, or `finnhub`.
+- The Settings dialog is wider so long descriptions and the key row fit.
+
 ## 0.53.0 — 2026-12-15
 
 ### Added

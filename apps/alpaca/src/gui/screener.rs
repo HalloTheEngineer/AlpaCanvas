@@ -82,26 +82,37 @@ struct ScanOutcome {
     notice: Option<String>,
 }
 
+const FINNHUB_URL: &str = "https://finnhub.io/api/v1";
+
 /// Fetch optional fundamentals for a local scan. A failure is reported as a
 /// notice so the scan still returns bar-derived rows without fundamentals.
 fn fetch_fundamentals(
     runtime: &tokio::runtime::Runtime,
     tap: &NetworkTap,
+    source: alpa_domain::FundamentalsSource,
     symbols: &[String],
+    options: &ResolveOptions,
 ) -> (alpa_domain::FundamentalsMap, Option<String>) {
+    if !source.is_enabled() || symbols.is_empty() {
+        return (alpa_domain::FundamentalsMap::new(), None);
+    }
+    let (network, method, url) = if source == alpa_domain::FundamentalsSource::Finnhub {
+        (alpa_client::NetworkSource::FinnhubHttp, "GET", FINNHUB_URL)
+    } else {
+        (
+            alpa_client::NetworkSource::TradingViewHttp,
+            "POST",
+            alpa_tradingview::SCANNER_URL,
+        )
+    };
     let started = Instant::now();
-    tap.http_request(
-        alpa_client::NetworkSource::TradingViewHttp,
-        "POST",
-        alpa_tradingview::SCANNER_URL,
-        1,
-    );
-    match runtime.block_on(alpa_tradingview::fundamentals_for(symbols)) {
+    tap.http_request(network, method, url, 1);
+    match runtime.block_on(crate::fundamentals::fetch(source, symbols, options)) {
         Ok(map) => {
             tap.http_response_meta(
-                alpa_client::NetworkSource::TradingViewHttp,
-                "POST",
-                alpa_tradingview::SCANNER_URL,
+                network,
+                method,
+                url,
                 200,
                 started.elapsed().as_millis() as u64,
                 0,
@@ -120,18 +131,33 @@ fn fetch_fundamentals(
         }
         Err(error) => {
             tap.http_error(
-                alpa_client::NetworkSource::TradingViewHttp,
-                "POST",
-                alpa_tradingview::SCANNER_URL,
+                network,
+                method,
+                url,
                 1,
                 started.elapsed().as_millis() as u64,
-                &error.to_string(),
+                &error,
             );
             (
                 alpa_domain::FundamentalsMap::new(),
                 Some(format!("fundamentals unavailable: {error}")),
             )
         }
+    }
+}
+
+/// Turn a screener failure into a message, keeping client hints.
+fn local_message(error: alpa_screener::LocalError) -> String {
+    match error {
+        alpa_screener::LocalError::Client(error) => {
+            let mut message = error.to_string();
+            if let Some(hint) = error.hint() {
+                message.push_str(" — ");
+                message.push_str(hint);
+            }
+            message
+        }
+        alpa_screener::LocalError::Config(message) => message,
     }
 }
 
@@ -247,47 +273,77 @@ pub fn run(state: &Rc<RefCell<AppState>>, options: &ResolveOptions, query: Scree
                     })?;
                     let client = AlpacaClient::with_network(auth, tap.clone())
                         .map_err(|error| error.to_string())?;
-                    let (fundamentals, fundamentals_notice) = if fundamentals_enabled {
-                        let (map, notice) = fetch_fundamentals(&runtime, &tap, &base_symbols);
-                        (map, notice)
-                    } else {
-                        (alpa_domain::FundamentalsMap::new(), None)
-                    };
                     // Reuse recent daily bars across filter tweaks; the scan
                     // still refetches anything older than the cache TTL.
                     let bars_cache = BarsCache::discover();
-                    match runtime.block_on(alpa_screener::scan(
-                        &client,
-                        &query,
-                        &base_symbols,
-                        feed,
-                        &fundamentals,
-                        Some(&bars_cache),
-                    )) {
-                        Ok(scan) => {
-                            let notice = match (scan.notice, fundamentals_notice) {
-                                (Some(scan_notice), Some(fundamental_notice)) => {
-                                    Some(format!("{scan_notice}; {fundamental_notice}"))
-                                }
-                                (Some(notice), None) | (None, Some(notice)) => Some(notice),
-                                (None, None) => None,
-                            };
-                            Ok(ScanOutcome {
-                                result: scan.result,
-                                universe: Some(scan.universe),
-                                notice,
-                            })
+                    let mut notices = Vec::new();
+                    let scan = if fundamentals_source.is_enabled() && query.uses_fundamentals() {
+                        // A fundamental filter or sort needs the whole
+                        // candidate universe filled before rows are chosen.
+                        let universe = runtime
+                            .block_on(alpa_screener::build_local_universe(&client, &base_symbols))
+                            .map_err(local_message)?;
+                        let (map, notice) = fetch_fundamentals(
+                            &runtime,
+                            &tap,
+                            fundamentals_source,
+                            &universe.symbols,
+                            &options,
+                        );
+                        notices.extend(notice);
+                        runtime.block_on(alpa_screener::scan_universe(
+                            &client,
+                            &query,
+                            &universe,
+                            feed,
+                            &map,
+                            true,
+                            Some(&bars_cache),
+                        ))
+                    } else {
+                        let mut scan = runtime
+                            .block_on(alpa_screener::scan(
+                                &client,
+                                &query,
+                                &base_symbols,
+                                feed,
+                                &alpa_domain::FundamentalsMap::new(),
+                                Some(&bars_cache),
+                            ))
+                            .map_err(local_message)?;
+                        if fundamentals_source.is_enabled() && !scan.result.rows.is_empty() {
+                            // Page-first: only displayed rows need
+                            // fundamentals, roughly halving the cold cost.
+                            let wanted = scan
+                                .result
+                                .rows
+                                .iter()
+                                .map(|row| row.symbol.clone())
+                                .collect::<Vec<_>>();
+                            let (map, notice) = fetch_fundamentals(
+                                &runtime,
+                                &tap,
+                                fundamentals_source,
+                                &wanted,
+                                &options,
+                            );
+                            notices.extend(notice);
+                            alpa_screener::merge_scan_fundamentals(&mut scan.result, &map);
                         }
-                        Err(alpa_screener::LocalError::Client(error)) => {
-                            let mut message = error.to_string();
-                            if let Some(hint) = error.hint() {
-                                message.push_str(" — ");
-                                message.push_str(hint);
-                            }
-                            Err(message)
-                        }
-                        Err(error) => Err(error.to_string()),
+                        Ok(scan)
                     }
+                    .map_err(local_message)?;
+                    let notice = {
+                        let mut all = Vec::new();
+                        all.extend(scan.notice.clone());
+                        all.extend(notices);
+                        (!all.is_empty()).then(|| all.join("; "))
+                    };
+                    Ok(ScanOutcome {
+                        result: scan.result,
+                        universe: Some(scan.universe),
+                        notice,
+                    })
                 }
             });
         let _ = tx.send_blocking(outcome);

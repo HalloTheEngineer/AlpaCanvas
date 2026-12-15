@@ -26,6 +26,7 @@ crates/
   indicators/    pure technical-indicator math and configuration
   pine/          sandboxed Pine-like script compiler and evaluator
   tradingview/   experimental unofficial guest protocol probe
+  finnhub/       keyed fundamentals client, cache, and sector mapping
 ```
 
 ## Data flow
@@ -53,6 +54,9 @@ crates/
   or GTK access.
 - `crates/tradingview` owns the experimental guest protocol probe; it is not
   the default market-data path.
+- `crates/finnhub` owns the keyed fundamentals HTTP client, its rate limiter,
+  the on-disk snapshot cache, and Finnhub-to-screener sector mapping. It never
+  logs or serializes the key.
 - `apps/alpaca` owns terminal and GTK presentation.
 - The engine never touches widgets; the GUI never touches credentials.
 

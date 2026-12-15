@@ -4,6 +4,7 @@ mod gui;
 mod browser;
 mod cache_cli;
 mod commands;
+mod fundamentals;
 mod login;
 mod render;
 mod tv_login;
@@ -263,8 +264,9 @@ enum Command {
         /// Market data feed for a local scan
         #[arg(long, default_value = "iex")]
         feed: String,
-        /// Fundamentals for a local scan: none (default) or tradingview.
-        /// TradingView data is unofficial and may be delayed.
+        /// Fundamentals for a local scan: none (default), tradingview, or
+        /// finnhub. TradingView data is unofficial and may be delayed; Finnhub
+        /// uses FINNHUB_API_KEY or a key saved in Settings.
         #[arg(long, default_value = "none")]
         fundamentals: String,
     },

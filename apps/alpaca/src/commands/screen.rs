@@ -3,8 +3,8 @@
 use alpa_client::{AlpacaClient, Auth, BarsCache, Error, Paths, ResolveOptions};
 use alpa_domain::{
     build_query, format_amount, format_number, format_percent, format_price, parse_amount, Feed,
-    FilterOp, ScreenField, ScreenFilter, ScreenInput, ScreenProvider, ScreenResult, ScreenSort,
-    ScreenValue,
+    FilterOp, FundamentalsSource, ScreenField, ScreenFilter, ScreenInput, ScreenProvider,
+    ScreenResult, ScreenSort, ScreenValue,
 };
 use serde::Deserialize;
 
@@ -28,32 +28,8 @@ pub struct ScreenRequest<'a> {
     pub provider: &'a str,
     pub symbols: &'a [String],
     pub feed: &'a str,
-    /// "none" or "tradingview"; only used by local scans.
+    /// "none", "tradingview", or "finnhub"; only used by local scans.
     pub fundamentals: &'a str,
-}
-
-/// Optional fundamentals source for a local scan.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum FundamentalsSource {
-    None,
-    TradingView,
-}
-
-impl FundamentalsSource {
-    fn parse(value: &str) -> Option<Self> {
-        match value.trim().to_ascii_lowercase().as_str() {
-            "" | "none" | "off" => Some(Self::None),
-            "tradingview" | "tv" | "on" => Some(Self::TradingView),
-            _ => None,
-        }
-    }
-
-    const fn label(self) -> &'static str {
-        match self {
-            Self::None => "none",
-            Self::TradingView => "tradingview",
-        }
-    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -131,7 +107,7 @@ pub async fn screen(
         ))
     })?;
     let fundamentals_enabled =
-        provider == ScreenProvider::Local && fundamentals_source == FundamentalsSource::TradingView;
+        provider == ScreenProvider::Local && fundamentals_source.is_enabled();
     let query = query.normalize();
     query
         .validate_for_with(provider, fundamentals_enabled)
@@ -150,36 +126,76 @@ pub async fn screen(
             let client = AlpacaClient::new(auth)?;
             let mut symbols = request.symbols.to_vec();
             symbols.extend(watchlist_symbols(options));
-            let mut fundamentals = alpa_domain::FundamentalsMap::new();
             let mut notices = Vec::new();
-            if fundamentals_enabled {
-                let wanted =
-                    alpa_screener::clean_symbols(&symbols, alpa_screener::MAX_LOCAL_UNIVERSE);
-                match alpa_tradingview::fundamentals_for(&wanted).await {
-                    Ok(map) if map.is_empty() => {
-                        notices.push("fundamentals source returned nothing".to_string())
-                    }
-                    Ok(map) => fundamentals = map,
-                    Err(error) => notices.push(format!("fundamentals unavailable: {error}")),
-                }
-            }
             let bars_cache = BarsCache::discover();
-            match alpa_screener::scan(
-                &client,
-                &query,
-                &symbols,
-                feed,
-                &fundamentals,
-                Some(&bars_cache),
-            )
-            .await
-            {
+            let source = fundamentals_source;
+            let scan = if source.is_enabled() && query.uses_fundamentals() {
+                // A fundamental filter or sort needs every candidate filled
+                // before the scan can decide which rows survive.
+                let universe = alpa_screener::build_local_universe(&client, &symbols)
+                    .await
+                    .map_err(local_error)?;
+                let map = match crate::fundamentals::fetch(source, &universe.symbols, options).await
+                {
+                    Ok(map) => {
+                        if map.is_empty() {
+                            notices.push("fundamentals source returned nothing".to_string());
+                        }
+                        map
+                    }
+                    Err(error) => {
+                        notices.push(format!("fundamentals unavailable: {error}"));
+                        alpa_domain::FundamentalsMap::new()
+                    }
+                };
+                alpa_screener::scan_universe(
+                    &client,
+                    &query,
+                    &universe,
+                    feed,
+                    &map,
+                    true,
+                    Some(&bars_cache),
+                )
+                .await
+            } else {
+                let mut scan = alpa_screener::scan(
+                    &client,
+                    &query,
+                    &symbols,
+                    feed,
+                    &alpa_domain::FundamentalsMap::new(),
+                    Some(&bars_cache),
+                )
+                .await
+                .map_err(local_error)?;
+                if source.is_enabled() && !scan.result.rows.is_empty() {
+                    // Page-first: only the displayed rows need fundamentals.
+                    let wanted = scan
+                        .result
+                        .rows
+                        .iter()
+                        .map(|row| row.symbol.clone())
+                        .collect::<Vec<_>>();
+                    match crate::fundamentals::fetch(source, &wanted, options).await {
+                        Ok(map) => {
+                            if map.is_empty() {
+                                notices.push("fundamentals source returned nothing".to_string());
+                            }
+                            alpa_screener::merge_scan_fundamentals(&mut scan.result, &map);
+                        }
+                        Err(error) => notices.push(format!("fundamentals unavailable: {error}")),
+                    }
+                }
+                Ok(scan)
+            };
+            match scan {
                 Ok(scan) => {
                     notices.extend(scan.notice);
                     eprintln!(
                         "local scan · {} symbols · fundamentals {} · {}",
                         scan.universe,
-                        fundamentals_source.label(),
+                        source.label(),
                         provider.label()
                     );
                     if !notices.is_empty() {
@@ -187,14 +203,19 @@ pub async fn screen(
                     }
                     scan.result
                 }
-                Err(alpa_screener::LocalError::Client(error)) => return Err(error),
-                Err(alpa_screener::LocalError::Config(message)) => {
-                    return Err(Error::Config(message))
-                }
+                Err(error) => return Err(local_error(error)),
             }
         }
     };
     print_result(&result, json)
+}
+
+/// Turn a screener failure into a CLI error, keeping client hints.
+fn local_error(error: alpa_screener::LocalError) -> Error {
+    match error {
+        alpa_screener::LocalError::Client(error) => error,
+        alpa_screener::LocalError::Config(message) => Error::Config(message),
+    }
 }
 
 fn print_result(result: &ScreenResult, json: bool) -> Result<(), Error> {

@@ -16,6 +16,7 @@ pub enum NetworkSource {
     HttpTrading,
     HttpMarketData,
     TradingViewHttp,
+    FinnhubHttp,
     FeedHttp,
     WebSocket,
     TradingViewSocket,
@@ -27,6 +28,7 @@ impl NetworkSource {
             Self::HttpTrading => "HTTP trading",
             Self::HttpMarketData => "HTTP data",
             Self::TradingViewHttp => "TradingView HTTP",
+            Self::FinnhubHttp => "Finnhub HTTP",
             Self::FeedHttp => "Feed HTTP",
             Self::WebSocket => "WebSocket",
             Self::TradingViewSocket => "TradingView WebSocket",
@@ -327,6 +329,7 @@ impl NetworkMonitor {
                 NetworkSource::HttpTrading
                 | NetworkSource::HttpMarketData
                 | NetworkSource::TradingViewHttp
+                | NetworkSource::FinnhubHttp
                 | NetworkSource::FeedHttp,
                 _,
                 "request",
@@ -337,6 +340,7 @@ impl NetworkMonitor {
                 NetworkSource::HttpTrading
                 | NetworkSource::HttpMarketData
                 | NetworkSource::TradingViewHttp
+                | NetworkSource::FinnhubHttp
                 | NetworkSource::FeedHttp,
                 _,
                 "retry",
@@ -347,6 +351,7 @@ impl NetworkMonitor {
                 NetworkSource::HttpTrading
                 | NetworkSource::HttpMarketData
                 | NetworkSource::TradingViewHttp
+                | NetworkSource::FinnhubHttp
                 | NetworkSource::FeedHttp,
                 _,
                 "response",

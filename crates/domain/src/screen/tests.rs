@@ -242,6 +242,58 @@ fn provider_capabilities_match_the_engines() {
 }
 
 #[test]
+fn fundamentals_source_round_trips_and_parses_aliases() {
+    for source in FundamentalsSource::ALL {
+        assert_eq!(FundamentalsSource::parse(source.as_str()), Some(source));
+    }
+    assert_eq!(
+        FundamentalsSource::parse(" Fh "),
+        Some(FundamentalsSource::Finnhub)
+    );
+    assert_eq!(
+        FundamentalsSource::parse("TV"),
+        Some(FundamentalsSource::TradingView)
+    );
+    assert_eq!(
+        FundamentalsSource::parse("off"),
+        Some(FundamentalsSource::None)
+    );
+    assert_eq!(FundamentalsSource::parse("bogus"), None);
+    assert!(FundamentalsSource::Finnhub.requires_key());
+    assert!(!FundamentalsSource::TradingView.requires_key());
+    assert!(!FundamentalsSource::None.is_enabled());
+}
+
+#[test]
+fn uses_fundamentals_tracks_filters_and_sort() {
+    let plain = ScreenQuery {
+        filters: vec![filter(
+            ScreenField::Price,
+            FilterOp::Greater,
+            ScreenValue::number(5.0),
+        )],
+        sort: ScreenSort {
+            field: ScreenField::Volume,
+            descending: true,
+        },
+        ..ScreenQuery::default()
+    };
+    assert!(!plain.uses_fundamentals());
+
+    let mut by_cap = plain.clone();
+    by_cap.filters.push(filter(
+        ScreenField::MarketCap,
+        FilterOp::Greater,
+        ScreenValue::number(1e9),
+    ));
+    assert!(by_cap.uses_fundamentals());
+
+    let mut by_pe = plain;
+    by_pe.sort.field = ScreenField::Pe;
+    assert!(by_pe.uses_fundamentals());
+}
+
+#[test]
 fn rejects_zero_limit() {
     let query = ScreenQuery {
         limit: 0,

@@ -107,37 +107,7 @@ impl MarketDataSource {
     }
 }
 
-/// Optional secondary source for fundamentals on local screener scans.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum FundamentalsSource {
-    /// No fundamentals: local rows keep bar-derived values only.
-    #[default]
-    None,
-    /// Fill name, market cap, P/E, dividend yield, and sector from the public
-    /// TradingView scanner. Unofficial and possibly delayed.
-    TradingView,
-}
-
-impl FundamentalsSource {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::None => "none",
-            Self::TradingView => "tradingview",
-        }
-    }
-
-    pub fn parse(value: &str) -> Option<Self> {
-        match value.trim().to_ascii_lowercase().as_str() {
-            "" | "none" | "off" => Some(Self::None),
-            "tradingview" | "tv" | "on" => Some(Self::TradingView),
-            _ => None,
-        }
-    }
-
-    pub const fn is_enabled(self) -> bool {
-        matches!(self, Self::TradingView)
-    }
-}
+pub use alpa_domain::FundamentalsSource;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct EquityViewPrefs {

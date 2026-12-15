@@ -468,7 +468,8 @@ pub(crate) fn open(
             }
             set_header(provider);
             let local = provider == ScreenProvider::Local;
-            let local_fundamentals = state.borrow().local_fundamentals.is_enabled();
+            let fundamentals_source = state.borrow().local_fundamentals;
+            let local_fundamentals = fundamentals_source.is_enabled();
             let fundamentals = !local || local_fundamentals;
             trend_dd.set_sensitive(local);
             if !local {
@@ -502,9 +503,10 @@ pub(crate) fn open(
                     sort_dd.set_selected(index as u32);
                 }
             }
-            provider_note.set_text(match (local, local_fundamentals) {
-                (true, true) => screener_view::LOCAL_FUNDAMENTALS_NOTE,
-                (true, false) => screener_view::LOCAL_NOTE,
+            provider_note.set_text(match (local, fundamentals_source) {
+                (true, alpa_domain::FundamentalsSource::Finnhub) => screener_view::FINNHUB_NOTE,
+                (true, source) if source.is_enabled() => screener_view::LOCAL_FUNDAMENTALS_NOTE,
+                (true, _) => screener_view::LOCAL_NOTE,
                 (false, _) => screener_view::TRADINGVIEW_NOTE,
             });
         }

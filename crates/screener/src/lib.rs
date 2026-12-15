@@ -14,7 +14,9 @@ pub use evaluate::{
     merge_fundamentals, metrics, WindowReturns, MAX_LOCAL_UNIVERSE,
 };
 
-use alpa_client::{AlpacaClient, AssetCache, BarKey, BarsCache, BarsQuery, MostActiveBy};
+use alpa_client::{
+    AlpacaClient, AssetCache, BarKey, BarsCache, BarsQuery, MostActive, MostActiveBy,
+};
 use alpa_domain::{Bar, Feed, FundamentalsMap, ScreenProvider, ScreenQuery, Symbol, Timeframe};
 use chrono::{DateTime, Utc};
 use std::{collections::HashMap, time::Duration};
@@ -47,27 +49,22 @@ pub struct LocalScan {
     pub notice: Option<String>,
 }
 
-/// Scan the caller's symbols plus Alpaca's movers and most-active stocks.
-///
-/// `fundamentals` is optional: an empty map means no fundamentals source,
-/// which keeps the scan identical to a scan without one. When a map is
-/// supplied it only fills name, market cap, P/E, dividend yield, and sector.
-///
-/// `cache` is also optional. When supplied, fresh daily series are reused and
-/// only the misses go to the network, so repeated scans cost far fewer
-/// requests. Fetched series are written back, making the next scan cheaper.
-pub async fn scan(
-    client: &AlpacaClient,
-    query: &ScreenQuery,
-    base_symbols: &[String],
-    feed: Feed,
-    fundamentals: &FundamentalsMap,
-    cache: Option<&BarsCache>,
-) -> Result<LocalScan, LocalError> {
-    query
-        .validate_for_with(ScreenProvider::Local, !fundamentals.is_empty())
-        .map_err(LocalError::Config)?;
+/// The symbols and most-active metadata a scan runs over.
+#[derive(Clone, Debug, Default)]
+pub struct LocalUniverse {
+    pub symbols: Vec<String>,
+    pub most_active: Vec<MostActive>,
+    pub notice: Option<String>,
+}
 
+/// Fetch Alpaca's movers and most-active lists and build the scan universe.
+///
+/// Fundamentals providers need this before scanning so they can fill every
+/// row a fundamental filter might keep, not just the caller's symbols.
+pub async fn build_local_universe(
+    client: &AlpacaClient,
+    base_symbols: &[String],
+) -> Result<LocalUniverse, LocalError> {
     let (most_active, movers) = tokio::join!(
         client.most_actives(MostActiveBy::Volume, MOST_ACTIVE_TOP),
         client.movers(MOVER_TOP),
@@ -94,13 +91,81 @@ pub async fn scan(
     };
 
     let base = clean_symbols(base_symbols, MAX_LOCAL_UNIVERSE);
-    let universe = build_universe(&base, &movers, &most_active, MAX_LOCAL_UNIVERSE);
-    if universe.is_empty() {
+    let symbols = build_universe(&base, &movers, &most_active, MAX_LOCAL_UNIVERSE);
+    if symbols.is_empty() {
         return Err(LocalError::Config(
             "no symbols to scan; add a watchlist or pass --symbols".to_string(),
         ));
     }
+    Ok(LocalUniverse {
+        symbols,
+        most_active,
+        notice,
+    })
+}
 
+/// Scan the caller's symbols plus Alpaca's movers and most-active stocks.
+///
+/// `fundamentals` is optional: an empty map means no fundamentals source,
+/// which keeps the scan identical to a scan without one. When a map is
+/// supplied it only fills name, market cap, P/E, dividend yield, and sector.
+///
+/// `cache` is also optional. When supplied, fresh daily series are reused and
+/// only the misses go to the network, so repeated scans cost far fewer
+/// requests. Fetched series are written back, making the next scan cheaper.
+pub async fn scan(
+    client: &AlpacaClient,
+    query: &ScreenQuery,
+    base_symbols: &[String],
+    feed: Feed,
+    fundamentals: &FundamentalsMap,
+    cache: Option<&BarsCache>,
+) -> Result<LocalScan, LocalError> {
+    let universe = build_local_universe(client, base_symbols).await?;
+    scan_universe(
+        client,
+        query,
+        &universe,
+        feed,
+        fundamentals,
+        !fundamentals.is_empty(),
+        cache,
+    )
+    .await
+}
+
+/// Fill fundamental fields on rows a scan already returned.
+///
+/// This supports the page-first path: the scan runs without fundamentals so
+/// the caller can fetch only the symbols that will be displayed. Bar-derived
+/// fields are never replaced, matching the pre-scan merge.
+pub fn merge_scan_fundamentals(
+    result: &mut alpa_domain::ScreenResult,
+    fundamentals: &FundamentalsMap,
+) {
+    for row in &mut result.rows {
+        merge_fundamentals(row, fundamentals.get(&row.symbol));
+    }
+}
+
+/// Scan a universe that was already built, optionally enriched with
+/// fundamentals for its symbols.
+pub async fn scan_universe(
+    client: &AlpacaClient,
+    query: &ScreenQuery,
+    universe: &LocalUniverse,
+    feed: Feed,
+    fundamentals: &FundamentalsMap,
+    fundamentals_available: bool,
+    cache: Option<&BarsCache>,
+) -> Result<LocalScan, LocalError> {
+    query
+        .validate_for_with(ScreenProvider::Local, fundamentals_available)
+        .map_err(LocalError::Config)?;
+
+    let most_active = &universe.most_active;
+    let notice = universe.notice.clone();
+    let universe = &universe.symbols;
     let mut fetch_symbols = universe.clone();
     if !fetch_symbols
         .iter()
@@ -160,7 +225,7 @@ pub async fn scan(
         .collect::<HashMap<_, _>>();
 
     let mut rows = Vec::new();
-    for symbol in &universe {
+    for symbol in universe {
         let Some(bars) = series.get(symbol.as_str()) else {
             continue;
         };

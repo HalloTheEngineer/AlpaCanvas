@@ -49,6 +49,87 @@ impl ScreenProvider {
     }
 }
 
+/// Optional secondary source for fundamentals on local screener scans.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FundamentalsSource {
+    /// No fundamentals: local rows keep bar-derived values only.
+    #[default]
+    None,
+    /// Fill fields from the public TradingView scanner. Unofficial.
+    TradingView,
+    /// Fill fields from Finnhub's free API with a user-supplied key.
+    Finnhub,
+}
+
+impl FundamentalsSource {
+    pub const ALL: [Self; 3] = [Self::None, Self::TradingView, Self::Finnhub];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::TradingView => "tradingview",
+            Self::Finnhub => "finnhub",
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::None => "Off",
+            Self::TradingView => "TradingView (unofficial)",
+            Self::Finnhub => "Finnhub (free API key)",
+        }
+    }
+
+    pub const fn requires_key(self) -> bool {
+        matches!(self, Self::Finnhub)
+    }
+
+    pub const fn is_enabled(self) -> bool {
+        !matches!(self, Self::None)
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value
+            .trim()
+            .to_ascii_lowercase()
+            .replace(['-', '_'], "")
+            .as_str()
+        {
+            "" | "none" | "off" => Some(Self::None),
+            "tradingview" | "tv" | "on" => Some(Self::TradingView),
+            "finnhub" | "fh" => Some(Self::Finnhub),
+            _ => None,
+        }
+    }
+}
+
+/// Sector names used by the screener filter and by provider normalization.
+/// The first entry is the "no filter" sentinel and is never a real sector.
+pub const SECTORS: [&str; 21] = [
+    "Any sector",
+    "Commercial Services",
+    "Communications",
+    "Consumer Durables",
+    "Consumer Non-Durables",
+    "Consumer Services",
+    "Distribution Services",
+    "Electronic Technology",
+    "Energy Minerals",
+    "Finance",
+    "Health Services",
+    "Health Technology",
+    "Industrial Services",
+    "Miscellaneous",
+    "Non-Energy Minerals",
+    "Process Industries",
+    "Producer Manufacturing",
+    "Retail Trade",
+    "Technology Services",
+    "Transportation",
+    "Utilities",
+];
+
 mod field;
 
 use field::is_local_fundamental;
@@ -272,6 +353,16 @@ impl ScreenQuery {
             }
         }
         Ok(())
+    }
+
+    /// Whether the query filters or sorts by a field that needs
+    /// fundamentals. Callers can use this to fetch only the rows they will
+    /// display when no fundamental field is involved.
+    pub fn uses_fundamentals(&self) -> bool {
+        self.filters
+            .iter()
+            .any(|filter| is_local_fundamental(filter.field))
+            || is_local_fundamental(self.sort.field)
     }
 
     pub fn validate(&self) -> Result<(), String> {

@@ -29,9 +29,20 @@ are blank unless you opt in to a fundamentals source. The setting lives in
 behaviour: identical rows, identical columns, and fundamentals filters stay
 disabled.
 
-Turn it on to **TradingView (unofficial)** and a local scan first queries
-TradingView's public scanner for just the symbols it is about to scan, then
-fills the row:
+![Settings with Finnhub selected and its API key row](screener-fundamentals.png)
+
+Two sources fill the row:
+
+- **TradingView (unofficial)** queries TradingView's public scanner. It needs
+  no key, is unofficial, and may be delayed.
+- **Finnhub (free API key)** queries Finnhub's official API with a key you
+  create at [finnhub.io](https://finnhub.io). Save it in
+  **Settings → Screener fundamentals → Finnhub API key**, or set
+  `FINNHUB_API_KEY`; the environment wins. The key is stored in the configured
+  secret backend, arrives only in a request header, and never appears in a URL,
+  log line, or error message.
+
+Both sources fill:
 
 - name, when Alpaca's asset list has none,
 - market cap,
@@ -41,17 +52,33 @@ fills the row:
 
 Bar-derived values stay authoritative. The merge never overwrites a price,
 volume, change, RSI, SMA, MACD, 52-week level, or trailing return with a
-TradingView value. At most 150 symbols are looked up, in chunks of 100, so the
-join is one or two extra requests.
+provider value.
+
+### Page-first fetch
+
+A scan with no fundamental filter or sort runs the Alpaca bar scan first and
+then fetches fundamentals only for the rows it will display. A fundamental
+filter or sort has to decide which rows survive, so that path fetches the whole
+universe before scanning. Either way at most 150 symbols are looked up.
+
+Finnhub allows 60 calls a minute and has no batch endpoint, so a symbol costs
+two calls (profile and metrics) on a cold cache. Page-first keeps a 100-row
+page to about 200 calls, roughly three to four minutes; the TradingView join is
+one or two requests. Finnhub results are cached on disk: profiles for 30 days
+and metrics for 24 hours, shared with the stock overview. Repeat scans and
+filter tweaks reuse the cache and cost no calls. A keyed source is never
+bundled: users bring their own key.
 
 With the source on, Local enables the market cap, P/E, dividend yield, and
 sector filters and sorts. If the fundamentals request fails, the scan still
 returns every bar-derived row with blank fundamentals and reports
-`fundamentals unavailable` in the status line. It never fails the scan.
-TradingView data is unofficial and may be delayed.
+`fundamentals unavailable` in the status line. It never fails the scan. An
+invalid or rejected Finnhub key fails the batch immediately with a clear
+message instead of retrying 150 symbols.
 
-The CLI flag is `--fundamentals tradingview` (default `none`) and only
-affects local scans.
+The CLI flag is `--fundamentals none|tradingview|finnhub` (default `none`) and
+only affects local scans. `alpa screen` reads `FINNHUB_API_KEY` first, then the
+key saved from Settings.
 
 ## Open the screener
 
@@ -197,6 +224,8 @@ the cache (Settings → **CACHE**, or `alpa cache clear`) is always safe.
 - Columns and filter support are TradingView's. They can change without notice,
   and quotes may be delayed.
 - Scans appear as **TradingView HTTP** in the developer network panel.
+  Finnhub fundamentals appear as **Finnhub HTTP**, with the key kept out of
+  the URL.
 
 ## Limits shared by both providers
 
@@ -229,11 +258,13 @@ alpa screen --provider local --feed sip --limit 20 --json
 # Opt in to fundamentals for a local scan
 alpa screen --provider local --fundamentals tradingview --max-pe 25
 alpa screen --provider local --fundamentals tradingview --sector Finance --sort market_cap
+FINNHUB_API_KEY=... alpa screen --provider local --fundamentals finnhub --sort market_cap
 ```
 
 Flags: `--provider tradingview|local`, `--symbols` (comma-separated extras),
-`--feed` (local market-data feed, default `iex`), `--fundamentals none|tradingview`
-(local only, default `none`), `--min-cap`, `--max-cap`,
+`--feed` (local market-data feed, default `iex`),
+`--fundamentals none|tradingview|finnhub` (local only, default `none`),
+`--min-cap`, `--max-cap`,
 `--min-price`, `--max-price`, `--min-volume`, `--min-change`, `--max-change`,
 `--max-pe`, `--min-yield`, `--min-rsi`, `--max-rsi`, `--sector`, `--sort`,
 `--order`, `--limit`, `--offset`, and repeatable `--filter field:op:value`.
@@ -242,7 +273,7 @@ Operations are `gt`, `lt`, `between`, and `eq`. `--sort` defaults to
 
 ## Follow-ups
 
-- Replace the unofficial fundamentals join with a keyed, licensed source if
-  one becomes available.
+- Expand the keyed fundamentals source if Finnhub's paid plans add batch or
+  ETF coverage that fits the read-only design.
 - Consider longer trailing windows, such as 6M and 1Y, and benchmark-relative
   returns.

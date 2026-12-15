@@ -1,0 +1,265 @@
+//! Minimal Finnhub REST client with header auth and a request limiter.
+
+use crate::{
+    error::{Error, Result},
+    snapshot::Profile,
+};
+use serde_json::Value;
+use std::{collections::BTreeMap, time::Duration};
+use tokio::{
+    sync::Mutex,
+    time::{sleep, Instant},
+};
+
+pub const DEFAULT_INTERVAL: Duration = Duration::from_millis(1000);
+const TIMEOUT: Duration = Duration::from_secs(20);
+const MAX_BYTES: usize = 2 * 1024 * 1024;
+const RETRIES: usize = 1;
+const BODY_PREVIEW: usize = 200;
+
+/// A Finnhub client. The key travels in the `X-Finnhub-Token` header and
+/// never appears in a URL, an error, or a log line.
+pub struct Client {
+    http: reqwest::Client,
+    key: String,
+    base: String,
+    interval: Duration,
+    retry_delay: Duration,
+    next: Mutex<Instant>,
+}
+
+impl Client {
+    pub fn new(key: impl Into<String>) -> Result<Self> {
+        Self::with_base(key, "https://finnhub.io/api/v1")
+    }
+
+    pub fn with_base(key: impl Into<String>, base: &str) -> Result<Self> {
+        let http = reqwest::Client::builder()
+            .user_agent(concat!("AlpaCanvas/", env!("CARGO_PKG_VERSION")))
+            .timeout(TIMEOUT)
+            .build()
+            .map_err(|error| Error::Http(error.to_string()))?;
+        Ok(Self {
+            http,
+            key: key.into(),
+            base: base.trim_end_matches('/').to_string(),
+            interval: DEFAULT_INTERVAL,
+            retry_delay: Duration::from_secs(2),
+            next: Mutex::new(Instant::now()),
+        })
+    }
+
+    /// Spacing between requests. Tests set this to zero.
+    pub fn with_interval(mut self, interval: Duration) -> Self {
+        self.interval = interval;
+        self
+    }
+
+    /// Delay before retrying a 429 or 5xx response.
+    pub fn with_retry_delay(mut self, delay: Duration) -> Self {
+        self.retry_delay = delay;
+        self
+    }
+
+    pub async fn profile(&self, symbol: &str) -> Result<Profile> {
+        let value = self
+            .get_json("stock/profile2", &[("symbol", symbol)])
+            .await?;
+        Ok(Profile::from_value(&value))
+    }
+
+    pub async fn metrics(&self, symbol: &str) -> Result<BTreeMap<String, Value>> {
+        let value = self
+            .get_json("stock/metric", &[("symbol", symbol), ("metric", "all")])
+            .await?;
+        Ok(value
+            .get("metric")
+            .and_then(Value::as_object)
+            .map(|object| {
+                object
+                    .iter()
+                    .map(|(key, value)| (key.clone(), value.clone()))
+                    .collect()
+            })
+            .unwrap_or_default())
+    }
+
+    async fn get_json(&self, path: &str, params: &[(&str, &str)]) -> Result<Value> {
+        let mut url = reqwest::Url::parse(&format!("{}/{}", self.base, path))
+            .map_err(|error| Error::Protocol(error.to_string()))?;
+        url.query_pairs_mut().extend_pairs(params);
+
+        let mut last_status = 0;
+        for attempt in 0..=RETRIES {
+            self.wait().await;
+            let response = self
+                .http
+                .get(url.clone())
+                .header("X-Finnhub-Token", &self.key)
+                .send()
+                .await
+                .map_err(|error| Error::Http(self.scrub(&error.to_string())))?;
+            let status = response.status();
+            last_status = status.as_u16();
+            if status.is_success() {
+                if response.content_length().unwrap_or(0) as usize > MAX_BYTES {
+                    return Err(Error::Protocol("response is too large".to_string()));
+                }
+                let bytes = response
+                    .bytes()
+                    .await
+                    .map_err(|error| Error::Http(self.scrub(&error.to_string())))?;
+                if bytes.len() > MAX_BYTES {
+                    return Err(Error::Protocol("response is too large".to_string()));
+                }
+                return serde_json::from_slice(&bytes).map_err(Error::from);
+            }
+
+            let body = response.text().await.unwrap_or_default();
+            let preview = self.scrub(&truncate(&body));
+            if matches!(status.as_u16(), 401 | 403) {
+                return Err(Error::Auth);
+            }
+            if status.as_u16() == 429 {
+                if attempt < RETRIES {
+                    sleep(self.retry_delay).await;
+                    continue;
+                }
+                return Err(Error::RateLimit);
+            }
+            if status.is_server_error() && attempt < RETRIES {
+                sleep(self.retry_delay).await;
+                continue;
+            }
+            return Err(Error::Http(format!("HTTP {last_status}: {preview}")));
+        }
+        Err(Error::Http(format!("HTTP {last_status}")))
+    }
+
+    async fn wait(&self) {
+        if self.interval.is_zero() {
+            return;
+        }
+        let mut next = self.next.lock().await;
+        let now = Instant::now();
+        if *next > now {
+            sleep(*next - now).await;
+        }
+        *next = Instant::now() + self.interval;
+    }
+
+    fn scrub(&self, text: &str) -> String {
+        if self.key.is_empty() {
+            return text.to_string();
+        }
+        text.replace(&self.key, "[redacted]")
+    }
+}
+
+fn truncate(body: &str) -> String {
+    body.chars().take(BODY_PREVIEW).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::{Arc, Mutex as StdMutex};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    async fn serve(responses: Vec<(u16, &'static str)>) -> (String, Arc<StdMutex<Vec<String>>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let requests = Arc::new(StdMutex::new(Vec::new()));
+        let seen = requests.clone();
+        tokio::spawn(async move {
+            for (status, body) in responses {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut buffer = vec![0u8; 16_384];
+                let read = socket.read(&mut buffer).await.unwrap();
+                seen.lock()
+                    .unwrap()
+                    .push(String::from_utf8_lossy(&buffer[..read]).to_string());
+                let reason = match status {
+                    200 => "OK",
+                    401 => "Unauthorized",
+                    429 => "Too Many Requests",
+                    500 => "Internal Server Error",
+                    _ => "Error",
+                };
+                let response = format!(
+                    "HTTP/1.1 {status} {reason}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                socket.write_all(response.as_bytes()).await.unwrap();
+                socket.flush().await.ok();
+            }
+        });
+        (format!("http://{address}/api/v1"), requests)
+    }
+
+    fn client(base: &str) -> Client {
+        Client::with_base("test-key", base)
+            .unwrap()
+            .with_interval(Duration::ZERO)
+            .with_retry_delay(Duration::ZERO)
+    }
+
+    #[tokio::test]
+    async fn profile_uses_header_auth_and_parses_millions() {
+        let body = r#"{"name":"Apple Inc.","ticker":"AAPL","finnhubIndustry":"Technology","marketCapitalization":4834420.76,"shareOutstanding":14594.18,"floatingShare":14352.36,"exchange":"NASDAQ"}"#;
+        let (base, requests) = serve(vec![(200, body)]).await;
+        let profile = client(&base).profile("AAPL").await.unwrap();
+        assert_eq!(profile.name.as_deref(), Some("Apple Inc."));
+        assert_eq!(profile.market_cap, Some(4_834_420.76e6));
+        assert_eq!(profile.shares_outstanding, Some(14_594.18e6));
+        let request = requests.lock().unwrap()[0].to_ascii_lowercase();
+        assert!(
+            request.contains("get /api/v1/stock/profile2?symbol=aapl"),
+            "{request}"
+        );
+        assert!(request.contains("x-finnhub-token: test-key"), "{request}");
+        assert!(!request.contains("token=test-key"), "{request}");
+    }
+
+    #[tokio::test]
+    async fn metrics_returns_the_metric_map() {
+        let body =
+            r#"{"metric":{"peTTM":36.6,"dividendYieldIndicatedAnnual":0.5,"peTTM_null":null}}"#;
+        let (base, _) = serve(vec![(200, body)]).await;
+        let metrics = client(&base).metrics("AAPL").await.unwrap();
+        assert_eq!(metrics.get("peTTM").and_then(Value::as_f64), Some(36.6));
+        assert_eq!(metrics.len(), 3);
+    }
+
+    #[tokio::test]
+    async fn auth_errors_are_typed() {
+        let (base, _) = serve(vec![(401, r#"{"error":"invalid token"}"#)]).await;
+        let error = client(&base).profile("AAPL").await.unwrap_err();
+        assert!(matches!(error, Error::Auth));
+    }
+
+    #[tokio::test]
+    async fn rate_limits_retry_then_fail() {
+        let (base, requests) =
+            serve(vec![(429, "slow down"), (200, r#"{"name":"Apple Inc."}"#)]).await;
+        let profile = client(&base).profile("AAPL").await.unwrap();
+        assert_eq!(profile.name.as_deref(), Some("Apple Inc."));
+        assert_eq!(requests.lock().unwrap().len(), 2);
+
+        let (base, requests) = serve(vec![(429, "slow down"), (429, "slow down")]).await;
+        let error = client(&base).profile("AAPL").await.unwrap_err();
+        assert!(matches!(error, Error::RateLimit));
+        assert_eq!(requests.lock().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn bad_json_is_reported_without_the_key() {
+        let (base, _) = serve(vec![(200, "<html>not json</html>")]).await;
+        let error = client(&base).profile("AAPL").await.unwrap_err();
+        let text = error.to_string();
+        assert!(text.contains("invalid response"), "{text}");
+        assert!(!text.contains("test-key"), "{text}");
+    }
+}

@@ -1,5 +1,6 @@
 use super::*;
 use alpa_client::BarsCache;
+use alpa_domain::{Fundamentals, ScreenRow};
 use chrono::TimeDelta;
 use rust_decimal::Decimal;
 
@@ -113,4 +114,59 @@ fn fetched_series_are_written_back_with_a_timestamp() {
 
     // Without a cache the call is a harmless no-op.
     store_bars(None, &query, &batch);
+}
+
+#[test]
+fn page_first_merge_fills_only_missing_fundamentals() {
+    let mut result = alpa_domain::ScreenResult {
+        total: 2,
+        rows: vec![
+            ScreenRow {
+                symbol: "AAA".to_string(),
+                name: String::new(),
+                market_cap: None,
+                price: Some(10.0),
+                ..ScreenRow::default()
+            },
+            ScreenRow {
+                symbol: "BBB".to_string(),
+                name: "Local Name".to_string(),
+                market_cap: Some(1.0),
+                sector: "Finance".to_string(),
+                ..ScreenRow::default()
+            },
+        ],
+        ..alpa_domain::ScreenResult::default()
+    };
+    let map = FundamentalsMap::from([
+        (
+            "AAA".to_string(),
+            Fundamentals {
+                name: Some("Alpha Corp".to_string()),
+                market_cap: Some(2.0e9),
+                pe: Some(20.0),
+                dividend_yield: Some(1.5),
+                sector: Some("Finance".to_string()),
+            },
+        ),
+        (
+            "BBB".to_string(),
+            Fundamentals {
+                name: Some("Beta Corp".to_string()),
+                market_cap: Some(9.0e9),
+                pe: Some(30.0),
+                dividend_yield: Some(2.5),
+                sector: Some("Utilities".to_string()),
+            },
+        ),
+    ]);
+    merge_scan_fundamentals(&mut result, &map);
+    assert_eq!(result.rows[0].name, "Alpha Corp");
+    assert_eq!(result.rows[0].market_cap, Some(2.0e9));
+    assert_eq!(result.rows[0].pe, Some(20.0));
+    assert_eq!(result.rows[0].price, Some(10.0), "bar fields stay");
+    assert_eq!(result.rows[1].name, "Local Name", "existing values win");
+    assert_eq!(result.rows[1].market_cap, Some(1.0));
+    assert_eq!(result.rows[1].pe, Some(30.0), "missing values are filled");
+    assert_eq!(result.rows[1].sector, "Finance");
 }

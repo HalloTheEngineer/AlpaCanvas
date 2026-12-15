@@ -94,8 +94,8 @@ use alpa_domain::{
 use chrono::{Datelike, NaiveDate};
 use gtk4::prelude::*;
 use gtk4::{
-    glib, pango, Application, ApplicationWindow, Button, DrawingArea, DropDown, Image, Label,
-    ListBox, ListBoxRow, Orientation, Paned, Stack, ToggleButton, WindowHandle,
+    glib, pango, Application, ApplicationWindow, Button, DrawingArea, DropDown, Entry, Image,
+    Label, ListBox, ListBoxRow, Orientation, Paned, Stack, ToggleButton, WindowHandle,
 };
 use rust_decimal::Decimal;
 use std::cell::{Cell as StdCell, RefCell};

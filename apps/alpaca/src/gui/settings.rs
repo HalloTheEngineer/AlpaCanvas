@@ -9,7 +9,7 @@ pub(crate) fn open_settings(
     state: &Rc<RefCell<AppState>>,
     options: &ResolveOptions,
 ) {
-    let frame = chrome::dialog(parent, "Settings", 480, 760, true, true, false);
+    let frame = chrome::dialog(parent, "Settings", 560, 840, true, true, false);
     // The keybind editor consumes Escape to cancel a capture first.
     frame.set_escape_closes(false);
     let dialog = frame.window.clone();
@@ -81,21 +81,28 @@ pub(crate) fn open_settings(
         &source_dd,
     ));
 
-    let fundamentals_dd = DropDown::from_strings(&["Off", "TradingView (unofficial)"]);
+    let fundamentals_labels = ui_state::FundamentalsSource::ALL.map(|source| source.label());
+    let fundamentals_dd = DropDown::from_strings(&fundamentals_labels);
     fundamentals_dd.set_valign(gtk4::Align::Center);
-    fundamentals_dd.set_selected(if state.borrow().local_fundamentals.is_enabled() {
-        1
-    } else {
-        0
-    });
+    fundamentals_dd.set_selected(
+        ui_state::FundamentalsSource::ALL
+            .iter()
+            .position(|source| *source == state.borrow().local_fundamentals)
+            .unwrap_or(0) as u32,
+    );
+    let key_status = Label::new(Some(&crate::fundamentals::status(options)));
+    key_status.add_css_class("settings-row-detail");
+    key_status.set_xalign(1.0);
     {
         let st = state.clone();
         let options = options.clone();
+        let key_status = key_status.clone();
         fundamentals_dd.connect_selected_notify(move |dropdown| {
-            let next = if dropdown.selected() == 1 {
-                ui_state::FundamentalsSource::TradingView
-            } else {
-                ui_state::FundamentalsSource::None
+            let Some(next) = ui_state::FundamentalsSource::ALL
+                .get(dropdown.selected() as usize)
+                .copied()
+            else {
+                return;
             };
             let mut state = st.borrow_mut();
             if state.local_fundamentals == next {
@@ -104,12 +111,61 @@ pub(crate) fn open_settings(
             state.local_fundamentals = next;
             drop(state);
             persist(&options, &st);
+            key_status.set_text(&crate::fundamentals::status(&options));
         });
     }
     body.append(&settings_row(
         "Screener fundamentals",
-        "Local screens derive price, volume, and indicators from Alpaca bars. Turning this on fills name, market cap, P/E, dividend yield, and sector from TradingView's public scanner, which is unofficial and may be delayed.",
+        "Local screens derive price, volume, and indicators from Alpaca bars. Turning this on fills name, market cap, P/E, dividend yield, and sector. TradingView's public scanner is unofficial and delayed; Finnhub's free API needs your own key.",
         &fundamentals_dd,
+    ));
+
+    let key_entry = Entry::new();
+    key_entry.set_placeholder_text(Some("Finnhub API key"));
+    key_entry.set_input_purpose(gtk4::InputPurpose::Password);
+    key_entry.set_visibility(false);
+    key_entry.set_width_chars(14);
+    let save_key = Button::with_label("Save");
+    let clear_key = Button::with_label("Clear");
+    let key_controls = gtk4::Box::new(Orientation::Horizontal, 6);
+    key_controls.append(&key_entry);
+    key_controls.append(&save_key);
+    key_controls.append(&clear_key);
+    key_status.set_xalign(1.0);
+    let key_row = gtk4::Box::new(Orientation::Vertical, 4);
+    key_row.set_valign(gtk4::Align::Center);
+    key_row.append(&key_controls);
+    key_row.append(&key_status);
+    {
+        let options = options.clone();
+        let entry = key_entry.clone();
+        let label = key_status.clone();
+        save_key.connect_clicked(move |_| {
+            match crate::fundamentals::save_key(&options, &entry.text()) {
+                Ok(()) => {
+                    entry.set_text("");
+                    label.set_text(&crate::fundamentals::status(&options));
+                }
+                Err(error) => label.set_text(&format!("Save failed: {error}")),
+            }
+        });
+    }
+    {
+        let options = options.clone();
+        let entry = key_entry.clone();
+        let label = key_status.clone();
+        clear_key.connect_clicked(move |_| match crate::fundamentals::clear_key(&options) {
+            Ok(()) => {
+                entry.set_text("");
+                label.set_text(&crate::fundamentals::status(&options));
+            }
+            Err(error) => label.set_text(&format!("Clear failed: {error}")),
+        });
+    }
+    body.append(&settings_row(
+        "Finnhub API key",
+        "Stored in the configured secret backend; FINNHUB_API_KEY overrides it. The free plan allows 60 calls a minute, so the first scan of a page is slower and then cached.",
+        &key_row,
     ));
 
     let tv_account = state

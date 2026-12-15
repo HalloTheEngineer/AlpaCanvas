@@ -29,6 +29,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.54.0" date="2026-12-15">
+      <description>
+        <p>Local screens can fill fundamentals from Finnhub's official API with your own free key, fetched page-first and cached on disk.</p>
+      </description>
+    </release>
     <release version="0.53.0" date="2026-12-15">
       <description>
         <p>Chart settings add hollow or OHLC bars, wick width, dashed or dotted grids, an optional volume strip, and configurable extended-hours dimming.</p>

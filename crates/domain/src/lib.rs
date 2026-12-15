@@ -25,7 +25,7 @@ pub use portfolio::{
 };
 pub use screen::{
     build_query, format_amount, format_number, format_percent, format_price, parse_amount,
-    FilterOp, SavedScreen, ScreenField, ScreenFilter, ScreenInput, ScreenProvider, ScreenQuery,
-    ScreenResult, ScreenRow, ScreenSort, ScreenValue, MAX_SAVED_SCREENS, MAX_SCREEN_FILTERS,
-    MAX_SCREEN_LIMIT, MAX_SCREEN_OFFSET,
+    FilterOp, FundamentalsSource, SavedScreen, ScreenField, ScreenFilter, ScreenInput,
+    ScreenProvider, ScreenQuery, ScreenResult, ScreenRow, ScreenSort, ScreenValue,
+    MAX_SAVED_SCREENS, MAX_SCREEN_FILTERS, MAX_SCREEN_LIMIT, MAX_SCREEN_OFFSET, SECTORS,
 };
