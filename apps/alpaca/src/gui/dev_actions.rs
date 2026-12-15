@@ -395,7 +395,7 @@ fn apply_theme(options: &ResolveOptions, state: &Rc<RefCell<AppState>>, id: &str
     }
     let selected = theme::load(options, id);
     let scale = state.borrow().text_scale;
-    theme::install(&selected, scale);
+    theme::install(&selected, scale, state.borrow().look);
     state.borrow_mut().theme = id.to_string();
     persist(options, state);
     theme::queue_redraw();

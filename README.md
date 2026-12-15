@@ -3,7 +3,7 @@
 A native Alpaca trading dashboard built as a headless core plus thin shells.
 Linux-first, Rust, GTK4, no webview.
 
-**Status: v0.55.1.** Read-only by construction — there is no order-submission code
+**Status: v0.56.0.** Read-only by construction — there is no order-submission code
 in this workspace. Authentication (API keys or paper OAuth), REST reads,
 websocket smoke tests, a native candlestick chart with indicators and sandboxed
 Pine-like scripts, desktop sign-in, and an end-to-end access check are
@@ -49,8 +49,8 @@ Prebuilt Linux tarballs are published on
 
 ```bash
 # download both files from the release first
-sha256sum -c alpacanvas-0.55.1-x86_64-linux.tar.gz.sha256
-tar -xzf alpacanvas-0.55.1-x86_64-linux.tar.gz
+sha256sum -c alpacanvas-0.56.0-x86_64-linux.tar.gz.sha256
+tar -xzf alpacanvas-0.56.0-x86_64-linux.tar.gz
 cd alpacanvas
 ./install.sh
 alpa
@@ -132,6 +132,9 @@ On a headless machine, bare `alpa` prints the command list instead.
 - Set `ALPA_NATIVE_DECORATIONS=1` to use the desktop's native title bar
 - The same borderless custom chrome is used for Settings, About, price alerts,
   sign-in, prompts, and the full positions/orders window
+- Two selectable looks: **Classic** with side rails, or **TradingView-style**
+  with a compact top bar, left drawing rail, right watchlist, and bottom
+  positions/orders panel (see [`docs/looks.md`](docs/looks.md))
 - Collapsible positions/orders and watchlist panes with fixed vertical rails.
   Both start collapsed; click a rail icon to open a pane
 - Drag the pane divider to resize a side pane. The chart shrinks first and the
@@ -163,8 +166,8 @@ On a headless machine, bare `alpa` prints the command list instead.
   JSONL export (see [`docs/developer-panel.md`](docs/developer-panel.md))
 - Settings dialog for the market-data source (Alpaca or unofficial
   TradingView guest data), Alpaca feed (IEX/SIP), chart refresh, account
-  refresh, watchlist quote cadence, appearance and themes, keybinds, and
-  clearing the bar and account-equity caches
+  refresh, watchlist quote cadence, appearance, layout look, themes,
+  keybinds, and clearing the bar and account-equity caches
 - TradingView mode shows `● streaming · TradingView` and repeats in its
   tooltip that guest data is unofficial and may be delayed
 - Optional TradingView account sign-in through `alpa tv login`, with a
@@ -345,9 +348,9 @@ exercises authentication failures.
 - Watchlists, the selected symbol, timeframe, feed, chart/account/quote
   polling cadences, chart auto-scale and extended-hours preferences, chart
   view, equity range, custom dates, cashflow-adjustment toggle, equity
-  extended-hours toggle, text size, keybinds, and the selected theme are
-  stored in `~/.config/alpa/ui.toml` (non-secret, `0600`). Custom themes live
-  in `~/.config/alpa/themes/`.
+  extended-hours toggle, text size, keybinds, the selected look, and the
+  selected theme are stored in `~/.config/alpa/ui.toml` (non-secret, `0600`).
+  Custom themes live in `~/.config/alpa/themes/`.
 
 See [`docs/auth.md`](docs/auth.md) for the auth design and
 [`docs/oauth.md`](docs/oauth.md) for OAuth setup, limits, and troubleshooting.

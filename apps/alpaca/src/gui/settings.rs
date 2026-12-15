@@ -472,7 +472,7 @@ pub(crate) fn open_settings(
             }
             state.text_scale = scale;
             drop(state);
-            theme::install(&theme::active(), scale);
+            theme::install(&theme::active(), scale, st.borrow().look);
             persist(&options, &st);
         });
     }
@@ -482,8 +482,11 @@ pub(crate) fn open_settings(
         &scale_dd,
     ));
 
+    let (theme_section, refresh_theme) =
+        theme_settings::appearance(parent, &dialog, state, options);
     body.append(&chart_settings::appearance(state, options));
-    body.append(&theme_settings::appearance(parent, &dialog, state, options));
+    body.append(&look_settings::appearance(state, options, refresh_theme));
+    body.append(&theme_section);
 
     body.append(&section_label("NEWS"));
     let news_settings = Button::with_label("Feeds and notifications…");

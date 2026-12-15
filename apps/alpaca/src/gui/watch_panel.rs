@@ -10,6 +10,8 @@ pub(crate) struct WatchPanelParts {
     pub(crate) status: Label,
     pub(crate) watch_header_dot: Label,
     pub(crate) watch_header_label: Label,
+    pub(crate) watch_selector: gtk4::MenuButton,
+    pub(crate) watch_selector_body: gtk4::Box,
     pub(crate) add_ticker: Button,
     pub(crate) watch_rail_entries: gtk4::Box,
     pub(crate) selected_watch_id: Rc<StdCell<u64>>,
@@ -49,6 +51,18 @@ pub(crate) fn build_watch_panel(
     watch_header_label.set_xalign(0.0);
     watch_header_label.set_hexpand(true);
     watch_header_label.set_ellipsize(pango::EllipsizeMode::End);
+    let watch_selector = gtk4::MenuButton::new();
+    watch_selector.set_icon_name("view-list-symbolic");
+    watch_selector.add_css_class("flat");
+    watch_selector.add_css_class("tv-watch-selector");
+    watch_selector.set_tooltip_text(Some("Watchlists"));
+    watch_selector.set_visible(false);
+    let watch_selector_body = gtk4::Box::new(Orientation::Vertical, 4);
+    watch_selector_body.add_css_class("tv-account-popover");
+    let selector_popover = gtk4::Popover::new();
+    selector_popover.set_child(Some(&watch_selector_body));
+    watch_selector.set_popover(Some(&selector_popover));
+
     let add_ticker = Button::from_icon_name("list-add-symbolic");
     add_ticker.add_css_class("flat");
     add_ticker.add_css_class("watch-header-button");
@@ -61,6 +75,7 @@ pub(crate) fn build_watch_panel(
     watch_header.set_margin_end(8);
     watch_header.append(&watch_header_dot);
     watch_header.append(&watch_header_label);
+    watch_header.append(&watch_selector);
     watch_header.append(&add_ticker);
 
     let watch_rail_entries = gtk4::Box::new(Orientation::Vertical, 6);
@@ -111,6 +126,8 @@ pub(crate) fn build_watch_panel(
         status,
         watch_header_dot,
         watch_header_label,
+        watch_selector,
+        watch_selector_body,
         add_ticker,
         watch_rail_entries,
         selected_watch_id,

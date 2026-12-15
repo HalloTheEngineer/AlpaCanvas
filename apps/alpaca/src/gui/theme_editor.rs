@@ -75,7 +75,7 @@ pub(crate) fn open(
                 hex.set_text(&color.hex());
             }
             let scale = state.borrow().text_scale;
-            theme::install(&working.borrow(), scale);
+            theme::install(&working.borrow(), scale, state.borrow().look);
             theme::queue_redraw();
         })
     };
@@ -153,7 +153,7 @@ pub(crate) fn open(
                 hex.set_text(&color.hex());
             }
             let scale = state.borrow().text_scale;
-            theme::install(&working.borrow(), scale);
+            theme::install(&working.borrow(), scale, state.borrow().look);
             theme::queue_redraw();
             status.set_text("Colors reset.");
         });
@@ -169,7 +169,7 @@ pub(crate) fn open(
         let original = original.clone();
         cancel.connect_clicked(move |_| {
             let scale = state.borrow().text_scale;
-            theme::install(&original, scale);
+            theme::install(&original, scale, state.borrow().look);
             theme::queue_redraw();
             dialog.close();
         });
@@ -190,7 +190,7 @@ pub(crate) fn open(
                     let theme = working.borrow().clone();
                     let scale = state.borrow().text_scale;
                     state.borrow_mut().theme = id;
-                    theme::install(&theme, scale);
+                    theme::install(&theme, scale, state.borrow().look);
                     theme::queue_redraw();
                     persist(&options, &state);
                     on_saved();
@@ -240,7 +240,7 @@ pub(crate) fn open(
         keys.connect_key_pressed(move |_, key, _, _| {
             if key == gtk4::gdk::Key::Escape {
                 let scale = state.borrow().text_scale;
-                theme::install(&original, scale);
+                theme::install(&original, scale, state.borrow().look);
                 theme::queue_redraw();
                 dialog_for_close.close();
                 return glib::Propagation::Stop;
@@ -256,7 +256,7 @@ pub(crate) fn open(
         dialog.connect_close_request(move |_| {
             if !committed.get() {
                 let scale = state.borrow().text_scale;
-                theme::install(&original, scale);
+                theme::install(&original, scale, state.borrow().look);
                 theme::queue_redraw();
             }
             glib::Propagation::Proceed

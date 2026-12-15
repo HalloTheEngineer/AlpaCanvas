@@ -11,6 +11,7 @@ pub(crate) struct WatchCtx {
     pub(crate) rows: WatchRows,
     pub(crate) watch_body: gtk4::Box,
     pub(crate) rail_entries: gtk4::Box,
+    pub(crate) selector_mode: bool,
     pub(crate) options: ResolveOptions,
     pub(crate) status: Label,
     pub(crate) window: ApplicationWindow,
@@ -139,7 +140,19 @@ impl WatchCtx {
         let rail_button = ToggleButton::new();
         rail_button.add_css_class("rail-button");
         rail_button.add_css_class("watch-rail-button");
-        rail_button.set_child(Some(&dot));
+        if self.selector_mode {
+            let row = gtk4::Box::new(Orientation::Horizontal, 8);
+            row.set_valign(gtk4::Align::Center);
+            row.append(&dot);
+            let name = Label::new(Some(&list.name));
+            name.add_css_class("watch-rail-name");
+            name.set_xalign(0.0);
+            name.set_hexpand(true);
+            row.append(&name);
+            rail_button.set_child(Some(&row));
+        } else {
+            rail_button.set_child(Some(&dot));
+        }
         rail_button.set_tooltip_text(Some(&list.name));
         rail_button.set_active(list.id == selected);
         {
@@ -288,6 +301,10 @@ impl WatchCtx {
     }
 
     pub(crate) fn toggle_list(&self, id: u64) {
+        if self.selector_mode {
+            self.select_list(id, true);
+            return;
+        }
         if self.selected.get() == id && self.right_open.get() {
             (self.close_right)();
             if let Some(ui) = self.watches.borrow().get(&id) {

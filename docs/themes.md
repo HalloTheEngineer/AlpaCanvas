@@ -8,6 +8,11 @@ surface have their own tokens, and any color may carry transparency.
 
 ![AlpaCanvas with the Catppuccin Mocha preset](themes.png)
 
+Themes and looks are independent. Settings **Appearance → Layout** selects the
+window shell, and **Appearance → Theme** picks the palette. Choosing the
+`tradingview` look switches to the `tradingview` preset once; afterwards you can
+apply any theme without changing the layout. See [`looks.md`](looks.md).
+
 ## Choosing a theme
 
 Open **Settings → Appearance → Theme** and pick an entry. The selection is

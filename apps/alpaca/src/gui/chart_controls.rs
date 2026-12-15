@@ -14,7 +14,9 @@ pub(super) struct ChartControls {
     pub chart_view: ToggleButton,
     pub equity_view: ToggleButton,
     pub draw_toggles: Rc<RefCell<HashMap<DrawingTool, ToggleButton>>>,
+    pub draw_rail_toggles: Rc<RefCell<HashMap<DrawingTool, ToggleButton>>>,
     pub draw_menu: gtk4::MenuButton,
+    pub draw_rail: gtk4::Box,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -384,6 +386,8 @@ pub(super) fn build_chart_controls(
     draw_box.set_margin_end(8);
     let mut draw_group: Option<ToggleButton> = None;
     let draw_toggles = Rc::new(RefCell::new(HashMap::new()));
+    let draw_rail_toggles: Rc<RefCell<HashMap<DrawingTool, ToggleButton>>> =
+        Rc::new(RefCell::new(HashMap::new()));
     for tool in DrawingTool::ALL {
         let button = ToggleButton::with_label(tool.label());
         button.add_css_class("flat");
@@ -408,6 +412,7 @@ pub(super) fn build_chart_controls(
             let st = state.clone();
             let chart = chart.clone();
             let popover = draw_popover.clone();
+            let rail_toggles = draw_rail_toggles.clone();
             button.connect_toggled(move |button| {
                 if !button.is_active() {
                     return;
@@ -420,6 +425,11 @@ pub(super) fn build_chart_controls(
                 tracing::debug!(tool = tool.label(), "drawing tool selected");
                 chart.set_cursor_from_name(Some(tool.cursor_name()));
                 chart.queue_draw();
+                if let Some(rail) = rail_toggles.borrow().get(&tool) {
+                    if !rail.is_active() {
+                        rail.set_active(true);
+                    }
+                }
                 popover.popdown();
             });
         }
@@ -541,6 +551,9 @@ pub(super) fn build_chart_controls(
     }
     draw_popover.set_child(Some(&draw_box));
     draw_menu.set_popover(Some(&draw_popover));
+
+    let (draw_rail, draw_rail_toggles) =
+        draw_rail::build(&state, &chart, &draw_popover, draw_toggles.clone());
 
     let positions_button = ToggleButton::with_label("Levels");
     positions_button.add_css_class("flat");
@@ -760,6 +773,8 @@ pub(super) fn build_chart_controls(
         chart_view,
         equity_view,
         draw_toggles,
+        draw_rail_toggles,
         draw_menu,
+        draw_rail,
     }
 }

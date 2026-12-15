@@ -1,5 +1,11 @@
 # Layout and window chrome
 
+AlpaCanvas has two shells. This page describes the default **Classic** look.
+Settings **Appearance → Layout** switches to the compact TradingView-style look,
+where the drawing rail sits on the left, the watchlist on the right, and the
+positions/orders table spans the bottom below the chart. See
+[`looks.md`](looks.md) for the switch, storage, and pane placement.
+
 ## Side rails and panes
 
 The main window has two thin vertical rails:

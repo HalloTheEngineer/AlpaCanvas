@@ -27,6 +27,8 @@ pub(crate) fn build_topbar(
     refresh_secs: u64,
     account_secs: u64,
     market: Market,
+    look: ui_state::Look,
+    strip: &gtk4::Box,
 ) -> Topbar {
     let title = Label::new(Some("AlpaCanvas"));
     title.add_css_class("app-title");
@@ -117,6 +119,28 @@ pub(crate) fn build_topbar(
     about_button.add_css_class("toolbar-button");
     about_button.set_tooltip_text(Some("About AlpaCanvas"));
 
+    let account = (look == ui_state::Look::TradingView).then(|| {
+        let button = gtk4::MenuButton::new();
+        button.set_icon_name("view-grid-symbolic");
+        button.set_has_frame(false);
+        button.add_css_class("toolbar-button");
+        button.set_tooltip_text(Some("Account summary"));
+        let body = gtk4::Box::new(Orientation::Vertical, 8);
+        body.add_css_class("tv-account-popover");
+        let heading = Label::new(Some("ACCOUNT"));
+        heading.add_css_class("settings-section");
+        heading.set_xalign(0.0);
+        body.append(&heading);
+        while let Some(child) = strip.first_child() {
+            strip.remove(&child);
+            body.append(&child);
+        }
+        let popover = gtk4::Popover::new();
+        popover.set_child(Some(&body));
+        button.set_popover(Some(&popover));
+        button
+    });
+
     let app_icon = Image::from_icon_name(app_icon_name());
     app_icon.set_pixel_size(28);
     app_icon.add_css_class("app-icon");
@@ -143,6 +167,9 @@ pub(crate) fn build_topbar(
     topbar.append(&news_button);
     topbar.append(&screener_button);
     topbar.append(&about_button);
+    if let Some(account) = account {
+        topbar.append(&account);
+    }
     topbar.append(&settings_button);
     topbar.append(&devtools_button);
     topbar.append(&sign_in);

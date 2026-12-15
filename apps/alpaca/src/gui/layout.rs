@@ -30,6 +30,10 @@ pub(crate) fn build_layout(
     hint: &Label,
     watch_panel: &gtk4::Box,
     watch_rail_entries: &gtk4::Box,
+    watch_selector: &gtk4::MenuButton,
+    watch_selector_body: &gtk4::Box,
+    draw_rail: &gtk4::Box,
+    look: ui_state::Look,
     right_open: &Rc<StdCell<bool>>,
     open_right_slot: &OpenRightSlot,
     close_right_slot: &OpenRightSlot,
@@ -61,6 +65,9 @@ pub(crate) fn build_layout(
     let hint = hint.clone();
     let watch_panel = watch_panel.clone();
     let watch_rail_entries = watch_rail_entries.clone();
+    let watch_selector = watch_selector.clone();
+    let watch_selector_body = watch_selector_body.clone();
+    let draw_rail = draw_rail.clone();
     let status = status.clone();
     let strip = strip.clone();
     let symbol_label = symbol_label.clone();
@@ -73,6 +80,7 @@ pub(crate) fn build_layout(
     let sign_in = sign_in.clone();
     let settings_button = settings_button.clone();
     let devtools_button = devtools_button.clone();
+    let tradingview = look == ui_state::Look::TradingView;
 
     let toolbar = gtk4::Box::new(Orientation::Horizontal, 6);
     toolbar.set_margin_top(8);
@@ -93,43 +101,25 @@ pub(crate) fn build_layout(
     chart_panel.append(&chart_stack);
     chart_panel.append(&performance.panel);
 
-    let (positions_page, positions_list, positions_content) =
-        table_page(&position_columns_compact());
-    let (orders_page, orders_list, orders_content) = table_page(&order_columns_compact());
-
-    let table_stack = Stack::new();
-    table_stack.add_named(&positions_page, Some("positions"));
-    table_stack.add_named(&orders_page, Some("orders"));
-    table_stack.set_visible_child_name("positions");
+    let table_pane::TablePane {
+        panel: table_panel,
+        stack: table_stack,
+        header: table_header,
+        title: table_title,
+        positions_tab,
+        orders_tab,
+        detail_button,
+        positions_list,
+        orders_list,
+        positions_content,
+        orders_content,
+    } = table_pane::build(state, window, tradingview);
 
     let table_tab = Rc::new(StdCell::new(TableTab::Positions));
-    let table_title = Label::new(Some("POSITIONS"));
-    table_title.add_css_class("panel-title");
-    table_title.set_xalign(0.0);
-    table_title.set_hexpand(true);
-    let detail_button = Button::with_label("Full");
-    detail_button.add_css_class("flat");
-    detail_button.add_css_class("table-detail-button");
-    detail_button.set_tooltip_text(Some("Open the full positions and orders table"));
-    {
-        let st = state.clone();
-        let parent = window.clone();
-        detail_button.connect_clicked(move |_| open_table_reference(&parent, &st));
-    }
-    let table_header = gtk4::Box::new(Orientation::Horizontal, 6);
-    table_header.add_css_class("panel-header");
-    table_header.append(&table_title);
-    table_header.append(&detail_button);
-    let table_panel = gtk4::Box::new(Orientation::Vertical, 0);
-    table_panel.add_css_class("table-panel");
-    table_panel.append(&table_header);
-    table_panel.append(&table_stack);
-
-    let positions_tab = rail_button("view-grid-symbolic", "Positions");
-    let orders_tab = rail_button("view-sort-ascending-symbolic", "Orders");
 
     let left_width = Rc::new(StdCell::new(LEFT_PANEL_DEFAULT));
     let right_width = Rc::new(StdCell::new(RIGHT_PANEL_DEFAULT));
+    let bottom_height = Rc::new(StdCell::new(BOTTOM_PANEL_DEFAULT));
     let left_anim = Rc::new(StdCell::new(0u64));
     let right_anim = Rc::new(StdCell::new(0u64));
     let left_animating = Rc::new(StdCell::new(false));
@@ -150,22 +140,43 @@ pub(crate) fn build_layout(
     inner_paned.set_vexpand(true);
     inner_paned.set_hexpand(true);
 
-    let outer_paned = Paned::new(Orientation::Horizontal);
+    let outer_paned = Paned::new(if tradingview {
+        Orientation::Vertical
+    } else {
+        Orientation::Horizontal
+    });
     outer_paned.add_css_class("content-paned");
-    outer_paned.set_start_child(Some(&table_panel));
-    outer_paned.set_end_child(Some(&inner_paned));
-    outer_paned.set_position(0);
-    outer_paned.set_resize_start_child(false);
-    outer_paned.set_resize_end_child(true);
-    outer_paned.set_shrink_start_child(false);
-    outer_paned.set_shrink_end_child(false);
+    if tradingview {
+        outer_paned.set_start_child(Some(&inner_paned));
+        outer_paned.set_end_child(Some(&table_panel));
+        outer_paned.set_position(500);
+        outer_paned.set_resize_start_child(true);
+        outer_paned.set_resize_end_child(false);
+        outer_paned.set_shrink_start_child(false);
+        outer_paned.set_shrink_end_child(true);
+        table_panel.add_css_class("tv-bottom-panel");
+        table_panel.set_visible(true);
+        left_open.set(true);
+    } else {
+        outer_paned.set_start_child(Some(&table_panel));
+        outer_paned.set_end_child(Some(&inner_paned));
+        outer_paned.set_position(0);
+        outer_paned.set_resize_start_child(false);
+        outer_paned.set_resize_end_child(true);
+        outer_paned.set_shrink_start_child(false);
+        outer_paned.set_shrink_end_child(false);
+        table_panel.set_visible(false);
+        outer_paned.add_css_class("left-collapsed");
+    }
     outer_paned.set_vexpand(true);
     outer_paned.set_hexpand(true);
 
-    table_panel.set_visible(false);
-    watch_panel.set_visible(false);
-    outer_paned.add_css_class("left-collapsed");
-    inner_paned.add_css_class("right-collapsed");
+    watch_panel.set_visible(tradingview);
+    if tradingview {
+        inner_paned.remove_css_class("right-collapsed");
+    } else {
+        inner_paned.add_css_class("right-collapsed");
+    }
 
     {
         let open = right_open.clone();
@@ -189,15 +200,38 @@ pub(crate) fn build_layout(
         let animating = left_animating.clone();
         let pane = table_panel.clone();
         let width = left_width.clone();
+        let height = bottom_height.clone();
         let positions = positions_content.clone();
         let orders = orders_content.clone();
         outer_paned.connect_position_notify(move |paned| {
             if open.get() && !animating.get() && pane.is_visible() {
-                let value = paned.position().max(1);
-                width.set(value);
-                positions.set_width_request(value);
-                orders.set_width_request(value);
+                if tradingview {
+                    let table = paned.height().saturating_sub(paned.position()).max(1);
+                    height.set(table);
+                } else {
+                    let value = paned.position().max(1);
+                    width.set(value);
+                    positions.set_width_request(value);
+                    orders.set_width_request(value);
+                }
             }
+        });
+    }
+    if tradingview {
+        let open = left_open.clone();
+        let height = bottom_height.clone();
+        let header = table_header.clone();
+        outer_paned.connect_max_position_notify(move |paned| {
+            let target = if open.get() {
+                paned
+                    .height()
+                    .saturating_sub(height.get().max(1))
+                    .max(220)
+                    .min(paned.height())
+            } else {
+                paned.height().saturating_sub(header.height().max(1))
+            };
+            paned.set_position(target);
         });
     }
     {
@@ -249,14 +283,25 @@ pub(crate) fn build_layout(
         let animating = left_animating.clone();
         let positions = positions_tab.clone();
         let orders = orders_tab.clone();
+        let stack = table_stack.clone();
+        let detail = detail_button.clone();
+        let header = table_header.clone();
         move || {
             if !open.get() {
                 return;
             }
             open.set(false);
-            animating.set(true);
             positions.set_active(false);
             orders.set_active(false);
+            if tradingview {
+                stack.set_visible(false);
+                detail.set_visible(false);
+                paned.remove_css_class("left-collapsed");
+                let target = paned.height().saturating_sub(header.height().max(1));
+                paned.set_position(target);
+                return;
+            }
+            animating.set(true);
             paned.remove_css_class("left-collapsed");
             paned.set_shrink_start_child(true);
             let from = paned.position();
@@ -280,27 +325,43 @@ pub(crate) fn build_layout(
         let open = left_open.clone();
         let animating = left_animating.clone();
         let width = left_width.clone();
+        let height = bottom_height.clone();
         let positions = positions_tab.clone();
         let orders = orders_tab.clone();
         let positions_content = positions_content.clone();
         let orders_content = orders_content.clone();
+        let stack = table_stack.clone();
+        let detail = detail_button.clone();
         move |tab| {
             if !open.get() {
                 open.set(true);
-                animating.set(true);
-                pane.set_visible(true);
-                paned.remove_css_class("left-collapsed");
-                paned.set_shrink_start_child(true);
-                paned.set_position(0);
-                let target = width.get().max(1);
-                positions_content.set_width_request(target);
-                orders_content.set_width_request(target);
-                let paned_done = paned.clone();
-                let animating = animating.clone();
-                animate_paned_position(&paned, &token, 0, target, move || {
-                    paned_done.set_shrink_start_child(false);
-                    animating.set(false);
-                });
+                if tradingview {
+                    pane.set_visible(true);
+                    stack.set_visible(true);
+                    detail.set_visible(true);
+                    paned.remove_css_class("left-collapsed");
+                    let target = paned
+                        .height()
+                        .saturating_sub(height.get().max(1))
+                        .max(220)
+                        .min(paned.height());
+                    paned.set_position(target);
+                } else {
+                    animating.set(true);
+                    pane.set_visible(true);
+                    paned.remove_css_class("left-collapsed");
+                    paned.set_shrink_start_child(true);
+                    paned.set_position(0);
+                    let target = width.get().max(1);
+                    positions_content.set_width_request(target);
+                    orders_content.set_width_request(target);
+                    let paned_done = paned.clone();
+                    let animating = animating.clone();
+                    animate_paned_position(&paned, &token, 0, target, move || {
+                        paned_done.set_shrink_start_child(false);
+                        animating.set(false);
+                    });
+                }
             }
             positions.set_active(tab == TableTab::Positions);
             orders.set_active(tab == TableTab::Orders);
@@ -441,103 +502,74 @@ pub(crate) fn build_layout(
     *open_right_slot.borrow_mut() = Some(open_right.clone());
     *close_right_slot.borrow_mut() = Some(close_right.clone());
 
-    let left_rail = gtk4::Box::new(Orientation::Vertical, 6);
-    left_rail.add_css_class("side-rail");
-    left_rail.add_css_class("side-rail-left");
-    left_rail.set_width_request(RAIL_WIDTH);
-    left_rail.set_vexpand(true);
-    left_rail.append(&positions_tab);
-    left_rail.append(&orders_tab);
-    let new_list = Button::from_icon_name("list-add-symbolic");
+    if tradingview {
+        let selector = watch_selector.clone();
+        let gesture = gtk4::GestureClick::new();
+        gesture.set_button(1);
+        gesture.set_propagation_phase(gtk4::PropagationPhase::Capture);
+        gesture.connect_released(move |_, _, _, _| {
+            let selector = selector.clone();
+            glib::idle_add_local_once(move || selector.popdown());
+        });
+        watch_selector_body.add_controller(gesture);
+    }
+
+    let new_list = if tradingview {
+        Button::with_label("+  New watchlist")
+    } else {
+        Button::from_icon_name("list-add-symbolic")
+    };
     new_list.add_css_class("flat");
     new_list.add_css_class("rail-button");
+    if tradingview {
+        new_list.add_css_class("tv-new-list");
+    }
     new_list.set_tooltip_text(Some("New watchlist"));
     {
         let ctx = watch_ctx.clone();
         new_list.connect_clicked(move |_| ctx.create_list());
     }
-    let rail_entries_scroll = gtk4::ScrolledWindow::new();
-    rail_entries_scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
-    rail_entries_scroll.set_child(Some(&watch_rail_entries));
-    rail_entries_scroll.set_vexpand(true);
-    let right_rail = gtk4::Box::new(Orientation::Vertical, 6);
-    right_rail.add_css_class("side-rail");
-    right_rail.add_css_class("side-rail-right");
-    right_rail.set_width_request(RAIL_WIDTH);
-    right_rail.set_vexpand(true);
-    right_rail.append(&rail_entries_scroll);
-    right_rail.append(&new_list);
 
     let shell = gtk4::Box::new(Orientation::Horizontal, 0);
-    shell.add_css_class("main-shell");
     shell.set_vexpand(true);
-    shell.append(&left_rail);
-    shell.append(&outer_paned);
-    shell.append(&right_rail);
-    let clock = Label::new(Some(""));
-    clock.add_css_class("dim-label");
-    clock.set_margin_end(14);
-
-    let status_bar = gtk4::Box::new(Orientation::Horizontal, 8);
-    status_bar.add_css_class("statusbar");
-    status_bar.append(&status);
-    status_bar.append(&clock);
-    {
-        let clock_state = state.clone();
-        glib::timeout_add_seconds_local(1, move || {
-            let feed = clock_state.borrow().feed;
-            clock.set_text(&format!(
-                "{} ET · {}",
-                alpa_chart::et_now_hms(),
-                feed.as_api().to_uppercase()
-            ));
-            glib::ControlFlow::Continue
-        });
+    if tradingview {
+        shell.add_css_class("tv-shell");
+        draw_rail.set_width_request(36);
+        watch_selector.set_visible(true);
+        watch_selector_body.append(&watch_rail_entries);
+        watch_selector_body.append(&new_list);
+        shell.append(&draw_rail);
+        shell.append(&outer_paned);
+    } else {
+        shell.add_css_class("main-shell");
+        let left_rail = gtk4::Box::new(Orientation::Vertical, 6);
+        left_rail.add_css_class("side-rail");
+        left_rail.add_css_class("side-rail-left");
+        left_rail.set_width_request(RAIL_WIDTH);
+        left_rail.set_vexpand(true);
+        left_rail.append(&positions_tab);
+        left_rail.append(&orders_tab);
+        let rail_entries_scroll = gtk4::ScrolledWindow::new();
+        rail_entries_scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
+        rail_entries_scroll.set_child(Some(&watch_rail_entries));
+        rail_entries_scroll.set_vexpand(true);
+        let right_rail = gtk4::Box::new(Orientation::Vertical, 6);
+        right_rail.add_css_class("side-rail");
+        right_rail.add_css_class("side-rail-right");
+        right_rail.set_width_request(RAIL_WIDTH);
+        right_rail.set_vexpand(true);
+        right_rail.append(&rail_entries_scroll);
+        right_rail.append(&new_list);
+        shell.append(&left_rail);
+        shell.append(&outer_paned);
+        shell.append(&right_rail);
     }
-
-    let separator = gtk4::Separator::new(Orientation::Horizontal);
-
-    let content = gtk4::Box::new(Orientation::Vertical, 0);
-    content.add_css_class("app-content");
-    content.append(&strip);
-    content.append(&separator);
-    content.append(&shell);
-    content.append(&status_bar);
-
-    let error_title = Label::new(None);
-    error_title.set_markup("<span size=\"x-large\" weight=\"bold\">Authentication required</span>");
-    let error_body = Label::new(Some(
-        "Sign in with Alpaca API keys or browser OAuth to load your account. You can also run `alpa login` from a terminal.",
-    ));
-    error_body.set_wrap(true);
-    error_body.set_max_width_chars(72);
-    error_body.set_justify(gtk4::Justification::Center);
-
-    let retry = Button::with_label("Retry");
-    let error_sign_in = Button::with_label("Sign in…");
-    error_sign_in.add_css_class("suggested-action");
-
-    let error_actions = gtk4::Box::new(Orientation::Horizontal, 8);
-    error_actions.set_halign(gtk4::Align::Center);
-    error_actions.append(&error_sign_in);
-    error_actions.append(&retry);
-
-    let error_inner = gtk4::Box::new(Orientation::Vertical, 12);
-    error_inner.add_css_class("auth-page");
-    error_inner.set_halign(gtk4::Align::Center);
-    error_inner.set_valign(gtk4::Align::Center);
-    error_inner.set_vexpand(true);
-    error_inner.append(&error_title);
-    error_inner.append(&error_body);
-    error_inner.append(&error_actions);
-
-    let stack = Stack::new();
-    stack.add_named(&content, Some("main"));
-    stack.add_named(&error_inner, Some("error"));
-    stack.set_visible_child_name("main");
-    let overlay = gtk4::Overlay::new();
-    overlay.set_child(Some(&stack));
-    overlay.set_vexpand(true);
+    let chrome = layout_chrome::build(state, &shell, &strip, &status, tradingview);
+    let stack = chrome.stack;
+    let overlay = chrome.overlay;
+    let error_body = chrome.error_body;
+    let error_sign_in = chrome.error_sign_in;
+    let retry = chrome.retry;
 
     {
         let st = state.clone();
@@ -744,6 +776,12 @@ pub(crate) fn build_layout(
             glib::Propagation::Stop
         })
     };
+
+    if tradingview {
+        positions_tab.set_active(true);
+        let open = open_right.clone();
+        glib::idle_add_local_once(move || open());
+    }
 
     LayoutParts {
         stack,

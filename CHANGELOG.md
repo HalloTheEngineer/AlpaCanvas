@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.56.0 — 2026-12-15
+
+### Added
+
+- **Two selectable looks.** Settings **Appearance → Layout** now offers
+  **Classic** and **TradingView-style**. Classic stays the default and keeps the
+  side rails, left positions/orders pane, and stats strip. TradingView-style
+  rearranges the same widgets into a compact top bar, a left drawing rail, a
+  right watchlist, and a bottom positions/orders panel, with flat, dense chrome
+  and the TradingView dark palette. It is an unofficial interpretation and uses
+  no TradingView assets. See [`docs/looks.md`](docs/looks.md).
+- Equity, day P&L, buying power, and the market clock move into an account
+  popover behind the grid icon in the TradingView-style top bar.
+- The watchlist pane gains a flat list selector with each list's color dot and
+  name, so lists can be switched without the full-height rail.
+- The bottom positions/orders panel opens by default, collapses to its visible
+  header, and reopens from either tab or `Ctrl+Shift+P`. The detached **Full**
+  table window is unchanged.
+- `look` is persisted in `ui.toml` alongside `theme`. Missing or unknown
+  values fall back to Classic, so existing configurations keep their layout.
+
+### Changed
+
+- Selecting TradingView-style also applies the built-in `tradingview` theme.
+  The theme dropdown refreshes immediately, and any other theme can be chosen
+  afterwards without changing the layout.
+- Theme colors and compact styling apply live. Widget placement is chosen at
+  startup, and Settings notes that a restart is needed after a look switch.
+- The shared divider styling now constrains both width and height, so the
+  horizontal split above the bottom table behaves like the vertical side
+  dividers.
+
+### Fixed
+
+- Switching looks no longer leaves the theme dropdown showing the previous
+  palette after the automatic theme change.
+- Collapsing the bottom table no longer hides the whole pane: the tab icons and
+  active label remain visible, and clicking a tab brings the table back.
+
 ## 0.55.1 — 2026-12-15
 
 ### Fixed

@@ -493,6 +493,7 @@ list.navigation-sidebar {
 
 paned.content-paned > separator {
     min-width: 5px;
+    min-height: 5px;
     background-color: transparent;
 }
 
@@ -503,6 +504,7 @@ paned.content-paned > separator:hover {
 paned.content-paned.left-collapsed > separator,
 paned.content-paned.right-collapsed > separator {
     min-width: 0;
+    min-height: 0;
     background-color: transparent;
 }
 

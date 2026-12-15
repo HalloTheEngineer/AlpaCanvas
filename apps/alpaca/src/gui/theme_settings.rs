@@ -11,7 +11,7 @@ pub(crate) fn appearance(
     window: &gtk4::Window,
     state: &Rc<RefCell<AppState>>,
     options: &ResolveOptions,
-) -> gtk4::Box {
+) -> (gtk4::Box, Rc<dyn Fn()>) {
     let parent = parent.clone();
     let dialog = window.clone();
 
@@ -98,7 +98,7 @@ pub(crate) fn appearance(
             let theme = theme::load(&options, &id);
             let scale = st.borrow().text_scale;
             st.borrow_mut().theme = id.clone();
-            theme::install(&theme, scale);
+            theme::install(&theme, scale, st.borrow().look);
             theme::queue_redraw();
             persist(&options, &st);
             edit_button.set_sensitive(id.starts_with("custom:"));
@@ -158,7 +158,7 @@ pub(crate) fn appearance(
                                 let theme = theme::load(&options, &id);
                                 let scale = st.borrow().text_scale;
                                 st.borrow_mut().theme = id.clone();
-                                theme::install(&theme, scale);
+                                theme::install(&theme, scale, st.borrow().look);
                                 theme::queue_redraw();
                                 persist(&options, &st);
                                 let list = theme::catalog(&options);
@@ -246,5 +246,5 @@ pub(crate) fn appearance(
     body.append(&theme_row);
     body.append(&theme_status);
 
-    body
+    (body, refresh_themes)
 }

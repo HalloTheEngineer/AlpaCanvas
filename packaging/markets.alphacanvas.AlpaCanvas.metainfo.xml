@@ -29,6 +29,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.56.0" date="2026-12-15">
+      <description>
+        <p>A selectable TradingView-style look adds a compact top bar, drawing rail, watchlist selector, and bottom positions panel while Classic remains the default.</p>
+      </description>
+    </release>
     <release version="0.55.1" date="2026-12-15">
       <description>
         <p>Horizontal scrollbars are slim, and indicator plot rows now edit the correct line with each line's real default color.</p>

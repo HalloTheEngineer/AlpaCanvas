@@ -13,6 +13,7 @@ mod chrome;
 mod custom_range;
 mod dev_actions;
 mod developer;
+mod draw_rail;
 mod drawing_actions;
 mod drawings;
 pub mod engine;
@@ -24,8 +25,10 @@ mod indicators_ui;
 mod keybind_editor;
 mod keybinds;
 mod layout;
+mod layout_chrome;
 mod login;
 mod logos;
+mod look_settings;
 mod news;
 mod news_notify;
 mod news_settings;
@@ -42,6 +45,7 @@ mod search_tv;
 mod search_ui;
 mod settings;
 mod state;
+mod table_pane;
 mod table_tab;
 mod tables;
 #[cfg(test)]
@@ -61,10 +65,12 @@ mod watchlist_row;
 mod watchlist_rows;
 mod widgets;
 use self::alerts::AlertStore;
+use self::app::Ui;
 pub use self::app::{AppState, GuiOptions, MeasureState, QuotePhase, QuoteState};
 use self::app::{
-    MoveWatch, NameAccept, NameValidator, OpenRightSlot, RemoveWatch, WatchRows, CHART_MIN_WIDTH,
-    LEFT_PANEL_DEFAULT, PANED_HANDLE_WIDTH, RAIL_WIDTH, RIGHT_PANEL_DEFAULT,
+    MoveWatch, NameAccept, NameValidator, OpenRightSlot, RemoveWatch, WatchRows,
+    BOTTOM_PANEL_DEFAULT, CHART_MIN_WIDTH, LEFT_PANEL_DEFAULT, PANED_HANDLE_WIDTH, RAIL_WIDTH,
+    RIGHT_PANEL_DEFAULT,
 };
 use self::chart_controls::ChartControls;
 use self::custom_range::*;
@@ -119,35 +125,6 @@ struct WatchListUi {
     rail_button: ToggleButton,
 }
 
-struct Ui {
-    chart: DrawingArea,
-    equity_chart: DrawingArea,
-    subtitle: Label,
-    symbol_label: Label,
-    badge: Label,
-    equity: Label,
-    day_pl: Label,
-    buying_power: Label,
-    positions: Label,
-    market: Label,
-    status: Label,
-    stack: Stack,
-    chart_stack: Stack,
-    not_found: Label,
-    error_body: Label,
-    positions_list: ListBox,
-    orders_list: ListBox,
-    positions_tab: ToggleButton,
-    orders_tab: ToggleButton,
-    table_title: Label,
-    table_tab: Rc<StdCell<TableTab>>,
-    connection: Label,
-    warning: Label,
-    performance: PerformanceWidgets,
-    refresh_search: Rc<dyn Fn()>,
-    options: ResolveOptions,
-}
-
 pub fn run(options: GuiOptions) -> Result<(), Error> {
     glib::set_prgname(Some("AlpaCanvas"));
     glib::set_application_name("AlpaCanvas");
@@ -172,7 +149,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
 
     let ui_state = ui_state::load(&resolve);
     let initial_theme = theme::load(&resolve, &ui_state.theme);
-    theme::install(&initial_theme, ui_state.text_scale);
+    theme::install(&initial_theme, ui_state.text_scale, ui_state.look);
 
     let borderless = chrome::borderless();
     let window = ApplicationWindow::builder()
@@ -287,6 +264,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         equity_benchmark: ui_state.equity_benchmark,
         keybinds: ui_state.keybinds.clone(),
         theme: ui_state.theme.clone(),
+        look: ui_state.look,
         indicators: ui_state.indicators.clone(),
         equity: None,
         benchmark: None,
@@ -332,6 +310,24 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     chart_stack.set_vexpand(true);
     let performance = build_performance_panel();
 
+    let (equity_box, equity) = stat("EQUITY");
+    let (pl_box, day_pl) = stat("DAY P&L");
+    let (bp_box, buying_power) = stat("BUYING POWER");
+    let (positions_box, positions) = stat("POSITIONS");
+    let (market_box, market) = stat("MARKET");
+
+    let strip = gtk4::Box::new(Orientation::Horizontal, 28);
+    strip.add_css_class("stats-strip");
+    strip.set_margin_top(10);
+    strip.set_margin_bottom(10);
+    strip.set_margin_start(18);
+    strip.set_margin_end(18);
+    strip.append(&equity_box);
+    strip.append(&pl_box);
+    strip.append(&bp_box);
+    strip.append(&positions_box);
+    strip.append(&market_box);
+
     let Topbar {
         topbar,
         subtitle,
@@ -354,24 +350,9 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         ui_state.refresh_secs,
         ui_state.account_refresh_secs,
         Market::from_symbol(&initial_symbol),
+        ui_state.look,
+        &strip,
     );
-    let (equity_box, equity) = stat("EQUITY");
-    let (pl_box, day_pl) = stat("DAY P&L");
-    let (bp_box, buying_power) = stat("BUYING POWER");
-    let (positions_box, positions) = stat("POSITIONS");
-    let (market_box, market) = stat("MARKET");
-
-    let strip = gtk4::Box::new(Orientation::Horizontal, 28);
-    strip.add_css_class("stats-strip");
-    strip.set_margin_top(10);
-    strip.set_margin_bottom(10);
-    strip.set_margin_start(18);
-    strip.set_margin_end(18);
-    strip.append(&equity_box);
-    strip.append(&pl_box);
-    strip.append(&bp_box);
-    strip.append(&positions_box);
-    strip.append(&market_box);
 
     let WatchPanelParts {
         rows,
@@ -381,6 +362,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         status,
         watch_header_dot,
         watch_header_label,
+        watch_selector,
+        watch_selector_body,
         add_ticker,
         watch_rail_entries,
         selected_watch_id,
@@ -416,7 +399,9 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         chart_view,
         equity_view,
         draw_toggles,
+        draw_rail_toggles,
         draw_menu,
+        draw_rail,
     } = chart_controls;
     let ensure_chart: Rc<dyn Fn()> = Rc::new({
         let st = state.clone();
@@ -435,6 +420,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         rows: rows.clone(),
         watch_body: watch_body.clone(),
         rail_entries: watch_rail_entries.clone(),
+        selector_mode: ui_state.look == ui_state::Look::TradingView,
         options: login_options.clone(),
         status: status.clone(),
         window: window.clone(),
@@ -511,6 +497,10 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         &hint,
         &watch_panel,
         &watch_rail_entries,
+        &watch_selector,
+        &watch_selector_body,
+        &draw_rail,
+        ui_state.look,
         &right_open,
         &open_right_slot,
         &close_right_slot,
@@ -597,6 +587,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         let chart_for_keys = key_chart;
         let equity_chart_for_keys = key_equity_chart;
         let draw_toggles_for_keys = draw_toggles.clone();
+        let draw_rail_toggles_for_keys = draw_rail_toggles.clone();
         let draw_menu_for_keys = draw_menu.clone();
         let refresh_stack_for_keys = refresh_stack.clone();
         let refresh_spinner_for_keys = refresh_spinner.clone();
@@ -662,6 +653,9 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
                     if let Some(button) = draw_toggles_for_keys.borrow().get(&tool) {
                         button.set_active(true);
                     }
+                    if let Some(button) = draw_rail_toggles_for_keys.borrow().get(&tool) {
+                        button.set_active(true);
+                    }
                     glib::Propagation::Stop
                 }
                 keybinds::Action::Undo => {
@@ -707,6 +701,12 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
                     if tool_changed {
                         if let Some(button) =
                             draw_toggles_for_keys.borrow().get(&DrawingTool::Cursor)
+                        {
+                            button.set_active(true);
+                        }
+                        if let Some(button) = draw_rail_toggles_for_keys
+                            .borrow()
+                            .get(&DrawingTool::Cursor)
                         {
                             button.set_active(true);
                         }

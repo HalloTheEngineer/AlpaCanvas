@@ -107,6 +107,43 @@ impl MarketDataSource {
     }
 }
 
+/// Window shell and visual language.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Look {
+    /// The existing AlpaCanvas shell with side rails and a left table pane.
+    #[default]
+    Classic,
+    /// Compact TradingView-style shell with a drawing rail and bottom table.
+    TradingView,
+}
+
+impl Look {
+    pub const ALL: [Self; 2] = [Self::Classic, Self::TradingView];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Classic => "classic",
+            Self::TradingView => "tradingview",
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Classic => "Classic",
+            Self::TradingView => "TradingView-style",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "classic" | "alpa" => Some(Self::Classic),
+            "tradingview" | "trading-view" | "tv" => Some(Self::TradingView),
+            _ => None,
+        }
+    }
+}
+
 pub use alpa_domain::FundamentalsSource;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -139,6 +176,7 @@ pub struct UiState {
     pub equity_benchmark: bool,
     pub keybinds: Keybinds,
     pub theme: String,
+    pub look: Look,
     pub indicators: Vec<IndicatorConfig>,
     pub news: NewsPrefs,
     pub screens: Vec<SavedScreen>,
@@ -171,6 +209,7 @@ impl Default for UiState {
             equity_benchmark: false,
             keybinds: Keybinds::default(),
             theme: "dark".to_string(),
+            look: Look::Classic,
             indicators: Vec::new(),
             news: NewsPrefs::default(),
             screens: Vec::new(),
@@ -231,6 +270,8 @@ struct UiFile {
     keybinds: Option<std::collections::BTreeMap<String, Vec<String>>>,
     #[serde(default)]
     theme: Option<String>,
+    #[serde(default)]
+    look: Option<String>,
     #[serde(default)]
     indicators: Vec<IndicatorConfig>,
     #[serde(default)]
@@ -374,6 +415,9 @@ pub fn load(options: &ResolveOptions) -> UiState {
     if let Some(theme) = file.theme.filter(|value| !value.trim().is_empty()) {
         state.theme = theme;
     }
+    if let Some(look) = file.look.as_deref().and_then(Look::parse) {
+        state.look = look;
+    }
     let mut indicators = file.indicators;
     for warning in alpa_pine::sanitize(&mut indicators) {
         warn!(warning = %warning, "script indicator");
@@ -421,6 +465,7 @@ pub fn save(
     equity_view: EquityViewPrefs,
     keybinds: &Keybinds,
     theme: &str,
+    look: Look,
     indicators: &[IndicatorConfig],
     news: &NewsPrefs,
     screens: &[SavedScreen],
@@ -503,6 +548,7 @@ pub fn save(
         equity_benchmark: Some(equity_view.benchmark),
         keybinds: Some(keybinds.to_map()),
         theme: Some(theme.to_string()),
+        look: Some(look.as_str().to_string()),
         indicators: alpa_indicators::normalize(indicators.to_vec()).indicators,
         news: Some(news.clone().normalize()),
         screens: normalize_screens(screens.to_vec()),

@@ -20,15 +20,20 @@ thread_local! {
     static ACTIVE_THEME: RefCell<Theme> = RefCell::new(Theme::dark());
 }
 
-pub(crate) fn install(theme: &Theme, scale: u16) {
+pub(crate) fn install(theme: &Theme, scale: u16, look: ui_state::Look) {
     ACTIVE_THEME.with(|slot| *slot.borrow_mut() = theme.clone());
     if let Some(settings) = gtk4::Settings::default() {
         settings.set_gtk_application_prefer_dark_theme(theme.is_dark());
     }
+    let look_css = match look {
+        ui_state::Look::Classic => String::new(),
+        ui_state::Look::TradingView => scaled_theme(include_str!("look_tradingview.css"), scale),
+    };
     let css = format!(
-        "{}{}",
+        "{}{}{}",
         theme.css_defines(),
-        scaled_theme(include_str!("theme.css"), scale)
+        scaled_theme(include_str!("theme.css"), scale),
+        look_css
     );
     THEME_PROVIDER.with(|slot| {
         let mut slot = slot.borrow_mut();

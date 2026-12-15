@@ -1,4 +1,7 @@
 use super::*;
+
+mod fundamentals;
+mod look;
 use crate::gui::chart_style::{CandleStyle, ChartStyle, GridStyle};
 use crate::gui::keybinds::{Action, Binding};
 use alpa_client::{Backend, EnvSnapshot};
@@ -56,6 +59,7 @@ fn round_trips_watchlist_selection_and_timeframe() {
         },
         &Keybinds::default(),
         "dark",
+        Look::Classic,
         &[],
         &NewsPrefs::default(),
         &[],
@@ -120,6 +124,7 @@ fn round_trips_multiple_named_watchlists() {
         EquityViewPrefs::default(),
         &Keybinds::default(),
         "dark",
+        Look::Classic,
         &[],
         &NewsPrefs::default(),
         &[],
@@ -198,6 +203,7 @@ fn round_trips_custom_keybinds() {
         EquityViewPrefs::default(),
         &keybinds,
         "catppuccin-mocha",
+        Look::Classic,
         &[],
         &NewsPrefs::default(),
         &[],
@@ -257,6 +263,7 @@ fn empty_and_duplicate_list_names_are_dropped() {
         EquityViewPrefs::default(),
         &Keybinds::default(),
         "dark",
+        Look::Classic,
         &[],
         &NewsPrefs::default(),
         &[],
@@ -306,6 +313,7 @@ fn invalid_and_duplicate_symbols_are_dropped() {
         EquityViewPrefs::default(),
         &Keybinds::default(),
         "dark",
+        Look::Classic,
         &[],
         &NewsPrefs::default(),
         &[],
@@ -342,6 +350,7 @@ fn legacy_crypto_dash_symbols_are_normalized() {
         EquityViewPrefs::default(),
         &Keybinds::default(),
         "dark",
+        Look::Classic,
         &[],
         &NewsPrefs::default(),
         &[],
@@ -382,6 +391,7 @@ fn selection_outside_watchlists_is_preserved() {
         EquityViewPrefs::default(),
         &Keybinds::default(),
         "dark",
+        Look::Classic,
         &[],
         &NewsPrefs::default(),
         &[],
@@ -418,6 +428,7 @@ fn invalid_selection_falls_back_to_first_symbol() {
         EquityViewPrefs::default(),
         &Keybinds::default(),
         "dark",
+        Look::Classic,
         &[],
         &NewsPrefs::default(),
         &[],
@@ -454,6 +465,7 @@ fn unsupported_timeframe_falls_back_to_default() {
         EquityViewPrefs::default(),
         &Keybinds::default(),
         "dark",
+        Look::Classic,
         &[],
         &NewsPrefs::default(),
         &[],
@@ -541,6 +553,7 @@ fn state_file_is_owner_only() {
         EquityViewPrefs::default(),
         &Keybinds::default(),
         "dark",
+        Look::Classic,
         &[],
         &NewsPrefs::default(),
         &[],
@@ -594,6 +607,7 @@ fn round_trips_indicator_configs_and_skips_invalid_entries() {
         EquityViewPrefs::default(),
         &Keybinds::default(),
         "dark",
+        Look::Classic,
         std::slice::from_ref(&indicator),
         &NewsPrefs::default(),
         &[],
@@ -661,6 +675,7 @@ fn round_trips_saved_screens() {
         EquityViewPrefs::default(),
         &Keybinds::default(),
         "dark",
+        Look::Classic,
         &[],
         &NewsPrefs::default(),
         std::slice::from_ref(&screen),
@@ -709,6 +724,7 @@ fn saved_screens_are_capped_and_deduplicated() {
         EquityViewPrefs::default(),
         &Keybinds::default(),
         "dark",
+        Look::Classic,
         &[],
         &NewsPrefs::default(),
         &screens,
@@ -726,63 +742,4 @@ fn saved_screens_are_capped_and_deduplicated() {
         .collect::<Vec<_>>();
     let unique = names.iter().collect::<std::collections::HashSet<_>>();
     assert_eq!(names.len(), unique.len());
-}
-
-#[test]
-fn local_fundamentals_default_to_off_and_round_trip() {
-    let dir = tempfile::tempdir().unwrap();
-    let options = options(dir.path());
-    // A state file written before 0.42.0 has no key and stays off.
-    fs::write(dir.path().join("ui.toml"), "timeframe = \"1Day\"\n").unwrap();
-    let state = load(&options);
-    assert_eq!(state.local_fundamentals, FundamentalsSource::None);
-
-    save(
-        &options,
-        &[list("Main", &["SPY"])],
-        "SPY",
-        Timeframe::Day1,
-        Feed::Iex,
-        MarketDataSource::Alpaca,
-        30,
-        10,
-        60,
-        true,
-        true,
-        ChartView::Chart,
-        EquityRange::preset(PortfolioRange::Month),
-        false,
-        false,
-        100,
-        EquityViewPrefs::default(),
-        &Keybinds::default(),
-        "dark",
-        &[],
-        &NewsPrefs::default(),
-        &[],
-        ScreenProvider::default(),
-        FundamentalsSource::TradingView,
-        crate::gui::chart_style::ChartStyle::default(),
-    )
-    .unwrap();
-    let state = load(&options);
-    assert_eq!(state.local_fundamentals, FundamentalsSource::TradingView);
-    let raw = fs::read_to_string(dir.path().join("ui.toml")).unwrap();
-    assert!(
-        raw.contains("local_fundamentals = \"tradingview\""),
-        "{raw}"
-    );
-
-    assert_eq!(
-        FundamentalsSource::parse("nope"),
-        None,
-        "unknown values fall back to off on load"
-    );
-    // A malformed value never enables an unofficial network source.
-    fs::write(
-        dir.path().join("ui.toml"),
-        "local_fundamentals = \"bogus\"\n",
-    )
-    .unwrap();
-    assert_eq!(load(&options).local_fundamentals, FundamentalsSource::None);
 }

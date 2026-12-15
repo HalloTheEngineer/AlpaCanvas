@@ -2,6 +2,35 @@
 
 use super::*;
 
+pub(crate) struct Ui {
+    pub(crate) chart: DrawingArea,
+    pub(crate) equity_chart: DrawingArea,
+    pub(crate) subtitle: Label,
+    pub(crate) symbol_label: Label,
+    pub(crate) badge: Label,
+    pub(crate) equity: Label,
+    pub(crate) day_pl: Label,
+    pub(crate) buying_power: Label,
+    pub(crate) positions: Label,
+    pub(crate) market: Label,
+    pub(crate) status: Label,
+    pub(crate) stack: Stack,
+    pub(crate) chart_stack: Stack,
+    pub(crate) not_found: Label,
+    pub(crate) error_body: Label,
+    pub(crate) positions_list: ListBox,
+    pub(crate) orders_list: ListBox,
+    pub(crate) positions_tab: ToggleButton,
+    pub(crate) orders_tab: ToggleButton,
+    pub(crate) table_title: Label,
+    pub(crate) table_tab: Rc<StdCell<TableTab>>,
+    pub(crate) connection: Label,
+    pub(crate) warning: Label,
+    pub(crate) performance: PerformanceWidgets,
+    pub(crate) refresh_search: Rc<dyn Fn()>,
+    pub(crate) options: ResolveOptions,
+}
+
 pub struct GuiOptions {
     pub profile: Option<String>,
     pub config_dir: Option<PathBuf>,
@@ -184,6 +213,7 @@ fn percent_change(value: Decimal, base: Option<Decimal>) -> Option<Decimal> {
 
 pub(crate) const LEFT_PANEL_DEFAULT: i32 = 348;
 pub(crate) const RIGHT_PANEL_DEFAULT: i32 = 240;
+pub(crate) const BOTTOM_PANEL_DEFAULT: i32 = 320;
 pub(crate) const CHART_MIN_WIDTH: i32 = 500;
 pub(crate) const RAIL_WIDTH: i32 = 44;
 pub(crate) const PANED_HANDLE_WIDTH: i32 = 6;
@@ -259,6 +289,7 @@ pub struct AppState {
     pub equity_benchmark: bool,
     pub keybinds: crate::gui::keybinds::Keybinds,
     pub theme: String,
+    pub look: crate::gui::state::Look,
     pub indicators: Vec<alpa_indicators::IndicatorConfig>,
     pub equity: Option<PortfolioHistory>,
     pub benchmark: Option<BenchmarkSeries>,
