@@ -12,7 +12,7 @@ mod supertrend;
 mod trend;
 mod wvf;
 
-use crate::calc::Output;
+use crate::calc::{Output, ScriptObjects};
 use crate::config::IndicatorParams;
 use alpa_domain::Bar;
 use series::Series;
@@ -41,6 +41,7 @@ pub(crate) fn compute(params: &IndicatorParams, bars: &[Bar]) -> Output {
             range: None,
             lines: Vec::new(),
             fills: Vec::new(),
+            objects: ScriptObjects::default(),
         },
     }
 }

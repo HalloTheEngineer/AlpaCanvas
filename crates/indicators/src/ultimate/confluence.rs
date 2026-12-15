@@ -6,7 +6,7 @@ use super::series::{line, shape, Series};
 use super::supertrend;
 use super::trend;
 use super::wvf;
-use crate::calc::{MarkerLocation, Output, PlotColor, ShapeStyle};
+use crate::calc::{MarkerLocation, Output, PlotColor, ScriptObjects, ShapeStyle};
 use crate::config::Pane;
 use alpa_domain::Bar;
 
@@ -170,5 +170,6 @@ pub(super) fn compute(series: &Series, bars: &[Bar], strict: bool) -> Output {
         range: None,
         lines,
         fills,
+        objects: ScriptObjects::default(),
     }
 }

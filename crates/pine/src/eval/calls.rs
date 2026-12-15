@@ -21,6 +21,9 @@ impl<'a> Context<'a> {
                 column,
             ));
         }
+        if let Some(result) = self.object_call(name, args, line, column) {
+            return result;
+        }
         let name = name
             .strip_prefix("ta.")
             .or_else(|| name.strip_prefix("math."))

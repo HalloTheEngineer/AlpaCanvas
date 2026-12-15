@@ -5,6 +5,7 @@ mod indicator_cache;
 mod indicator_render;
 mod overlays;
 mod render;
+mod script_objects;
 
 use crate::gui::chart_series::series;
 use crate::gui::persist::persist;

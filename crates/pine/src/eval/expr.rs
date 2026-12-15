@@ -171,6 +171,9 @@ impl<'a> Context<'a> {
         if name == "ta.tr" {
             return Ok(self.true_range_at(self.bar));
         }
+        if let Some(value) = self.bar_state(name) {
+            return Ok(value);
+        }
         if is_bar_field(name) {
             return Ok(self.bar_value(name, self.bar));
         }
@@ -200,6 +203,13 @@ impl<'a> Context<'a> {
             };
             return Ok(self.true_range_at(index));
         }
+        if self.bar_state(name).is_some() {
+            return Err(Diagnostic::new(
+                "barstate.* values cannot be indexed",
+                line,
+                column,
+            ));
+        }
         if is_bar_field(name) {
             let Some(index) = self.bar.checked_sub(offset) else {
                 return Ok(Value::Na);
@@ -211,6 +221,17 @@ impl<'a> Context<'a> {
             line,
             column,
         ))
+    }
+
+    /// barstate.* values describe the bar being evaluated, so they have no
+    /// history and are rejected by history indexing.
+    fn bar_state(&self, name: &str) -> Option<Value> {
+        match name {
+            "barstate.islast" => Some(Value::Bool(self.bar + 1 == self.bars.len())),
+            "barstate.isfirst" => Some(Value::Bool(self.bar == 0)),
+            "barstate.isnew" => Some(Value::Bool(true)),
+            _ => None,
+        }
     }
 
     fn bar_value(&self, name: &str, index: usize) -> Value {

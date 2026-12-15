@@ -1,7 +1,9 @@
 //! Williams Vix Fix: the bottom/top oscillator and its filtered pings.
 
 use super::series::{as_options, ema, rolling_max, rolling_min, sma_opt, stdev, Series};
-use crate::calc::{LineRole, LineStyle, LineValues, MarkerLocation, Output, PlotColor, PlotStyle};
+use crate::calc::{
+    LineRole, LineStyle, LineValues, MarkerLocation, Output, PlotColor, PlotStyle, ScriptObjects,
+};
 use crate::config::Pane;
 
 const LOOKBACK: usize = 22;
@@ -188,5 +190,6 @@ pub(crate) fn compute(series: &Series) -> Output {
         range: None,
         lines: vec![histogram],
         fills: Vec::new(),
+        objects: ScriptObjects::default(),
     }
 }

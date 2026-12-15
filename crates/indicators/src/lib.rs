@@ -11,8 +11,9 @@ pub mod input;
 mod ultimate;
 
 pub use calc::{
-    compute, FillValues, HLineStyle, Incremental, LineRole, LineStyle, LineValues, MarkerLocation,
-    Output, PlotColor, PlotStyle, ShapeStyle,
+    compute, FillValues, HLineStyle, Incremental, LabelStyle, LineRole, LineStyle, LineValues,
+    MarkerLocation, Output, PlotColor, PlotStyle, ScriptBox, ScriptLabel, ScriptLine,
+    ScriptObjects, ShapeStyle,
 };
 pub use config::{valid_hex, IndicatorConfig, IndicatorKind, IndicatorParams, Pane};
 pub use input::ScriptInputValue;

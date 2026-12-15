@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.49.0 — 2026-12-15
+
+### Added
+
+- Script indicators can draw lines, labels, and boxes with `line.new()`,
+  `label.new()`, and `box.new()`. Positions use bar indexes and prices, so the
+  objects pan and zoom with the chart, and they render on price overlays and
+  in separate panes. Colors accept the named palette, hex literals, and
+  `color.new()`; lines and box borders take widths from 0.5 to 4.0 and solid,
+  dashed, or dotted styles.
+- Constructors return typed `line`, `label`, and `box` handles. Setters move
+  endpoints, points, and edges, restyle colors and widths, and replace label
+  text; `line.delete()`, `label.delete()`, and `box.delete()` remove objects.
+  Handles are checked at compile and run time, and stale, `na`, or
+  wrong-type handles are rejected.
+- `barstate.islast`, `barstate.isfirst`, and `barstate.isnew` let scripts
+  create or update a drawing once instead of on every bar.
+- A script may hold up to 100 live lines, labels, and boxes. Object-only
+  scripts are valid, the 48-drawing plot cap is unchanged, and deleting
+  objects frees room for new ones.
+
 ## 0.48.4 — 2026-12-14
 
 ### Fixed

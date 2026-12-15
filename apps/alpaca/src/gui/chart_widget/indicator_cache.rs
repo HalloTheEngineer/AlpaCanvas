@@ -160,6 +160,7 @@ fn empty_output(config: &IndicatorConfig) -> Output {
         range: None,
         lines: Vec::new(),
         fills: Vec::new(),
+        objects: alpa_indicators::ScriptObjects::default(),
     }
 }
 

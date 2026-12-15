@@ -8,7 +8,9 @@ order entry, no network, and no Python sidecar.
 This is not a Pine Script interpreter. It is a deliberately small subset for
 indicator math, with explicit validation errors when a script uses an
 unsupported feature. Scripts evaluate bar by bar, so they can keep state with
-`var`, branch with `if`, and choose values with `switch`.
+`var`, branch with `if`, and choose values with `switch`. Besides plots and
+levels, scripts can draw lines, labels, and boxes, and update them through
+typed handles.
 
 Scripts can declare typed `input.*` values — integers, numbers, booleans, and
 price/volume sources — that appear as generated controls in the editor and are
@@ -21,6 +23,8 @@ saved with the indicator.
 ![Styled script plots and a crossover marker](pine-styles.png)
 
 ![Bollinger band fill and RSI levels](pine-bands.png)
+
+![Script-drawn range box, trend line, and label on a price chart](pine-drawings.png)
 
 ## Adding a script
 
@@ -45,8 +49,9 @@ before accepting it. Compile and evaluation errors stay in the editor with a
   pane and counts toward the four-pane limit shared with RSI, MACD, ATR, and
   Volume MA.
 - The indicator title is limited to 60 characters.
-- A script must contain at least one and at most 48 drawings: `plot()`,
-  `plotshape()`, `hline()`, `fill()`, and `bgcolor()` combined.
+- A script must draw something. It may contain at most 48 series drawings —
+  `plot()`, `plotshape()`, `hline()`, `fill()`, and `bgcolor()` combined —
+  and up to 100 live `line.new()`, `label.new()`, and `box.new()` objects.
 - Plot colors default to the instance color for the first plot and theme
   series colors after that. Each plot can override its color, width, and
   drawing style. The indicator-wide **Color** and **Width** controls still
@@ -218,13 +223,102 @@ bgcolor(close < ema, color=color.red)
 - The band is drawn behind every other drawing and does not add a numeric
   value to the chart legend. It counts as one drawing.
 
+## Drawing objects
+
+Scripts can draw lines, labels, and boxes on top of the chart. Positions use a
+bar index for x and a price for y, so the objects follow the bars when the
+chart pans, zooms, or switches timeframe. Objects are created fresh on every
+evaluation; they are chart overlays, not saved drawings.
+
+```pine
+indicator("Range markers", overlay=true)
+upper = highest(high, 20)
+lower = lowest(low, 20)
+if barstate.islast
+    box.new(bar_index - 20, upper, bar_index, lower,
+            border_color=color.orange, border_style=line.style_dashed,
+            bgcolor=color.new(color.orange, 88))
+    line.new(bar_index - 20, close[20], bar_index, close,
+             color=color.teal, width=2)
+    label.new(bar_index, high, text="20-bar range",
+              color=color.teal, style=label.style_label_up)
+```
+
+The example creates three objects on the last bar only. Without the
+`barstate.islast` guard a new object would be created on every bar, which
+quickly reaches the object limit.
+
+| Call | Arguments |
+|---|---|
+| `line.new(x1, y1, x2, y2, color=, width=, style=)` | Two chart points |
+| `label.new(x, y, text, color=, textcolor=, style=)` | One point and a string |
+| `box.new(left, top, right, bottom, border_color=, border_width=, border_style=, bgcolor=)` | Two opposite corners |
+
+- x values are whole bar indexes, for example `bar_index`, `bar_index - 20`,
+  or `close`-independent constants. Values outside the visible window are
+  clipped.
+- y values are prices. `line.new()` and `label.new()` reject `na` points;
+  `box.new()` needs all four coordinates.
+- `color`, `textcolor`, `border_color`, and `bgcolor` accept the named
+  palette, hex literals, and `color.new()` with transparency. Without a
+  color, lines and label backgrounds use the indicator color.
+- `width` and `border_width` are 0.5 to 4.0 and default to 1.0. Line and box
+  border styles are `line.style_solid`, `line.style_dashed`, and
+  `line.style_dotted`.
+- Label styles are `label.style_none` (plain text), `label.style_label_up`,
+  `label.style_label_down`, `label.style_label_left`,
+  `label.style_label_right`, and `label.style_label_center`.
+- Objects draw above plots and fills. Boxes sit behind lines, and labels sit
+  on top. They are available on price overlays and in separate panes.
+
+### Handles and updates
+
+`line.new()`, `label.new()`, and `box.new()` return a handle that can be
+stored in a typed variable: `line`, `label`, or `box`. The handle is a
+reference to the object, so setters change the drawn object in place:
+
+```pine
+var line trend = na
+if barstate.islast
+    trend := line.new(bar_index - 20, close[20], bar_index, close)
+    line.set_xy2(trend, bar_index + 1, close)
+    line.set_color(trend, color.teal)
+```
+
+| Setter | Effect |
+|---|---|
+| `line.set_xy1(line, x, y)`, `line.set_xy2(line, x, y)` | Move an endpoint |
+| `line.set_color(line, color)`, `line.set_width(line, width)`, `line.set_style(line, style)` | Restyle a line |
+| `label.set_xy(label, x, y)`, `label.set_text(label, text)` | Move or retitle a label |
+| `label.set_color(label, color)`, `label.set_textcolor(label, color)`, `label.set_style(label, style)` | Restyle a label |
+| `box.set_left/right(box, x)`, `box.set_top/bottom(box, y)` | Move a box edge |
+| `box.set_border_color(box, color)`, `box.set_bgcolor(box, color)`, `box.set_border_width(box, width)`, `box.set_border_style(box, style)` | Restyle a box |
+| `line.delete(line)`, `label.delete(label)`, `box.delete(box)` | Remove an object |
+
+Handles are values, not series properties: a deleted handle cannot be used
+again, and passing `na` or the wrong handle type is a runtime error. Typed
+declarations are checked like every other variable, so `line l = label.new(...)`
+is rejected.
+
+### Object limits
+
+At most **100** lines, labels, and boxes may exist in one evaluation. The
+limit counts live objects, so deleting old ones frees room. Objects are
+re-created from scratch on every evaluation, which means a script that draws
+one object per bar will hit the limit after 100 bars; guard creation with
+`barstate.islast` or delete the previous handle. Source, operation, and
+drawing limits still apply.
+
 ## Language
 
 A script is a sequence of statements separated by newlines:
 
 - `indicator("Title", overlay=true)` — optional, once per script.
 - `plot()`, `plotshape()`, `hline()`, `fill()`, and `bgcolor()` —
-  drawings, described above.
+  series drawings, described above.
+- `line.new()`, `label.new()`, `box.new()`, their setters, and
+  `line.delete()` / `label.delete()` / `box.delete()` — object drawings and
+  updates. See [Drawing objects](#drawing-objects).
 - `name = expression` — bind a value. A top-level name may be declared only
   once.
 - `var name = expression` — declare state that is initialized on the first
@@ -235,10 +329,11 @@ A script is a sequence of statements separated by newlines:
 - `switch value` — choose one expression from an indented list of
   `case => value` arms, with an optional `=> value` default. Without a
   subject, the arms are boolean conditions.
-- `bool`, `int`, `float`, `string`, `color`, `line`, `label`, `table`, and
-  `box` may prefix a declaration, for example `float atr = ta.atr(14)`.
-  Values are checked against the annotation; `int` also requires a whole
-  number.
+- `bool`, `int`, `float`, `string`, `color`, `line`, `label`, and `box`
+  may prefix a declaration, for example `float atr = ta.atr(14)` or
+  `var line trend = na`. Values are checked against the annotation; `int`
+  also requires a whole number, and drawing types only accept handles returned
+  by `line.new()`, `label.new()`, or `box.new()`.
 - `name = input.*(...)` — declare a typed input (see [Inputs](#inputs)).
 - `plot(expression, title="Name", style=, color=, width=, offset=)` — draw
   one series. See [Plot styles](#plot-styles).
@@ -270,6 +365,9 @@ including assignments, nested `if` statements, and drawing calls.
 | `hlc3` | `(high + low + close) / 3` |
 | `ohlc4` | `(open + high + low + close) / 4` |
 | `bar_index` | Zero-based index of the bar in the loaded chart |
+| `barstate.islast` | `true` on the newest bar |
+| `barstate.isfirst` | `true` on the oldest bar |
+| `barstate.isnew` | `true` while evaluating a bar |
 
 History uses a non-negative whole-number offset from 0 to 5000: `close[1]` is
 the previous close, `close[5]` is five bars back, and values before the start
@@ -400,12 +498,13 @@ plotshape(crossover(fast, slow), title="Cross up",
   background bands combined**. The manager keeps at most 16 indicators and 4
   visible separate panes across native and script entries.
 - Plot and marker offsets are limited to **-500 to 500** bars.
-- There are no user-defined functions, loops, arrays, matrices, objects,
-  tables, labels, lines, boxes, `barcolor`, `input.string`, `input.color`,
-  `input.timeframe`, `input.symbol`, `security()`, `request.*()`,
-  strategies, alerts, `plotchar`, or recursion. `if` is a statement, not an
-  expression, and `fill()` takes two series expressions rather than Pine
-  plot handles.
+- There are no user-defined functions, loops, arrays, matrices, tables,
+  polylines, `barcolor`, `input.string`, `input.color`, `input.timeframe`,
+  `input.symbol`, `security()`, `request.*()`, strategies, alerts,
+  `plotchar`, or recursion. `if` is a statement, not an expression, and
+  `fill()` takes two series expressions rather than Pine plot handles.
+- Line, label, and box coordinates use bar indexes rather than times. There is
+  no `xloc.bar_time`, no `extend` option, and no drawing-object arrays.
 - Scripts only see the chart's loaded bars. They cannot fetch other symbols or
   timeframes, read files, or persist state between evaluations.
 
@@ -446,6 +545,9 @@ length = 50
 - Editing a script recompiles it; the chart cache re-evaluates scripts when
   the symbol, timeframe, extended-hours setting, configuration, or latest bar
   changes.
+- Drawing objects are not persisted. They are rebuilt from the script on every
+  evaluation and disappear when the indicator is hidden, removed, or the chart
+  changes symbol.
 
 Pine Script is a trademark of TradingView. This engine is an independent,
 unofficial subset and does not implement the Pine Script language.

@@ -2,7 +2,7 @@
 
 use crate::ast::{Expr, UnaryOp};
 use crate::diagnostics::{Diagnostic, Result};
-use alpa_indicators::{HLineStyle, MarkerLocation, PlotColor, PlotStyle, ShapeStyle};
+use alpa_indicators::{HLineStyle, LabelStyle, MarkerLocation, PlotColor, PlotStyle, ShapeStyle};
 
 pub(super) fn plot_style_arg(expr: &Expr, line: usize, column: usize) -> Result<PlotStyle> {
     let Expr::Ident { name, line, column } = expr else {
@@ -144,6 +144,65 @@ pub(super) fn marker_location_arg(
         _ => Err(Diagnostic::new(
             format!(
                 "unsupported plotshape location '{name}'; use location.abovebar or location.belowbar"
+            ),
+            *line,
+            *column,
+        )),
+    }
+}
+
+/// Line and box border styles for drawing objects.
+pub(crate) fn line_style_expr(
+    expr: &Expr,
+    function: &str,
+    line: usize,
+    column: usize,
+) -> Result<HLineStyle> {
+    let Expr::Ident { name, line, column } = expr else {
+        return Err(Diagnostic::new(
+            format!("{function}() style must be a constant such as line.style_solid"),
+            line,
+            column,
+        ));
+    };
+    match name.as_str() {
+        "line.style_solid" => Ok(HLineStyle::Solid),
+        "line.style_dashed" => Ok(HLineStyle::Dashed),
+        "line.style_dotted" => Ok(HLineStyle::Dotted),
+        _ => Err(Diagnostic::new(
+            format!(
+                "unsupported {function}() style '{name}'; use line.style_solid, line.style_dashed, or line.style_dotted"
+            ),
+            *line,
+            *column,
+        )),
+    }
+}
+
+/// Label styles for label.new().
+pub(crate) fn label_style_expr(
+    expr: &Expr,
+    function: &str,
+    line: usize,
+    column: usize,
+) -> Result<LabelStyle> {
+    let Expr::Ident { name, line, column } = expr else {
+        return Err(Diagnostic::new(
+            format!("{function}() style must be a constant such as label.style_label_up"),
+            line,
+            column,
+        ));
+    };
+    match name.as_str() {
+        "label.style_none" => Ok(LabelStyle::None),
+        "label.style_label_up" => Ok(LabelStyle::LabelUp),
+        "label.style_label_down" => Ok(LabelStyle::LabelDown),
+        "label.style_label_left" => Ok(LabelStyle::LabelLeft),
+        "label.style_label_right" => Ok(LabelStyle::LabelRight),
+        "label.style_label_center" => Ok(LabelStyle::LabelCenter),
+        _ => Err(Diagnostic::new(
+            format!(
+                "unsupported {function}() style '{name}'; use label.style_none, label.style_label_up, label.style_label_down, label.style_label_left, label.style_label_right, or label.style_label_center"
             ),
             *line,
             *column,

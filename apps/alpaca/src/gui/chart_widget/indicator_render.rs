@@ -1,6 +1,7 @@
 //! Indicator overlays, separate panes, and their legends.
 
 use super::indicator_cache::with_outputs;
+use super::script_objects::{draw_objects, object_points};
 use super::*;
 use alpa_indicators::{
     FillValues, HLineStyle, IndicatorConfig, LineRole, LineStyle, LineValues, MarkerLocation,
@@ -25,6 +26,19 @@ impl SeriesView<'_> {
     fn x(&self, local: usize) -> f64 {
         self.layout.plot.x
             + (self.pad_start + local) as f64 * self.layout.slot
+            + self.layout.slot / 2.0
+    }
+
+    /// Screen x for a fractional bar index in the full series. Values outside
+    /// the visible window still map, so the caller's clip decides what is
+    /// drawn.
+    pub(super) fn xf(&self, bar: f64) -> f64 {
+        self.x_at(bar - self.start as f64)
+    }
+
+    fn x_at(&self, local: f64) -> f64 {
+        self.layout.plot.x
+            + (self.pad_start as f64 + local) * self.layout.slot
             + self.layout.slot / 2.0
     }
 }
@@ -59,7 +73,7 @@ pub(crate) fn draw_indicator_series(
             }
             match config.pane() {
                 Pane::Overlay => {
-                    draw_overlay(canvas.cr, view, all, config, output, index);
+                    draw_overlay(canvas, view, all, config, output, index);
                     overlay_legend.push(legend_text(config, output, view, hover));
                 }
                 Pane::Separate => {
@@ -78,13 +92,14 @@ pub(crate) fn draw_indicator_series(
 }
 
 fn draw_overlay(
-    cr: &cairo::Context,
+    canvas: Canvas<'_>,
     view: SeriesView<'_>,
     bars: &[Bar],
     config: &IndicatorConfig,
     output: &Output,
     index: usize,
 ) {
+    let cr = canvas.cr;
     let layout = view.layout;
     let base = indicator_color(config, index);
     let map = |value| layout.price_to_y(value);
@@ -142,6 +157,7 @@ fn draw_overlay(
             LineStyle::Level(_) => {}
         }
     }
+    draw_objects(canvas, view, &output.objects, map, base);
     let _ = cr.restore();
 }
 
@@ -239,6 +255,7 @@ fn draw_pane(
             LineStyle::Level(_) => {}
         }
     }
+    draw_objects(canvas, view, &output.objects, map, base);
     let _ = cr.restore();
 
     let (label, color) = (legend_text(config, output, view, hover), base);
@@ -310,6 +327,12 @@ fn pane_range(
                 hi = hi.max(*value);
             }
         }
+    }
+    for point in object_points(&output.objects)
+        .filter(|point| point.0 >= start as f64 && point.0 < (start + visible) as f64)
+    {
+        lo = lo.min(point.1);
+        hi = hi.max(point.1);
     }
     if config.params.kind() == alpa_indicators::IndicatorKind::Macd {
         lo = lo.min(0.0);

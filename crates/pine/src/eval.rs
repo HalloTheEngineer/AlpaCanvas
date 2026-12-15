@@ -2,6 +2,7 @@
 
 mod calls;
 mod expr;
+mod objects;
 mod state;
 mod value;
 
@@ -13,7 +14,7 @@ use crate::{Program, Series, MAX_OPERATIONS};
 use alpa_domain::Bar;
 use alpa_indicators::{
     FillValues, HLineStyle, LineRole, LineStyle, LineValues, MarkerLocation, Output, Pane,
-    PlotColor, ScriptInputValue, ShapeStyle,
+    PlotColor, ScriptInputValue, ScriptObjects, ShapeStyle,
 };
 use std::collections::{BTreeMap, HashMap, HashSet};
 use value::{check_type, series_value, Value};
@@ -85,6 +86,8 @@ pub(super) struct Context<'a> {
     var_done: HashSet<String>,
     states: HashMap<u32, state::BuiltinState>,
     drawings: BTreeMap<u32, Drawing>,
+    objects: BTreeMap<u32, objects::Object>,
+    next_object: u32,
     operations: u64,
 }
 
@@ -99,6 +102,8 @@ impl<'a> Context<'a> {
             var_done: HashSet::new(),
             states: HashMap::new(),
             drawings: BTreeMap::new(),
+            objects: BTreeMap::new(),
+            next_object: 0,
             operations: 0,
         }
     }
@@ -436,14 +441,23 @@ impl<'a> Context<'a> {
                 } => backgrounds.push((values, color, offset)),
             }
         }
+        let mut objects_out = ScriptObjects::default();
+        for object in self.objects.into_values() {
+            match object {
+                objects::Object::Line(line) => objects_out.lines.push(line),
+                objects::Object::Label(label) => objects_out.labels.push(label),
+                objects::Object::Box(box_object) => objects_out.boxes.push(box_object),
+            }
+        }
         if plots.is_empty()
             && shapes.is_empty()
             && levels.is_empty()
             && fills.is_empty()
             && backgrounds.is_empty()
+            && objects_out.is_empty()
         {
             return Err(Diagnostic::new(
-                "script must contain at least one plot(), plotshape(), hline(), fill(), or bgcolor()",
+                "script must draw something: plot(), plotshape(), hline(), fill(), bgcolor(), line.new(), label.new(), or box.new()",
                 1,
                 1,
             ));
@@ -500,6 +514,7 @@ impl<'a> Context<'a> {
             range: None,
             lines,
             fills: fills.into_iter().chain(backgrounds_out).collect(),
+            objects: objects_out,
         })
     }
 

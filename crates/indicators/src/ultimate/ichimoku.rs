@@ -3,7 +3,9 @@
 use super::series::{
     as_options, cross_down, cross_up, fill, line, rolling_max, rolling_min, shape, shifted, Series,
 };
-use crate::calc::{FillValues, LineValues, MarkerLocation, Output, PlotColor, ShapeStyle};
+use crate::calc::{
+    FillValues, LineValues, MarkerLocation, Output, PlotColor, ScriptObjects, ShapeStyle,
+};
 use crate::config::Pane;
 
 pub(super) const TENKAN: usize = 9;
@@ -138,5 +140,6 @@ pub(crate) fn compute(series: &Series) -> Output {
         range: None,
         lines,
         fills,
+        objects: ScriptObjects::default(),
     }
 }

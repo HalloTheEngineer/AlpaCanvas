@@ -1,4 +1,5 @@
 mod control;
+mod objects;
 
 use super::*;
 use alpa_domain::Bar;

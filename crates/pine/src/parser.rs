@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 mod drawings;
 mod expr;
 mod input;
-mod plot_args;
+pub(crate) mod plot_args;
 use self::input::{find_input_call, input_definition};
 
 const UNSUPPORTED: &[&str] = &[
@@ -61,6 +61,7 @@ pub fn parse(tokens: Vec<Token>) -> Result<Script> {
         position: 0,
         nodes: 0,
         plots: 0,
+        objects: 0,
         inputs: 0,
         next_id: 0,
         indicator_seen: false,
@@ -77,6 +78,7 @@ struct Parser {
     position: usize,
     nodes: usize,
     plots: usize,
+    objects: usize,
     inputs: usize,
     next_id: u32,
     indicator_seen: bool,
@@ -115,9 +117,9 @@ impl Parser {
             }
             self.terminator()?;
         }
-        if self.plots == 0 {
+        if self.plots == 0 && self.objects == 0 {
             return Err(self.error_here(
-                "script must contain at least one plot(), plotshape(), hline(), fill(), or bgcolor()",
+                "script must draw something: plot(), plotshape(), hline(), fill(), bgcolor(), line.new(), label.new(), or box.new()",
             ));
         }
         if let (Some((line, column)), false) = (self.bg_line, meta.overlay) {

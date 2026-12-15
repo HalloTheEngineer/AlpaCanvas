@@ -1,7 +1,9 @@
 //! Supertrend: ATR bands, the trend flip, and the active band line.
 
 use super::series::{fill, line, rma, shape, true_ranges, Series};
-use crate::calc::{FillValues, LineValues, MarkerLocation, Output, PlotColor, ShapeStyle};
+use crate::calc::{
+    FillValues, LineValues, MarkerLocation, Output, PlotColor, ScriptObjects, ShapeStyle,
+};
 use crate::config::Pane;
 
 pub(super) struct Bands {
@@ -111,5 +113,6 @@ pub(crate) fn compute(series: &Series, period: usize, multiplier: f64) -> Output
         range: None,
         lines,
         fills,
+        objects: ScriptObjects::default(),
     }
 }

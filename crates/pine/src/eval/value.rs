@@ -9,6 +9,10 @@ pub(crate) enum Value {
     Bool(bool),
     String(String),
     Color(u32),
+    /// Handle to a script line, label, or box drawing object.
+    Line(u32),
+    Label(u32),
+    Box(u32),
     Na,
 }
 
@@ -19,7 +23,9 @@ impl Value {
             Self::Number(value) => Some(*value),
             Self::Bool(value) => Some(if *value { 1.0 } else { 0.0 }),
             Self::Na => None,
-            Self::String(_) | Self::Color(_) => None,
+            Self::String(_) | Self::Color(_) | Self::Line(_) | Self::Label(_) | Self::Box(_) => {
+                None
+            }
         }
     }
 
@@ -29,7 +35,9 @@ impl Value {
             Self::Bool(value) => Some(*value),
             Self::Number(value) => Some(*value != 0.0),
             Self::Na => None,
-            Self::String(_) | Self::Color(_) => None,
+            Self::String(_) | Self::Color(_) | Self::Line(_) | Self::Label(_) | Self::Box(_) => {
+                None
+            }
         }
     }
 
@@ -44,6 +52,9 @@ impl Value {
             },
             Self::String(_) => var_type == VarType::String,
             Self::Color(_) => var_type == VarType::Color,
+            Self::Line(_) => var_type == VarType::Line,
+            Self::Label(_) => var_type == VarType::Label,
+            Self::Box(_) => var_type == VarType::Box,
         }
     }
 
@@ -53,6 +64,9 @@ impl Value {
             Self::Bool(_) => "a boolean",
             Self::String(_) => "a string",
             Self::Color(_) => "a colour",
+            Self::Line(_) => "a line",
+            Self::Label(_) => "a label",
+            Self::Box(_) => "a box",
             Self::Na => "na",
         }
     }
@@ -226,6 +240,11 @@ pub(crate) fn series_value(value: Value, what: &str, line: usize) -> Result<Opti
         )),
         Value::Color(_) => Err(Diagnostic::new(
             format!("colours cannot be plotted; {what} needs a number"),
+            line,
+            1,
+        )),
+        Value::Line(_) | Value::Label(_) | Value::Box(_) => Err(Diagnostic::new(
+            format!("drawing objects cannot be plotted; {what} needs a number"),
             line,
             1,
         )),

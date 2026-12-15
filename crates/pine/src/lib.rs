@@ -33,6 +33,8 @@ pub const MAX_SOURCE_BYTES: usize = alpa_indicators::MAX_SCRIPT_BYTES;
 pub const MAX_SCRIPT_PLOTS: usize = 48;
 /// Maximum number of expression nodes in one script.
 pub const MAX_AST_NODES: usize = 20_000;
+/// Maximum number of live line, label, and box objects in one evaluation.
+pub const MAX_SCRIPT_OBJECTS: usize = 100;
 /// Approximate ceiling on values touched during one evaluation.
 const MAX_OPERATIONS: u64 = 50_000_000;
 

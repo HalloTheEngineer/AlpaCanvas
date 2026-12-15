@@ -177,6 +177,9 @@ impl Parser {
                 }
                 if matches!(self.peek().kind, TokenKind::LParen) {
                     let args = self.arguments()?;
+                    if matches!(name.as_str(), "line.new" | "label.new" | "box.new") {
+                        self.objects += 1;
+                    }
                     Expr::Call {
                         id: self.drawing_id(),
                         name,

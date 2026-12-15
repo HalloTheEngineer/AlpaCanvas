@@ -132,12 +132,76 @@ pub struct FillValues {
     pub color: PlotColor,
 }
 
+/// Where a script label's text sits relative to its point.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LabelStyle {
+    /// A plain label centred on the point, without a box.
+    #[default]
+    None,
+    LabelUp,
+    LabelDown,
+    LabelLeft,
+    LabelRight,
+    LabelCenter,
+}
+
+/// A straight line drawn between two chart points by a script.
+///
+/// Coordinates are (bar index, price) pairs. The chart maps the bar index
+/// through the visible window, so the line pans and zooms with the bars.
+#[derive(Clone, Debug)]
+pub struct ScriptLine {
+    pub start: (f64, f64),
+    pub end: (f64, f64),
+    pub color: Option<u32>,
+    pub width: f64,
+    pub style: HLineStyle,
+}
+
+/// A text label anchored to one chart point.
+#[derive(Clone, Debug)]
+pub struct ScriptLabel {
+    pub point: (f64, f64),
+    pub text: String,
+    pub color: Option<u32>,
+    pub text_color: Option<u32>,
+    pub style: LabelStyle,
+}
+
+/// A rectangular box between two chart points.
+#[derive(Clone, Debug)]
+pub struct ScriptBox {
+    pub start: (f64, f64),
+    pub end: (f64, f64),
+    pub border_color: Option<u32>,
+    pub border_width: f64,
+    pub border_style: HLineStyle,
+    pub fill_color: Option<u32>,
+}
+
+/// Drawing objects produced by a script's line.new(), label.new(), and
+/// box.new() calls. They are re-created on every evaluation and are not
+/// persisted with the chart.
+#[derive(Clone, Debug, Default)]
+pub struct ScriptObjects {
+    pub lines: Vec<ScriptLine>,
+    pub labels: Vec<ScriptLabel>,
+    pub boxes: Vec<ScriptBox>,
+}
+
+impl ScriptObjects {
+    pub fn is_empty(&self) -> bool {
+        self.lines.is_empty() && self.labels.is_empty() && self.boxes.is_empty()
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Output {
     pub pane: Pane,
     pub range: Option<(f64, f64)>,
     pub lines: Vec<LineValues>,
     pub fills: Vec<FillValues>,
+    pub objects: ScriptObjects,
 }
 
 impl Output {
@@ -634,6 +698,7 @@ impl Incremental {
                 range: fixed_range(&self.params),
                 lines: lines.clone(),
                 fills: Vec::new(),
+                objects: ScriptObjects::default(),
             },
             State::Composite { output, .. } => output.clone(),
         }
