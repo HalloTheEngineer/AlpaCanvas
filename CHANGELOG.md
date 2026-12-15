@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.58.0 — 2026-12-15
+
+### Added
+
+- **Embedded news reader.** Selecting a headline opens the publisher page in a
+  WebKitGTK pane beside the list, with back, forward, reload, stop, **Open in
+  browser**, and **Copy link**. TradingView story pages and publisher links
+  load in place. The reader uses an ephemeral session, allows only http(s)
+  navigation, and blocks downloads, popups, file access, media capture, and
+  permission prompts. The GUI now requires WebKitGTK 6.0 development files;
+  the headless build is unchanged. See [`docs/news.md`](docs/news.md).
+- **Watchlist animation toggle.** Settings → **Appearance → Watchlist
+  animations** turns the price-change flash on or off immediately and persists
+  the choice as `watch_flash` in `ui.toml`.
+
+### Fixed
+
+- **Column resizing follows the pointer.** The header now exposes three
+  draggable column boundaries. Dragging **Symbol | Last** right gives the
+  symbol more room, and dragging **Last | Chg%** or **Chg% | Ext** right widens
+  the left column while narrowing the right one. Neighbours clamp to 42–160 px
+  and persist in `[watch_columns]`.
+- **News list selection.** Selecting a story highlights the row, marks it
+  read, and keeps the selection across refreshes. Opening a story no longer
+  depends on a browser launch and failures are reported in the reader status.
+
 ## 0.57.1 — 2026-12-15
 
 ### Added

@@ -26,6 +26,8 @@ method: org.gtk.Actions.Activate
 | Action | Parameter | Effect |
 |---|---|---|
 | `dev-open-settings` | none | Open the Settings dialog |
+| `dev-open-news` | none | Open the News dialog with its embedded reader |
+| `dev-open-news-settings` | none | Open the news feed and notification settings |
 | `dev-close-settings` | none | Close the Settings dialog |
 | `dev-open-theme-editor` | `new` or a theme ID | Open the color editor |
 | `dev-set-token` | `token=#rrggbb` | Set a token in the open editor |

@@ -23,7 +23,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            libgtk-4-dev cmake ninja-build
+            libgtk-4-dev libwebkitgtk-6.0-dev cmake ninja-build
       - name: Rust
         uses: dtolnay/rust-toolchain@1.95.0
       - uses: Swatinem/rust-cache@v2

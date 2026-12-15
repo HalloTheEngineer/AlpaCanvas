@@ -557,6 +557,8 @@ pub(crate) fn open_settings(
         &logo_dd,
     ));
 
+    body.append(&watch_settings::appearance(state, options));
+
     let (theme_section, refresh_theme) =
         theme_settings::appearance(parent, &dialog, state, options);
     body.append(&chart_settings::appearance(state, options));

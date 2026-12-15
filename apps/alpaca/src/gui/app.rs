@@ -293,6 +293,7 @@ pub struct AppState {
     pub font: ui_state::FontPreset,
     pub logo_provider: ui_state::LogoProvider,
     pub watch_columns: ui_state::WatchColumns,
+    pub watch_flash: bool,
     pub indicators: Vec<alpa_indicators::IndicatorConfig>,
     pub equity: Option<PortfolioHistory>,
     pub benchmark: Option<BenchmarkSeries>,

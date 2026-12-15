@@ -52,6 +52,29 @@ fn watch_columns_clamp_to_the_resize_range() {
 }
 
 #[test]
+fn watch_flash_defaults_on_and_persists_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = options(dir.path());
+    assert!(load(&options).watch_flash);
+
+    fs::write(
+        dir.path().join("ui.toml"),
+        "watch_flash = false
+",
+    )
+    .unwrap();
+    assert!(!load(&options).watch_flash);
+
+    fs::write(
+        dir.path().join("ui.toml"),
+        "watch_flash = true
+",
+    )
+    .unwrap();
+    assert!(load(&options).watch_flash);
+}
+
+#[test]
 fn display_preferences_round_trip_and_unknown_values_fall_back() {
     let dir = tempfile::tempdir().unwrap();
     let options = options(dir.path());
@@ -84,6 +107,7 @@ fn display_preferences_round_trip_and_unknown_values_fall_back() {
         FontPreset::JetBrainsMono,
         LogoProvider::TradingView,
         columns,
+        false,
         &[],
         &NewsPrefs::default(),
         &[],
@@ -97,6 +121,7 @@ fn display_preferences_round_trip_and_unknown_values_fall_back() {
     assert_eq!(state.font, FontPreset::JetBrainsMono);
     assert_eq!(state.logo_provider, LogoProvider::TradingView);
     assert_eq!(state.watch_columns, columns);
+    assert!(!state.watch_flash);
 
     fs::write(
         dir.path().join("ui.toml"),
@@ -114,4 +139,5 @@ fn display_preferences_round_trip_and_unknown_values_fall_back() {
             ext: 50,
         }
     );
+    assert!(state.watch_flash);
 }

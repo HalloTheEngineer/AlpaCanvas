@@ -29,6 +29,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.58.0" date="2026-12-15">
+      <description>
+        <p>News stories open in an embedded WebKit reader with in-app navigation, column boundaries resize in the pointer's direction, and watchlist change animations can be turned off in Settings.</p>
+      </description>
+    </release>
     <release version="0.57.1" date="2026-12-15">
       <description>
         <p>Watchlist column resizing follows the pointer, rows are vertically centered, changed quotes flash green or red, and the watchlist selector uses readable hover and selected colors.</p>

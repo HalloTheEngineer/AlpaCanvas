@@ -1,9 +1,10 @@
 # AlpaCanvas
 
 A native Alpaca trading dashboard built as a headless core plus thin shells.
-Linux-first, Rust, GTK4, no webview.
+Linux-first, Rust, GTK4. The market UI is native; news stories render in an
+embedded WebKit reader.
 
-**Status: v0.57.1.** Read-only by construction — there is no order-submission code
+**Status: v0.58.0.** Read-only by construction — there is no order-submission code
 in this workspace. Authentication (API keys or paper OAuth), REST reads,
 websocket smoke tests, a native candlestick chart with indicators and sandboxed
 Pine-like scripts, desktop sign-in, and an end-to-end access check are
@@ -14,8 +15,8 @@ background shading; keybinds support up to three keys per action with
 explicit pane toggles and remappable watchlist deletion. An optional, unofficial TradingView source
 can stream chart bars and watchlist quotes, with an optional signed-in account
 session for plan entitlements; Alpaca account data stays on Alpaca. A
-read-only News view merges Alpaca and TradingView headlines with filters and
-persisted read state.
+read-only News view merges Alpaca and TradingView headlines with filters,
+persisted read state, and an embedded WebKit article reader.
 
 ![AlpaCanvas with synthetic fixture data](docs/screenshot.png)
 
@@ -42,6 +43,10 @@ cargo build --no-default-features   # headless CLI only, no GTK
 cargo test
 ```
 
+The GUI build needs GTK 4 and WebKitGTK 6.0 development files. On
+Debian/Ubuntu install `libgtk-4-dev` and `libwebkitgtk-6.0-dev`; on Arch
+install `gtk4` and `webkitgtk-6.0`.
+
 ## Download
 
 Prebuilt Linux tarballs are published on
@@ -49,8 +54,8 @@ Prebuilt Linux tarballs are published on
 
 ```bash
 # download both files from the release first
-sha256sum -c alpacanvas-0.57.1-x86_64-linux.tar.gz.sha256
-tar -xzf alpacanvas-0.57.1-x86_64-linux.tar.gz
+sha256sum -c alpacanvas-0.58.0-x86_64-linux.tar.gz.sha256
+tar -xzf alpacanvas-0.58.0-x86_64-linux.tar.gz
 cd alpacanvas
 ./install.sh
 alpa

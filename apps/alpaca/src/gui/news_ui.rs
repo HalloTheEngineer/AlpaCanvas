@@ -2,8 +2,8 @@
 
 use super::news::{self, NewsProviderFilter, NewsScope};
 use super::*;
-use gtk4::gio;
 use gtk4::{Entry, ListBox, ListBoxRow, ScrolledWindow};
+use std::collections::HashMap;
 
 thread_local! {
     static REFRESH: RefCell<Option<Rc<dyn Fn()>>> = const { RefCell::new(None) };
@@ -22,7 +22,7 @@ pub(crate) fn open(
     state: &Rc<RefCell<AppState>>,
     options: &ResolveOptions,
 ) {
-    let frame = chrome::dialog(parent, "News", 760, 700, true, true, true);
+    let frame = chrome::dialog(parent, "News", 1040, 720, true, true, true);
     let dialog = frame.window.clone();
     let body = gtk4::Box::new(Orientation::Vertical, 10);
     body.add_css_class("settings-body");
@@ -87,12 +87,60 @@ pub(crate) fn open(
 
     let list = ListBox::new();
     list.add_css_class("news-list");
-    list.set_selection_mode(gtk4::SelectionMode::None);
+    list.set_selection_mode(gtk4::SelectionMode::Single);
     let scroll = ScrolledWindow::new();
     scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
     scroll.set_child(Some(&list));
     scroll.set_vexpand(true);
-    body.append(&scroll);
+
+    let reader = Rc::new(super::news_reader::NewsReader::new(&dialog));
+    let articles: Rc<RefCell<HashMap<String, alpa_domain::NewsArticle>>> =
+        Rc::new(RefCell::new(HashMap::new()));
+    let dots: Rc<RefCell<HashMap<String, Label>>> = Rc::new(RefCell::new(HashMap::new()));
+    let selected_id: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
+    let rebuilding = Rc::new(StdCell::new(false));
+
+    let paned = gtk4::Paned::new(Orientation::Horizontal);
+    paned.set_start_child(Some(&scroll));
+    paned.set_end_child(Some(reader.widget()));
+    paned.set_position(340);
+    paned.set_wide_handle(true);
+    paned.set_vexpand(true);
+    body.append(&paned);
+
+    {
+        let articles = articles.clone();
+        let dots = dots.clone();
+        let selected_id = selected_id.clone();
+        let reader = reader.clone();
+        let state = state.clone();
+        let options = options.clone();
+        let rebuilding = rebuilding.clone();
+        list.connect_row_selected(move |_, row| {
+            if rebuilding.get() {
+                return;
+            }
+            let Some(row) = row else {
+                return;
+            };
+            let id = row.widget_name().to_string();
+            let Some(article) = articles.borrow().get(&id).cloned() else {
+                return;
+            };
+            selected_id.replace(Some(id.clone()));
+            {
+                let mut state = state.borrow_mut();
+                state.news_read.mark(&article.id);
+                state.news_read.save(&options);
+            }
+            if let Some(dot) = dots.borrow().get(&id) {
+                dot.set_text(" ");
+                dot.remove_css_class("news-unread");
+                dot.add_css_class("news-read");
+            }
+            reader.show_article(&article);
+        });
+    }
 
     let render: Rc<dyn Fn()> = Rc::new({
         let list = list.clone();
@@ -101,11 +149,18 @@ pub(crate) fn open(
         let scope = scope.clone();
         let provider = provider.clone();
         let keyword = keyword.clone();
-        let options = options.clone();
+        let articles = articles.clone();
+        let dots = dots.clone();
+        let selected_id = selected_id.clone();
+        let reader = reader.clone();
+        let rebuilding = rebuilding.clone();
         move || {
+            rebuilding.set(true);
             while let Some(child) = list.first_child() {
                 list.remove(&child);
             }
+            articles.borrow_mut().clear();
+            dots.borrow_mut().clear();
             let scope_value = if scope.selected() == 1 {
                 NewsScope::Watchlist
             } else {
@@ -176,13 +231,20 @@ pub(crate) fn open(
                 label.set_margin_end(8);
                 empty.set_child(Some(&label));
                 list.append(&empty);
+                selected_id.replace(None);
+                reader.show_empty();
+                rebuilding.set(false);
                 return;
             }
 
             for (article, read) in rows {
                 let row = ListBoxRow::new();
+                row.set_widget_name(&article.id);
                 row.add_css_class("news-row");
                 row.set_activatable(true);
+                articles
+                    .borrow_mut()
+                    .insert(article.id.clone(), article.clone());
                 let content = gtk4::Box::new(Orientation::Vertical, 3);
                 content.set_margin_top(7);
                 content.set_margin_bottom(7);
@@ -193,6 +255,7 @@ pub(crate) fn open(
                 let dot = Label::new(Some(if read { " " } else { "●" }));
                 dot.add_css_class(if read { "news-read" } else { "news-unread" });
                 dot.set_valign(gtk4::Align::Start);
+                dots.borrow_mut().insert(article.id.clone(), dot.clone());
                 let headline = Label::new(Some(&article.headline));
                 headline.add_css_class("news-headline");
                 headline.set_xalign(0.0);
@@ -241,26 +304,29 @@ pub(crate) fn open(
 
                 row.set_child(Some(&content));
                 list.append(&row);
-                {
-                    let state = state.clone();
-                    let options = options.clone();
-                    let article = article.clone();
-                    row.connect_activate(move |_| {
-                        {
-                            let mut state = state.borrow_mut();
-                            state.news_read.mark(&article.id);
-                            state.news_read.save(&options);
+            }
+
+            let selected_now = selected_id.borrow().clone();
+            if let Some(id) = selected_now {
+                let mut found = None;
+                let mut child = list.first_child();
+                while let Some(widget) = child {
+                    if let Some(row) = widget.downcast_ref::<ListBoxRow>() {
+                        if row.widget_name() == id {
+                            found = Some(row.clone());
+                            break;
                         }
-                        if let Some(url) = &article.url {
-                            let _ = gio::AppInfo::launch_default_for_uri(
-                                url,
-                                None::<&gio::AppLaunchContext>,
-                            );
-                        }
-                        refresh_open();
-                    });
+                    }
+                    child = widget.next_sibling();
+                }
+                if let Some(row) = found {
+                    list.select_row(Some(&row));
+                } else {
+                    selected_id.replace(None);
+                    reader.show_empty();
                 }
             }
+            rebuilding.set(false);
         }
     });
     REFRESH.with(|slot| *slot.borrow_mut() = Some(render.clone()));

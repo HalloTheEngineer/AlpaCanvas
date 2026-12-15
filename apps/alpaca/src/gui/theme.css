@@ -979,6 +979,55 @@ window.settings-window {
     font-size: 9px;
 }
 
+.news-row:selected {
+    background-color: alpha(@accent, 0.16);
+}
+
+.news-row:selected .news-headline,
+.news-row:selected .news-meta {
+    color: @text;
+}
+
+.news-reader {
+    background-color: @panel;
+    border: 1px solid @border;
+    border-radius: 8px;
+}
+
+.news-reader-toolbar {
+    padding: 4px 6px;
+    background-color: @panel2;
+    border-top: 1px solid alpha(@border, 0.55);
+    border-bottom: 1px solid alpha(@border, 0.55);
+}
+
+.news-reader-action {
+    min-height: 24px;
+    padding: 2px 8px;
+}
+
+.news-reader-headline {
+    font-size: 16px;
+    font-weight: 700;
+    color: @text;
+}
+
+.news-reader-summary-box {
+    padding: 6px 8px;
+    background-color: alpha(@text, 0.04);
+    border-radius: 6px;
+}
+
+.news-reader-summary {
+    font-size: 12px;
+    color: @muted;
+}
+
+.news-reader-placeholder {
+    color: @muted;
+    font-size: 13px;
+}
+
 .overview-symbol {
     font-size: 22px;
     font-weight: 700;

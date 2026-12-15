@@ -56,6 +56,7 @@ fn look_round_trips_through_ui_toml() {
         FontPreset::default(),
         LogoProvider::default(),
         WatchColumns::default(),
+        true,
         &[],
         &NewsPrefs::default(),
         &[],

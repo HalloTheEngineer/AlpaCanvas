@@ -1,4 +1,4 @@
-//! Watchlist column headers, drag-to-resize, and persisted widths.
+//! Watchlist column headers, boundary drag-to-resize, and persisted widths.
 
 use super::*;
 
@@ -10,46 +10,34 @@ pub(crate) struct WatchColumnHeader {
     pub(crate) ext: Label,
 }
 
+/// A draggable divider between two watchlist columns.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum WatchBoundary {
+    SymbolLast,
+    LastChg,
+    ChgExt,
+}
+
 #[derive(Clone, Copy)]
-enum WatchColumn {
-    Last,
-    Chg,
-    Ext,
+struct DragStart {
+    boundary: WatchBoundary,
+    widths: ui_state::WatchColumns,
 }
 
 impl WatchCtx {
-    fn column_width(&self, column: WatchColumn) -> i32 {
-        let columns = self.state.borrow().watch_columns;
-        match column {
-            WatchColumn::Last => columns.last,
-            WatchColumn::Chg => columns.chg,
-            WatchColumn::Ext => columns.ext,
-        }
-    }
-
-    fn set_column_width(&self, column: WatchColumn, width: i32) {
-        let columns = {
+    fn apply_widths(&self, widths: ui_state::WatchColumns) {
+        {
             let mut state = self.state.borrow_mut();
-            let width = width.clamp(ui_state::WatchColumns::MIN, ui_state::WatchColumns::MAX);
-            match column {
-                WatchColumn::Last => state.watch_columns.last = width,
-                WatchColumn::Chg => state.watch_columns.chg = width,
-                WatchColumn::Ext => state.watch_columns.ext = width,
-            }
-            state.watch_columns
-        };
+            state.watch_columns = widths;
+        }
         for entry in self.rows.borrow().values() {
-            match column {
-                WatchColumn::Last => entry.price.set_size_request(columns.last, -1),
-                WatchColumn::Chg => entry.change.set_size_request(columns.chg, -1),
-                WatchColumn::Ext => entry.extended.set_size_request(columns.ext, -1),
-            }
+            entry.price.set_size_request(widths.last, -1);
+            entry.change.set_size_request(widths.chg, -1);
+            entry.extended.set_size_request(widths.ext, -1);
         }
-        match column {
-            WatchColumn::Last => self.column_header.last.set_size_request(columns.last, -1),
-            WatchColumn::Chg => self.column_header.chg.set_size_request(columns.chg, -1),
-            WatchColumn::Ext => self.column_header.ext.set_size_request(columns.ext, -1),
-        }
+        self.column_header.last.set_size_request(widths.last, -1);
+        self.column_header.chg.set_size_request(widths.chg, -1);
+        self.column_header.ext.set_size_request(widths.ext, -1);
     }
 
     pub(crate) fn install_column_drags(&self) {
@@ -59,26 +47,34 @@ impl WatchCtx {
             &self.column_header.ext,
         ] {
             label.set_cursor_from_name(Some("col-resize"));
-            label.set_tooltip_text(Some("Drag to resize"));
+            label.set_tooltip_text(Some("Drag the column edge to resize"));
         }
+
         let header = self.column_header.clone();
-        let active: Rc<RefCell<Option<(WatchColumn, i32)>>> = Rc::new(RefCell::new(None));
+        let active: Rc<RefCell<Option<DragStart>>> = Rc::new(RefCell::new(None));
         let gesture = gtk4::GestureDrag::new();
         gesture.set_button(1);
         let ctx = self.clone();
         let gesture_active = active.clone();
         let drag_header = header.clone();
         gesture.connect_drag_begin(move |_, start_x, start_y| {
-            let column = drag_header.column_at(start_x, start_y);
-            *gesture_active.borrow_mut() = column.map(|column| (column, ctx.column_width(column)));
+            let boundary = drag_header.boundary_at(start_x, start_y);
+            *gesture_active.borrow_mut() = boundary.map(|boundary| DragStart {
+                boundary,
+                widths: ctx.state.borrow().watch_columns,
+            });
         });
         let ctx = self.clone();
         let gesture_active = active.clone();
         gesture.connect_drag_update(move |_, offset_x, _| {
-            let Some((column, start)) = *gesture_active.borrow() else {
+            let Some(start) = *gesture_active.borrow() else {
                 return;
             };
-            ctx.set_column_width(column, resized_width(start, offset_x));
+            ctx.apply_widths(resized_widths(
+                start.widths,
+                start.boundary,
+                offset_x.round() as i32,
+            ));
         });
         let ctx = self.clone();
         gesture.connect_drag_end(move |_, _, _| {
@@ -91,45 +87,116 @@ impl WatchCtx {
 }
 
 impl WatchColumnHeader {
-    /// Hit-test the fixed header strip, not the labels: their allocations move
-    /// while a width changes, which would feed back into the drag offset.
-    fn column_at(&self, x: f64, y: f64) -> Option<WatchColumn> {
+    /// Pick the divider nearest the press. The whole numeric header is a
+    /// generous hit target, but the divider itself follows the pointer.
+    fn boundary_at(&self, x: f64, y: f64) -> Option<WatchBoundary> {
         let point = gtk4::graphene::Point::new(x as f32, y as f32);
-        for (column, label) in [
-            (WatchColumn::Last, &self.last),
-            (WatchColumn::Chg, &self.chg),
-            (WatchColumn::Ext, &self.ext),
-        ] {
-            if label
-                .compute_bounds(&self.bar)
-                .is_some_and(|bounds| bounds.contains_point(&point))
-            {
-                return Some(column);
-            }
+        let bounds = [
+            (
+                WatchBoundary::SymbolLast,
+                self.last.compute_bounds(&self.bar)?,
+            ),
+            (WatchBoundary::LastChg, self.chg.compute_bounds(&self.bar)?),
+            (WatchBoundary::ChgExt, self.ext.compute_bounds(&self.bar)?),
+        ];
+        let (nearest, distance) = bounds
+            .iter()
+            .map(|(boundary, rect)| (*boundary, (rect.x() - point.x()).abs()))
+            .min_by(|left, right| left.1.total_cmp(&right.1))?;
+        if distance <= 10.0 {
+            return Some(nearest);
         }
-        None
+        bounds
+            .iter()
+            .find(|(_, rect)| rect.contains_point(&point))
+            .map(|(boundary, _)| match boundary {
+                WatchBoundary::SymbolLast => WatchBoundary::LastChg,
+                WatchBoundary::LastChg => WatchBoundary::ChgExt,
+                // The pane edge cannot move, so Ext resizes from its left edge.
+                WatchBoundary::ChgExt => WatchBoundary::ChgExt,
+            })
     }
 }
 
-fn resized_width(start: i32, offset_x: f64) -> i32 {
-    (start + offset_x.round() as i32)
-        .clamp(ui_state::WatchColumns::MIN, ui_state::WatchColumns::MAX)
+/// Apply a divider drag to the adjacent columns, keeping their combined width
+/// constant and clamping both sides to the configured range.
+fn resized_widths(
+    start: ui_state::WatchColumns,
+    boundary: WatchBoundary,
+    delta: i32,
+) -> ui_state::WatchColumns {
+    let min = ui_state::WatchColumns::MIN;
+    let max = ui_state::WatchColumns::MAX;
+    let mut widths = start;
+    match boundary {
+        WatchBoundary::SymbolLast => {
+            widths.last = (start.last - delta).clamp(min, max);
+        }
+        WatchBoundary::LastChg => {
+            let delta = delta.clamp(
+                (min - start.last).max(start.chg - max),
+                (max - start.last).min(start.chg - min),
+            );
+            widths.last = start.last + delta;
+            widths.chg = start.chg - delta;
+        }
+        WatchBoundary::ChgExt => {
+            let delta = delta.clamp(
+                (min - start.chg).max(start.ext - max),
+                (max - start.chg).min(start.ext - min),
+            );
+            widths.chg = start.chg + delta;
+            widths.ext = start.ext - delta;
+        }
+    }
+    widths
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn dragging_right_widens_and_left_narrows() {
-        assert!(resized_width(58, 12.0) > 58);
-        assert!(resized_width(58, -12.0) < 58);
-        assert_eq!(resized_width(58, 0.0), 58);
+    fn widths(last: i32, chg: i32, ext: i32) -> ui_state::WatchColumns {
+        ui_state::WatchColumns { last, chg, ext }
     }
 
     #[test]
-    fn dragged_widths_are_clamped() {
-        assert_eq!(resized_width(58, 1000.0), ui_state::WatchColumns::MAX);
-        assert_eq!(resized_width(58, -1000.0), ui_state::WatchColumns::MIN);
+    fn dragging_a_divider_right_moves_it_right() {
+        let start = widths(58, 96, 96);
+        let moved = resized_widths(start, WatchBoundary::LastChg, 12);
+        assert_eq!(moved.last, 70);
+        assert_eq!(moved.chg, 84);
+        assert_eq!(moved.last + moved.chg, start.last + start.chg);
+
+        let moved = resized_widths(start, WatchBoundary::ChgExt, 12);
+        assert_eq!(moved.chg, 108);
+        assert_eq!(moved.ext, 84);
+        assert_eq!(moved.chg + moved.ext, start.chg + start.ext);
+    }
+
+    #[test]
+    fn the_symbol_boundary_adjusts_only_last() {
+        let start = widths(58, 46, 46);
+        assert_eq!(
+            resized_widths(start, WatchBoundary::SymbolLast, 12),
+            widths(46, 46, 46)
+        );
+        assert_eq!(
+            resized_widths(start, WatchBoundary::SymbolLast, -12),
+            widths(70, 46, 46)
+        );
+    }
+
+    #[test]
+    fn neighbors_stop_at_the_configured_limits() {
+        let start = widths(158, 60, 46);
+        let moved = resized_widths(start, WatchBoundary::LastChg, 40);
+        assert_eq!(moved.last, ui_state::WatchColumns::MAX);
+        assert_eq!(moved.last + moved.chg, start.last + start.chg);
+
+        let start = widths(50, 158, 60);
+        let moved = resized_widths(start, WatchBoundary::ChgExt, 40);
+        assert_eq!(moved.chg, ui_state::WatchColumns::MAX);
+        assert_eq!(moved.chg + moved.ext, start.chg + start.ext);
     }
 }

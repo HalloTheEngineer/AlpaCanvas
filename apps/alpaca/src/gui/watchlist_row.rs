@@ -18,6 +18,14 @@ impl ChangeDirection {
     }
 }
 
+thread_local! {
+    static FLASH_ENABLED: StdCell<bool> = const { StdCell::new(true) };
+}
+
+pub(crate) fn set_flash_enabled(enabled: bool) {
+    FLASH_ENABLED.with(|value| value.set(enabled));
+}
+
 pub(crate) struct WatchRow {
     pub(crate) row: ListBoxRow,
     pub(crate) symbol: String,
@@ -30,6 +38,9 @@ pub(crate) struct WatchRow {
 impl WatchRow {
     /// Briefly tint the row after a quote change, then fade back out.
     pub(crate) fn flash(&self, direction: ChangeDirection) {
+        if !FLASH_ENABLED.with(StdCell::get) {
+            return;
+        }
         let Some(settings) = gtk4::Settings::default() else {
             return;
         };

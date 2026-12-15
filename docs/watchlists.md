@@ -50,11 +50,20 @@ columns aligned. It stays visible while the list scrolls.
 
 ### Resizing columns
 
-Drag the **Last**, **Chg%**, or **Ext** header label horizontally; the cursor
-changes to a column-resize arrow. Dragging right widens the column and
-dragging left narrows it. The header and every visible row resize together,
-and the widths are clamped to 42–160 px so a column cannot collapse or swallow
-the symbol. The drag is written to `ui.toml` when you release it:
+Each column boundary is a resize handle. Hover over the left edge of
+**Last**, **Chg%**, or **Ext** until the cursor changes to a column-resize
+arrow, then drag:
+
+- **Symbol | Last** moves the symbol/price boundary. Dragging right gives the
+  symbol more room and narrows **Last**.
+- **Last | Chg%** and **Chg% | Ext** move the boundary with the pointer.
+  Dragging right widens the left column and narrows the right one by the same
+  amount, so the pane never overflows.
+
+The header and every visible row resize together. Both neighbours are clamped
+to 42–160 px, and the boundary stops when either side reaches its limit. The
+**Symbol** column takes the remaining width and never collapses below its
+content. The widths are written to `ui.toml` when you release the drag:
 
 ```toml
 [watch_columns]
@@ -100,6 +109,10 @@ increase or red for a decrease, then fades back. The direction comes from the
 numeric change, not the sign of the percentage. The first quote after startup
 does not flash, and the animation is skipped when GTK animations are disabled
 in the desktop settings.
+
+Turn the effect off without losing price updates in **Settings → Appearance →
+Watchlist animations**. The switch applies immediately and is saved as
+`watch_flash` in `ui.toml`; a missing value defaults to on.
 
 Regular-session closes are read from the final minute of each session and
 cached by New York trading date. Chart bars only provide a price fallback; they

@@ -32,6 +32,7 @@ mod logos;
 mod look_settings;
 mod news;
 mod news_notify;
+mod news_reader;
 mod news_settings;
 mod news_ui;
 mod overview;
@@ -62,6 +63,7 @@ mod updates_equity;
 mod updates_history;
 mod watch_columns;
 mod watch_panel;
+mod watch_settings;
 mod watchlist;
 mod watchlist_dialogs;
 mod watchlist_row;
@@ -149,6 +151,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     let ui_state = ui_state::load(&resolve);
     fonts::set(ui_state.font);
     logos::set_provider(ui_state.logo_provider);
+    watchlist_row::set_flash_enabled(ui_state.watch_flash);
     let initial_theme = theme::load(&resolve, &ui_state.theme);
     theme::install(&initial_theme, ui_state.text_scale, ui_state.look);
 
@@ -269,6 +272,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         font: ui_state.font,
         logo_provider: ui_state.logo_provider,
         watch_columns: ui_state.watch_columns,
+        watch_flash: ui_state.watch_flash,
         indicators: ui_state.indicators.clone(),
         equity: None,
         benchmark: None,

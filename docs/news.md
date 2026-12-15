@@ -1,8 +1,11 @@
 # News
 
 AlpaCanvas has a read-only news view that merges headlines from Alpaca,
-public TradingView, and your own RSS/Atom feeds. Nothing here submits orders
-or changes account data.
+public TradingView, and your own RSS/Atom feeds. Stories open in an embedded
+WebKit reader beside the list. Nothing here submits orders or changes account
+data.
+
+![News dialog with the headline list and embedded reader](news.png)
 
 ## Open the news view
 
@@ -20,10 +23,37 @@ Controls:
 - **Filter**: case-insensitive keyword over headlines, summaries, and symbols.
 - **Refresh** and **Mark all read**.
 
-Click a story to mark it read and open its link in the default browser. Read
-ids are stored in `news-read.json` under the config directory and capped at
-1,000 entries. Provider filters are local to the open dialog and are not
-persisted. Refreshing keeps stories from providers that returned no new items.
+Click a story to mark it read and load it in the embedded reader on the
+right. Read ids are stored in `news-read.json` under the config directory and
+capped at 1,000 entries. Provider filters are local to the open dialog and are
+not persisted. Refreshing keeps stories from providers that returned no new
+items.
+
+## Embedded reader
+
+The news dialog is split into a headline list and a WebKitGTK article reader.
+Selecting a story loads the publisher page inside AlpaCanvas, so headlines
+from TradingView, Dow Jones, GuruFocus, and other providers can be read
+without leaving the app. The reader keeps its own toolbar with back, forward,
+reload, stop, **Open in browser**, and **Copy link**; the selected story's
+headline, provider, time, symbols, and summary stay pinned above the page.
+
+The reader is deliberately limited:
+
+- A fresh ephemeral network session is used for each dialog, and cookies and
+  site data are not persisted between runs.
+- Only `http` and `https` navigation is allowed. Downloads, popups, file
+  access, media capture, and permission prompts are blocked.
+- JavaScript is enabled for publisher compatibility; some sites still refuse
+  to render in an embedded view. If a page fails, use **Open in browser**.
+- Alpaca and TradingView supply headlines and summaries, not the full article
+  body. A provider that has no article URL shows its summary only. Stories
+  marked `PRO` or `permission: headline` can still be paywalled or truncated
+  by the publisher.
+
+WebKitGTK is a system dependency of the GUI build. Install
+`libwebkitgtk-6.0-dev` on Debian/Ubuntu or `webkitgtk-6.0` on Arch/Fedora.
+The headless `--no-default-features` build does not need it.
 
 ## Providers
 

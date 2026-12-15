@@ -182,6 +182,7 @@ pub struct UiState {
     pub font: FontPreset,
     pub logo_provider: LogoProvider,
     pub watch_columns: WatchColumns,
+    pub watch_flash: bool,
     pub indicators: Vec<IndicatorConfig>,
     pub news: NewsPrefs,
     pub screens: Vec<SavedScreen>,
@@ -218,6 +219,7 @@ impl Default for UiState {
             font: FontPreset::default(),
             logo_provider: LogoProvider::default(),
             watch_columns: WatchColumns::default(),
+            watch_flash: true,
             indicators: Vec::new(),
             news: NewsPrefs::default(),
             screens: Vec::new(),
@@ -286,6 +288,8 @@ struct UiFile {
     logo_provider: Option<String>,
     #[serde(default)]
     watch_columns: WatchColumns,
+    #[serde(default)]
+    watch_flash: Option<bool>,
     #[serde(default)]
     indicators: Vec<IndicatorConfig>,
     #[serde(default)]
@@ -443,6 +447,7 @@ pub fn load(options: &ResolveOptions) -> UiState {
         .and_then(LogoProvider::parse)
         .unwrap_or_default();
     state.watch_columns = file.watch_columns.sanitized();
+    state.watch_flash = file.watch_flash.unwrap_or(true);
     let mut indicators = file.indicators;
     for warning in alpa_pine::sanitize(&mut indicators) {
         warn!(warning = %warning, "script indicator");
@@ -494,6 +499,7 @@ pub fn save(
     font: FontPreset,
     logo_provider: LogoProvider,
     watch_columns: WatchColumns,
+    watch_flash: bool,
     indicators: &[IndicatorConfig],
     news: &NewsPrefs,
     screens: &[SavedScreen],
@@ -580,6 +586,7 @@ pub fn save(
         font: Some(font.as_str().to_string()),
         logo_provider: Some(logo_provider.as_str().to_string()),
         watch_columns: watch_columns.sanitized(),
+        watch_flash: Some(watch_flash),
         indicators: alpa_indicators::normalize(indicators.to_vec()).indicators,
         news: Some(news.clone().normalize()),
         screens: normalize_screens(screens.to_vec()),
