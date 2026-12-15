@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.50.0 — 2026-12-15
+
+### Added
+
+- The price chart loads older bars as you pan towards the left edge. A page is
+  requested before the oldest loaded bar becomes visible, stays anchored so the
+  candles on screen do not move, and the status line reads "history extended"
+  when a page arrives. TradingView pages its own chart history; Alpaca gets an
+  explicit window ending just before the oldest loaded bar.
+- At most 5,000 bars are kept per symbol and timeframe, which is TradingView's
+  own per-request clamp. Once the provider runs out of older bars, one empty
+  page marks the series as exhausted and panning does not ask again.
+
+### Fixed
+
+- A periodic or full bar refresh now merges into the loaded series instead of
+  replacing it. Previously every five minutes the chart would have discarded
+  the older bars it had just loaded and snapped back to the initial window.
+
 ## 0.49.0 — 2026-12-15
 
 ### Added

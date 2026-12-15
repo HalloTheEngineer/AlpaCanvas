@@ -328,7 +328,14 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
                 account_secs,
                 market,
             );
-            state.borrow_mut().loading = true;
+            {
+                let mut state = state.borrow_mut();
+                state.loading = true;
+                state.history.insert(
+                    (symbol.clone(), timeframe),
+                    crate::gui::history::HistoryLoad::default(),
+                );
+            }
             ui.symbol_label.set_text(&symbol);
             ui.symbol_label.set_tooltip_text(Some(&symbol));
             ui.status
@@ -401,6 +408,15 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
                 apply_watch_price(state, &symbol, price);
                 alerts_ui::check(ui, state, &symbol, alpa_chart::to_f64(price));
             }
+        }
+        Update::BarsOlder {
+            symbol,
+            timeframe,
+            bars,
+            exhausted,
+        } => updates_history::bars_older(ui, state, symbol, timeframe, bars, exhausted),
+        Update::BarsOlderFailed { symbol, timeframe } => {
+            updates_history::bars_older_failed(state, &symbol, timeframe)
         }
         Update::WatchQuote {
             symbol,

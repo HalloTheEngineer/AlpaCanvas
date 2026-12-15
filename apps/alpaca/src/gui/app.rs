@@ -215,6 +215,8 @@ pub struct AppState {
     pub orders: Vec<Order>,
     pub positions_visible: bool,
     pub bars: HashMap<(String, Timeframe), Vec<Bar>>,
+    /// Per-series history backfill state (loading/exhausted).
+    pub history: HashMap<(String, Timeframe), crate::gui::history::HistoryLoad>,
     pub quotes: HashMap<String, QuoteState>,
     pub dirty_quotes: HashSet<String>,
     pub visible: usize,

@@ -23,6 +23,30 @@ panes are covered in [`indicators.md`](indicators.md).
 - Zoom and pan are session-only; the X window and manual Y range are not
   written to `ui.toml`.
 
+## History loading
+
+The chart opens with a recent window: 260 bars for daily, weekly, and monthly
+charts, and 300 for intraday. Older bars are fetched while you browse.
+
+- Panning or zooming within about half a screen of the oldest loaded bar
+  requests one more page, sized to twice the visible window (240 to 1,000
+  bars). The request fires before the oldest bar reaches the left edge, so
+  dragging feels continuous.
+- A page is prepended to the series. Because the view is measured back from the
+  newest bar, the candles on screen stay exactly where they were and the newly
+  loaded bars appear as you keep panning.
+- At most 5,000 bars are kept per symbol and timeframe. Older bars are dropped
+  first once the cap is reached.
+- TradingView pages its chart history backwards; Alpaca is asked for a window
+  that ends just before the oldest loaded bar. When a provider has no older
+  data left, the series is marked exhausted and no further requests are made.
+- Only pan and zoom request history. Pressing `F` to fit stays on the loaded
+  series and does not start a chain of background fetches.
+- A periodic refresh merges the newest bars into the loaded series, so extended
+  history survives the five-minute refresh and restarts from the disk cache.
+  While a page is loading the chart is not blanked; the status line reports
+  "history extended" when it arrives.
+
 ## Price scaling
 
 - **Auto** is enabled by default. The Y axis fits the visible candles.

@@ -45,6 +45,18 @@ pub enum Update {
         at: DateTime<Utc>,
         cached: bool,
     },
+    /// Older history merged into an existing series after a viewport backfill.
+    BarsOlder {
+        symbol: String,
+        timeframe: Timeframe,
+        bars: Vec<Bar>,
+        exhausted: bool,
+    },
+    /// A backfill request produced no data and should be retried later.
+    BarsOlderFailed {
+        symbol: String,
+        timeframe: Timeframe,
+    },
     Snapshot(Box<Snapshot>),
     Trade {
         symbol: String,
@@ -132,6 +144,13 @@ pub enum Command {
         timeframe: Timeframe,
     },
     Refresh,
+    /// Load bars older than `before` and merge them into the cached series.
+    LoadOlder {
+        symbol: String,
+        timeframe: Timeframe,
+        before: DateTime<Utc>,
+        count: u32,
+    },
     SetChartExtended {
         extended: bool,
     },

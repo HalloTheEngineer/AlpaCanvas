@@ -6,7 +6,7 @@ use super::bars::{
 use super::quotes::{close_from_bars, quote_from_bars, session_dates, QuoteCache};
 use super::streams::push_unique;
 use alpa_domain::{Bar, Timeframe};
-use chrono::{TimeZone, Utc};
+use chrono::{Datelike, TimeZone, Utc};
 use rust_decimal::Decimal;
 use std::time::Duration;
 
@@ -33,6 +33,22 @@ fn merge_rest_bars_replaces_and_trims() {
     assert_eq!(series.len(), 3);
     assert_eq!(series[1].close, Decimal::from(4));
     assert_eq!(series[2].close, Decimal::from(5));
+}
+
+#[test]
+fn merge_rest_bars_keeps_old_bars_and_trims_only_the_cap() {
+    let mut series = (1..=12)
+        .map(|day| bar(day, i64::from(day)))
+        .collect::<Vec<_>>();
+    // A recent poll must not shrink a backfilled series to the fetch limit.
+    merge_rest_bars(&mut series, vec![bar(20, 20)], 20);
+    assert_eq!(series.len(), 13);
+    assert_eq!(series.first().unwrap().time.day(), 1);
+    // The cap drops the oldest bars first.
+    merge_rest_bars(&mut series, vec![bar(21, 21)], 10);
+    assert_eq!(series.len(), 10);
+    assert_eq!(series.first().unwrap().time.day(), 5);
+    assert_eq!(series.last().unwrap().time.day(), 21);
 }
 
 #[test]

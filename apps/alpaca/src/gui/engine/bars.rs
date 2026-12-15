@@ -6,6 +6,7 @@ use super::types::{
     CachedSeries, RefreshTarget, Step, Update, DISK_SAVE_SECS, FULL_BARS_CLOSED_SECS,
     FULL_BARS_SECS, INVALID_SYMBOL_SECS, REFRESH_CLOSED_SECS,
 };
+use crate::gui::history::MAX_LOADED_BARS;
 use alpa_client::{AlpacaClient, BarKey, BarsCache, BarsQuery, Error};
 use alpa_domain::{Adjustment, Bar, Feed, Symbol, Timeframe};
 use async_channel::Sender;
@@ -54,11 +55,18 @@ pub(super) async fn refresh(
                 if let Err(error) = disk_cache.save(&bar_key, &bars, Utc::now()) {
                     tracing::debug!(%error, "bars cache write failed");
                 }
-                let update = bars.clone();
+                // Keep bars loaded by a viewport backfill; a full refresh only
+                // replaces the recent window.
+                let mut merged = cache
+                    .get(&key)
+                    .map(|series| series.bars.clone())
+                    .unwrap_or_default();
+                merge_rest_bars(&mut merged, bars, MAX_LOADED_BARS);
+                let update = merged.clone();
                 cache.insert(
                     key,
                     CachedSeries {
-                        bars,
+                        bars: merged,
                         updated_at: Instant::now(),
                         full_at: Instant::now(),
                         disk_saved_at: Instant::now(),
@@ -95,7 +103,7 @@ pub(super) async fn refresh(
                 *symbol_ok = true;
                 invalid.remove(symbol);
                 if let Some(series) = cache.get_mut(&key) {
-                    merge_rest_bars(&mut series.bars, latest, limit as usize);
+                    merge_rest_bars(&mut series.bars, latest, MAX_LOADED_BARS);
                     series.updated_at = Instant::now();
                     if series.disk_saved_at.elapsed() >= Duration::from_secs(DISK_SAVE_SECS) {
                         let bar_key = BarKey::new(symbol, timeframe, target.feed, Adjustment::All);

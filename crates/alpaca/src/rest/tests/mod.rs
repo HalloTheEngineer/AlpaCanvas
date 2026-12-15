@@ -32,6 +32,24 @@ fn recent_bars_query_has_a_padded_window() {
 }
 
 #[test]
+fn before_bars_query_ends_before_the_oldest_loaded_bar() {
+    let before = chrono::DateTime::parse_from_rfc3339("2026-01-15T14:30:00Z")
+        .unwrap()
+        .with_timezone(&chrono::Utc);
+    let query = BarsQuery::before(Timeframe::Min5, 240, Feed::Iex, before);
+    let start = query.start.expect("start");
+    let end = query.end.expect("end");
+    assert_eq!(
+        end,
+        before - chrono::TimeDelta::seconds(1),
+        "the window must not overlap the oldest loaded bar"
+    );
+    assert!(start < end);
+    assert_eq!(query.limit, 240);
+    assert_eq!(query.adjustment, Adjustment::All);
+}
+
+#[test]
 fn short_timeframes_still_get_a_multi_day_window() {
     let query = BarsQuery::recent(Timeframe::Min1, 300, Feed::Iex);
     let start = query.start.expect("start");

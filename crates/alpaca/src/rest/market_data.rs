@@ -246,20 +246,8 @@ impl BarsQuery {
     /// `limit`. The lookback is deliberately generous to cover weekends and
     /// market holidays.
     pub fn recent(timeframe: Timeframe, limit: u32, feed: Feed) -> Self {
-        let limit_i64 = i64::from(limit);
-        let lookback_days = match timeframe {
-            Timeframe::Min1 => 7,
-            Timeframe::Min5 => 14,
-            Timeframe::Min15 => 30,
-            Timeframe::Min30 => 45,
-            Timeframe::Hour1 => 120,
-            Timeframe::Hour4 => 400,
-            Timeframe::Day1 => (limit_i64 * 2 + 10).max(30),
-            Timeframe::Week1 => (limit_i64 * 14 + 30).max(120),
-            Timeframe::Month1 => (limit_i64 * 62 + 30).max(400),
-        };
         let end = chrono::Utc::now();
-        let start = end - chrono::TimeDelta::days(lookback_days);
+        let start = end - chrono::TimeDelta::days(lookback_days(timeframe, limit));
         Self {
             timeframe,
             limit,
@@ -268,6 +256,44 @@ impl BarsQuery {
             start: Some(start),
             end: Some(end),
         }
+    }
+
+    /// Build a query for bars strictly older than `before`.
+    ///
+    /// Used by the chart's viewport backfill. The window is the same generous
+    /// calendar span as `recent()`, shifted so it ends just before the oldest
+    /// loaded bar; deduplication happens when the page is merged.
+    pub fn before(
+        timeframe: Timeframe,
+        limit: u32,
+        feed: Feed,
+        before: chrono::DateTime<chrono::Utc>,
+    ) -> Self {
+        let end = before - chrono::TimeDelta::seconds(1);
+        let start = end - chrono::TimeDelta::days(lookback_days(timeframe, limit));
+        Self {
+            timeframe,
+            limit,
+            feed,
+            adjustment: Adjustment::All,
+            start: Some(start),
+            end: Some(end),
+        }
+    }
+}
+
+fn lookback_days(timeframe: Timeframe, limit: u32) -> i64 {
+    let limit_i64 = i64::from(limit);
+    match timeframe {
+        Timeframe::Min1 => 7,
+        Timeframe::Min5 => 14,
+        Timeframe::Min15 => 30,
+        Timeframe::Min30 => 45,
+        Timeframe::Hour1 => 120,
+        Timeframe::Hour4 => 400,
+        Timeframe::Day1 => (limit_i64 * 2 + 10).max(30),
+        Timeframe::Week1 => (limit_i64 * 14 + 30).max(120),
+        Timeframe::Month1 => (limit_i64 * 62 + 30).max(400),
     }
 }
 

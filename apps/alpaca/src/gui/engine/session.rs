@@ -8,6 +8,7 @@ use super::bars::{
     account_interval, cache_ttl, equity_interval, extended_hours_active, full_bars_interval,
     load_disk_series, quote_interval, refresh_interval,
 };
+use super::history::load_older;
 use super::market::{
     refresh_bars, refresh_quotes as refresh_market_quotes, restart_streams, MarketRefresh,
 };
@@ -526,6 +527,12 @@ pub(super) async fn session(
                                 }
                             }
         Ok(Command::Refresh) => include!("session/refresh.rs"),
+        Ok(Command::LoadOlder {
+            symbol: requested_symbol,
+            timeframe: requested_timeframe,
+            before,
+            count,
+        }) => include!("session/history.rs"),
                             Ok(Command::SetWatchlist { symbols }) => {
                                 let mut next = symbols
                                     .into_iter()

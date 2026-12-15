@@ -15,6 +15,7 @@ mod drawing_actions;
 mod drawings;
 pub mod engine;
 mod equity_widget;
+mod history;
 mod indicator_editor;
 mod indicator_inputs;
 mod indicators_ui;
@@ -49,6 +50,7 @@ mod timers;
 mod topbar;
 mod updates;
 mod updates_equity;
+mod updates_history;
 mod watch_panel;
 mod watchlist;
 mod watchlist_dialogs;
@@ -240,6 +242,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         orders: Vec::new(),
         positions_visible: true,
         bars: HashMap::new(),
+        history: HashMap::new(),
         quotes: HashMap::new(),
         dirty_quotes: HashSet::new(),
         visible: 140,

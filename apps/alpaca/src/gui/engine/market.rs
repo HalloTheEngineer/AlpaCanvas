@@ -3,11 +3,12 @@
 //! Account, positions, orders, equity, and the Alpaca stream remain Alpaca
 //! concerns. This module only switches chart bars and watchlist quotes.
 
-use super::bars::refresh;
+use super::bars::{merge_rest_bars, refresh};
 use super::quotes::{refresh_quotes as refresh_alpaca_quotes, send_symbol_not_found, QuoteCache};
 use super::streams::StreamSet;
 use super::tv::TvMarket;
 use super::types::{CachedSeries, RefreshTarget, Step, Update};
+use crate::gui::history::MAX_LOADED_BARS;
 use crate::gui::state::MarketDataSource;
 use alpa_client::{AlpacaClient, BarsCache};
 use alpa_domain::{Feed, Timeframe};
@@ -61,10 +62,17 @@ async fn fetch_tv_bars(
         Ok(bars) => {
             *symbol_ok = true;
             invalid.remove(symbol);
+            // Keep bars added by a viewport backfill; the periodic fetch only
+            // refreshes the newest window.
+            let mut merged = cache
+                .get(&key)
+                .map(|series| series.bars.clone())
+                .unwrap_or_default();
+            merge_rest_bars(&mut merged, bars, MAX_LOADED_BARS);
             cache.insert(
                 key,
                 CachedSeries {
-                    bars: bars.clone(),
+                    bars: merged.clone(),
                     updated_at: Instant::now(),
                     full_at: Instant::now(),
                     disk_saved_at: Instant::now(),
@@ -74,7 +82,7 @@ async fn fetch_tv_bars(
                 .send(Update::Bars {
                     symbol: symbol.to_string(),
                     timeframe,
-                    bars,
+                    bars: merged,
                     at: chrono::Utc::now(),
                     cached: false,
                 })

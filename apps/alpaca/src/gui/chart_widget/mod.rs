@@ -8,6 +8,7 @@ mod render;
 mod script_objects;
 
 use crate::gui::chart_series::series;
+use crate::gui::history;
 use crate::gui::persist::persist;
 pub(crate) use geometry::*;
 pub(crate) use indicator_render::{
@@ -309,6 +310,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                 state.visible = zoom_window(state.visible, factor, len);
                 state.offset = clamp_offset(state.offset, len, state.visible);
             }
+            history::request_older(&mut state);
             drop(state);
             area_scroll.queue_draw();
             glib::Propagation::Proceed
@@ -554,6 +556,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
             let visible = state.visible.min(len).max(1);
             let delta = (dx / slot.max(1.0)).round() as i64;
             state.offset = clamp_offset(start_offset + delta, len, visible);
+            history::request_older(&mut state);
             let mut auto_changed = false;
             if let Some(range) = start_range {
                 if dy.abs() > 0.5 {

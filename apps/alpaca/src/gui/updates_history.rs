@@ -1,0 +1,72 @@
+//! Older-history update handlers.
+//!
+//! A viewport backfill merges bars into the chart without touching the loading
+//! state, the selected symbol, or the last-updated timestamp.
+
+use super::chart_series::{refresh_key, series};
+use super::updates::merge_live_tail;
+use super::*;
+use chrono::Utc;
+
+pub(crate) fn bars_older(
+    ui: &Ui,
+    state: &Rc<RefCell<AppState>>,
+    symbol: String,
+    timeframe: Timeframe,
+    bars: Vec<Bar>,
+    exhausted: bool,
+) {
+    let count = bars.len();
+    let (current, chart_view, status_text) = {
+        let mut state = state.borrow_mut();
+        let current = state.selected == symbol && state.timeframe == timeframe;
+        let chart_view = state.view == ui_state::ChartView::Chart;
+        let key = (symbol.clone(), timeframe);
+        // Keep a live tail that is newer than the REST snapshot, the same way
+        // a full snapshot update does.
+        let live_tail = if state.market_data == ui_state::MarketDataSource::TradingView {
+            None
+        } else {
+            state
+                .bars
+                .get(&key)
+                .and_then(|series| series.last().cloned())
+        };
+        state.bars.insert(key.clone(), bars);
+        if let Some(tail) = live_tail {
+            if let Some(series) = state.bars.get_mut(&key) {
+                merge_live_tail(series, tail);
+            }
+        }
+        refresh_key(&mut state, &key);
+        {
+            let entry = state.history.entry(key.clone()).or_default();
+            entry.loading = false;
+            if exhausted {
+                entry.exhausted = true;
+            }
+        }
+        let display_count = series(&state, &key).map(|bars| bars.len()).unwrap_or(count);
+        let status = format!(
+            "{display_count} bars · history extended · {} ET",
+            alpa_chart::et_hms(Utc::now())
+        );
+        if current && chart_view {
+            state.status = status.clone();
+        }
+        (current, chart_view, status)
+    };
+    if current {
+        if chart_view {
+            ui.status.set_text(&status_text);
+        }
+        ui.chart.queue_draw();
+    }
+}
+
+pub(crate) fn bars_older_failed(state: &Rc<RefCell<AppState>>, symbol: &str, timeframe: Timeframe) {
+    let key = (symbol.to_string(), timeframe);
+    if let Some(entry) = state.borrow_mut().history.get_mut(&key) {
+        entry.loading = false;
+    }
+}

@@ -6,6 +6,7 @@
 mod account;
 mod bars;
 mod helpers;
+mod history;
 mod market;
 mod news;
 mod quotes;
