@@ -29,6 +29,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.52.0" date="2026-12-15">
+      <description>
+        <p>Built-in indicators expose per-plot colors, widths, and visibility, so MACD, Bollinger, Ichimoku, and the Ultimate suite can be styled line by line.</p>
+      </description>
+    </release>
     <release version="0.51.0" date="2026-12-15">
       <description>
         <p>Themes can set candle bodies, borders, wicks, volume, chart surfaces, and the drawing palette, with alpha support and a TradingView preset.</p>

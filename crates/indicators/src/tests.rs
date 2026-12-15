@@ -331,7 +331,44 @@ fn invalid_configs_are_rejected() {
         color: Some("red".to_string()),
         width: 1.5,
         visible: true,
+        plots: Vec::new(),
     };
+    assert!(config.validate().is_err());
+}
+
+#[test]
+fn native_plot_specs_match_the_emitted_lines() {
+    let bars = closes(&(1..=80).map(f64::from).collect::<Vec<_>>());
+    for kind in IndicatorKind::ALL {
+        if kind == IndicatorKind::Script {
+            continue;
+        }
+        let config = kind.default_config();
+        let output = compute(&config.params, &bars);
+        let lines = output
+            .lines
+            .iter()
+            .filter(|line| !matches!(line.style, LineStyle::Shape(_)))
+            .count();
+        assert_eq!(lines, kind.plots().len(), "{}", kind.id());
+    }
+}
+
+#[test]
+fn plot_overrides_are_validated() {
+    let mut config = IndicatorKind::Sma.default_config();
+    config.plots = vec![PlotConfig {
+        color: Some("#ff0000".to_string()),
+        width: Some(3.0),
+        visible: Some(false),
+    }];
+    assert!(config.validate().is_ok());
+
+    config.plots[0].color = Some("red".to_string());
+    assert!(config.validate().is_err());
+
+    config.plots[0].color = Some("#ff0000".to_string());
+    config.plots[0].width = Some(9.0);
     assert!(config.validate().is_err());
 }
 

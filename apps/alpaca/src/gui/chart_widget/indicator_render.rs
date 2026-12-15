@@ -4,8 +4,8 @@ use super::indicator_cache::with_outputs;
 use super::script_objects::{draw_objects, object_points};
 use super::*;
 use alpa_indicators::{
-    FillValues, HLineStyle, IndicatorConfig, LineRole, LineStyle, LineValues, MarkerLocation,
-    Output, Pane, PlotColor, PlotStyle, ShapeStyle,
+    FillValues, HLineStyle, IndicatorConfig, LineRole, LineStyle, MarkerLocation, Output, Pane,
+    PlotStyle, ShapeStyle,
 };
 
 #[derive(Clone, Copy)]
@@ -109,32 +109,27 @@ fn draw_overlay(
     for fill in &output.fills {
         draw_fill(cr, view, fill, fill_color(fill, base), map);
     }
-    for line in &output.lines {
+    for (plot, line) in output.lines.iter().enumerate() {
         if let LineStyle::Level(style) = line.style {
-            let width = line.width.unwrap_or(config.width);
+            let Some(paint) = resolve_paint(config, line, plot, base, index) else {
+                continue;
+            };
             draw_level(
                 cr,
                 layout.plot.x,
                 layout.plot.right(),
                 map(line.values.first().copied().flatten().unwrap_or(0.0)),
-                line_color(line, base, index),
-                width,
+                paint.color,
+                paint.width,
                 style,
             );
         }
     }
-    for line in &output.lines {
-        let (color, alpha, width) = if line.color == PlotColor::Theme
-            && matches!(line.role, LineRole::Upper | LineRole::Lower)
-        {
-            (base, 0.45, line.width.unwrap_or(config.width.max(1.0)))
-        } else {
-            (
-                line_color(line, base, index),
-                1.0,
-                line.width.unwrap_or(config.width),
-            )
+    for (plot, line) in output.lines.iter().enumerate() {
+        let Some(paint) = resolve_paint(config, line, plot, base, index) else {
+            continue;
         };
+        let (color, alpha, width) = (paint.color, paint.alpha, paint.width);
         match line.style {
             LineStyle::Plot(PlotStyle::Line) => {
                 draw_values(cr, view, &line.values, color, alpha, width, map);
@@ -187,17 +182,19 @@ fn draw_pane(
     for fill in &output.fills {
         draw_fill(cr, view, fill, fill_color(fill, base), map);
     }
-    for line in &output.lines {
+    for (plot, line) in output.lines.iter().enumerate() {
         if let LineStyle::Level(style) = line.style {
-            let width = line.width.unwrap_or(config.width);
+            let Some(paint) = resolve_paint(config, line, plot, base, index) else {
+                continue;
+            };
             let value = line.values.first().copied().flatten().unwrap_or(0.0);
             draw_level(
                 cr,
                 pane.x,
                 pane.right(),
                 map(value),
-                line_color(line, base, index),
-                width,
+                paint.color,
+                paint.width,
                 style,
             );
         }
@@ -216,25 +213,35 @@ fn draw_pane(
         }
     }
 
-    for line in &output.lines {
-        if matches!(line.role, LineRole::Histogram) {
+    for (plot, line) in output.lines.iter().enumerate() {
+        let style = config.plots.get(plot);
+        if style.and_then(|style| style.visible) == Some(false) {
+            continue;
+        }
+        let explicit = style.and_then(|style| style.color.as_deref());
+        if matches!(line.role, LineRole::Histogram) && explicit.is_none() {
             draw_histogram(cr, view, &line.values, map, None);
             continue;
         }
-        if matches!(line.role, LineRole::Signal) {
+        if matches!(line.role, LineRole::Signal) && explicit.is_none() {
+            let width = style
+                .and_then(|style| style.width)
+                .unwrap_or_else(|| line.width.unwrap_or(config.width));
             draw_values(
                 cr,
                 view,
                 &line.values,
                 theme::rgb(Token::Warning),
                 1.0,
-                line.width.unwrap_or(config.width),
+                width,
                 map,
             );
             continue;
         }
-        let color = line_color(line, base, index);
-        let width = line.width.unwrap_or(config.width);
+        let Some(paint) = resolve_paint(config, line, plot, base, index) else {
+            continue;
+        };
+        let (color, width) = (paint.color, paint.width);
         match line.style {
             LineStyle::Plot(PlotStyle::Line) => {
                 draw_values(cr, view, &line.values, color, 1.0, width, map);
@@ -312,7 +319,10 @@ fn pane_range(
     let end = (start + visible).min(length);
     let mut lo = f64::INFINITY;
     let mut hi = f64::NEG_INFINITY;
-    for line in &output.lines {
+    for (plot, line) in output.lines.iter().enumerate() {
+        if config.plots.get(plot).and_then(|style| style.visible) == Some(false) {
+            continue;
+        }
         for value in line.values[start.min(end)..end].iter().flatten() {
             lo = lo.min(*value);
             hi = hi.max(*value);
@@ -636,31 +646,6 @@ fn draw_histogram(
     }
 }
 
-fn line_color(line: &LineValues, base: (f64, f64, f64), index: usize) -> (f64, f64, f64) {
-    if let Some(color) = named_color(line.color) {
-        return color;
-    }
-    match line.role {
-        LineRole::Plot(plot) => script_color(base, index, plot),
-        _ => base,
-    }
-}
-
-fn named_color(color: PlotColor) -> Option<(f64, f64, f64)> {
-    Some(match color {
-        PlotColor::Theme => return None,
-        PlotColor::Red => theme::rgb(Token::Down),
-        PlotColor::Green => theme::rgb(Token::Up),
-        PlotColor::Blue => theme::rgb(Token::Series2),
-        PlotColor::Orange => theme::rgb(Token::Series3),
-        PlotColor::Yellow => theme::rgb(Token::Series3),
-        PlotColor::Purple => theme::rgb(Token::Series5),
-        PlotColor::Gray => theme::rgb(Token::Muted),
-        PlotColor::Teal => theme::rgb(Token::Series1),
-        PlotColor::White => theme::rgb(Token::Text),
-    })
-}
-
 fn draw_overlay_legend(
     cr: &cairo::Context,
     painter: &Painter,
@@ -713,7 +698,10 @@ fn legend_text(
         .unwrap_or(view.data_len.saturating_sub(1));
     let global = view.start + index;
     let mut values = Vec::new();
-    for line in &output.lines {
+    for (plot, line) in output.lines.iter().enumerate() {
+        if config.plots.get(plot).and_then(|style| style.visible) == Some(false) {
+            continue;
+        }
         if matches!(
             line.role,
             LineRole::Histogram | LineRole::Shape(_) | LineRole::Level(_)
@@ -743,21 +731,36 @@ fn value_label(config: &IndicatorConfig, value: f64) -> String {
     }
 }
 
-fn script_color(base: (f64, f64, f64), index: usize, plot: u8) -> (f64, f64, f64) {
-    if plot == 0 {
-        return base;
-    }
-    alpa_theme::Color::parse(&theme::series_hex(index + plot as usize))
-        .map(|color| color.rgb())
-        .unwrap_or(base)
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use alpa_indicators::{IndicatorKind, LineValues, PlotConfig};
 
-fn indicator_color(config: &IndicatorConfig, index: usize) -> (f64, f64, f64) {
-    let hex = config
-        .color
-        .clone()
-        .unwrap_or_else(|| theme::series_hex(index));
-    alpa_theme::Color::parse(&hex)
-        .map(|color| color.rgb())
-        .unwrap_or_else(|_| theme::rgb(Token::Accent))
+    #[test]
+    fn hidden_plots_do_not_stretch_the_pane() {
+        let mut config = IndicatorKind::Macd.default_config();
+        let output = Output {
+            pane: Pane::Separate,
+            range: None,
+            lines: vec![
+                LineValues::new(LineRole::Main, vec![Some(1.0)]),
+                LineValues::new(LineRole::Signal, vec![Some(1_000.0)]),
+            ],
+            fills: Vec::new(),
+            objects: alpa_indicators::ScriptObjects::default(),
+        };
+        let wide = pane_range(&output, 0, 1, &config).1;
+        assert!(wide >= 1_000.0);
+
+        config.plots = vec![
+            PlotConfig::default(),
+            PlotConfig {
+                visible: Some(false),
+                ..PlotConfig::default()
+            },
+        ];
+        let narrow = pane_range(&output, 0, 1, &config).1;
+        assert!(narrow < wide);
+        assert!(narrow <= 1.5, "the hidden line no longer sets the ceiling");
+    }
 }

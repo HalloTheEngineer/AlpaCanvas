@@ -36,6 +36,58 @@ The editor exposes:
 - **Width** — 0.5–4 px.
 - **Visible** — draw or hide this instance.
 
+## Per-plot styling
+
+Every built-in family exposes its lines as named plots, and the editor gives
+each one its own color, width, and visibility:
+
+| Indicator | Plots |
+|---|---|
+| SMA, EMA, WMA, VWAP, RSI, ATR, Volume MA | Line |
+| MACD | MACD, Signal, Histogram |
+| Bollinger Bands | Upper, Middle, Lower |
+| WVF | WVF |
+| Supertrend | Upper band, Lower band |
+| Ichimoku | Tenkan, Kijun, Span A, Span B, Chikou |
+| Ultimate | both Supertrend bands, the five Ichimoku lines, Bias |
+
+- A plot color overrides the line's built-in color, so Ichimoku's blue and red
+  lines and MACD's warning-colored signal line can be recolored individually.
+- A plot width overrides the instance width for that line only.
+- Unticking **shown** hides one line while the rest of the indicator stays.
+- The ↺ button clears a plot's overrides and returns it to the instance
+  defaults. A MACD histogram with no color keeps its sign-based green/red
+  bars, and an uncolored signal line keeps the warning color.
+- Scripts choose their own plot colors in code, so they show no per-plot rows;
+  their single instance color still applies to `color=color.theme` plots.
+
+Plot overrides are stored per indicator in output order:
+
+```toml
+[[indicators]]
+id = "macd-12-26-9"
+kind = "macd"
+fast = 12
+slow = 26
+signal = 9
+color = "#d1d4dc"
+width = 1.5
+visible = true
+
+[[indicators.plots]]
+color = "#2962ff"
+
+[[indicators.plots]]
+color = "#ff9800"
+
+[[indicators.plots]]
+color = "#9c27b0"
+```
+
+Colors are `#rgb` or `#rrggbb`, widths are 0.5–4 px, and entries past the
+family's plot count are ignored. Invalid colors or widths make the indicator
+fail validation and are skipped on load.
+
 ## Supported indicators
 
 | Indicator | ID | Default | Placement | Output |
@@ -163,7 +215,8 @@ last bar replaced, or rebuilt, and recomputes only what changed.
 
 ## Persistence
 
-Indicators are stored in `ui.toml` as `[[indicators]]` tables:
+Indicators are stored in `ui.toml` as `[[indicators]]` tables, with optional
+nested `[[indicators.plots]]` overrides:
 
 ```toml
 [[indicators]]

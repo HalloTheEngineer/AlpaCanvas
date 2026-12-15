@@ -15,7 +15,7 @@ pub use calc::{
     MarkerLocation, Output, PlotColor, PlotStyle, ScriptBox, ScriptLabel, ScriptLine,
     ScriptObjects, ShapeStyle,
 };
-pub use config::{valid_hex, IndicatorConfig, IndicatorKind, IndicatorParams, Pane};
+pub use config::{valid_hex, IndicatorConfig, IndicatorKind, IndicatorParams, Pane, PlotConfig};
 pub use input::ScriptInputValue;
 
 use std::collections::BTreeSet;

@@ -542,6 +542,11 @@ fn round_trips_indicator_configs_and_skips_invalid_entries() {
         color: Some("#89b4fa".to_string()),
         width: 2.0,
         visible: true,
+        plots: vec![alpa_indicators::PlotConfig {
+            color: Some("#f38ba8".to_string()),
+            width: Some(2.5),
+            visible: Some(true),
+        }],
     };
     save(
         &options,

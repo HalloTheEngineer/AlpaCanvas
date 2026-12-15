@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.52.0 — 2026-12-15
+
+### Added
+
+- Built-in indicators expose named plots in the editor, each with its own
+  color, width, and visibility. MACD splits into MACD, Signal, and Histogram;
+  Bollinger into Upper, Middle, and Lower; Ichimoku into its five lines; the
+  Ultimate suite into both Supertrend bands, the five Ichimoku lines, and the
+  bias line.
+- Overrides persist as `[[indicators.plots]]` tables in `ui.toml`, in output
+  order, and each row has a reset button that returns a plot to the
+  indicator's defaults. Hidden plots drop out of the legend and pane scaling.
+
+### Fixed
+
+- The indicator editor's color picker did nothing on multi-line families,
+  because a line's built-in color took precedence over the instance color.
+  A plot override now wins, while untouched lines keep their designed colors:
+  the MACD histogram still colors itself by sign and the signal line keeps its
+  warning color until it is recolored.
+
 ## 0.51.0 — 2026-12-15
 
 ### Added

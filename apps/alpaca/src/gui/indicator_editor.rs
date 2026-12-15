@@ -2,8 +2,8 @@
 
 use super::indicator_inputs::ScriptInputs;
 use super::*;
-use crate::gui::settings::settings_row;
-use alpa_indicators::{IndicatorConfig, IndicatorKind, IndicatorParams, Pane};
+use crate::gui::settings::{section_label, settings_row};
+use alpa_indicators::{IndicatorConfig, IndicatorKind, IndicatorParams, Pane, PlotConfig};
 use alpa_theme::Color;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -160,6 +160,81 @@ pub(crate) fn edit_indicator(
     form.append(&multiplier_row);
     form.append(&strict_row);
     form.append(&style_row);
+
+    let plot_specs = base.params.kind().plots();
+    let plot_overrides: Rc<RefCell<Vec<PlotConfig>>> = Rc::new(RefCell::new({
+        let mut plots = base.plots.clone();
+        plots.truncate(plot_specs.len());
+        plots.resize(plot_specs.len(), PlotConfig::default());
+        plots
+    }));
+
+    if !plot_specs.is_empty() {
+        form.append(&section_label("PLOTS"));
+        for (plot, label) in plot_specs.iter().enumerate() {
+            let default_color = default_color.clone();
+            let current = plot_overrides.borrow()[plot].clone();
+            let name = Label::new(Some(label));
+            name.set_xalign(0.0);
+            name.set_hexpand(true);
+
+            let swatch = gtk4::ColorButton::new();
+            swatch.set_use_alpha(false);
+            swatch.set_rgba(&rgba(current.color.as_deref().unwrap_or(&default_color)));
+            swatch.set_tooltip_text(Some("Override this plot's color"));
+
+            let plot_width = spin(0.5, 4.0, 0.5, current.width.unwrap_or(base.width));
+            plot_width.set_tooltip_text(Some("Line width in pixels"));
+
+            let shown = gtk4::CheckButton::new();
+            shown.set_active(current.visible.unwrap_or(true));
+            shown.set_tooltip_text(Some("Draw this plot"));
+
+            let reset = Button::from_icon_name("edit-undo-symbolic");
+            reset.add_css_class("flat");
+            reset.set_tooltip_text(Some("Use the indicator's default for this plot"));
+
+            {
+                let overrides = plot_overrides.clone();
+                swatch.connect_color_set(move |button| {
+                    overrides.borrow_mut()[plot].color = Some(hex(button.rgba()));
+                });
+            }
+            {
+                let overrides = plot_overrides.clone();
+                plot_width.connect_value_changed(move |spin| {
+                    overrides.borrow_mut()[plot].width = Some(spin.value());
+                });
+            }
+            {
+                let overrides = plot_overrides.clone();
+                shown.connect_toggled(move |check| {
+                    overrides.borrow_mut()[plot].visible = Some(check.is_active());
+                });
+            }
+            {
+                let overrides = plot_overrides.clone();
+                let swatch = swatch.clone();
+                let plot_width = plot_width.clone();
+                let shown = shown.clone();
+                // Widget updates fire their handlers, so clear the overrides last.
+                reset.connect_clicked(move |_| {
+                    swatch.set_rgba(&rgba(&default_color));
+                    plot_width.set_value(base.width);
+                    shown.set_active(true);
+                    overrides.borrow_mut()[plot] = PlotConfig::default();
+                });
+            }
+
+            let row = gtk4::Box::new(Orientation::Horizontal, 8);
+            row.append(&name);
+            row.append(&swatch);
+            row.append(&plot_width);
+            row.append(&shown);
+            row.append(&reset);
+            form.append(&row);
+        }
+    }
 
     let scroll = gtk4::ScrolledWindow::new();
     scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
@@ -372,6 +447,11 @@ pub(crate) fn edit_indicator(
                     existing.as_ref().and_then(|config| config.label.clone()),
                 )
             };
+            let plots = {
+                let mut plots = plot_overrides.borrow().clone();
+                plots.truncate(params.kind().plots().len());
+                plots
+            };
             let config = IndicatorConfig {
                 id: existing
                     .as_ref()
@@ -382,6 +462,7 @@ pub(crate) fn edit_indicator(
                 color: Some(hex(color_button.rgba())),
                 width: width.value(),
                 visible: visible.is_active(),
+                plots,
             };
             if let Err(error) = config.validate() {
                 status.set_text(&error);

@@ -5,6 +5,7 @@ mod geometry;
 mod indicator_cache;
 mod indicator_render;
 mod overlays;
+mod plot_paint;
 mod render;
 mod script_objects;
 
@@ -17,6 +18,7 @@ pub(crate) use indicator_render::{
     draw_backgrounds, draw_indicator_series, overlay_legend_height, Canvas, SeriesView,
 };
 pub(crate) use overlays::*;
+pub(crate) use plot_paint::*;
 pub(crate) use render::*;
 
 use super::drawings::{

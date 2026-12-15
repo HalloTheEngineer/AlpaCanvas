@@ -613,6 +613,7 @@ fn script_config(source: &str) -> IndicatorConfig {
         color: None,
         width: 1.5,
         visible: true,
+        plots: Vec::new(),
     }
 }
 
@@ -624,6 +625,7 @@ fn native_config() -> IndicatorConfig {
         color: None,
         width: 1.5,
         visible: true,
+        plots: Vec::new(),
     }
 }
 

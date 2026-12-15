@@ -88,6 +88,38 @@ impl IndicatorKind {
         }
     }
 
+    /// Line labels in output order, used by the per-plot style editor.
+    ///
+    /// Native indicators emit their lines in this order. Scripts choose their
+    /// own plots and colors at run time, so they expose no fixed list.
+    pub const fn plots(self) -> &'static [&'static str] {
+        match self {
+            Self::Sma
+            | Self::Ema
+            | Self::Wma
+            | Self::Vwap
+            | Self::Rsi
+            | Self::Atr
+            | Self::VolumeMa => &["Line"],
+            Self::Macd => &["MACD", "Signal", "Histogram"],
+            Self::Bollinger => &["Upper", "Middle", "Lower"],
+            Self::Wvf => &["WVF"],
+            Self::Supertrend => &["Upper band", "Lower band"],
+            Self::Ichimoku => &["Tenkan", "Kijun", "Span A", "Span B", "Chikou"],
+            Self::Ultimate => &[
+                "Supertrend up",
+                "Supertrend down",
+                "Tenkan",
+                "Kijun",
+                "Span A",
+                "Span B",
+                "Chikou",
+                "Bias",
+            ],
+            Self::Script => &[],
+        }
+    }
+
     pub const fn pane(self) -> Pane {
         match self {
             Self::Sma
@@ -146,6 +178,7 @@ impl IndicatorKind {
             color: None,
             width: 1.5,
             visible: true,
+            plots: Vec::new(),
         }
     }
 }
@@ -334,6 +367,38 @@ fn validate_period(period: usize) -> Result<(), String> {
     Ok(())
 }
 
+/// Per-plot style overrides. Missing fields keep the indicator's defaults, so
+/// a MACD histogram still colors itself by sign until a color is chosen.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct PlotConfig {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visible: Option<bool>,
+}
+
+impl PlotConfig {
+    pub fn is_empty(&self) -> bool {
+        self.color.is_none() && self.width.is_none() && self.visible.is_none()
+    }
+
+    fn validate(&self) -> Result<(), String> {
+        if let Some(color) = &self.color {
+            if !valid_hex(color) {
+                return Err(format!("invalid plot color {color:?}"));
+            }
+        }
+        if let Some(width) = self.width {
+            if !width.is_finite() || !(0.5..=4.0).contains(&width) {
+                return Err("plot width must be between 0.5 and 4".to_string());
+            }
+        }
+        Ok(())
+    }
+}
+
 /// One configured indicator instance.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct IndicatorConfig {
@@ -349,6 +414,9 @@ pub struct IndicatorConfig {
     pub width: f64,
     #[serde(default = "default_visible")]
     pub visible: bool,
+    /// Style overrides for the indicator's lines, in output order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub plots: Vec<PlotConfig>,
 }
 
 fn default_width() -> f64 {
@@ -383,6 +451,9 @@ impl IndicatorConfig {
         }
         if self.label.as_deref().is_some_and(|value| value.len() > 60) {
             return Err("indicator label is too long".to_string());
+        }
+        for style in &self.plots {
+            style.validate()?;
         }
         Ok(())
     }
