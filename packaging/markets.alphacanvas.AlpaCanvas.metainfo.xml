@@ -29,6 +29,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.55.1" date="2026-12-15">
+      <description>
+        <p>Horizontal scrollbars are slim, and indicator plot rows now edit the correct line with each line's real default color.</p>
+      </description>
+    </release>
     <release version="0.55.0" date="2026-12-15">
       <description>
         <p>A per-stock overview window from the watchlist right-click menu shows a sparkline, fundamentals, technicals, company data, news, and earnings in six tabs.</p>

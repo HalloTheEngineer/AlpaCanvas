@@ -211,6 +211,16 @@ impl Output {
             .find(|line| line.role == role)
             .map(|line| line.values.as_slice())
     }
+
+    /// Lines that correspond to the editor's PLOTS rows.
+    ///
+    /// Marker and shape lines are excluded: they are drawn by the chart but
+    /// are not editable plots, and counting them would shift every plot index.
+    pub fn plot_lines(&self) -> impl Iterator<Item = &LineValues> {
+        self.lines
+            .iter()
+            .filter(|line| !matches!(line.style, LineStyle::Shape(_)))
+    }
 }
 
 #[derive(Clone)]

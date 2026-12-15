@@ -43,6 +43,25 @@ impl SeriesView<'_> {
     }
 }
 
+/// Map each output line to its PLOTS row. Marker and shape lines return
+/// `None`: they are not editable plots and must not shift the next index.
+fn plot_indices(output: &Output) -> Vec<Option<usize>> {
+    let mut next = 0;
+    output
+        .lines
+        .iter()
+        .map(|line| {
+            if matches!(line.style, LineStyle::Shape(_)) {
+                None
+            } else {
+                let index = next;
+                next += 1;
+                Some(index)
+            }
+        })
+        .collect()
+}
+
 pub(crate) fn draw_backgrounds(cr: &cairo::Context, stack: &alpa_chart::PaneStack) {
     for pane in &stack.panes {
         fill(cr, *pane, panel());
@@ -109,8 +128,12 @@ fn draw_overlay(
     for fill in &output.fills {
         draw_fill(cr, view, fill, fill_color(fill, base), map);
     }
-    for (plot, line) in output.lines.iter().enumerate() {
+    let plots = plot_indices(output);
+    for (position, line) in output.lines.iter().enumerate() {
         if let LineStyle::Level(style) = line.style {
+            let Some(plot) = plots[position] else {
+                continue;
+            };
             let Some(paint) = resolve_paint(config, line, plot, base, index) else {
                 continue;
             };
@@ -125,7 +148,8 @@ fn draw_overlay(
             );
         }
     }
-    for (plot, line) in output.lines.iter().enumerate() {
+    for (position, line) in output.lines.iter().enumerate() {
+        let plot = plots[position].unwrap_or(usize::MAX);
         let Some(paint) = resolve_paint(config, line, plot, base, index) else {
             continue;
         };
@@ -182,8 +206,12 @@ fn draw_pane(
     for fill in &output.fills {
         draw_fill(cr, view, fill, fill_color(fill, base), map);
     }
-    for (plot, line) in output.lines.iter().enumerate() {
+    let plots = plot_indices(output);
+    for (position, line) in output.lines.iter().enumerate() {
         if let LineStyle::Level(style) = line.style {
+            let Some(plot) = plots[position] else {
+                continue;
+            };
             let Some(paint) = resolve_paint(config, line, plot, base, index) else {
                 continue;
             };
@@ -213,7 +241,8 @@ fn draw_pane(
         }
     }
 
-    for (plot, line) in output.lines.iter().enumerate() {
+    for (position, line) in output.lines.iter().enumerate() {
+        let plot = plots[position].unwrap_or(usize::MAX);
         let style = config.plots.get(plot);
         if style.and_then(|style| style.visible) == Some(false) {
             continue;
@@ -221,21 +250,6 @@ fn draw_pane(
         let explicit = style.and_then(|style| style.color.as_deref());
         if matches!(line.role, LineRole::Histogram) && explicit.is_none() {
             draw_histogram(cr, view, &line.values, map, None);
-            continue;
-        }
-        if matches!(line.role, LineRole::Signal) && explicit.is_none() {
-            let width = style
-                .and_then(|style| style.width)
-                .unwrap_or_else(|| line.width.unwrap_or(config.width));
-            draw_values(
-                cr,
-                view,
-                &line.values,
-                theme::rgb(Token::Warning),
-                1.0,
-                width,
-                map,
-            );
             continue;
         }
         let Some(paint) = resolve_paint(config, line, plot, base, index) else {
@@ -319,9 +333,12 @@ fn pane_range(
     let end = (start + visible).min(length);
     let mut lo = f64::INFINITY;
     let mut hi = f64::NEG_INFINITY;
-    for (plot, line) in output.lines.iter().enumerate() {
-        if config.plots.get(plot).and_then(|style| style.visible) == Some(false) {
-            continue;
+    let plots = plot_indices(output);
+    for (position, line) in output.lines.iter().enumerate() {
+        if let Some(plot) = plots[position] {
+            if config.plots.get(plot).and_then(|style| style.visible) == Some(false) {
+                continue;
+            }
         }
         for value in line.values[start.min(end)..end].iter().flatten() {
             lo = lo.min(*value);
@@ -698,7 +715,11 @@ fn legend_text(
         .unwrap_or(view.data_len.saturating_sub(1));
     let global = view.start + index;
     let mut values = Vec::new();
-    for (plot, line) in output.lines.iter().enumerate() {
+    let plots = plot_indices(output);
+    for (position, line) in output.lines.iter().enumerate() {
+        let Some(plot) = plots[position] else {
+            continue;
+        };
         if config.plots.get(plot).and_then(|style| style.visible) == Some(false) {
             continue;
         }
@@ -732,35 +753,4 @@ fn value_label(config: &IndicatorConfig, value: f64) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use alpa_indicators::{IndicatorKind, LineValues, PlotConfig};
-
-    #[test]
-    fn hidden_plots_do_not_stretch_the_pane() {
-        let mut config = IndicatorKind::Macd.default_config();
-        let output = Output {
-            pane: Pane::Separate,
-            range: None,
-            lines: vec![
-                LineValues::new(LineRole::Main, vec![Some(1.0)]),
-                LineValues::new(LineRole::Signal, vec![Some(1_000.0)]),
-            ],
-            fills: Vec::new(),
-            objects: alpa_indicators::ScriptObjects::default(),
-        };
-        let wide = pane_range(&output, 0, 1, &config).1;
-        assert!(wide >= 1_000.0);
-
-        config.plots = vec![
-            PlotConfig::default(),
-            PlotConfig {
-                visible: Some(false),
-                ..PlotConfig::default()
-            },
-        ];
-        let narrow = pane_range(&output, 0, 1, &config).1;
-        assert!(narrow < wide);
-        assert!(narrow <= 1.5, "the hidden line no longer sets the ceiling");
-    }
-}
+mod tests;

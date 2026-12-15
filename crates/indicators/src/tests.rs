@@ -355,6 +355,47 @@ fn native_plot_specs_match_the_emitted_lines() {
 }
 
 #[test]
+fn default_plot_lines_match_the_plot_rows() {
+    for kind in IndicatorKind::ALL {
+        let defaults = default_plot_lines(&kind.default_config().params);
+        if kind == IndicatorKind::Script {
+            assert!(defaults.is_empty(), "{}", kind.id());
+            continue;
+        }
+        assert_eq!(defaults.len(), kind.plots().len(), "{}", kind.id());
+        assert!(
+            defaults
+                .iter()
+                .all(|line| !matches!(line.style, LineStyle::Shape(_))),
+            "{}",
+            kind.id()
+        );
+    }
+}
+
+#[test]
+fn ultimate_plot_defaults_are_ordered_and_skip_markers() {
+    let bars = closes(&(1..=120).map(f64::from).collect::<Vec<_>>());
+    let output = compute(&IndicatorParams::Ultimate { strict: false }, &bars);
+    let plots = output.plot_lines().collect::<Vec<_>>();
+    assert_eq!(plots.len(), IndicatorKind::Ultimate.plots().len());
+    assert_eq!(
+        plots.iter().map(|line| line.color).collect::<Vec<_>>(),
+        vec![
+            PlotColor::Teal,
+            PlotColor::Purple,
+            PlotColor::Blue,
+            PlotColor::Red,
+            PlotColor::Green,
+            PlotColor::Red,
+            PlotColor::Purple,
+            PlotColor::Orange,
+        ]
+    );
+    assert!(plots.iter().all(|line| line.width.is_some()));
+}
+
+#[test]
 fn plot_overrides_are_validated() {
     let mut config = IndicatorKind::Sma.default_config();
     config.plots = vec![PlotConfig {

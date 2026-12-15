@@ -16,6 +16,18 @@ pub use calc::{
     ScriptObjects, ShapeStyle,
 };
 pub use config::{valid_hex, IndicatorConfig, IndicatorKind, IndicatorParams, Pane, PlotConfig};
+
+/// Default line styles for an indicator family, in plot order.
+///
+/// The editor uses this to show each plot's real default color and width
+/// instead of the instance color. Scripts choose their styles in code and
+/// return no rows. Values are empty; only roles and styles matter here.
+pub fn default_plot_lines(params: &IndicatorParams) -> Vec<LineValues> {
+    if matches!(params, IndicatorParams::Script { .. }) {
+        return Vec::new();
+    }
+    compute(params, &[]).plot_lines().cloned().collect()
+}
 pub use input::ScriptInputValue;
 
 use std::collections::BTreeSet;

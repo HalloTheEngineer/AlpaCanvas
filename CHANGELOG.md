@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.55.1 — 2026-12-15
+
+### Fixed
+
+- Horizontal scrollbars are 6 px thick instead of 24 px. Vertical and
+  horizontal sliders now have separate minimum sizes, so every scrollable
+  box, table, and dialog gets a slim x-axis bar while the y-axis stays usable.
+- Indicator **PLOTS** rows now map to the real plot lines. The chart used to
+  count marker lines as plots, which shifted every row after them: Ultimate's
+  Tenkan row edited a marker, Span A edited Tenkan, and Bias edited Span B.
+  Drawing, visibility, legends, and pane auto-scaling share the corrected map.
+- Plot swatches show each line's actual default color instead of the instance
+  color. Named Ichimoku and Ultimate lines, MACD's warning-colored signal,
+  and sign-colored histograms now match the chart before you change anything,
+  and ↺ restores that same default.
+- Changing an indicator's **Type** rebuilds the PLOTS rows. Adding a MACD from
+  the default SMA dialog now shows MACD, Signal, and Histogram instead of a
+  single Line row.
+
+### Changed
+
+- **Style** is described as the legend color and fallback for theme-colored
+  plots. Its color and width controls are disabled when a family gives every
+  plot its own color and width, with a note pointing to **PLOTS**.
+- Changing an indicator's color updates the swatches of theme-colored plots
+  that have no explicit override.
+
 ## 0.55.0 — 2026-12-15
 
 ### Added

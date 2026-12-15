@@ -51,13 +51,24 @@ each one its own color, width, and visibility:
 | Ichimoku | Tenkan, Kijun, Span A, Span B, Chikou |
 | Ultimate | both Supertrend bands, the five Ichimoku lines, Bias |
 
+- Each swatch starts on the color the line really uses: Ichimoku's and
+  Ultimate's named blue, red, teal, and purple lines, the warning color for
+  MACD's signal, and green for a sign-colored histogram.
 - A plot color overrides the line's built-in color, so Ichimoku's blue and red
   lines and MACD's warning-colored signal line can be recolored individually.
 - A plot width overrides the instance width for that line only.
 - Unticking **shown** hides one line while the rest of the indicator stays.
-- The ↺ button clears a plot's overrides and returns it to the instance
-  defaults. A MACD histogram with no color keeps its sign-based green/red
-  bars, and an uncolored signal line keeps the warning color.
+- The ↺ button clears a plot's overrides and restores that line's real default.
+  A MACD histogram with no color keeps its sign-based green/red bars, and an
+  uncolored signal line keeps the warning color.
+- Markers and shapes are drawn by the chart but are not editable plots, so
+  they never shift the rows: Ultimate's Tenkan row edits Tenkan, not a marker.
+- **Style** is the legend color and the fallback for theme-colored lines.
+  Families where every plot has its own color and width (Ultimate, Ichimoku,
+  Supertrend, WVF) disable the inert color or width control and point to
+  **PLOTS** instead.
+- Changing **Type** rebuilds the PLOTS rows for the new family and clears
+  overrides that belonged to the old one.
 - Scripts choose their own plot colors in code, so they show no per-plot rows;
   their single instance color still applies to `color=color.theme` plots.
 

@@ -218,6 +218,35 @@ pub(crate) fn install(
             indicators_ui::open(&handles.window, &handles.state, &handles.options)
         });
     });
+    string_action(app, "dev-edit-indicator", |value| {
+        with_handles(|handles| {
+            let wanted = value.trim();
+            let index = handles
+                .state
+                .borrow()
+                .indicators
+                .iter()
+                .position(|config| config.id == wanted)
+                .or_else(|| {
+                    handles
+                        .state
+                        .borrow()
+                        .indicators
+                        .iter()
+                        .position(|config| config.params.kind().id() == wanted)
+                });
+            match index {
+                Some(index) => indicator_editor::edit_indicator(
+                    &handles.window,
+                    &handles.state,
+                    &handles.options,
+                    Some(index),
+                    Rc::new(|| {}),
+                ),
+                None => tracing::warn!(%value, "unknown indicator id"),
+            }
+        });
+    });
     string_action(app, "dev-add-indicator", |value| {
         let Some(kind) = IndicatorKind::from_id(value.trim()) else {
             tracing::warn!(%value, "unknown indicator kind");

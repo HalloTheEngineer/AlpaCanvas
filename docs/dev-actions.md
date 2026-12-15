@@ -37,6 +37,7 @@ method: org.gtk.Actions.Activate
 | `dev-export-theme` | file path | Export the selected theme |
 | `dev-export-active` | file path | Export the currently installed theme |
 | `dev-open-indicators` | none | Open the indicator manager |
+| `dev-edit-indicator` | indicator ID | Open the editor for an existing indicator |
 | `dev-add-indicator` | indicator ID | Add that indicator with its family defaults |
 | `dev-clear-indicators` | none | Remove every indicator and persist `ui.toml` |
 | `dev-set-hover` | `x,y` or `none` | Place or clear the chart crosshair |

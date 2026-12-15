@@ -152,7 +152,11 @@ pub(crate) fn edit_indicator(
     style.append(&color_button);
     style.append(&width);
     style.append(&visible);
-    let style_row = settings_row("Style", "Color, line width, and visibility.", &style);
+    let style_row = settings_row(
+        "Style",
+        "Legend color and fallback for theme-colored plots, plus line width and visibility.",
+        &style,
+    );
 
     form.append(&period_row);
     form.append(&macd_row);
@@ -160,80 +164,170 @@ pub(crate) fn edit_indicator(
     form.append(&multiplier_row);
     form.append(&strict_row);
     form.append(&style_row);
+    let style_note = Label::new(None);
+    style_note.add_css_class("settings-row-detail");
+    style_note.set_xalign(0.0);
+    style_note.set_wrap(true);
+    form.append(&style_note);
 
-    let plot_specs = base.params.kind().plots();
-    let plot_overrides: Rc<RefCell<Vec<PlotConfig>>> = Rc::new(RefCell::new({
-        let mut plots = base.plots.clone();
-        plots.truncate(plot_specs.len());
-        plots.resize(plot_specs.len(), PlotConfig::default());
-        plots
-    }));
+    let plot_section = gtk4::Box::new(Orientation::Vertical, 6);
+    let plots_list = gtk4::Box::new(Orientation::Vertical, 5);
+    plot_section.append(&section_label("PLOTS"));
+    plot_section.append(&plots_list);
+    form.append(&plot_section);
 
-    if !plot_specs.is_empty() {
-        form.append(&section_label("PLOTS"));
-        for (plot, label) in plot_specs.iter().enumerate() {
-            let default_color = default_color.clone();
-            let current = plot_overrides.borrow()[plot].clone();
-            let name = Label::new(Some(label));
-            name.set_xalign(0.0);
-            name.set_hexpand(true);
-
-            let swatch = gtk4::ColorButton::new();
-            swatch.set_use_alpha(false);
-            swatch.set_rgba(&rgba(current.color.as_deref().unwrap_or(&default_color)));
-            swatch.set_tooltip_text(Some("Override this plot's color"));
-
-            let plot_width = spin(0.5, 4.0, 0.5, current.width.unwrap_or(base.width));
-            plot_width.set_tooltip_text(Some("Line width in pixels"));
-
-            let shown = gtk4::CheckButton::new();
-            shown.set_active(current.visible.unwrap_or(true));
-            shown.set_tooltip_text(Some("Draw this plot"));
-
-            let reset = Button::from_icon_name("edit-undo-symbolic");
-            reset.add_css_class("flat");
-            reset.set_tooltip_text(Some("Use the indicator's default for this plot"));
-
+    let plot_overrides: Rc<RefCell<Vec<PlotConfig>>> = Rc::new(RefCell::new(base.plots.clone()));
+    let theme_swatches: Rc<RefCell<Vec<(gtk4::ColorButton, usize)>>> =
+        Rc::new(RefCell::new(Vec::new()));
+    let series_index = index.unwrap_or_else(|| state.borrow().indicators.len());
+    let populate_plots: Rc<dyn Fn(IndicatorKind, bool)> = {
+        let plots_list = plots_list.clone();
+        let plot_section = plot_section.clone();
+        let plot_overrides = plot_overrides.clone();
+        let theme_swatches = theme_swatches.clone();
+        let color_button = color_button.clone();
+        let width = width.clone();
+        let style_note = style_note.clone();
+        Rc::new(move |kind: IndicatorKind, reset: bool| {
+            let specs = kind.plots();
             {
-                let overrides = plot_overrides.clone();
-                swatch.connect_color_set(move |button| {
-                    overrides.borrow_mut()[plot].color = Some(hex(button.rgba()));
-                });
+                let mut overrides = plot_overrides.borrow_mut();
+                if reset {
+                    overrides.clear();
+                } else {
+                    overrides.truncate(specs.len());
+                }
+                overrides.resize(specs.len(), PlotConfig::default());
             }
-            {
-                let overrides = plot_overrides.clone();
-                plot_width.connect_value_changed(move |spin| {
-                    overrides.borrow_mut()[plot].width = Some(spin.value());
-                });
+            while let Some(child) = plots_list.first_child() {
+                plots_list.remove(&child);
             }
-            {
-                let overrides = plot_overrides.clone();
-                shown.connect_toggled(move |check| {
-                    overrides.borrow_mut()[plot].visible = Some(check.is_active());
-                });
-            }
-            {
-                let overrides = plot_overrides.clone();
-                let swatch = swatch.clone();
-                let plot_width = plot_width.clone();
-                let shown = shown.clone();
-                // Widget updates fire their handlers, so clear the overrides last.
-                reset.connect_clicked(move |_| {
-                    swatch.set_rgba(&rgba(&default_color));
-                    plot_width.set_value(base.width);
-                    shown.set_active(true);
-                    overrides.borrow_mut()[plot] = PlotConfig::default();
-                });
-            }
+            theme_swatches.borrow_mut().clear();
+            plot_section.set_visible(!specs.is_empty());
 
-            let row = gtk4::Box::new(Orientation::Horizontal, 8);
-            row.append(&name);
-            row.append(&swatch);
-            row.append(&plot_width);
-            row.append(&shown);
-            row.append(&reset);
-            form.append(&row);
-        }
+            let params = kind.default_config().params;
+            let (color_active, width_active) = chart_widget::style_fallback(&params);
+            color_button.set_sensitive(color_active);
+            width.set_sensitive(width_active);
+            let note = match (color_active, width_active) {
+                (false, false) => {
+                    "Every plot has its own color and width; use PLOTS to change them."
+                }
+                (false, true) => {
+                    "Every plot has its own color; Style width still applies to lines without one."
+                }
+                (true, false) => {
+                    "Every plot has its own width; Style color still colors theme-based plots."
+                }
+                _ => "",
+            };
+            style_note.set_text(note);
+            style_note.set_visible(!note.is_empty());
+
+            for (plot, label) in specs.iter().enumerate() {
+                let current = plot_overrides.borrow()[plot].clone();
+                let defaults = chart_widget::plot_defaults(
+                    &params,
+                    plot,
+                    &hex(color_button.rgba()),
+                    series_index,
+                    width.value(),
+                );
+                let name = Label::new(Some(label));
+                name.set_xalign(0.0);
+                name.set_hexpand(true);
+
+                let swatch = gtk4::ColorButton::new();
+                swatch.set_use_alpha(false);
+                swatch.set_rgba(&rgba(current.color.as_deref().unwrap_or(&defaults.color)));
+                let tooltip = if defaults.sign_colored {
+                    "Green/red by sign until you override this plot's color"
+                } else if defaults.warning {
+                    "Uses the warning color until you override this plot's color"
+                } else {
+                    "Override this plot's color"
+                };
+                swatch.set_tooltip_text(Some(tooltip));
+
+                let plot_width = spin(0.5, 4.0, 0.5, current.width.unwrap_or(defaults.width));
+                plot_width.set_tooltip_text(Some("Line width in pixels"));
+
+                let shown = gtk4::CheckButton::new();
+                shown.set_active(current.visible.unwrap_or(true));
+                shown.set_tooltip_text(Some("Draw this plot"));
+
+                let reset = Button::from_icon_name("edit-undo-symbolic");
+                reset.add_css_class("flat");
+                reset.set_tooltip_text(Some("Use the plot's default color and width"));
+
+                {
+                    let overrides = plot_overrides.clone();
+                    swatch.connect_color_set(move |button| {
+                        overrides.borrow_mut()[plot].color = Some(hex(button.rgba()));
+                    });
+                }
+                {
+                    let overrides = plot_overrides.clone();
+                    plot_width.connect_value_changed(move |spin| {
+                        overrides.borrow_mut()[plot].width = Some(spin.value());
+                    });
+                }
+                {
+                    let overrides = plot_overrides.clone();
+                    shown.connect_toggled(move |check| {
+                        overrides.borrow_mut()[plot].visible = Some(check.is_active());
+                    });
+                }
+                {
+                    let overrides = plot_overrides.clone();
+                    let swatch = swatch.clone();
+                    let plot_width = plot_width.clone();
+                    let shown = shown.clone();
+                    let color_button = color_button.clone();
+                    let style_width = width.clone();
+                    let params = params.clone();
+                    // Widget updates fire their handlers, so clear the overrides last.
+                    reset.connect_clicked(move |_| {
+                        let defaults = chart_widget::plot_defaults(
+                            &params,
+                            plot,
+                            &hex(color_button.rgba()),
+                            series_index,
+                            style_width.value(),
+                        );
+                        swatch.set_rgba(&rgba(&defaults.color));
+                        plot_width.set_value(defaults.width);
+                        shown.set_active(true);
+                        overrides.borrow_mut()[plot] = PlotConfig::default();
+                    });
+                }
+
+                if defaults.theme_based {
+                    theme_swatches.borrow_mut().push((swatch.clone(), plot));
+                }
+
+                let row = gtk4::Box::new(Orientation::Horizontal, 8);
+                row.append(&name);
+                row.append(&swatch);
+                row.append(&plot_width);
+                row.append(&shown);
+                row.append(&reset);
+                plots_list.append(&row);
+            }
+        })
+    };
+    populate_plots(base.params.kind(), false);
+    {
+        let overrides = plot_overrides.clone();
+        let theme_swatches = theme_swatches.clone();
+        color_button.connect_color_set(move |button| {
+            for (swatch, plot) in theme_swatches.borrow().iter() {
+                if overrides.borrow()[*plot].color.is_none() {
+                    swatch.set_rgba(&button.rgba());
+                    overrides.borrow_mut()[*plot].color = None;
+                }
+            }
+        });
     }
 
     let scroll = gtk4::ScrolledWindow::new();
@@ -280,6 +374,7 @@ pub(crate) fn edit_indicator(
         let multiplier = multiplier.clone();
         let strict = strict.clone();
         let kind_changed = update_visibility.clone();
+        let populate = populate_plots.clone();
         kind.connect_selected_notify(move |dropdown| {
             let Some(kind) = IndicatorKind::ALL
                 .get(dropdown.selected() as usize)
@@ -288,6 +383,7 @@ pub(crate) fn edit_indicator(
                 return;
             };
             kind_changed(kind);
+            populate(kind, true);
             let defaults = kind.default_config().params;
             period.set_value(period_value(&defaults).unwrap_or(period.value()));
             if let Some(value) = macd_value(&defaults, 0) {

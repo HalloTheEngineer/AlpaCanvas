@@ -790,8 +790,16 @@ headerbar {
 scrollbar slider {
     background-color: @border_strong;
     border-radius: 6px;
+}
+
+scrollbar.vertical slider {
     min-width: 6px;
     min-height: 24px;
+}
+
+scrollbar.horizontal slider {
+    min-width: 24px;
+    min-height: 6px;
 }
 
 scrollbar slider:hover {
