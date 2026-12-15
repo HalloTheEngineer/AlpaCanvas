@@ -2,6 +2,7 @@
 
 use super::chart_series::{refresh_key, series};
 use super::watchlist::sync_watchlist;
+use super::watchlist_row::ChangeDirection;
 use super::*;
 use crate::gui::theme;
 use chrono::Utc;
@@ -151,12 +152,38 @@ pub(crate) fn set_watch_quote(
     tracing::debug!(%symbol, ?price, ?daily, ?extended, "watch quote");
     let rows = rows.borrow();
     for entry in rows.values().filter(|entry| entry.symbol == symbol) {
+        let previous_price = label_number(&entry.price);
+        let previous_daily = label_number(&entry.change);
+        let previous_extended = label_number(&entry.extended);
         entry.price.set_text(
             &price
                 .map(|value| format!("{value:.2}"))
                 .unwrap_or_else(|| "—".to_string()),
         );
         set_watch_change(entry, daily, extended, meta);
+        let direction = change_direction(previous_price, price)
+            .or_else(|| change_direction(previous_daily, daily))
+            .or_else(|| change_direction(previous_extended, extended));
+        if let Some(direction) = direction {
+            entry.flash(direction);
+        }
+    }
+}
+
+fn label_number(label: &Label) -> Option<Decimal> {
+    let text = label.text();
+    let text = text.trim().trim_end_matches('%').trim_start_matches('+');
+    text.parse().ok()
+}
+
+fn change_direction(previous: Option<Decimal>, next: Option<Decimal>) -> Option<ChangeDirection> {
+    let (previous, next) = (previous?, next?);
+    if next > previous {
+        Some(ChangeDirection::Up)
+    } else if next < previous {
+        Some(ChangeDirection::Down)
+    } else {
+        None
     }
 }
 
@@ -735,4 +762,32 @@ pub(crate) fn set_connection(
     };
     label.set_markup(&format!("<span foreground=\"{color}\">{text}</span>"));
     label.set_tooltip_text(Some(&tooltip));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quote_changes_pick_a_flash_direction() {
+        assert_eq!(
+            change_direction(Some(Decimal::from(10)), Some(Decimal::from(11))),
+            Some(ChangeDirection::Up)
+        );
+        assert_eq!(
+            change_direction(Some(Decimal::from(10)), Some(Decimal::from(9))),
+            Some(ChangeDirection::Down)
+        );
+        assert_eq!(
+            change_direction(Some(Decimal::from(10)), Some(Decimal::from(10))),
+            None
+        );
+    }
+
+    #[test]
+    fn first_quotes_and_missing_values_do_not_flash() {
+        assert_eq!(change_direction(None, Some(Decimal::from(10))), None);
+        assert_eq!(change_direction(Some(Decimal::from(10)), None), None);
+        assert_eq!(change_direction(None, None), None);
+    }
 }

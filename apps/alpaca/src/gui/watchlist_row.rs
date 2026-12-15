@@ -3,12 +3,62 @@
 use super::*;
 use crate::gui::theme;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ChangeDirection {
+    Up,
+    Down,
+}
+
+impl ChangeDirection {
+    fn css_class(self) -> &'static str {
+        match self {
+            Self::Up => "flash-up",
+            Self::Down => "flash-down",
+        }
+    }
+}
+
 pub(crate) struct WatchRow {
     pub(crate) row: ListBoxRow,
     pub(crate) symbol: String,
     pub(crate) price: Label,
     pub(crate) change: Label,
     pub(crate) extended: Label,
+    flash_token: Rc<StdCell<u64>>,
+}
+
+impl WatchRow {
+    /// Briefly tint the row after a quote change, then fade back out.
+    pub(crate) fn flash(&self, direction: ChangeDirection) {
+        let Some(settings) = gtk4::Settings::default() else {
+            return;
+        };
+        if !settings.is_gtk_enable_animations() {
+            return;
+        }
+        let token = self.flash_token.get().wrapping_add(1);
+        self.flash_token.set(token);
+        self.row.remove_css_class("flash-up");
+        self.row.remove_css_class("flash-down");
+        let class = direction.css_class();
+        let row = self.row.clone();
+        let token_cell = self.flash_token.clone();
+        // Re-add on idle so an update during an active flash starts a new
+        // fade-in instead of leaving the class already applied.
+        glib::idle_add_local_once(move || {
+            if token_cell.get() != token {
+                return;
+            }
+            row.add_css_class(class);
+            let row = row.clone();
+            let token_cell = token_cell.clone();
+            glib::timeout_add_local_once(std::time::Duration::from_millis(180), move || {
+                if token_cell.get() == token {
+                    row.remove_css_class(class);
+                }
+            });
+        });
+    }
 }
 
 pub(crate) fn watchlist_color(id: u64) -> String {
@@ -32,6 +82,7 @@ pub(crate) fn add_watch_row(
     let grid = gtk4::Grid::new();
     grid.set_column_spacing(4);
     grid.set_hexpand(true);
+    grid.set_valign(gtk4::Align::Center);
     grid.set_margin_top(3);
     grid.set_margin_bottom(3);
     grid.set_margin_start(8);
@@ -168,5 +219,6 @@ pub(crate) fn add_watch_row(
         price,
         change,
         extended,
+        flash_token: Rc::new(StdCell::new(0)),
     }
 }

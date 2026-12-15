@@ -169,7 +169,15 @@ fn build_column_header(columns: ui_state::WatchColumns) -> (gtk4::Box, WatchColu
     let bar = gtk4::Box::new(Orientation::Vertical, 0);
     bar.add_css_class("watch-columns");
     bar.append(&grid);
-    (bar, WatchColumnHeader { last, chg, ext })
+    (
+        bar.clone(),
+        WatchColumnHeader {
+            bar,
+            last,
+            chg,
+            ext,
+        },
+    )
 }
 
 fn column_heading(text: &str, width: i32) -> Label {

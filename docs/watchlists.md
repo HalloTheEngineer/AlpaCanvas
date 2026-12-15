@@ -51,9 +51,10 @@ columns aligned. It stays visible while the list scrolls.
 ### Resizing columns
 
 Drag the **Last**, **Chg%**, or **Ext** header label horizontally; the cursor
-changes to a column-resize arrow. The header and every visible row resize
-together, and the widths are clamped to 42–160 px so a column cannot collapse
-or swallow the symbol. The drag is written to `ui.toml` when you release it:
+changes to a column-resize arrow. Dragging right widens the column and
+dragging left narrows it. The header and every visible row resize together,
+and the widths are clamped to 42–160 px so a column cannot collapse or swallow
+the symbol. The drag is written to `ui.toml` when you release it:
 
 ```toml
 [watch_columns]
@@ -91,6 +92,14 @@ The two percentage columns separate the daily move from after-hours trading:
 - During pre-market, the regular session, and closed periods, **Ext** is
   blank.
 - Crypto shows a 24/7 daily change in **Chg%** and never uses **Ext**.
+
+### Change flashes
+
+When a row's price or percentage changes, the row briefly flashes green for an
+increase or red for a decrease, then fades back. The direction comes from the
+numeric change, not the sign of the percentage. The first quote after startup
+does not flash, and the animation is skipped when GTK animations are disabled
+in the desktop settings.
 
 Regular-session closes are read from the final minute of each session and
 cached by New York trading date. Chart bars only provide a price fallback; they

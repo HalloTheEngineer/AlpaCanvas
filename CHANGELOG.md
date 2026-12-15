@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.57.1 — 2026-12-15
+
+### Added
+
+- Watchlist rows flash green or red when a price or percentage changes, then
+  fade back. The direction follows the numeric change, the first quote after
+  startup does not flash, and the effect respects GTK's animation setting.
+
+### Fixed
+
+- Column resizing no longer fights the pointer. The drag gesture now uses the
+  fixed header strip instead of the label that moves while its width changes,
+  so dragging right reliably widens a column and dragging left narrows it.
+- Watchlist row contents are vertically centered in the 30 px row. Inherited
+  sidebar padding and margins are cleared so the logo, symbol, and values share
+  the same baseline.
+- Watchlist selector rows use transparent idle backgrounds, a readable hover
+  tint, and an accent-tinted selected state that contrasts with the popover.
+  The selector trigger follows the same hover and checked colors.
+
 ## 0.57.0 — 2026-12-15
 
 ### Added

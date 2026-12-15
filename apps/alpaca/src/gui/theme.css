@@ -613,8 +613,11 @@ list.navigation-sidebar.watch-list {
 
 list.navigation-sidebar row.watch-row {
     min-height: 30px;
+    padding: 0;
+    margin: 0;
     background-color: transparent;
     background-image: none;
+    transition: background-color 320ms ease-out;
 }
 
 list.navigation-sidebar row.watch-row:hover {
@@ -636,6 +639,22 @@ list.navigation-sidebar row.watch-row:selected .watch-price,
 list.navigation-sidebar row.watch-row:selected .watch-change,
 list.navigation-sidebar row.watch-row:selected .watch-ext {
     color: @text;
+}
+
+list.navigation-sidebar row.watch-row.flash-up,
+list.navigation-sidebar row.watch-row.flash-up:hover,
+list.navigation-sidebar row.watch-row.flash-up:selected,
+list.navigation-sidebar row.watch-row.flash-up:selected:hover {
+    background-color: alpha(@up, 0.22);
+    transition-duration: 120ms;
+}
+
+list.navigation-sidebar row.watch-row.flash-down,
+list.navigation-sidebar row.watch-row.flash-down:hover,
+list.navigation-sidebar row.watch-row.flash-down:selected,
+list.navigation-sidebar row.watch-row.flash-down:selected:hover {
+    background-color: alpha(@down, 0.22);
+    transition-duration: 120ms;
 }
 
 .chart-symbol {
