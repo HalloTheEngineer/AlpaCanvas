@@ -1,5 +1,6 @@
 //! Cairo candlestick renderer and pointer interaction.
 
+mod candles;
 mod geometry;
 mod indicator_cache;
 mod indicator_render;
@@ -10,6 +11,7 @@ mod script_objects;
 use crate::gui::chart_series::series;
 use crate::gui::history;
 use crate::gui::persist::persist;
+pub(crate) use candles::*;
 pub(crate) use geometry::*;
 pub(crate) use indicator_render::{
     draw_backgrounds, draw_indicator_series, overlay_legend_height, Canvas, SeriesView,
@@ -55,7 +57,7 @@ pub(crate) fn sync_auto_scale(active: bool) {
 }
 
 pub(crate) fn bg() -> (f64, f64, f64) {
-    theme::rgb(Token::Bg)
+    theme::rgb(Token::ChartBg)
 }
 
 #[derive(Clone, Copy)]
@@ -66,7 +68,7 @@ pub(crate) struct AxisDrag {
 }
 
 pub(crate) fn panel() -> (f64, f64, f64) {
-    theme::rgb(Token::Panel)
+    theme::rgb(Token::ChartPane)
 }
 pub(crate) fn grid() -> (f64, f64, f64) {
     theme::rgb(Token::ChartGrid)

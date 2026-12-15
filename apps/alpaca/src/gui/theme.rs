@@ -61,6 +61,11 @@ pub(crate) fn rgb(token: Token) -> (f64, f64, f64) {
     active().get(token).rgb()
 }
 
+/// Straight (non-premultiplied) RGBA components in 0.0..=1.0.
+pub(crate) fn rgba(token: Token) -> (f64, f64, f64, f64) {
+    active().get(token).rgba()
+}
+
 pub(crate) fn up_hex() -> String {
     hex(Token::Up)
 }

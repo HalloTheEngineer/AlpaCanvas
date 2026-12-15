@@ -652,7 +652,7 @@ fn named_color(color: PlotColor) -> Option<(f64, f64, f64)> {
         PlotColor::Red => theme::rgb(Token::Down),
         PlotColor::Green => theme::rgb(Token::Up),
         PlotColor::Blue => theme::rgb(Token::Series2),
-        PlotColor::Orange => (0.976, 0.451, 0.086),
+        PlotColor::Orange => theme::rgb(Token::Series3),
         PlotColor::Yellow => theme::rgb(Token::Series3),
         PlotColor::Purple => theme::rgb(Token::Series5),
         PlotColor::Gray => theme::rgb(Token::Muted),

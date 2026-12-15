@@ -3,7 +3,7 @@
 A native Alpaca trading dashboard built as a headless core plus thin shells.
 Linux-first, Rust, GTK4, no webview.
 
-**Status: v0.50.0.** Read-only by construction — there is no order-submission code
+**Status: v0.51.0.** Read-only by construction — there is no order-submission code
 in this workspace. Authentication (API keys or paper OAuth), REST reads,
 websocket smoke tests, a native candlestick chart with indicators and sandboxed
 Pine-like scripts, desktop sign-in, and an end-to-end access check are
@@ -49,8 +49,8 @@ Prebuilt Linux tarballs are published on
 
 ```bash
 # download both files from the release first
-sha256sum -c alpacanvas-0.50.0-x86_64-linux.tar.gz.sha256
-tar -xzf alpacanvas-0.50.0-x86_64-linux.tar.gz
+sha256sum -c alpacanvas-0.51.0-x86_64-linux.tar.gz.sha256
+tar -xzf alpacanvas-0.51.0-x86_64-linux.tar.gz
 cd alpacanvas
 ./install.sh
 alpa
@@ -154,8 +154,9 @@ On a headless machine, bare `alpa` prints the command list instead.
   `F1` settings, and `Ctrl+Shift+D` developer panel
   (see [`docs/keybinds.md`](docs/keybinds.md))
 - Built-in themes, twelve community presets (Catppuccin, Atom One, Nord,
-  Dracula, Tokyo Night, Solarized, Gruvbox), and a custom color editor with
-  per-token colors, live preview, import/export, and safe TOML validation
+  Dracula, Tokyo Night, Solarized, Gruvbox), a TradingView-inspired dark
+  palette, and a custom color editor with per-token colors, transparency,
+  live preview, import/export, and safe TOML validation
   (see [`docs/themes.md`](docs/themes.md))
 - Developer network panel with live HTTP and WebSocket events, sanitized
   payload previews, latency/throughput counters, filters, pause/clear, and

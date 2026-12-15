@@ -1,7 +1,9 @@
 //! Persistent chart drawings and their pure hit-testing geometry.
 
+use super::theme;
 use alpa_client::{Paths, ResolveOptions};
 use alpa_domain::Timeframe;
+use alpa_theme::Token;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -16,17 +18,25 @@ pub const MAX_DRAWINGS_PER_CHART: usize = 500;
 pub const MAX_CHARTS: usize = 128;
 pub const MAX_UNDO: usize = 50;
 pub const FIB_LEVELS: [f64; 7] = [0.0, 0.236, 0.382, 0.5, 0.618, 0.786, 1.0];
-pub const PALETTE_HEX: [&str; 6] = [
-    "#f5b544", "#5ea0ff", "#a78bfa", "#2dd4bf", "#f87171", "#e6eaf0",
+pub const PALETTE_LEN: usize = 6;
+
+const PALETTE_TOKENS: [Token; PALETTE_LEN] = [
+    Token::DrawingPalette1,
+    Token::DrawingPalette2,
+    Token::DrawingPalette3,
+    Token::DrawingPalette4,
+    Token::DrawingPalette5,
+    Token::DrawingPalette6,
 ];
-pub const PALETTE_RGB: [(f64, f64, f64); 6] = [
-    (0.961, 0.710, 0.267),
-    (0.369, 0.627, 1.000),
-    (0.655, 0.545, 0.980),
-    (0.176, 0.831, 0.749),
-    (0.973, 0.443, 0.443),
-    (0.902, 0.918, 0.941),
-];
+
+/// Hex color for a saved drawing color index, following the active theme.
+pub fn palette_hex(index: usize) -> String {
+    theme::hex(PALETTE_TOKENS[index % PALETTE_LEN])
+}
+
+pub fn palette_rgb(index: usize) -> (f64, f64, f64) {
+    theme::rgb(PALETTE_TOKENS[index % PALETTE_LEN])
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -388,7 +398,7 @@ pub fn load(options: &ResolveOptions) -> DrawingStore {
                 if drawing
                     .style
                     .color
-                    .is_some_and(|color| usize::from(color) >= PALETTE_HEX.len())
+                    .is_some_and(|color| usize::from(color) >= PALETTE_LEN)
                 {
                     drawing.style.color = None;
                 }

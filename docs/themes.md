@@ -1,8 +1,10 @@
 # Themes
 
-AlpaCanvas ships with three built-in palettes, twelve community presets, and a
+AlpaCanvas ships with three built-in palettes, thirteen extra presets, and a
 custom theme editor. A theme applies immediately to GTK widgets and to the
-custom-drawn chart, equity, table, and watchlist surfaces.
+custom-drawn chart, equity, table, and watchlist surfaces. Chart colors go
+beyond the UI palette: candle bodies, borders, wicks, volume, and the plot
+surface have their own tokens, and any color may carry transparency.
 
 ![AlpaCanvas with the Catppuccin Mocha preset](themes.png)
 
@@ -28,6 +30,7 @@ written to `ui.toml` as `theme = "<id>"` and restored on the next launch.
 | `solarized-dark` | Solarized Dark |
 | `solarized-light` | Solarized Light |
 | `gruvbox-dark` | Gruvbox Dark |
+| `tradingview` | TradingView dark |
 
 Light palettes also switch GTK's preferred appearance, so native menus,
 scrollbars, file choosers, and dialogs follow the canvas instead of staying
@@ -37,8 +40,8 @@ dark.
 
 **New custom…** copies the active theme into the editor. **Edit** reopens the
 active custom theme. Both open a dialog with every semantic token grouped by
-purpose, a color button and hex value for each token, and per-token reset
-buttons.
+purpose, a color button with an alpha slider, a hex value for each token, and
+per-token reset buttons.
 
 - Changes preview live on the chart and widgets.
 - **Save theme** validates the name and writes the palette.
@@ -69,17 +72,29 @@ text = "#e6edf3"
 accent = "#22d3ee"
 up = "#34d399"
 down = "#f87171"
+# Optional: candles, volume, and the plot surface follow up/down/bg/panel
+# until they are set explicitly.
+candle_up_border = "#0f766e"
+chart_grid = "#ffffff26"
+volume_up = "#34d39980"
 ```
 
-A file may define any subset of tokens. Missing tokens inherit the built-in
-dark palette. Unknown token names are rejected instead of being ignored, so a
-typo cannot silently produce a half-applied theme.
+Colors accept `#rgb`, `#rrggbb`, and `#rrggbbaa`; the last two digits are
+alpha. Transparency is useful for grids, volume, and indicator fills.
+
+A file may define any subset of tokens. Unknown token names are rejected
+instead of being ignored, so a typo cannot silently produce a half-applied
+theme. Candle bodies, borders, and wicks follow `up` and `down`; `chart_bg`
+follows `bg`, `chart_pane` follows `panel`, volume follows the candle colors at
+55% alpha, and the drawing palette uses the built-in six colors. Every derived
+token can still be overridden explicitly. Tokens the file leaves out inherit
+the built-in dark palette.
 
 ### Import and export
 
 **Import…** reads a TOML file, validates every color and token name, and saves
 it under the themes directory. Importing a theme with an existing slug
-overwrites that file. **Export…** writes the active theme with all 41 tokens
+overwrites that file. **Export…** writes the active theme with all 57 tokens
 filled in, which makes it a complete starting point for hand editing.
 
 ## Tokens
@@ -122,15 +137,34 @@ filled in, which makes it a complete starting point for hand editing.
 | `order_filled` | Filled order |
 | `order_canceled` | Canceled order |
 
-### Chart
+### Chart surfaces
 
 | Token | Meaning |
 |---|---|
+| `chart_bg` | Area behind the chart pane |
+| `chart_pane` | Plot and pane background |
 | `chart_grid` | Chart grid |
 | `crosshair` | Crosshair |
 | `benchmark` | Benchmark line |
 | `session_pre` | Pre-market session |
 | `session_post` | After-hours session |
+
+### Candles & volume
+
+| Token | Meaning |
+|---|---|
+| `candle_up_body` | Up candle body |
+| `candle_up_border` | Up candle border |
+| `candle_up_wick` | Up candle wick |
+| `candle_down_body` | Down candle body |
+| `candle_down_border` | Down candle border |
+| `candle_down_wick` | Down candle wick |
+| `volume_up` | Up volume |
+| `volume_down` | Down volume |
+
+Borders are skipped when a candle body is narrower than three pixels, so a
+zoomed-out chart shows clean fills. Pre- and post-market candles are dimmed to
+45% of their token alpha.
 
 ### Drawings
 
@@ -141,6 +175,7 @@ filled in, which makes it a complete starting point for hand editing.
 | `drawing_rectangle` | Rectangle drawing |
 | `drawing_fibonacci` | Fibonacci drawing |
 | `drawing_selected` | Selected drawing |
+| `drawing_palette_1` … `_6` | Palette for new drawings |
 
 ### Series
 
@@ -155,14 +190,15 @@ filled in, which makes it a complete starting point for hand editing.
 | `series_7` | Series 7 |
 | `series_8` | Series 8 |
 
-Series colors are assigned by watchlist and rail order. Saved drawing colors
-stay fixed; the default color for new drawings follows the active theme.
+Series colors are assigned by watchlist and rail order. Drawing colors are
+saved as palette indices, so a saved drawing follows the active theme instead
+of keeping a fixed hex value.
 
 ## Validation and fallback
 
-- Colors must be `#rgb` or `#rrggbb`. Named colors, CSS functions, and other
-  text are rejected.
-- Only the 41 known token names are accepted.
+- Colors must be `#rgb`, `#rrggbb`, or `#rrggbbaa`. Named colors, CSS
+  functions, and other text are rejected.
+- Only the 57 known token names are accepted.
 - Theme files are parsed as TOML and rendered through generated
   `@define-color` declarations; file contents are never injected as raw CSS.
 - An invalid custom file is skipped when listing themes. If the selected theme

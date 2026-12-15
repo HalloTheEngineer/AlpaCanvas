@@ -490,11 +490,7 @@ fn strict_value(params: &IndicatorParams) -> Option<bool> {
 }
 
 fn rgba(hex: &str) -> gtk4::gdk::RGBA {
-    let color = Color::parse(hex).unwrap_or(Color {
-        r: 255,
-        g: 255,
-        b: 255,
-    });
+    let color = Color::parse(hex).unwrap_or(Color::rgb_color(255, 255, 255));
     gtk4::gdk::RGBA::new(
         f32::from(color.r) / 255.0,
         f32::from(color.g) / 255.0,

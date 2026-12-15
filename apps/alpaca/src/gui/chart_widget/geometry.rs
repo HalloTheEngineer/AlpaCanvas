@@ -297,7 +297,10 @@ pub(crate) fn add_drawing(state: &mut AppState, options: &ResolveOptions, drawin
 pub(crate) fn drawing_color(kind: DrawingKind, style: DrawingStyle) -> (f64, f64, f64) {
     style
         .color
-        .and_then(|index| drawings::PALETTE_RGB.get(usize::from(index)).copied())
+        .and_then(|index| {
+            let index = usize::from(index);
+            (index < drawings::PALETTE_LEN).then(|| drawings::palette_rgb(index))
+        })
         .unwrap_or(match kind {
             DrawingKind::Horizontal => draw_horizontal(),
             DrawingKind::Trend => draw_trend(),

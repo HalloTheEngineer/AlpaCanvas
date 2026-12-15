@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.51.0 — 2026-12-15
+
+### Added
+
+- Theme colors accept an alpha channel as `#rrggbbaa`, so grids, volume,
+  session shading, and chart surfaces can be translucent. The theme editor's
+  color button gained an alpha slider, and exported themes keep the value.
+- The chart has its own surface tokens: `chart_bg` behind the plot and
+  `chart_pane` for the plot and indicator panes, instead of reusing the panel
+  colors.
+- Candle anatomy is themeable. `candle_up_body`, `candle_up_border`, and
+  `candle_up_wick` (plus the three `down` counterparts) draw bodies with an
+  outline and wicks in their own color. Outlines are skipped below three
+  pixels of body width, and pre- and post-market candles stay dimmed.
+- `volume_up` and `volume_down` color the volume strip independently of the
+  candles. Both default to the candle colors at 55% alpha.
+- New drawings cycle through the theme's `drawing_palette_1` … `drawing_palette_6`
+  tokens, so a theme change recolors existing drawings instead of leaving them
+  on a fixed palette.
+- A **TradingView** preset adds the platform's dark plot, teal and red candles,
+  and its eight-series palette.
+
+### Changed
+
+- Candle, volume, chart-surface, and drawing-palette tokens derive from
+  `up`, `down`, `bg`, and `panel` when a theme does not set them. Every
+  existing preset and custom theme therefore gains the new anatomy without
+  being rewritten.
+- `color.orange` in scripts follows the theme's third series color instead of
+  a hardcoded RGB value.
+
 ## 0.50.0 — 2026-12-15
 
 ### Added

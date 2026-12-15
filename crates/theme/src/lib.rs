@@ -1,329 +1,16 @@
 //! Pure theme tokens, presets, validation, and CSS generation.
 
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
+mod color;
 pub mod presets;
+mod token;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Token {
-    Bg,
-    Panel,
-    Panel2,
-    PanelPressed,
-    SurfaceHover,
-    RowSelected,
-    Border,
-    BorderStrong,
-    BorderHover,
-    Text,
-    Muted,
-    Accent,
-    AccentBright,
-    OnAccent,
-    Up,
-    Down,
-    Warning,
-    Danger,
-    DangerBg,
-    DangerStrong,
-    DangerText,
-    ChartGrid,
-    Crosshair,
-    Benchmark,
-    SessionPre,
-    SessionPost,
-    DrawingHorizontal,
-    DrawingTrend,
-    DrawingRectangle,
-    DrawingFibonacci,
-    DrawingSelected,
-    OrderFilled,
-    OrderCanceled,
-    Series1,
-    Series2,
-    Series3,
-    Series4,
-    Series5,
-    Series6,
-    Series7,
-    Series8,
-}
+pub use color::Color;
+pub use token::{Token, TokenGroup, DRAWING_PALETTE};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TokenGroup {
-    Surfaces,
-    Text,
-    Market,
-    Chart,
-    Drawings,
-    Series,
-}
-
-impl TokenGroup {
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Surfaces => "Surfaces & borders",
-            Self::Text => "Text & accents",
-            Self::Market => "Market & UI",
-            Self::Chart => "Chart",
-            Self::Drawings => "Drawings",
-            Self::Series => "Series",
-        }
-    }
-}
-
-impl Token {
-    pub const ALL: [Self; 41] = [
-        Self::Bg,
-        Self::Panel,
-        Self::Panel2,
-        Self::PanelPressed,
-        Self::SurfaceHover,
-        Self::RowSelected,
-        Self::Border,
-        Self::BorderStrong,
-        Self::BorderHover,
-        Self::Text,
-        Self::Muted,
-        Self::Accent,
-        Self::AccentBright,
-        Self::OnAccent,
-        Self::Up,
-        Self::Down,
-        Self::Warning,
-        Self::Danger,
-        Self::DangerBg,
-        Self::DangerStrong,
-        Self::DangerText,
-        Self::ChartGrid,
-        Self::Crosshair,
-        Self::Benchmark,
-        Self::SessionPre,
-        Self::SessionPost,
-        Self::DrawingHorizontal,
-        Self::DrawingTrend,
-        Self::DrawingRectangle,
-        Self::DrawingFibonacci,
-        Self::DrawingSelected,
-        Self::OrderFilled,
-        Self::OrderCanceled,
-        Self::Series1,
-        Self::Series2,
-        Self::Series3,
-        Self::Series4,
-        Self::Series5,
-        Self::Series6,
-        Self::Series7,
-        Self::Series8,
-    ];
-
-    pub const fn id(self) -> &'static str {
-        match self {
-            Self::Bg => "bg",
-            Self::Panel => "panel",
-            Self::Panel2 => "panel2",
-            Self::PanelPressed => "panel_pressed",
-            Self::SurfaceHover => "surface_hover",
-            Self::RowSelected => "row_selected",
-            Self::Border => "border",
-            Self::BorderStrong => "border_strong",
-            Self::BorderHover => "border_hover",
-            Self::Text => "text",
-            Self::Muted => "muted",
-            Self::Accent => "accent",
-            Self::AccentBright => "accent_bright",
-            Self::OnAccent => "on_accent",
-            Self::Up => "up",
-            Self::Down => "down",
-            Self::Warning => "warning",
-            Self::Danger => "danger",
-            Self::DangerBg => "danger_bg",
-            Self::DangerStrong => "danger_strong",
-            Self::DangerText => "danger_text",
-            Self::ChartGrid => "chart_grid",
-            Self::Crosshair => "crosshair",
-            Self::Benchmark => "benchmark",
-            Self::SessionPre => "session_pre",
-            Self::SessionPost => "session_post",
-            Self::DrawingHorizontal => "drawing_horizontal",
-            Self::DrawingTrend => "drawing_trend",
-            Self::DrawingRectangle => "drawing_rectangle",
-            Self::DrawingFibonacci => "drawing_fibonacci",
-            Self::DrawingSelected => "drawing_selected",
-            Self::OrderFilled => "order_filled",
-            Self::OrderCanceled => "order_canceled",
-            Self::Series1 => "series_1",
-            Self::Series2 => "series_2",
-            Self::Series3 => "series_3",
-            Self::Series4 => "series_4",
-            Self::Series5 => "series_5",
-            Self::Series6 => "series_6",
-            Self::Series7 => "series_7",
-            Self::Series8 => "series_8",
-        }
-    }
-
-    pub fn from_id(id: &str) -> Option<Self> {
-        Self::ALL.iter().copied().find(|token| token.id() == id)
-    }
-
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Bg => "Background",
-            Self::Panel => "Panel",
-            Self::Panel2 => "Panel alternate",
-            Self::PanelPressed => "Pressed panel",
-            Self::SurfaceHover => "Hover surface",
-            Self::RowSelected => "Selected row",
-            Self::Border => "Border",
-            Self::BorderStrong => "Strong border",
-            Self::BorderHover => "Hover border",
-            Self::Text => "Text",
-            Self::Muted => "Muted text",
-            Self::Accent => "Accent",
-            Self::AccentBright => "Bright accent",
-            Self::OnAccent => "Text on accent",
-            Self::Up => "Up / positive",
-            Self::Down => "Down / negative",
-            Self::Warning => "Warning",
-            Self::Danger => "Danger",
-            Self::DangerBg => "Danger background",
-            Self::DangerStrong => "Danger strong",
-            Self::DangerText => "Danger text",
-            Self::ChartGrid => "Chart grid",
-            Self::Crosshair => "Crosshair",
-            Self::Benchmark => "Benchmark line",
-            Self::SessionPre => "Pre-market session",
-            Self::SessionPost => "After-hours session",
-            Self::DrawingHorizontal => "Horizontal drawing",
-            Self::DrawingTrend => "Trend drawing",
-            Self::DrawingRectangle => "Rectangle drawing",
-            Self::DrawingFibonacci => "Fibonacci drawing",
-            Self::DrawingSelected => "Selected drawing",
-            Self::OrderFilled => "Filled order",
-            Self::OrderCanceled => "Canceled order",
-            Self::Series1 => "Series 1",
-            Self::Series2 => "Series 2",
-            Self::Series3 => "Series 3",
-            Self::Series4 => "Series 4",
-            Self::Series5 => "Series 5",
-            Self::Series6 => "Series 6",
-            Self::Series7 => "Series 7",
-            Self::Series8 => "Series 8",
-        }
-    }
-
-    pub const fn group(self) -> TokenGroup {
-        match self {
-            Self::Bg
-            | Self::Panel
-            | Self::Panel2
-            | Self::PanelPressed
-            | Self::SurfaceHover
-            | Self::RowSelected
-            | Self::Border
-            | Self::BorderStrong
-            | Self::BorderHover => TokenGroup::Surfaces,
-            Self::Text | Self::Muted | Self::Accent | Self::AccentBright | Self::OnAccent => {
-                TokenGroup::Text
-            }
-            Self::Up
-            | Self::Down
-            | Self::Warning
-            | Self::Danger
-            | Self::DangerBg
-            | Self::DangerStrong
-            | Self::DangerText
-            | Self::OrderFilled
-            | Self::OrderCanceled => TokenGroup::Market,
-            Self::ChartGrid
-            | Self::Crosshair
-            | Self::Benchmark
-            | Self::SessionPre
-            | Self::SessionPost => TokenGroup::Chart,
-            Self::DrawingHorizontal
-            | Self::DrawingTrend
-            | Self::DrawingRectangle
-            | Self::DrawingFibonacci
-            | Self::DrawingSelected => TokenGroup::Drawings,
-            Self::Series1
-            | Self::Series2
-            | Self::Series3
-            | Self::Series4
-            | Self::Series5
-            | Self::Series6
-            | Self::Series7
-            | Self::Series8 => TokenGroup::Series,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Color {
-    pub r: u8,
-    pub g: u8,
-    pub b: u8,
-}
-
-impl Color {
-    pub fn parse(raw: &str) -> Result<Self, String> {
-        let raw = raw.trim();
-        let hex = raw
-            .strip_prefix('#')
-            .ok_or_else(|| format!("color {raw:?} must start with #"))?;
-        let (r, g, b) = match hex.len() {
-            3 => {
-                let mut chars = hex.chars();
-                let parse = |c: Option<char>| {
-                    let c = c?;
-                    u8::from_str_radix(&format!("{c}{c}"), 16).ok()
-                };
-                (
-                    parse(chars.next()).ok_or_else(|| format!("invalid color {raw:?}"))?,
-                    parse(chars.next()).ok_or_else(|| format!("invalid color {raw:?}"))?,
-                    parse(chars.next()).ok_or_else(|| format!("invalid color {raw:?}"))?,
-                )
-            }
-            6 => (
-                u8::from_str_radix(&hex[0..2], 16).map_err(|_| format!("invalid color {raw:?}"))?,
-                u8::from_str_radix(&hex[2..4], 16).map_err(|_| format!("invalid color {raw:?}"))?,
-                u8::from_str_radix(&hex[4..6], 16).map_err(|_| format!("invalid color {raw:?}"))?,
-            ),
-            _ => return Err(format!("color {raw:?} must be #rgb or #rrggbb")),
-        };
-        Ok(Self { r, g, b })
-    }
-
-    pub fn hex(self) -> String {
-        format!("#{:02x}{:02x}{:02x}", self.r, self.g, self.b)
-    }
-
-    pub fn rgb(self) -> (f64, f64, f64) {
-        (
-            f64::from(self.r) / 255.0,
-            f64::from(self.g) / 255.0,
-            f64::from(self.b) / 255.0,
-        )
-    }
-
-    pub fn luminance(self) -> f64 {
-        let channel = |value: u8| {
-            let value = f64::from(value) / 255.0;
-            if value <= 0.039_28 {
-                value / 12.92
-            } else {
-                ((value + 0.055) / 1.055).powf(2.4)
-            }
-        };
-        0.2126 * channel(self.r) + 0.7152 * channel(self.g) + 0.0722 * channel(self.b)
-    }
-
-    pub fn contrast(self, other: Self) -> f64 {
-        let (a, b) = (self.luminance(), other.luminance());
-        (a.max(b) + 0.05) / (a.min(b) + 0.05)
-    }
-}
+use token::DRAWING_PALETTE_TOKENS;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Theme {
@@ -461,12 +148,48 @@ impl Theme {
         overrides: &[(Token, &str)],
     ) -> Self {
         let mut theme = Self::base_dark(name.into(), author);
+        let mut explicit = BTreeSet::new();
         for (token, raw) in overrides {
             if let Ok(color) = Color::parse(raw) {
                 theme.colors.insert(*token, color);
+                explicit.insert(*token);
             }
         }
+        theme.derive_chart(&explicit);
         theme
+    }
+
+    /// Fills chart tokens the palette did not set, so every existing theme and
+    /// preset gains candle, volume, and drawing colors without being rewritten.
+    fn derive_chart(&mut self, explicit: &BTreeSet<Token>) {
+        let bg = self.get(Token::Bg);
+        let panel = self.get(Token::Panel);
+        let up = self.get(Token::Up);
+        let down = self.get(Token::Down);
+        let derived = [
+            (Token::ChartBg, bg),
+            (Token::ChartPane, panel),
+            (Token::CandleUpBody, up),
+            (Token::CandleUpBorder, up.shade(0.15)),
+            (Token::CandleUpWick, up),
+            (Token::CandleDownBody, down),
+            (Token::CandleDownBorder, down.shade(0.15)),
+            (Token::CandleDownWick, down),
+            (Token::VolumeUp, up.with_alpha(140)),
+            (Token::VolumeDown, down.with_alpha(140)),
+        ];
+        for (token, color) in derived {
+            if !explicit.contains(&token) {
+                self.colors.insert(token, color);
+            }
+        }
+        for (token, raw) in DRAWING_PALETTE_TOKENS.iter().zip(DRAWING_PALETTE) {
+            if !explicit.contains(token) {
+                if let Ok(color) = Color::parse(raw) {
+                    self.colors.insert(*token, color);
+                }
+            }
+        }
     }
 
     fn base_dark(name: String, author: Option<String>) -> Self {
@@ -489,12 +212,15 @@ impl Theme {
             file.name.unwrap_or_else(|| "Custom theme".to_string()),
             file.author,
         );
+        let mut explicit = BTreeSet::new();
         for (key, value) in file.colors {
             let token =
                 Token::from_id(&key).ok_or_else(|| format!("unknown theme token {key:?}"))?;
             let color = Color::parse(&value)?;
             theme.colors.insert(token, color);
+            explicit.insert(token);
         }
+        theme.derive_chart(&explicit);
         Ok(theme)
     }
 
@@ -515,7 +241,7 @@ impl Theme {
         self.colors
             .get(&token)
             .copied()
-            .unwrap_or(Color { r: 0, g: 0, b: 0 })
+            .unwrap_or(Color::rgb_color(0, 0, 0))
     }
 
     pub fn set(&mut self, token: Token, color: Color) {
@@ -528,7 +254,7 @@ impl Theme {
             output.push_str(&format!(
                 "@define-color {} {};\n",
                 token.id(),
-                self.get(token).hex()
+                self.get(token).css()
             ));
         }
         output
@@ -618,9 +344,86 @@ mod tests {
     fn parses_colors() {
         assert_eq!(Color::parse("#fff").unwrap().hex(), "#ffffff");
         assert_eq!(Color::parse("#0b0e14").unwrap().hex(), "#0b0e14");
+        assert_eq!(Color::parse("#0b0e1480").unwrap().hex(), "#0b0e1480");
+        assert_eq!(Color::parse("#0b0e1480").unwrap().a, 0x80);
         assert!(Color::parse("0b0e14").is_err());
         assert!(Color::parse("#gggggg").is_err());
         assert!(Color::parse("#ffff").is_err());
+        assert!(Color::parse("#gggggggg").is_err());
+    }
+
+    #[test]
+    fn translucent_colors_keep_their_alpha_in_toml_and_css() {
+        let theme = Theme::from_toml(
+            "name = \"Alpha\"\n[colors]\nchart_grid = \"#ffffff40\"\ncandle_up_body = \"#00ff00\"",
+        )
+        .expect("theme");
+        assert_eq!(theme.get(Token::ChartGrid).hex(), "#ffffff40");
+        let css = theme.css_defines();
+        assert!(css.contains("rgba(255, 255, 255, 0.251)"), "{css}");
+        let raw = Theme::from_toml("name = \"Alpha\"\n[colors]\nchart_grid = \"#ffffff40\"")
+            .expect("theme")
+            .to_toml()
+            .expect("toml");
+        assert!(raw.contains("chart_grid = \"#ffffff40\""), "{raw}");
+    }
+
+    #[test]
+    fn chart_tokens_derive_from_the_existing_palette() {
+        let theme =
+            Theme::from_toml("[colors]\nup = \"#00ff00\"\ndown = \"#ff0000\"\npanel = \"#101010\"")
+                .expect("theme");
+        assert_eq!(
+            theme.get(Token::CandleUpBody),
+            Color::parse("#00ff00").unwrap()
+        );
+        assert_eq!(
+            theme.get(Token::CandleDownBody),
+            Color::parse("#ff0000").unwrap()
+        );
+        assert_eq!(
+            theme.get(Token::CandleUpWick),
+            Color::parse("#00ff00").unwrap()
+        );
+        assert_eq!(
+            theme.get(Token::ChartPane),
+            Color::parse("#101010").unwrap()
+        );
+        assert_eq!(theme.get(Token::ChartBg), theme.get(Token::Bg));
+        let border = theme.get(Token::CandleUpBorder).rgb();
+        assert!(border.1 < 1.0, "a border is darker than the body");
+        assert_eq!(theme.get(Token::VolumeUp).a, 140);
+        // Explicit tokens are never overwritten by the derivation.
+        let explicit =
+            Theme::from_toml("[colors]\nup = \"#00ff00\"\ncandle_up_border = \"#123456\"")
+                .expect("theme");
+        assert_eq!(
+            explicit.get(Token::CandleUpBorder),
+            Color::parse("#123456").unwrap()
+        );
+        assert_eq!(
+            theme.get(Token::DrawingPalette1),
+            Color::parse("#f5b544").unwrap()
+        );
+    }
+
+    #[test]
+    fn presets_inherit_candle_colors() {
+        for preset in presets::PRESETS {
+            let theme = presets::preset(preset.id).expect("preset");
+            assert_eq!(
+                theme.get(Token::CandleUpBody),
+                theme.get(Token::Up),
+                "{}",
+                preset.id
+            );
+            assert_eq!(
+                theme.get(Token::CandleDownBody),
+                theme.get(Token::Down),
+                "{}",
+                preset.id
+            );
+        }
     }
 
     #[test]

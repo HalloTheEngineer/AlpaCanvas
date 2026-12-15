@@ -356,59 +356,6 @@ fn hover_index(
     over.then(|| layout.index_at_x(x)).flatten()
 }
 
-pub(crate) fn draw_candles(cr: &cairo::Context, layout: &ChartLayout) {
-    let _ = cr.save();
-    cr.rectangle(layout.plot.x, layout.plot.y, layout.plot.w, layout.plot.h);
-    cr.clip();
-
-    for candle in &layout.candles {
-        let color = if candle.up { up() } else { down() };
-        let alpha = if layout
-            .sessions
-            .get(candle.index)
-            .is_some_and(|session| session.is_extended())
-        {
-            0.45
-        } else {
-            1.0
-        };
-        cr.set_source_rgba(color.0, color.1, color.2, alpha);
-        cr.set_line_width(1.0);
-        cr.move_to(candle.center_x, candle.wick_top);
-        cr.line_to(candle.center_x, candle.wick_bottom);
-        let _ = cr.stroke();
-
-        cr.rectangle(candle.body.x, candle.body.y, candle.body.w, candle.body.h);
-        let _ = cr.fill();
-    }
-    let _ = cr.restore();
-
-    let _ = cr.save();
-    cr.rectangle(
-        layout.volume.x,
-        layout.volume.y,
-        layout.volume.w,
-        layout.volume.h,
-    );
-    cr.clip();
-    for volume in &layout.volume_bars {
-        let (r, g, b) = if volume.up { up() } else { down() };
-        let alpha = if layout
-            .sessions
-            .get(volume.index)
-            .is_some_and(|session| session.is_extended())
-        {
-            0.30
-        } else {
-            0.55
-        };
-        cr.set_source_rgba(r, g, b, alpha);
-        cr.rectangle(volume.rect.x, volume.rect.y, volume.rect.w, volume.rect.h);
-        let _ = cr.fill();
-    }
-    let _ = cr.restore();
-}
-
 pub(crate) fn draw_last_price(
     cr: &cairo::Context,
     painter: &Painter,

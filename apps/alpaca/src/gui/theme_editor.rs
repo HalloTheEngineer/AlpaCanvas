@@ -5,11 +5,12 @@ use crate::gui::dev_actions;
 use crate::gui::{chrome, settings};
 use alpa_theme::{Color, Token, TokenGroup};
 
-const GROUPS: [TokenGroup; 6] = [
+const GROUPS: [TokenGroup; 7] = [
     TokenGroup::Surfaces,
     TokenGroup::Text,
     TokenGroup::Market,
     TokenGroup::Chart,
+    TokenGroup::Candles,
     TokenGroup::Drawings,
     TokenGroup::Series,
 ];
@@ -95,13 +96,13 @@ pub(crate) fn open(
 
             let color = working.borrow().get(token);
             let swatch = gtk4::ColorButton::new();
-            swatch.set_use_alpha(false);
+            swatch.set_use_alpha(true);
             swatch.set_rgba(&gdk_rgba(color));
             swatch.set_tooltip_text(Some("Choose a color"));
 
             let hex = Label::new(Some(&color.hex()));
             hex.add_css_class("shortcut-key");
-            hex.set_width_chars(9);
+            hex.set_width_chars(10);
 
             {
                 let apply_color = apply_color.clone();
@@ -111,6 +112,7 @@ pub(crate) fn open(
                         r: (rgba.red() * 255.0).round() as u8,
                         g: (rgba.green() * 255.0).round() as u8,
                         b: (rgba.blue() * 255.0).round() as u8,
+                        a: (rgba.alpha() * 255.0).round() as u8,
                     };
                     apply_color(token, color);
                 });
@@ -269,6 +271,6 @@ fn gdk_rgba(color: Color) -> gtk4::gdk::RGBA {
         f32::from(color.r) / 255.0,
         f32::from(color.g) / 255.0,
         f32::from(color.b) / 255.0,
-        1.0,
+        f32::from(color.a) / 255.0,
     )
 }

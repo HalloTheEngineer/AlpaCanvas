@@ -439,7 +439,8 @@ pub(super) fn build_chart_controls(
     draw_box.append(&style_hint);
 
     let swatches = gtk4::Box::new(Orientation::Horizontal, 4);
-    for (index, hex) in drawings::PALETTE_HEX.iter().enumerate() {
+    for index in 0..drawings::PALETTE_LEN {
+        let hex = drawings::palette_hex(index);
         let button = Button::new();
         button.add_css_class("drawing-swatch");
         button.set_tooltip_text(Some("Set drawing color"));
