@@ -251,18 +251,28 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
     {
         let state = state.clone();
         let area_scroll = area.clone();
-        let scroll = gtk4::EventControllerScroll::new(gtk4::EventControllerScrollFlags::VERTICAL);
-        scroll.connect_scroll(move |controller, _dx, dy| {
+        let scroll = gtk4::EventControllerScroll::new(
+            gtk4::EventControllerScrollFlags::VERTICAL
+                | gtk4::EventControllerScrollFlags::HORIZONTAL,
+        );
+        scroll.connect_scroll(move |controller, dx, dy| {
+            let modifiers = controller.current_event_state();
+            let shift = modifiers.contains(gtk4::gdk::ModifierType::SHIFT_MASK);
+            let delta = scroll_delta(dx, dy, shift);
+            if delta.abs() < f64::EPSILON {
+                return glib::Propagation::Proceed;
+            }
             let mut state = state.borrow_mut();
-            let factor = scroll_zoom_factor(dy);
+            let factor = scroll_zoom_factor(delta);
             let key = (state.selected.clone(), state.timeframe);
             let len = series(&state, &key).map(|bars| bars.len()).unwrap_or(0);
-            let free_zoom = !state.auto_scale
-                && controller
-                    .current_event_state()
-                    .contains(gtk4::gdk::ModifierType::CONTROL_MASK);
+            let free_zoom =
+                !state.auto_scale && modifiers.contains(gtk4::gdk::ModifierType::CONTROL_MASK);
+            // Shift+scroll only changes the time window around the pointer;
+            // Ctrl+Shift keeps the two-axis free zoom.
+            let anchor_x = shift && !free_zoom;
             let mut anchored = None;
-            if free_zoom {
+            if free_zoom || anchor_x {
                 if let (Some((x, y)), Some(all)) = (state.hover, series(&state, &key)) {
                     let visible = state.visible.max(10).min(all.len());
                     if let Some((_, layout)) = chart_view(
@@ -288,7 +298,8 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                             // scale by the same amount even when visibility is
                             // clamped to MIN_VISIBLE or MAX_VISIBLE.
                             let scale = next_visible as f64 / visible as f64;
-                            let range = if layout.plot.contains(x, y)
+                            let range = if free_zoom
+                                && layout.plot.contains(x, y)
                                 && (scale - 1.0).abs() > f64::EPSILON
                             {
                                 zoom_price_range(

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.56.1 — 2026-12-15
+
+### Changed
+
+- Settings rows in the TradingView-style look use comfortable vertical
+  padding, so labels, descriptions, and controls no longer crowd each other.
+  Classic settings are unchanged.
+- `Shift`+scroll on the chart zooms the time axis around the bar under the
+  pointer: candle width changes while the bar stays in place. The price axis
+  stays fixed in Auto mode, `Ctrl`+scroll keeps the two-axis free zoom,
+  `Ctrl+Shift` keeps the previous pointer-anchored two-axis behavior, and
+  `Shift`+scroll outside the chart falls back to edge zoom.
+
+### Notes
+
+- Plain scroll and drag are unchanged. Horizontal trackpad swipes without
+  `Shift` do not zoom.
+
 ## 0.56.0 — 2026-12-15
 
 ### Added

@@ -62,6 +62,11 @@ TradingView logos or assets. It is an unofficial, read-only interpretation.
   **Positions** and **Orders** tabs, an **Active** label, and a **Full** button
   that opens the detached table window.
 
+![Settings in the TradingView-style look](tradingview-settings.png)
+
+Settings keeps the same groups and controls, with roomier rows: labels,
+descriptions, and controls have comfortable vertical padding.
+
 The bottom panel starts open at a comfortable height. Click the active tab or
 its rail icon to collapse it; the header stays visible and clicking a tab or
 `Ctrl+Shift+P` brings the table back. `Ctrl+Shift+W` focuses and toggles the

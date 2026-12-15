@@ -138,6 +138,16 @@ pub(crate) fn layout_for(
     )
 }
 
+/// Wheel delta for zooming. Shift+wheel may arrive as horizontal scrolling
+/// on some backends, so the gesture uses whichever axis moved the most.
+pub(crate) fn scroll_delta(dx: f64, dy: f64, shift: bool) -> f64 {
+    if shift && dx.abs() > dy.abs() {
+        dx
+    } else {
+        dy
+    }
+}
+
 /// Wheel direction: scrolling up zooms in, down zooms out.
 pub(crate) fn scroll_zoom_factor(dy: f64) -> f64 {
     const STEP: f64 = 1.15;

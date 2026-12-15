@@ -7,6 +7,10 @@ panes are covered in [`indicators.md`](indicators.md).
 ## Zoom and pan
 
 - Scroll to zoom the price chart in or out.
+- Hold **Shift** while scrolling to zoom the time axis around the pointer: the
+  bar under the cursor stays put while candles compact or spread. The price
+  axis keeps its Auto fit or manual range, and the gesture works with **Auto**
+  on or off.
 - With **Auto** off, hold **Ctrl** while scrolling to zoom around the pointer:
   the bar under the cursor stays put, and the manual price range scales around
   the price under the cursor. Both axes use the same effective zoom factor, so

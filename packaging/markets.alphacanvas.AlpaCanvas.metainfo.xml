@@ -29,6 +29,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.56.1" date="2026-12-15">
+      <description>
+        <p>Shift+scroll zooms the chart time axis around the pointer, settings rows in the TradingView-style look gain comfortable padding, and Classic stays unchanged.</p>
+      </description>
+    </release>
     <release version="0.56.0" date="2026-12-15">
       <description>
         <p>A selectable TradingView-style look adds a compact top bar, drawing rail, watchlist selector, and bottom positions panel while Classic remains the default.</p>
