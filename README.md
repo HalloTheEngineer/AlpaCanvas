@@ -3,7 +3,7 @@
 A native Alpaca trading dashboard built as a headless core plus thin shells.
 Linux-first, Rust, GTK4, no webview.
 
-**Status: v0.54.0.** Read-only by construction — there is no order-submission code
+**Status: v0.55.0.** Read-only by construction — there is no order-submission code
 in this workspace. Authentication (API keys or paper OAuth), REST reads,
 websocket smoke tests, a native candlestick chart with indicators and sandboxed
 Pine-like scripts, desktop sign-in, and an end-to-end access check are
@@ -49,8 +49,8 @@ Prebuilt Linux tarballs are published on
 
 ```bash
 # download both files from the release first
-sha256sum -c alpacanvas-0.54.0-x86_64-linux.tar.gz.sha256
-tar -xzf alpacanvas-0.54.0-x86_64-linux.tar.gz
+sha256sum -c alpacanvas-0.55.0-x86_64-linux.tar.gz.sha256
+tar -xzf alpacanvas-0.55.0-x86_64-linux.tar.gz
 cd alpacanvas
 ./install.sh
 alpa
@@ -253,6 +253,9 @@ On a headless machine, bare `alpa` prints the command list instead.
   fundamentals for local scans, sorting,
   paging, saved screens, and chart drill-down (see
   [`docs/screener.md`](docs/screener.md))
+- Per-stock overview window from a watchlist right-click: sparkline, snapshot,
+  fundamentals, technicals, company profile, peers, insiders, news, and
+  earnings (see [`docs/overview.md`](docs/overview.md))
 - Account strip: equity, day P&L, buying power, positions, market clock
 - Positions and open-orders tables with live P&L; position symbols join the
   WebSocket trade subscription, and authoritative account data is reconciled

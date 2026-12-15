@@ -4,6 +4,7 @@ use crate::{
     cache::Cache,
     client::Client,
     error::{Error, Result},
+    market::{EarningsCalendar, EarningsSurprise, InsiderTransaction, NewsItem, Recommendation},
     snapshot::Snapshot,
 };
 use alpa_domain::FundamentalsMap;
@@ -58,6 +59,35 @@ impl Service {
         snapshots
             .remove(&symbol.trim().to_ascii_uppercase())
             .ok_or_else(|| Error::Protocol(format!("no snapshot for {symbol}")))
+    }
+
+    pub async fn recommendation(&self, symbol: &str) -> Result<Vec<Recommendation>> {
+        self.client.recommendation(symbol).await
+    }
+
+    pub async fn earnings(&self, symbol: &str) -> Result<Vec<EarningsSurprise>> {
+        self.client.earnings(symbol).await
+    }
+
+    pub async fn earnings_calendar(
+        &self,
+        symbol: &str,
+        from: &str,
+        to: &str,
+    ) -> Result<Vec<EarningsCalendar>> {
+        self.client.earnings_calendar(symbol, from, to).await
+    }
+
+    pub async fn news(&self, symbol: &str, from: &str, to: &str) -> Result<Vec<NewsItem>> {
+        self.client.company_news(symbol, from, to).await
+    }
+
+    pub async fn insiders(&self, symbol: &str) -> Result<Vec<InsiderTransaction>> {
+        self.client.insiders(symbol).await
+    }
+
+    pub async fn peers(&self, symbol: &str) -> Result<Vec<String>> {
+        self.client.peers(symbol).await
     }
 
     async fn snapshots(&self, symbols: &[String]) -> Result<BTreeMap<String, Snapshot>> {

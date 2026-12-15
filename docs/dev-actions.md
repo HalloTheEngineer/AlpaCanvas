@@ -44,6 +44,9 @@ method: org.gtk.Actions.Activate
 | `dev-set-market-data` | `alpaca` or `tradingview` | Switch the chart/watchlist data source and persist it |
 | `dev-search` | query | Type a query into symbol search and show results |
 | `dev-activate-search` | none | Activate the first search result after results load |
+| `dev-open-overview` | symbol | Open the stock overview window for that symbol |
+| `dev-overview-tab` | tab name | Switch the open overview to `overview`, `fundamentals`, `technicals`, `company`, `news`, or `earnings` |
+| `dev-close-overview` | none | Close every overview window |
 | `dev-open-devtools` | none | Open the developer network panel |
 | `dev-export-network` | file path | Export captured network events as JSONL |
 

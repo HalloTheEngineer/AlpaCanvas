@@ -71,7 +71,18 @@ impl WatchCtx {
             let ctx = self.clone();
             move |id, from, to| ctx.move_row(id, from, to)
         });
-        let entry = add_watch_row(&list_box, list_id, symbol, &on_remove, &on_move);
+        let on_overview: Rc<dyn Fn(&str)> = Rc::new({
+            let ctx = self.clone();
+            move |symbol| overview::open(&ctx.window, &ctx.state, &ctx.options, symbol)
+        });
+        let entry = add_watch_row(
+            &list_box,
+            list_id,
+            symbol,
+            &on_remove,
+            &on_move,
+            &on_overview,
+        );
         self.rows
             .borrow_mut()
             .insert((list_id, symbol.to_string()), entry);

@@ -100,6 +100,13 @@ pub(crate) fn install(
     simple_action(app, "dev-open-news", || {
         with_handles(|handles| news_ui::open(&handles.window, &handles.state, &handles.options));
     });
+    string_action(app, "dev-open-overview", |value| {
+        with_handles(|handles| {
+            overview::open(&handles.window, &handles.state, &handles.options, value)
+        });
+    });
+    string_action(app, "dev-overview-tab", overview::show_tab);
+    simple_action(app, "dev-close-overview", overview::close_all);
     simple_action(app, "dev-open-screener", || {
         with_handles(|handles| {
             SCREENER.with(|slot| {

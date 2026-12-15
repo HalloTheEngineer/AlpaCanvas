@@ -7,6 +7,7 @@
 mod cache;
 mod client;
 mod error;
+mod market;
 mod sector;
 mod service;
 mod snapshot;
@@ -14,6 +15,9 @@ mod snapshot;
 pub use cache::{Cache, Entry};
 pub use client::Client;
 pub use error::{Error, Result};
+pub use market::{
+    EarningsCalendar, EarningsSurprise, InsiderTransaction, NewsItem, Recommendation,
+};
 pub use sector::canonical;
 pub use service::{Service, MAX_SYMBOLS, METRIC_TTL, PROFILE_TTL};
 pub use snapshot::{Profile, Snapshot};

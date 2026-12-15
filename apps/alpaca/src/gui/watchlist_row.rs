@@ -13,6 +13,7 @@ pub(crate) fn add_watch_row(
     symbol: &str,
     on_remove: &RemoveWatch,
     on_move: &MoveWatch,
+    on_overview: &Rc<dyn Fn(&str)>,
 ) -> WatchRow {
     let row = ListBoxRow::new();
     row.set_widget_name(symbol);
@@ -67,6 +68,17 @@ pub(crate) fn add_watch_row(
         content.set_margin_bottom(6);
         content.set_margin_start(6);
         content.set_margin_end(6);
+        let overview = Button::with_label("Overview");
+        overview.add_css_class("flat");
+        overview.set_halign(gtk4::Align::Fill);
+        let on_overview = on_overview.clone();
+        let overview_symbol = symbol.to_string();
+        let popover_for_overview = popover.clone();
+        overview.connect_clicked(move |_| {
+            popover_for_overview.popdown();
+            on_overview(&overview_symbol);
+        });
+        content.append(&overview);
         let remove = Button::with_label(&format!("Remove {symbol}"));
         remove.add_css_class("flat");
         remove.set_halign(gtk4::Align::Fill);

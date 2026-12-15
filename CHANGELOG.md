@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.55.0 — 2026-12-15
+
+### Added
+
+- A **stock overview window**, opened from a watchlist row's right-click menu.
+  It is non-modal, keeps one window per symbol, and can sit next to the chart
+  while you work through a list.
+- Six tabs: **Overview** (60-session sparkline, snapshot, analyst consensus,
+  next earnings), **Fundamentals** (grouped Finnhub metrics), **Technicals**
+  (RSI, SMAs, MACD, range, returns from Alpaca bars), **Company** (profile,
+  website, peers, insiders), **News** (two weeks of headlines), and
+  **Earnings** (upcoming dates and reported surprises).
+- Lazy tab loading: Overview, Fundamentals, and Technicals load on open;
+  Company, News, and Earnings fetch on first selection.
+- Typed Finnhub endpoints for analyst recommendations, reported earnings, the
+  earnings calendar, company news, insider transactions, and peers, with unit
+  tests for their paths and parsers.
+- Peer symbols are clickable and open their own overview windows.
+- Developer actions `dev-open-overview`, `dev-overview-tab`, and
+  `dev-close-overview` for scripted screenshots and checks.
+
+### Changed
+
+- Finnhub market-data requests share the existing 1 req/s limiter, so opening
+  several windows stays inside the free plan's 60 calls per minute.
+- The overview reuses the screener's profile and metric cache; news, calendar,
+  earnings, insiders, and peers are fetched per window.
+
 ## 0.54.0 — 2026-12-15
 
 ### Added

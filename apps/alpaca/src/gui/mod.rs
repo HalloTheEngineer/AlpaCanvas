@@ -30,6 +30,7 @@ mod news;
 mod news_notify;
 mod news_settings;
 mod news_ui;
+mod overview;
 mod performance;
 mod persist;
 mod screener;

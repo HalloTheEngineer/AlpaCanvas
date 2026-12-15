@@ -2,6 +2,9 @@
 
 use crate::{
     error::{Error, Result},
+    market::{
+        self, EarningsCalendar, EarningsSurprise, InsiderTransaction, NewsItem, Recommendation,
+    },
     snapshot::Profile,
 };
 use serde_json::Value;
@@ -82,6 +85,57 @@ impl Client {
                     .collect()
             })
             .unwrap_or_default())
+    }
+
+    pub async fn recommendation(&self, symbol: &str) -> Result<Vec<Recommendation>> {
+        let value = self
+            .get_json("stock/recommendation", &[("symbol", symbol)])
+            .await?;
+        Ok(market::parse_recommendations(&value))
+    }
+
+    pub async fn earnings(&self, symbol: &str) -> Result<Vec<EarningsSurprise>> {
+        let value = self
+            .get_json("stock/earnings", &[("symbol", symbol)])
+            .await?;
+        Ok(market::parse_earnings(&value))
+    }
+
+    pub async fn earnings_calendar(
+        &self,
+        symbol: &str,
+        from: &str,
+        to: &str,
+    ) -> Result<Vec<EarningsCalendar>> {
+        let value = self
+            .get_json(
+                "calendar/earnings",
+                &[("symbol", symbol), ("from", from), ("to", to)],
+            )
+            .await?;
+        Ok(market::parse_calendar(&value))
+    }
+
+    pub async fn company_news(&self, symbol: &str, from: &str, to: &str) -> Result<Vec<NewsItem>> {
+        let value = self
+            .get_json(
+                "company-news",
+                &[("symbol", symbol), ("from", from), ("to", to)],
+            )
+            .await?;
+        Ok(market::parse_news(&value))
+    }
+
+    pub async fn insiders(&self, symbol: &str) -> Result<Vec<InsiderTransaction>> {
+        let value = self
+            .get_json("stock/insider-transactions", &[("symbol", symbol)])
+            .await?;
+        Ok(market::parse_insiders(&value))
+    }
+
+    pub async fn peers(&self, symbol: &str) -> Result<Vec<String>> {
+        let value = self.get_json("stock/peers", &[("symbol", symbol)]).await?;
+        Ok(market::parse_peers(&value))
     }
 
     async fn get_json(&self, path: &str, params: &[(&str, &str)]) -> Result<Value> {
@@ -252,6 +306,56 @@ mod tests {
         let error = client(&base).profile("AAPL").await.unwrap_err();
         assert!(matches!(error, Error::RateLimit));
         assert_eq!(requests.lock().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn overview_endpoints_use_their_paths_and_parse() {
+        let recommendation = r#"[{"symbol":"AAPL","period":"2026-12-01","strongBuy":12,"buy":21,"hold":13,"sell":3,"strongSell":2}]"#;
+        let peers = r#"["AAPL","MSFT","NVDA"]"#;
+        let insiders = r#"{"data":[{"name":"Newstead Jennifer","change":-2398,"transactionCode":"S","transactionPrice":350.37}]}"#;
+        let calendar =
+            r#"{"earningsCalendar":[{"symbol":"AAPL","date":"2027-01-27","epsEstimate":2.96}]}"#;
+        let news = r#"[{"category":"company","datetime":1797349326,"headline":"Headline","source":"Yahoo","url":"https://example.test"}]"#;
+        let (base, requests) = serve(vec![
+            (200, recommendation),
+            (200, peers),
+            (200, insiders),
+            (200, calendar),
+            (200, news),
+        ])
+        .await;
+        let client = client(&base);
+
+        let rows = client.recommendation("AAPL").await.unwrap();
+        assert_eq!(rows[0].total(), 51);
+        assert_eq!(
+            client.peers("AAPL").await.unwrap(),
+            vec!["AAPL", "MSFT", "NVDA"]
+        );
+        let insiders = client.insiders("AAPL").await.unwrap();
+        assert!(insiders[0].is_sale());
+        let calendar = client
+            .earnings_calendar("AAPL", "2026-12-01", "2027-06-01")
+            .await
+            .unwrap();
+        assert_eq!(calendar[0].date, "2027-01-27");
+        let news = client
+            .company_news("AAPL", "2026-12-01", "2026-12-15")
+            .await
+            .unwrap();
+        assert_eq!(news[0].headline, "Headline");
+
+        let seen = requests.lock().unwrap();
+        for (request, path) in seen.iter().zip([
+            "get /api/v1/stock/recommendation?symbol=aapl",
+            "get /api/v1/stock/peers?symbol=aapl",
+            "get /api/v1/stock/insider-transactions?symbol=aapl",
+            "get /api/v1/calendar/earnings?symbol=aapl&from=2026-12-01&to=2027-06-01",
+            "get /api/v1/company-news?symbol=aapl&from=2026-12-01&to=2026-12-15",
+        ]) {
+            let lower = request.to_ascii_lowercase();
+            assert!(lower.contains(path), "{lower}");
+        }
     }
 
     #[tokio::test]

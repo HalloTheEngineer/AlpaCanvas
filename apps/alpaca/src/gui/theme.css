@@ -935,3 +935,61 @@ window.settings-window {
     color: transparent;
     font-size: 9px;
 }
+
+.overview-symbol {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    color: @text;
+}
+
+.overview-price {
+    font-family: "DejaVu Sans Mono", monospace;
+    font-size: 18px;
+    font-weight: 600;
+    color: @text;
+}
+
+.overview-tabs {
+    border-bottom: 1px solid @border;
+    margin-bottom: 2px;
+}
+
+button.overview-tab {
+    background: transparent;
+    background-image: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 6px 10px;
+    color: @muted;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+button.overview-tab:hover {
+    color: @text;
+}
+
+button.overview-tab:checked {
+    color: @accent;
+    border-bottom-color: @accent;
+}
+
+.overview-news {
+    background-color: @panel;
+    border: 1px solid @border;
+    border-radius: 8px;
+    padding: 8px 10px;
+}
+
+.overview-link {
+    color: @accent;
+    font-weight: 600;
+    padding: 0;
+}
+
+.error-text {
+    color: @danger-text;
+}
