@@ -391,6 +391,39 @@ fn live_mark_extends_the_automatic_price_range() {
 }
 
 #[test]
+fn hiding_volume_gives_the_price_pane_the_full_height() {
+    let bars = sample();
+    let wide = layout_with_pads_volume(
+        &bars,
+        900.0,
+        600.0,
+        Timeframe::Day1,
+        None,
+        true,
+        None,
+        0,
+        0,
+        true,
+    );
+    let tall = layout_with_pads_volume(
+        &bars,
+        900.0,
+        600.0,
+        Timeframe::Day1,
+        None,
+        true,
+        None,
+        0,
+        0,
+        false,
+    );
+    assert_eq!(tall.volume.h, 0.0);
+    assert!(tall.volume_bars.is_empty());
+    assert!(tall.plot.h > wide.plot.h);
+    assert!(tall.plot.bottom() <= tall.volume.y + 0.001);
+}
+
+#[test]
 fn volume_bars_fit_inside_the_volume_pane() {
     let layout = layout(&sample(), 800.0, 600.0, Timeframe::Min1);
     for volume in &layout.volume_bars {

@@ -124,7 +124,7 @@ pub(crate) fn layout_for(
     } else {
         None
     };
-    alpa_chart::layout_with_pads(
+    alpa_chart::layout_with_pads_volume(
         bars,
         width,
         stack.layout_height,
@@ -134,6 +134,7 @@ pub(crate) fn layout_for(
         mark,
         pad_start,
         pad_end,
+        state.chart_style.volume,
     )
 }
 

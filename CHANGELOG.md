@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.53.0 — 2026-12-15
+
+### Added
+
+- A **CHART** section in Settings for how the price chart is drawn: filled,
+  hollow, or OHLC bar candles; wick width; solid, dashed, or dotted grid; the
+  volume strip on or off; volume opacity; and extended-hours dimming.
+- The same preferences persist in `ui.toml` under `[chart_style]`, so they
+  travel with the rest of the chart configuration. Unknown values fall back to
+  the defaults instead of rejecting the file.
+
+### Changed
+
+- Hiding volume reclaims the strip's height for the price pane, and the volume
+  divider is skipped.
+- Extended-hours candles are dimmed by the chosen percentage; the default 45%
+  keeps the previous look, and extended-hours volume behaves as before.
+
 ## 0.52.0 — 2026-12-15
 
 ### Added

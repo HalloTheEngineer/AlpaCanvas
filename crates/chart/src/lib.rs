@@ -245,10 +245,47 @@ pub fn layout_with_pads(
     pad_start: usize,
     pad_end: usize,
 ) -> ChartLayout {
+    layout_with_pads_volume(
+        bars,
+        width,
+        height,
+        timeframe,
+        price_range,
+        session_aware,
+        mark_price,
+        pad_start,
+        pad_end,
+        true,
+    )
+}
+
+/// Like layout_with_pads, but can drop the volume strip so the price pane
+/// uses the full height.
+#[allow(clippy::too_many_arguments)]
+pub fn layout_with_pads_volume(
+    bars: &[Bar],
+    width: f64,
+    height: f64,
+    timeframe: Timeframe,
+    price_range: Option<(f64, f64)>,
+    session_aware: bool,
+    mark_price: Option<f64>,
+    pad_start: usize,
+    pad_end: usize,
+    show_volume: bool,
+) -> ChartLayout {
     let plot_width = (width - LEFT - RIGHT).max(10.0);
     let plot_height = (height - TOP - BOTTOM).max(10.0);
-    let volume_height = (plot_height * VOLUME_FRACTION).clamp(VOLUME_MIN, VOLUME_MAX);
-    let price_height = (plot_height - volume_height - VOLUME_GAP).max(10.0);
+    let volume_height = if show_volume {
+        (plot_height * VOLUME_FRACTION).clamp(VOLUME_MIN, VOLUME_MAX)
+    } else {
+        0.0
+    };
+    let price_height = if show_volume {
+        (plot_height - volume_height - VOLUME_GAP).max(10.0)
+    } else {
+        plot_height
+    };
 
     let plot = Rect {
         x: LEFT,
@@ -258,7 +295,7 @@ pub fn layout_with_pads(
     };
     let volume = Rect {
         x: LEFT,
-        y: plot.y + price_height + VOLUME_GAP,
+        y: plot.y + price_height + if show_volume { VOLUME_GAP } else { 0.0 },
         w: plot_width,
         h: volume_height,
     };
@@ -343,17 +380,19 @@ pub fn layout_with_pads(
             up: close >= open,
         });
 
-        let volume_height = (bar.volume as f64 / max_volume as f64) * volume.h;
-        volume_bars.push(VolumeBar {
-            index,
-            rect: Rect {
-                x: center_x - candle_width / 2.0,
-                y: volume.y + volume.h - volume_height,
-                w: candle_width,
-                h: volume_height.max(1.0),
-            },
-            up: close >= open,
-        });
+        if show_volume {
+            let height = (bar.volume as f64 / max_volume as f64) * volume.h;
+            volume_bars.push(VolumeBar {
+                index,
+                rect: Rect {
+                    x: center_x - candle_width / 2.0,
+                    y: volume.y + volume.h - height,
+                    w: candle_width,
+                    h: height.max(1.0),
+                },
+                up: close >= open,
+            });
+        }
     }
 
     let (sessions, session_bands, session_markers) =

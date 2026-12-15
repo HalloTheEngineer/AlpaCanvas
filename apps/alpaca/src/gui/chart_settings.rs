@@ -1,0 +1,221 @@
+//! Chart style settings: candles, grid, and volume.
+
+use super::*;
+use crate::gui::chart_style::{CandleStyle, ChartStyle, GridStyle};
+use crate::gui::persist::persist;
+use crate::gui::settings::{section_label, settings_row};
+use crate::gui::theme;
+
+pub(crate) fn appearance(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -> gtk4::Box {
+    let body = gtk4::Box::new(Orientation::Vertical, 8);
+    body.append(&section_label("CHART"));
+
+    let current = state.borrow().chart_style;
+
+    // Candle style
+    let labels = CandleStyle::ALL
+        .iter()
+        .map(|style| style.label())
+        .collect::<Vec<_>>();
+    let candle = DropDown::from_strings(&labels);
+    candle.set_valign(gtk4::Align::Center);
+    candle.set_selected(
+        CandleStyle::ALL
+            .iter()
+            .position(|style| *style == current.candle)
+            .unwrap_or(0) as u32,
+    );
+    {
+        let state = state.clone();
+        let options = options.clone();
+        candle.connect_selected_notify(move |dropdown| {
+            let Some(style) = CandleStyle::ALL.get(dropdown.selected() as usize).copied() else {
+                return;
+            };
+            if state.borrow().chart_style.candle == style {
+                return;
+            }
+            state.borrow_mut().chart_style.candle = style;
+            persist(&options, &state);
+            theme::queue_redraw();
+        });
+    }
+    body.append(&settings_row(
+        "Candles",
+        "Filled bodies, hollow outlines, or OHLC bars.",
+        &candle,
+    ));
+
+    // Wick width
+    let widths = ChartStyle::WICK_WIDTHS
+        .iter()
+        .map(|width| format!("{width} px"))
+        .collect::<Vec<_>>();
+    let width_refs = widths.iter().map(String::as_str).collect::<Vec<_>>();
+    let wick = DropDown::from_strings(&width_refs);
+    wick.set_valign(gtk4::Align::Center);
+    wick.set_selected(
+        ChartStyle::WICK_WIDTHS
+            .iter()
+            .position(|width| *width == current.wick_width)
+            .unwrap_or(0) as u32,
+    );
+    {
+        let state = state.clone();
+        let options = options.clone();
+        wick.connect_selected_notify(move |dropdown| {
+            let Some(width) = ChartStyle::WICK_WIDTHS
+                .get(dropdown.selected() as usize)
+                .copied()
+            else {
+                return;
+            };
+            if state.borrow().chart_style.wick_width == width {
+                return;
+            }
+            state.borrow_mut().chart_style.wick_width = width;
+            persist(&options, &state);
+            theme::queue_redraw();
+        });
+    }
+    body.append(&settings_row(
+        "Wick width",
+        "Stroke width for wicks and OHLC bars.",
+        &wick,
+    ));
+
+    // Grid style
+    let labels = GridStyle::ALL
+        .iter()
+        .map(|style| style.label())
+        .collect::<Vec<_>>();
+    let grid = DropDown::from_strings(&labels);
+    grid.set_valign(gtk4::Align::Center);
+    grid.set_selected(
+        GridStyle::ALL
+            .iter()
+            .position(|style| *style == current.grid)
+            .unwrap_or(0) as u32,
+    );
+    {
+        let state = state.clone();
+        let options = options.clone();
+        grid.connect_selected_notify(move |dropdown| {
+            let Some(style) = GridStyle::ALL.get(dropdown.selected() as usize).copied() else {
+                return;
+            };
+            if state.borrow().chart_style.grid == style {
+                return;
+            }
+            state.borrow_mut().chart_style.grid = style;
+            persist(&options, &state);
+            theme::queue_redraw();
+        });
+    }
+    body.append(&settings_row(
+        "Grid",
+        "Solid, dashed, or dotted price and time lines. Session breaks stay solid.",
+        &grid,
+    ));
+
+    // Volume
+    let volume = gtk4::Switch::new();
+    volume.set_valign(gtk4::Align::Center);
+    volume.set_active(current.volume);
+    {
+        let state = state.clone();
+        let options = options.clone();
+        volume.connect_active_notify(move |switch| {
+            let active = switch.is_active();
+            if state.borrow().chart_style.volume == active {
+                return;
+            }
+            state.borrow_mut().chart_style.volume = active;
+            persist(&options, &state);
+            theme::queue_redraw();
+        });
+    }
+    body.append(&settings_row(
+        "Volume",
+        "Show the volume strip below the candles. Hiding it gives the price pane the full height.",
+        &volume,
+    ));
+
+    // Volume opacity
+    let labels = ChartStyle::OPACITIES
+        .iter()
+        .map(|opacity| format!("{opacity}%"))
+        .collect::<Vec<_>>();
+    let label_refs = labels.iter().map(String::as_str).collect::<Vec<_>>();
+    let opacity = DropDown::from_strings(&label_refs);
+    opacity.set_valign(gtk4::Align::Center);
+    opacity.set_selected(
+        ChartStyle::OPACITIES
+            .iter()
+            .position(|value| *value == current.volume_opacity)
+            .unwrap_or(0) as u32,
+    );
+    {
+        let state = state.clone();
+        let options = options.clone();
+        opacity.connect_selected_notify(move |dropdown| {
+            let Some(value) = ChartStyle::OPACITIES
+                .get(dropdown.selected() as usize)
+                .copied()
+            else {
+                return;
+            };
+            if state.borrow().chart_style.volume_opacity == value {
+                return;
+            }
+            state.borrow_mut().chart_style.volume_opacity = value;
+            persist(&options, &state);
+            theme::queue_redraw();
+        });
+    }
+    body.append(&settings_row(
+        "Volume opacity",
+        "Scales the theme's volume colors. The theme still sets the base color.",
+        &opacity,
+    ));
+
+    // Extended-hours dimming
+    let labels = ChartStyle::EXTENDED_OPACITIES
+        .iter()
+        .map(|opacity| format!("{opacity}%"))
+        .collect::<Vec<_>>();
+    let label_refs = labels.iter().map(String::as_str).collect::<Vec<_>>();
+    let extended = DropDown::from_strings(&label_refs);
+    extended.set_valign(gtk4::Align::Center);
+    extended.set_selected(
+        ChartStyle::EXTENDED_OPACITIES
+            .iter()
+            .position(|value| *value == current.extended_opacity)
+            .unwrap_or(1) as u32,
+    );
+    {
+        let state = state.clone();
+        let options = options.clone();
+        extended.connect_selected_notify(move |dropdown| {
+            let Some(value) = ChartStyle::EXTENDED_OPACITIES
+                .get(dropdown.selected() as usize)
+                .copied()
+            else {
+                return;
+            };
+            if state.borrow().chart_style.extended_opacity == value {
+                return;
+            }
+            state.borrow_mut().chart_style.extended_opacity = value;
+            persist(&options, &state);
+            theme::queue_redraw();
+        });
+    }
+    body.append(&settings_row(
+        "Extended-hours dimming",
+        "Opacity of pre- and post-market candles when Ext is on.",
+        &extended,
+    ));
+
+    body
+}

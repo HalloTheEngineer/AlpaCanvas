@@ -426,6 +426,7 @@ pub(crate) fn open_settings(
         &scale_dd,
     ));
 
+    body.append(&chart_settings::appearance(state, options));
     body.append(&theme_settings::appearance(parent, &dialog, state, options));
 
     body.append(&section_label("NEWS"));

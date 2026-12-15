@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::gui::chart_series::series;
+use crate::gui::chart_style::GridStyle;
 use crate::gui::theme;
 use alpa_domain::Market;
 use alpa_theme::Token;
@@ -89,8 +90,9 @@ pub(crate) fn draw(
         } else {
             height - 8.0
         },
+        state.chart_style.grid,
     );
-    draw_candles(cr, &layout);
+    draw_candles(cr, &layout, state.chart_style);
     draw_indicator_series(
         Canvas {
             cr,
@@ -253,6 +255,7 @@ pub(crate) fn draw_grid(
     layout: &ChartLayout,
     bottom: f64,
     label_y: f64,
+    grid_style: GridStyle,
 ) {
     let mut previous_label_right = f64::NEG_INFINITY;
     for marker in &layout.session_markers {
@@ -272,6 +275,7 @@ pub(crate) fn draw_grid(
         );
         previous_label_right = x + width;
     }
+    apply_grid_dash(cr, grid_style);
     for tick in &layout.price_ticks {
         line(
             cr,
@@ -320,15 +324,18 @@ pub(crate) fn draw_grid(
         }
     }
 
-    line(
-        cr,
-        layout.plot.x,
-        layout.volume.y - 5.0,
-        layout.plot.right(),
-        layout.volume.y - 5.0,
-        grid(),
-        1.0,
-    );
+    clear_dash(cr);
+    if layout.volume.h > 0.0 {
+        line(
+            cr,
+            layout.plot.x,
+            layout.volume.y - 5.0,
+            layout.plot.right(),
+            layout.volume.y - 5.0,
+            grid(),
+            1.0,
+        );
+    }
 }
 
 /// Whether a time tick sits on the same bar boundary as a session or day

@@ -1,4 +1,5 @@
 use super::*;
+use crate::gui::chart_style::{CandleStyle, ChartStyle, GridStyle};
 use crate::gui::keybinds::{Action, Binding};
 use alpa_client::{Backend, EnvSnapshot};
 use alpa_domain::{
@@ -60,6 +61,7 @@ fn round_trips_watchlist_selection_and_timeframe() {
         &[],
         ScreenProvider::default(),
         FundamentalsSource::default(),
+        crate::gui::chart_style::ChartStyle::default(),
     )
     .unwrap();
 
@@ -123,11 +125,21 @@ fn round_trips_multiple_named_watchlists() {
         &[],
         ScreenProvider::default(),
         FundamentalsSource::default(),
+        ChartStyle {
+            candle: CandleStyle::Hollow,
+            wick_width: 2,
+            grid: GridStyle::Dashed,
+            volume: false,
+            volume_opacity: 50,
+            extended_opacity: 30,
+        },
     )
     .unwrap();
     let raw = std::fs::read_to_string(dir.path().join("ui.toml")).unwrap();
     assert!(raw.contains("[[watchlists]]"));
     assert!(!raw.contains("watchlist ="));
+    assert!(raw.contains("[chart_style]"));
+    assert!(raw.contains("candle = \"hollow\""));
 
     let state = load(&options);
     assert_eq!(state.watchlists.len(), 2);
@@ -136,6 +148,12 @@ fn round_trips_multiple_named_watchlists() {
     assert_eq!(state.watchlists[1].name, "Growth");
     assert_eq!(state.watchlists[1].symbols, vec!["NVDA", "AMD"]);
     assert_eq!(state.selected, "NVDA");
+    assert_eq!(state.chart_style.candle, CandleStyle::Hollow);
+    assert_eq!(state.chart_style.wick_width, 2);
+    assert_eq!(state.chart_style.grid, GridStyle::Dashed);
+    assert!(!state.chart_style.volume);
+    assert_eq!(state.chart_style.volume_opacity, 50);
+    assert_eq!(state.chart_style.extended_opacity, 30);
 }
 
 #[test]
@@ -185,6 +203,7 @@ fn round_trips_custom_keybinds() {
         &[],
         ScreenProvider::default(),
         FundamentalsSource::default(),
+        crate::gui::chart_style::ChartStyle::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -243,6 +262,7 @@ fn empty_and_duplicate_list_names_are_dropped() {
         &[],
         ScreenProvider::default(),
         FundamentalsSource::default(),
+        crate::gui::chart_style::ChartStyle::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -291,6 +311,7 @@ fn invalid_and_duplicate_symbols_are_dropped() {
         &[],
         ScreenProvider::default(),
         FundamentalsSource::default(),
+        crate::gui::chart_style::ChartStyle::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -326,6 +347,7 @@ fn legacy_crypto_dash_symbols_are_normalized() {
         &[],
         ScreenProvider::default(),
         FundamentalsSource::default(),
+        crate::gui::chart_style::ChartStyle::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -365,6 +387,7 @@ fn selection_outside_watchlists_is_preserved() {
         &[],
         ScreenProvider::default(),
         FundamentalsSource::default(),
+        crate::gui::chart_style::ChartStyle::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -400,6 +423,7 @@ fn invalid_selection_falls_back_to_first_symbol() {
         &[],
         ScreenProvider::default(),
         FundamentalsSource::default(),
+        crate::gui::chart_style::ChartStyle::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -435,6 +459,7 @@ fn unsupported_timeframe_falls_back_to_default() {
         &[],
         ScreenProvider::default(),
         FundamentalsSource::default(),
+        crate::gui::chart_style::ChartStyle::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -521,6 +546,7 @@ fn state_file_is_owner_only() {
         &[],
         ScreenProvider::default(),
         FundamentalsSource::default(),
+        crate::gui::chart_style::ChartStyle::default(),
     )
     .unwrap();
     let mode = std::fs::metadata(dir.path().join("ui.toml"))
@@ -573,6 +599,7 @@ fn round_trips_indicator_configs_and_skips_invalid_entries() {
         &[],
         ScreenProvider::default(),
         FundamentalsSource::default(),
+        crate::gui::chart_style::ChartStyle::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -639,6 +666,7 @@ fn round_trips_saved_screens() {
         std::slice::from_ref(&screen),
         ScreenProvider::default(),
         FundamentalsSource::default(),
+        crate::gui::chart_style::ChartStyle::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -686,6 +714,7 @@ fn saved_screens_are_capped_and_deduplicated() {
         &screens,
         ScreenProvider::default(),
         FundamentalsSource::default(),
+        crate::gui::chart_style::ChartStyle::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -733,6 +762,7 @@ fn local_fundamentals_default_to_off_and_round_trip() {
         &[],
         ScreenProvider::default(),
         FundamentalsSource::TradingView,
+        crate::gui::chart_style::ChartStyle::default(),
     )
     .unwrap();
     let state = load(&options);

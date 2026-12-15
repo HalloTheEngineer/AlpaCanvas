@@ -158,6 +158,7 @@ pub struct UiState {
     pub quote_refresh_secs: u64,
     pub chart_auto_scale: bool,
     pub chart_extended_hours: bool,
+    pub chart_style: super::chart_style::ChartStyle,
     pub view: ChartView,
     pub equity_range: EquityRange,
     pub equity_adjust_cashflows: bool,
@@ -189,6 +190,7 @@ impl Default for UiState {
             quote_refresh_secs: 60,
             chart_auto_scale: true,
             chart_extended_hours: true,
+            chart_style: super::chart_style::ChartStyle::default(),
             view: ChartView::Chart,
             equity_range: EquityRange::default(),
             equity_adjust_cashflows: false,
@@ -233,6 +235,8 @@ struct UiFile {
     chart_auto_scale: Option<bool>,
     #[serde(default)]
     chart_extended_hours: Option<bool>,
+    #[serde(default)]
+    chart_style: super::chart_style::ChartStyle,
     #[serde(default)]
     view: Option<String>,
     #[serde(default)]
@@ -347,6 +351,7 @@ pub fn load(options: &ResolveOptions) -> UiState {
     if let Some(extended) = file.chart_extended_hours {
         state.chart_extended_hours = extended;
     }
+    state.chart_style = file.chart_style.sanitized();
     if let Some(view) = file.view {
         state.view = match view.trim().to_ascii_lowercase().as_str() {
             "equity" => ChartView::Equity,
@@ -451,6 +456,7 @@ pub fn save(
     screens: &[SavedScreen],
     screener_provider: ScreenProvider,
     local_fundamentals: FundamentalsSource,
+    chart_style: super::chart_style::ChartStyle,
 ) -> Result<(), String> {
     let paths = Paths::discover(options.config_dir.clone(), options.env.config_dir.clone());
     paths.ensure().map_err(|error| error.to_string())?;
@@ -514,6 +520,7 @@ pub fn save(
         quote_refresh_secs: Some(quote_refresh_secs),
         chart_auto_scale: Some(chart_auto_scale),
         chart_extended_hours: Some(chart_extended_hours),
+        chart_style,
         view: Some(view.as_str().to_string()),
         equity_range: Some(equity_range),
         equity_start,

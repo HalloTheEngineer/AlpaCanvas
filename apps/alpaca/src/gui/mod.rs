@@ -6,6 +6,8 @@ mod alerts_ui;
 mod app;
 mod chart_controls;
 mod chart_series;
+mod chart_settings;
+mod chart_style;
 mod chart_widget;
 mod chrome;
 mod custom_range;
@@ -269,6 +271,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         quote_refresh_secs: ui_state.quote_refresh_secs,
         auto_scale: ui_state.chart_auto_scale,
         chart_extended_hours: ui_state.chart_extended_hours,
+        chart_style: ui_state.chart_style,
         chart_bars: HashMap::new(),
         price_range: None,
         equity_stream: StreamState::Connecting,

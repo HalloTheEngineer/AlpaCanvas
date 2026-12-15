@@ -119,6 +119,42 @@ when no trade arrives.
 - This setting is separate from the equity-history **Extended hours** option,
   which controls `intraday_reporting=extended_hours` for account equity data.
 
+## Chart style
+
+Settings (gear icon) → **CHART** controls how the price chart is drawn. Every
+option is persisted in `ui.toml` under `[chart_style]`.
+
+![Hollow candles, a dashed grid, and dimmed volume](chart-style.png)
+
+- **Candles** — **Filled** bodies with an outline, **Hollow** bodies that show
+  only the border, or **OHLC bars** with open and close ticks. Hollow falls back
+  to filled when a body is narrower than 2 px; wicks are drawn in every style.
+- **Wick width** — 1, 2, or 3 px, also used for OHLC bars.
+- **Grid** — **Solid**, **Dashed**, or **Dotted** price and time lines. Session
+  and day separators stay solid.
+- **Volume** — the strip below the price pane. Turning it off gives the price
+  pane the full height. Colors still come from the theme's volume tokens.
+- **Volume opacity** — 25, 50, 75, or 100% of the theme's volume alpha, so the
+  theme owns the color and this only scales it. Extended-hours volume keeps its
+  stronger dimming.
+- **Extended-hours dimming** — 15, 30, 45, or 55% opacity for pre- and
+  post-market candles when **Ext** is on. The default 45% matches earlier
+  releases.
+
+```toml
+[chart_style]
+candle = "hollow"
+wick_width = 2
+grid = "dashed"
+volume = true
+volume_opacity = 75
+extended_opacity = 45
+```
+
+`candle` accepts `filled`, `hollow`, or `bars`; `grid` accepts `solid`,
+`dashed`, or `dotted`. Unknown names and out-of-range numbers fall back to the
+defaults instead of discarding the rest of `ui.toml`.
+
 ## Measure
 
 - **Shift-click** on the price or equity chart to set the start point.
