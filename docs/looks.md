@@ -1,8 +1,8 @@
 # Looks
 
 AlpaCanvas has two selectable shells. A **look** decides where the widgets
-live and how the window chrome is styled. Themes stay independent: any look can
-use any palette.
+live and how the window chrome is styled. Themes and fonts stay independent:
+any look can use any palette and any font preset.
 
 ![The TradingView-style look](tradingview-look.png)
 
@@ -34,6 +34,8 @@ The classic shell keeps the full-height side rails:
   clicking the active icon collapses it again.
 - **Right rail:** color-coded watchlists plus **+**. The same rail switches
   lists and renames or deletes them from the context menu.
+- The watchlist pane uses the same compact four-column rows, round logos, and
+  draggable `Symbol / Last / Chg% / Ext` header as the TradingView-style look.
 - Equity, day P&L, buying power, and the market clock sit in a strip below the
   chart.
 - Both content panes start collapsed each launch.
@@ -57,7 +59,11 @@ TradingView logos or assets. It is an unofficial, read-only interpretation.
   keyboard selection.
 - **Right watchlist:** a flat list selector at the top of the pane shows each
   list with its color dot and name; the selected list scrolls to its symbol.
-  The pane opens on launch and resizes with the divider.
+  The pane opens on launch and resizes with the divider. Rows are compact and
+  single-line with a round logo, last price, daily change, and extended-hours
+  change under a `Symbol / Last / Chg% / Ext` header. Drag the numeric header
+  labels to resize those columns; see
+  [`watchlists.md`](watchlists.md#rows-and-columns).
 - **Bottom positions/orders panel:** one pane below the chart with
   **Positions** and **Orders** tabs, an **Active** label, and a **Full** button
   that opens the detached table window.

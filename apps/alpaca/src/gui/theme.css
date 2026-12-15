@@ -251,12 +251,12 @@ popover.context-menu button:hover {
 }
 
 .ticker-logo {
-    border-radius: 9px;
+    border-radius: 50%;
 }
 
 .ticker-logo-fallback {
     background-color: alpha(@accent, 0.12);
-    border-radius: 9px;
+    border-radius: 50%;
     color: @accent;
     font-size: 10px;
     font-weight: 700;
@@ -269,7 +269,7 @@ popover.context-menu button:hover {
 }
 
 .watch-row {
-    min-height: 42px;
+    min-height: 30px;
 }
 
 .table-header {
@@ -534,8 +534,20 @@ paned.content-paned.right-collapsed > separator {
 
 .watch-section {
     border-bottom: 1px solid alpha(@border, 0.7);
-    padding-top: 4px;
+    padding-top: 2px;
     padding-bottom: 4px;
+}
+
+.watch-columns {
+    border-bottom: 1px solid alpha(@border, 0.55);
+    padding-bottom: 1px;
+}
+
+.watch-column-heading {
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: @muted;
 }
 
 .watch-header-dot {
@@ -600,7 +612,7 @@ list.navigation-sidebar.watch-list {
 }
 
 list.navigation-sidebar row.watch-row {
-    min-height: 42px;
+    min-height: 30px;
     background-color: transparent;
     background-image: none;
 }
@@ -621,7 +633,8 @@ list.navigation-sidebar row.watch-row:selected:hover {
 list.navigation-sidebar row.watch-row:selected label,
 list.navigation-sidebar row.watch-row:selected .watch-symbol,
 list.navigation-sidebar row.watch-row:selected .watch-price,
-list.navigation-sidebar row.watch-row:selected .watch-change {
+list.navigation-sidebar row.watch-row:selected .watch-change,
+list.navigation-sidebar row.watch-row:selected .watch-ext {
     color: @text;
 }
 
@@ -641,11 +654,12 @@ list.navigation-sidebar row.watch-row:selected .watch-change {
 
 .watch-price {
     font-family: "DejaVu Sans Mono", monospace;
-    font-size: 12px;
+    font-size: 11px;
     color: @text;
 }
 
-.watch-change {
+.watch-change,
+.watch-ext {
     font-family: "DejaVu Sans Mono", monospace;
     font-size: 10px;
 }

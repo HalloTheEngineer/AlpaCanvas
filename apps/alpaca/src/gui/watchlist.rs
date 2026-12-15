@@ -20,6 +20,7 @@ pub(crate) struct WatchCtx {
     pub(crate) header_dot: Label,
     pub(crate) header_label: Label,
     pub(crate) add_ticker: Button,
+    pub(crate) column_header: WatchColumnHeader,
     pub(crate) symbol_label: Label,
     pub(crate) chart: DrawingArea,
     pub(crate) ensure_chart: Rc<dyn Fn()>,
@@ -76,10 +77,12 @@ impl WatchCtx {
             let ctx = self.clone();
             move |symbol| overview::open(&ctx.window, &ctx.state, &ctx.options, symbol)
         });
+        let columns = self.state.borrow().watch_columns;
         let entry = add_watch_row(
             &list_box,
             list_id,
             symbol,
+            columns,
             &on_remove,
             &on_move,
             &on_overview,

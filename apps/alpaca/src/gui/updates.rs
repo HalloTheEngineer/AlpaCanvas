@@ -166,58 +166,46 @@ pub(crate) fn set_watch_change(
     extended: Option<Decimal>,
     meta: WatchQuoteMeta,
 ) {
-    let markup = change_markup(daily, extended, meta.phase);
-    if markup.is_empty() {
-        entry.change.set_text("");
-    } else {
-        entry.change.set_markup(&markup);
-    }
-    let tooltip = meta.baseline.map(|date| {
+    set_percent(&entry.change, daily);
+    set_percent(&entry.extended, extended);
+    let baseline = meta.baseline.map(|date| {
         format!(
             "Compared with the {date} regular close ({} feed)",
             meta.feed.as_api().to_uppercase()
         )
     });
-    entry.change.set_tooltip_text(tooltip.as_deref());
-}
-
-pub(crate) fn change_markup(
-    daily: Option<Decimal>,
-    extended: Option<Decimal>,
-    phase: QuotePhase,
-) -> String {
-    let mut parts = Vec::new();
-    if let Some(extended) = extended {
-        let prefix = if phase == QuotePhase::AfterHours {
-            "AH "
-        } else {
-            ""
-        };
-        parts.push(change_span(extended, true, prefix));
-    }
-    if let Some(daily) = daily {
-        let prefix = if phase == QuotePhase::PreMarket {
-            "PRE "
-        } else {
-            ""
-        };
-        parts.push(change_span(daily, false, prefix));
-    }
-    parts.join(" ")
-}
-
-fn change_span(value: Decimal, brackets: bool, prefix: &str) -> String {
-    let color = if value >= Decimal::ZERO {
-        theme::up_hex()
-    } else {
-        theme::down_hex()
+    let phase = match meta.phase {
+        QuotePhase::PreMarket => Some("Pre-market"),
+        QuotePhase::AfterHours => Some("After-hours"),
+        QuotePhase::Regular | QuotePhase::Closed => None,
     };
-    let sign = if value >= Decimal::ZERO { "+" } else { "" };
-    if brackets {
-        format!("<span foreground=\"{color}\">({prefix}{sign}{value:.2}%)</span>")
-    } else {
-        format!("<span foreground=\"{color}\">{prefix}{sign}{value:.2}%</span>")
+    let daily_tip = match (&baseline, phase) {
+        (Some(baseline), Some(phase)) => Some(format!("Daily move. {phase}. {baseline}")),
+        (Some(baseline), None) => Some(format!("Daily move. {baseline}")),
+        (None, Some(phase)) => Some(format!("Daily move. {phase}.")),
+        (None, None) => Some("Daily move".to_string()),
+    };
+    entry.change.set_tooltip_text(daily_tip.as_deref());
+    entry.extended.set_tooltip_text(baseline.as_deref());
+}
+
+fn set_percent(label: &Label, value: Option<Decimal>) {
+    match value {
+        Some(value) => label.set_markup(&percent_markup(value)),
+        None => label.set_text(""),
     }
+}
+
+pub(crate) fn percent_markup(value: Decimal) -> String {
+    let color = if value > Decimal::ZERO {
+        theme::up_hex()
+    } else if value < Decimal::ZERO {
+        theme::down_hex()
+    } else {
+        theme::muted_hex()
+    };
+    let sign = if value > Decimal::ZERO { "+" } else { "" };
+    format!("<span foreground=\"{color}\">{sign}{value:.2}%</span>")
 }
 
 pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {

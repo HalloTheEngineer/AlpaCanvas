@@ -130,7 +130,7 @@ impl Painter {
 
     fn layout(&self, text: &str, size: i32) -> pango::Layout {
         let layout = pango::Layout::new(&self.context);
-        let mut font = pango::FontDescription::from_string("DejaVu Sans Mono");
+        let mut font = pango::FontDescription::from_string(super::fonts::numeric_family());
         font.set_absolute_size(f64::from(size) * f64::from(pango::SCALE));
         layout.set_font_description(Some(&font));
         layout.set_text(text);

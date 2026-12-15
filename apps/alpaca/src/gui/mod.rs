@@ -18,6 +18,7 @@ mod drawing_actions;
 mod drawings;
 pub mod engine;
 mod equity_widget;
+mod fonts;
 mod history;
 mod indicator_editor;
 mod indicator_inputs;
@@ -36,6 +37,7 @@ mod news_ui;
 mod overview;
 mod performance;
 mod persist;
+mod prefs;
 mod screener;
 mod screener_saved;
 mod screener_ui;
@@ -58,6 +60,7 @@ mod topbar;
 mod updates;
 mod updates_equity;
 mod updates_history;
+mod watch_columns;
 mod watch_panel;
 mod watchlist;
 mod watchlist_dialogs;
@@ -89,8 +92,10 @@ use self::theme::app_icon_name;
 use self::timers::{start_tick_timer, start_watch_flush, TickWidgets};
 use self::topbar::Topbar;
 use self::updates::*;
+pub(crate) use self::watch_columns::WatchColumnHeader;
 use self::watch_panel::WatchPanelParts;
 use self::watchlist::*;
+pub(crate) use self::watchlist_row::WatchRow;
 use self::widgets::*;
 use alpa_chart::MeasurePoint;
 use alpa_client::{AssetCache, Backend, EnvSnapshot, Error, ResolveOptions};
@@ -111,13 +116,6 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 #[derive(Clone)]
-struct WatchRow {
-    row: ListBoxRow,
-    symbol: String,
-    price: Label,
-    change: Label,
-}
-
 struct WatchListUi {
     list_box: ListBox,
     section: gtk4::Box,
@@ -126,6 +124,7 @@ struct WatchListUi {
 }
 
 pub fn run(options: GuiOptions) -> Result<(), Error> {
+    fonts::register();
     glib::set_prgname(Some("AlpaCanvas"));
     glib::set_application_name("AlpaCanvas");
     let resolve = ResolveOptions {
@@ -148,6 +147,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     gtk4::Window::set_default_icon_name("markets.alphacanvas.AlpaCanvas");
 
     let ui_state = ui_state::load(&resolve);
+    fonts::set(ui_state.font);
+    logos::set_provider(ui_state.logo_provider);
     let initial_theme = theme::load(&resolve, &ui_state.theme);
     theme::install(&initial_theme, ui_state.text_scale, ui_state.look);
 
@@ -265,6 +266,9 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         keybinds: ui_state.keybinds.clone(),
         theme: ui_state.theme.clone(),
         look: ui_state.look,
+        font: ui_state.font,
+        logo_provider: ui_state.logo_provider,
+        watch_columns: ui_state.watch_columns,
         indicators: ui_state.indicators.clone(),
         equity: None,
         benchmark: None,
@@ -366,6 +370,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         watch_selector_body,
         add_ticker,
         watch_rail_entries,
+        column_header,
         selected_watch_id,
         right_open,
         open_right_slot,
@@ -429,6 +434,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         header_dot: watch_header_dot.clone(),
         header_label: watch_header_label.clone(),
         add_ticker: add_ticker.clone(),
+        column_header,
         symbol_label: symbol_label.clone(),
         chart: chart.clone(),
         ensure_chart: ensure_chart.clone(),
@@ -436,6 +442,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         close_right: close_right_for_ctx,
         right_open: right_open.clone(),
     };
+    watch_ctx.install_column_drags();
 
     {
         let ctx = watch_ctx.clone();

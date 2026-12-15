@@ -1,9 +1,15 @@
-//! Elbstream ticker logos with a local disk cache.
+//! Ticker logos with provider-specific disk caches.
+//!
+//! Elbstream serves PNGs directly; TradingView resolves a symbol to its
+//! logoid through the public symbol search and serves an SVG from its logo
+//! CDN. Logos are drawn inside a circular clip so every provider has the same
+//! silhouette.
 
-use gtk4::prelude::*;
-use gtk4::{gdk, glib, Image, Label, Stack};
+use super::ui_state::LogoProvider;
+use gtk4::{gdk, glib, graphene, gsk, prelude::*, subclass::prelude::*, Label, Stack};
+use serde_json::Value;
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::{HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
@@ -11,17 +17,21 @@ use std::{
     time::Duration,
 };
 
-const BASE: &str = "https://api.elbstream.com/logos/symbol";
+const ELBSTREAM_BASE: &str = "https://api.elbstream.com/logos/symbol";
+const TRADINGVIEW_SEARCH: &str = "https://symbol-search.tradingview.com/symbol_search/v3/";
+const TRADINGVIEW_LOGO: &str = "https://s3-symbol-logo.tradingview.com";
 const TTL: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+const MISSING_TTL: Duration = Duration::from_secs(24 * 60 * 60);
 
 struct LogoResult {
+    provider: LogoProvider,
     symbol: String,
     bytes: Option<Vec<u8>>,
 }
 
 static INIT: OnceLock<()> = OnceLock::new();
 static RESULTS: OnceLock<async_channel::Sender<LogoResult>> = OnceLock::new();
-static JOBS: OnceLock<mpsc::Sender<String>> = OnceLock::new();
+static JOBS: OnceLock<mpsc::Sender<LogoJob>> = OnceLock::new();
 
 type LogoCallback = Box<dyn FnOnce(Option<gdk::Texture>)>;
 
@@ -30,6 +40,18 @@ thread_local! {
     static WAITING: RefCell<HashMap<String, Vec<LogoCallback>>> = RefCell::new(HashMap::new());
     static PENDING: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
     static MISSING: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
+    static PROVIDER: Cell<LogoProvider> = const { Cell::new(LogoProvider::Elbstream) };
+    static REGISTRY: RefCell<Vec<(String, glib::WeakRef<Stack>)>> = const { RefCell::new(Vec::new()) };
+}
+
+#[derive(Clone)]
+struct LogoJob {
+    provider: LogoProvider,
+    symbol: String,
+}
+
+fn key(provider: LogoProvider, symbol: &str) -> String {
+    format!("{}:{symbol}", provider.as_str())
 }
 
 fn init() {
@@ -38,39 +60,39 @@ fn init() {
         let _ = RESULTS.set(tx);
         glib::spawn_future_local(async move {
             while let Ok(result) = rx.recv().await {
+                if result.provider != provider() {
+                    continue;
+                }
                 let texture = result.bytes.as_deref().and_then(decode);
+                let cache_key = key(result.provider, &result.symbol);
                 if let Some(texture) = &texture {
                     TEXTURES.with(|cache| {
                         cache
                             .borrow_mut()
-                            .insert(result.symbol.clone(), texture.clone());
+                            .insert(cache_key.clone(), texture.clone());
                     });
                 }
                 PENDING.with(|pending| {
-                    pending.borrow_mut().remove(&result.symbol);
+                    pending.borrow_mut().remove(&cache_key);
                 });
                 if texture.is_none() {
                     MISSING.with(|missing| {
-                        missing.borrow_mut().insert(result.symbol.clone());
+                        missing.borrow_mut().insert(cache_key.clone());
                     });
                 } else {
                     MISSING.with(|missing| {
-                        missing.borrow_mut().remove(&result.symbol);
+                        missing.borrow_mut().remove(&cache_key);
                     });
                 }
-                let callbacks = WAITING.with(|waiting| {
-                    waiting
-                        .borrow_mut()
-                        .remove(&result.symbol)
-                        .unwrap_or_default()
-                });
+                let callbacks = WAITING
+                    .with(|waiting| waiting.borrow_mut().remove(&cache_key).unwrap_or_default());
                 for callback in callbacks {
                     callback(texture.clone());
                 }
             }
         });
         let _ = JOBS.get_or_init(|| {
-            let (tx, rx) = mpsc::channel::<String>();
+            let (tx, rx) = mpsc::channel::<LogoJob>();
             std::thread::Builder::new()
                 .name("alpa-logos".into())
                 .spawn(move || worker(rx))
@@ -80,6 +102,34 @@ fn init() {
     });
 }
 
+/// Switch logo providers and refresh every live logo widget.
+pub(crate) fn set_provider(next: LogoProvider) {
+    if provider() == next {
+        return;
+    }
+    PROVIDER.with(|active| active.set(next));
+    TEXTURES.with(|cache| cache.borrow_mut().clear());
+    MISSING.with(|missing| missing.borrow_mut().clear());
+    PENDING.with(|pending| pending.borrow_mut().clear());
+    REGISTRY.with(|registry| {
+        let mut registry = registry.borrow_mut();
+        registry.retain(|(symbol, weak)| {
+            let Some(stack) = weak.upgrade() else {
+                return false;
+            };
+            stack.set_visible_child_name("fallback");
+            if let Some(view) = stack.child_by_name("logo").and_downcast::<LogoView>() {
+                attach(symbol, next, &stack, &view);
+            }
+            true
+        });
+    });
+}
+
+fn provider() -> LogoProvider {
+    PROVIDER.with(Cell::get)
+}
+
 pub fn widget(symbol: &str, size: i32) -> Stack {
     init();
     let stack = Stack::new();
@@ -87,70 +137,77 @@ pub fn widget(symbol: &str, size: i32) -> Stack {
     stack.add_css_class("ticker-logo");
     // Crypto pairs such as BTC/USD use the base asset for the logo lookup so
     // the slash never reaches the image endpoint.
-    let logo_symbol = symbol.split('/').next().unwrap_or(symbol);
+    let logo_symbol = symbol.split('/').next().unwrap_or(symbol).to_string();
     let fallback = Label::new(Some(&logo_symbol.chars().next().unwrap_or('?').to_string()));
     fallback.add_css_class("ticker-logo-fallback");
     fallback.set_size_request(size, size);
     fallback.set_xalign(0.5);
-    let image = Image::new();
-    image.set_pixel_size(size);
+    fallback.set_valign(gtk4::Align::Center);
+    let image = LogoView::new(size);
     stack.add_named(&fallback, Some("fallback"));
     stack.add_named(&image, Some("logo"));
     stack.set_visible_child_name("fallback");
-    attach(logo_symbol, &stack, &image);
+    REGISTRY.with(|registry| {
+        registry
+            .borrow_mut()
+            .push((logo_symbol.clone(), stack.downgrade()));
+    });
+    attach(&logo_symbol, provider(), &stack, &image);
     stack
 }
 
-fn attach(symbol: &str, stack: &Stack, image: &Image) {
-    if let Some(texture) = TEXTURES.with(|cache| cache.borrow().get(symbol).cloned()) {
-        apply(stack, image, &texture);
+fn attach(symbol: &str, provider: LogoProvider, stack: &Stack, view: &LogoView) {
+    let cache_key = key(provider, symbol);
+    if let Some(texture) = TEXTURES.with(|cache| cache.borrow().get(&cache_key).cloned()) {
+        apply(stack, view, &texture);
         return;
     }
-    if MISSING.with(|missing| missing.borrow().contains(symbol)) {
+    if MISSING.with(|missing| missing.borrow().contains(&cache_key)) {
         return;
     }
-    if let Some(path) = cache_path(symbol) {
+    for path in cache_candidates(provider, symbol) {
         if let Ok(texture) = gdk::Texture::from_filename(&path) {
             TEXTURES.with(|cache| {
                 cache
                     .borrow_mut()
-                    .insert(symbol.to_string(), texture.clone());
+                    .insert(cache_key.clone(), texture.clone());
             });
-            apply(stack, image, &texture);
-            if !fresh(&path) {
-                enqueue(symbol, stack, image);
+            apply(stack, view, &texture);
+            if !fresh(&path, TTL) {
+                enqueue(provider, symbol, stack, view);
             }
             return;
         }
     }
-    enqueue(symbol, stack, image);
+    enqueue(provider, symbol, stack, view);
 }
 
-fn enqueue(symbol: &str, stack: &Stack, image: &Image) {
+fn enqueue(provider: LogoProvider, symbol: &str, stack: &Stack, view: &LogoView) {
     let symbol = symbol.to_string();
     let stack = stack.clone();
-    let image = image.clone();
+    let view = view.clone();
+    let cache_key = key(provider, &symbol);
     WAITING.with(|waiting| {
         waiting
             .borrow_mut()
-            .entry(symbol.clone())
+            .entry(cache_key.clone())
             .or_default()
             .push(Box::new(move |texture| {
                 if let Some(texture) = texture {
-                    apply(&stack, &image, &texture);
+                    apply(&stack, &view, &texture);
                 }
             }));
     });
-    let should_send = PENDING.with(|pending| pending.borrow_mut().insert(symbol.clone()));
+    let should_send = PENDING.with(|pending| pending.borrow_mut().insert(cache_key));
     if should_send {
         if let Some(jobs) = JOBS.get() {
-            let _ = jobs.send(symbol);
+            let _ = jobs.send(LogoJob { provider, symbol });
         }
     }
 }
 
-fn apply(stack: &Stack, image: &Image, texture: &gdk::Texture) {
-    image.set_paintable(Some(texture));
+fn apply(stack: &Stack, view: &LogoView, texture: &gdk::Texture) {
+    view.set_texture(texture);
     stack.set_visible_child_name("logo");
 }
 
@@ -159,67 +216,191 @@ fn decode(bytes: &[u8]) -> Option<gdk::Texture> {
     gdk::Texture::from_bytes(&bytes).ok()
 }
 
-fn worker(rx: mpsc::Receiver<String>) {
+fn worker(rx: mpsc::Receiver<LogoJob>) {
     let client = reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(15))
         .user_agent(format!("AlpaCanvas/{}", env!("CARGO_PKG_VERSION")))
         .build()
         .ok();
-    for symbol in rx {
-        let bytes = load_or_fetch(client.as_ref(), &symbol);
+    for job in rx {
+        let bytes = load_or_fetch(client.as_ref(), job.provider, &job.symbol);
         if let Some(results) = RESULTS.get() {
-            let _ = results.send_blocking(LogoResult { symbol, bytes });
+            let _ = results.send_blocking(LogoResult {
+                provider: job.provider,
+                symbol: job.symbol,
+                bytes,
+            });
         }
     }
 }
 
-fn load_or_fetch(client: Option<&reqwest::blocking::Client>, symbol: &str) -> Option<Vec<u8>> {
-    let cached = cache_path(symbol);
-    if let Some(path) = &cached {
-        if fresh(path) {
-            if let Ok(bytes) = fs::read(path) {
+fn load_or_fetch(
+    client: Option<&reqwest::blocking::Client>,
+    provider: LogoProvider,
+    symbol: &str,
+) -> Option<Vec<u8>> {
+    let cached = cache_path(provider, symbol);
+    for path in cache_candidates(provider, symbol) {
+        if fresh(&path, TTL) {
+            if let Ok(bytes) = fs::read(&path) {
                 return Some(bytes);
             }
         }
     }
-    let missing = missing_path(symbol);
-    if let Some(path) = &missing {
-        if fresh_for(path, Duration::from_secs(24 * 60 * 60)) {
+    if let Some(path) = &cached {
+        let missing = path.with_extension("missing");
+        if fresh(&missing, MISSING_TTL) {
             return None;
         }
     }
     let client = client?;
-    let url = format!("{BASE}/{symbol}?format=png&size=64");
-    let Some(response) = client.get(url).send().ok() else {
-        return cached.and_then(|path| fs::read(path).ok());
+    let bytes = match provider {
+        LogoProvider::Elbstream => fetch_elbstream(client, symbol),
+        LogoProvider::TradingView => fetch_tradingview(client, symbol),
     };
-    if !response.status().is_success() {
-        if let Some(path) = &missing {
-            if let Some(parent) = path.parent() {
-                let _ = fs::create_dir_all(parent);
-            }
-            let _ = fs::write(path, b"missing");
+    let Some(bytes) = bytes else {
+        if let Some(path) = &cached {
+            mark_missing(path);
         }
         return cached.and_then(|path| fs::read(path).ok());
-    }
-    let bytes = response.bytes().ok()?.to_vec();
+    };
     if let Some(path) = &cached {
         if let Some(parent) = path.parent() {
             let _ = fs::create_dir_all(parent);
         }
         let _ = fs::write(path, &bytes);
-    }
-    if let Some(path) = &missing {
-        let _ = fs::remove_file(path);
+        let _ = fs::remove_file(path.with_extension("missing"));
     }
     Some(bytes)
 }
 
-fn missing_path(symbol: &str) -> Option<PathBuf> {
-    Some(cache_path(symbol)?.with_extension("missing"))
+fn fetch_elbstream(client: &reqwest::blocking::Client, symbol: &str) -> Option<Vec<u8>> {
+    let response = client
+        .get(format!("{ELBSTREAM_BASE}/{symbol}?format=png&size=64"))
+        .send()
+        .ok()?;
+    if !response.status().is_success() {
+        return None;
+    }
+    response.bytes().ok().map(|bytes| bytes.to_vec())
 }
 
-fn cache_path(symbol: &str) -> Option<PathBuf> {
+fn fetch_tradingview(client: &reqwest::blocking::Client, symbol: &str) -> Option<Vec<u8>> {
+    let logoid = cached_logoid(symbol).or_else(|| resolve_logoid(client, symbol))?;
+    let response = client
+        .get(format!("{TRADINGVIEW_LOGO}/{logoid}.svg"))
+        .send()
+        .ok()?;
+    if !response.status().is_success() {
+        return None;
+    }
+    response.bytes().ok().map(|bytes| bytes.to_vec())
+}
+
+fn cached_logoid(symbol: &str) -> Option<String> {
+    let path = logoid_path(symbol)?;
+    if !fresh(&path, TTL) {
+        return None;
+    }
+    fs::read_to_string(path)
+        .ok()
+        .map(|text| text.trim().to_string())
+}
+
+fn resolve_logoid(client: &reqwest::blocking::Client, symbol: &str) -> Option<String> {
+    let query = symbol.replace('/', "");
+    let response = client
+        .get(TRADINGVIEW_SEARCH)
+        .query(&[
+            ("text", query.as_str()),
+            ("hl", "1"),
+            ("exchange", ""),
+            ("lang", "en"),
+            ("search_type", "undefined"),
+            ("domain", "production"),
+            ("sort_by_country", "US"),
+        ])
+        .header("Origin", "https://www.tradingview.com")
+        .send()
+        .ok()?;
+    if !response.status().is_success() {
+        return None;
+    }
+    let json: Value = response.json().ok()?;
+    let logoid = pick_logoid(&json, symbol)?;
+    if let Some(path) = logoid_path(symbol) {
+        if let Some(parent) = path.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        let _ = fs::write(path, &logoid);
+    }
+    Some(logoid)
+}
+
+fn pick_logoid(json: &Value, symbol: &str) -> Option<String> {
+    let wanted = symbol
+        .split(['/', ':'])
+        .next_back()
+        .unwrap_or(symbol)
+        .trim()
+        .to_ascii_uppercase();
+    let symbols = json.get("symbols")?.as_array()?;
+    let mut fallback = None;
+    for item in symbols {
+        let hit = item.get("symbol").and_then(Value::as_str).unwrap_or("");
+        let hit = hit
+            .replace("<em>", "")
+            .replace("</em>", "")
+            .rsplit(':')
+            .next()
+            .unwrap_or("")
+            .to_ascii_uppercase();
+        if hit != wanted {
+            continue;
+        }
+        let Some(logoid) = item.get("logoid").and_then(Value::as_str) else {
+            continue;
+        };
+        if item
+            .get("is_primary_listing")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+        {
+            return Some(logoid.to_string());
+        }
+        fallback.get_or_insert_with(|| logoid.to_string());
+    }
+    fallback
+}
+
+fn mark_missing(path: &Path) {
+    let missing = path.with_extension("missing");
+    if let Some(parent) = missing.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let _ = fs::write(missing, b"missing");
+}
+
+fn logoid_path(symbol: &str) -> Option<PathBuf> {
+    Some(cache_path(LogoProvider::TradingView, symbol)?.with_extension("logoid"))
+}
+
+/// Candidate cache files, newest layout first. The legacy Elbstream path is
+/// read so upgrades keep their downloaded logos.
+fn cache_candidates(provider: LogoProvider, symbol: &str) -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+    if let Some(path) = cache_path(provider, symbol) {
+        paths.push(path);
+    }
+    if provider == LogoProvider::Elbstream {
+        if let Some(legacy) = legacy_cache_path(symbol) {
+            paths.push(legacy);
+        }
+    }
+    paths
+}
+
+fn cache_path(provider: LogoProvider, symbol: &str) -> Option<PathBuf> {
     if symbol.is_empty()
         || !symbol
             .chars()
@@ -227,18 +408,132 @@ fn cache_path(symbol: &str) -> Option<PathBuf> {
     {
         return None;
     }
-    let root = dirs::cache_dir()?.join("alpacanvas").join("logos");
-    Some(root.join(format!("{symbol}.png")))
+    let root = dirs::cache_dir()?
+        .join("alpacanvas")
+        .join("logos")
+        .join(provider.as_str());
+    let extension = match provider {
+        LogoProvider::Elbstream => "png",
+        LogoProvider::TradingView => "svg",
+    };
+    Some(root.join(format!("{symbol}.{extension}")))
 }
 
-fn fresh(path: &Path) -> bool {
-    fresh_for(path, TTL)
+fn legacy_cache_path(symbol: &str) -> Option<PathBuf> {
+    if symbol.is_empty()
+        || !symbol
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '.' | '-'))
+    {
+        return None;
+    }
+    Some(
+        dirs::cache_dir()?
+            .join("alpacanvas")
+            .join("logos")
+            .join(format!("{symbol}.png")),
+    )
 }
 
-fn fresh_for(path: &Path, ttl: Duration) -> bool {
+fn fresh(path: &Path, ttl: Duration) -> bool {
     fs::metadata(path)
         .and_then(|metadata| metadata.modified())
         .ok()
         .and_then(|modified| modified.elapsed().ok())
         .is_some_and(|age| age < ttl)
+}
+
+mod imp {
+    use super::*;
+
+    #[derive(Default)]
+    pub struct LogoView {
+        pub texture: RefCell<Option<gdk::Texture>>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for LogoView {
+        const NAME: &'static str = "AlpaLogoView";
+        type Type = super::LogoView;
+        type ParentType = gtk4::Widget;
+    }
+
+    impl ObjectImpl for LogoView {}
+
+    impl WidgetImpl for LogoView {
+        fn snapshot(&self, snapshot: &gtk4::Snapshot) {
+            let Some(texture) = self.texture.borrow().clone() else {
+                return;
+            };
+            let width = self.obj().width() as f32;
+            let height = self.obj().height() as f32;
+            if width <= 0.0 || height <= 0.0 {
+                return;
+            }
+            let bounds = graphene::Rect::new(0.0, 0.0, width, height);
+            let radius = width.min(height) / 2.0;
+            let corner = graphene::Size::new(radius, radius);
+            let rounded = gsk::RoundedRect::new(bounds, corner, corner, corner, corner);
+            snapshot.push_rounded_clip(&rounded);
+            snapshot.append_texture(&texture, &bounds);
+            snapshot.pop();
+        }
+    }
+}
+
+glib::wrapper! {
+    pub struct LogoView(ObjectSubclass<imp::LogoView>)
+        @extends gtk4::Widget,
+        @implements gtk4::Accessible, gtk4::Buildable, gtk4::ConstraintTarget;
+}
+
+impl LogoView {
+    fn new(size: i32) -> Self {
+        let view: Self = glib::Object::builder().build();
+        view.set_size_request(size, size);
+        view
+    }
+
+    fn set_texture(&self, texture: &gdk::Texture) {
+        self.imp().texture.replace(Some(texture.clone()));
+        self.queue_draw();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tradingview_picks_primary_exact_listing() {
+        let json = serde_json::json!({
+            "symbols": [
+                {"symbol": "NASDAQ:NVDA", "logoid": "nvidia", "is_primary_listing": false},
+                {"symbol": "TSX:NVDA", "logoid": "other"},
+                {"symbol": "<em>NVDA</em>", "logoid": "primary", "is_primary_listing": true}
+            ]
+        });
+        assert_eq!(pick_logoid(&json, "NVDA").as_deref(), Some("primary"));
+    }
+
+    #[test]
+    fn tradingview_falls_back_to_an_exact_listing() {
+        let json = serde_json::json!({
+            "symbols": [
+                {"symbol": "NASDAQ:MSFT", "logoid": "microsoft"},
+                {"symbol": "NYSE:MSFT", "logoid": "microsoft-nyse"}
+            ]
+        });
+        assert_eq!(pick_logoid(&json, "MSFT").as_deref(), Some("microsoft"));
+    }
+
+    #[test]
+    fn tradingview_ignores_other_tickers() {
+        let json = serde_json::json!({
+            "symbols": [
+                {"symbol": "NASDAQ:AAPL", "logoid": "apple"}
+            ]
+        });
+        assert!(pick_logoid(&json, "MSFT").is_none());
+    }
 }

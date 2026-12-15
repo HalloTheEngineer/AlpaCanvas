@@ -1,0 +1,117 @@
+use super::*;
+
+#[test]
+fn font_and_logo_preferences_parse_and_default() {
+    assert_eq!(FontPreset::default(), FontPreset::Inter);
+    assert_eq!(
+        FontPreset::parse("JetBrains Mono"),
+        Some(FontPreset::JetBrainsMono)
+    );
+    assert_eq!(
+        FontPreset::parse("jetbrains"),
+        Some(FontPreset::JetBrainsMono)
+    );
+    assert_eq!(FontPreset::parse("system"), Some(FontPreset::System));
+    assert_eq!(FontPreset::parse("nope"), None);
+    assert_eq!(FontPreset::ALL.len(), 3);
+    assert_eq!(FontPreset::Inter.ui_family(), Some("Inter"));
+    assert_eq!(FontPreset::Inter.numeric_family(), "JetBrains Mono");
+    assert_eq!(LogoProvider::default(), LogoProvider::Elbstream);
+    assert_eq!(LogoProvider::parse("tv"), Some(LogoProvider::TradingView));
+    assert_eq!(
+        LogoProvider::parse("elbstream"),
+        Some(LogoProvider::Elbstream)
+    );
+    assert_eq!(LogoProvider::ALL.len(), 2);
+}
+
+#[test]
+fn watch_columns_clamp_to_the_resize_range() {
+    let columns = WatchColumns {
+        last: 5,
+        chg: 500,
+        ext: 60,
+    }
+    .sanitized();
+    assert_eq!(
+        columns,
+        WatchColumns {
+            last: WatchColumns::MIN,
+            chg: WatchColumns::MAX,
+            ext: 60,
+        }
+    );
+    assert_eq!(
+        WatchColumns::default(),
+        WatchColumns {
+            last: 58,
+            chg: 46,
+            ext: 46,
+        }
+    );
+}
+
+#[test]
+fn display_preferences_round_trip_and_unknown_values_fall_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = options(dir.path());
+    let columns = WatchColumns {
+        last: 80,
+        chg: 52,
+        ext: 44,
+    };
+    save(
+        &options,
+        &[list("Main", &["SPY"])],
+        "SPY",
+        Timeframe::Day1,
+        Feed::Iex,
+        MarketDataSource::Alpaca,
+        30,
+        10,
+        60,
+        true,
+        true,
+        ChartView::Chart,
+        EquityRange::default(),
+        false,
+        false,
+        100,
+        EquityViewPrefs::default(),
+        &Keybinds::default(),
+        "dark",
+        Look::Classic,
+        FontPreset::JetBrainsMono,
+        LogoProvider::TradingView,
+        columns,
+        &[],
+        &NewsPrefs::default(),
+        &[],
+        ScreenProvider::default(),
+        FundamentalsSource::default(),
+        crate::gui::chart_style::ChartStyle::default(),
+    )
+    .unwrap();
+
+    let state = load(&options);
+    assert_eq!(state.font, FontPreset::JetBrainsMono);
+    assert_eq!(state.logo_provider, LogoProvider::TradingView);
+    assert_eq!(state.watch_columns, columns);
+
+    fs::write(
+        dir.path().join("ui.toml"),
+        "font = \"comic\"\nlogo_provider = \"nope\"\n[watch_columns]\nlast = 9999\nchg = 1\next = 50\n",
+    )
+    .unwrap();
+    let state = load(&options);
+    assert_eq!(state.font, FontPreset::Inter);
+    assert_eq!(state.logo_provider, LogoProvider::Elbstream);
+    assert_eq!(
+        state.watch_columns,
+        WatchColumns {
+            last: WatchColumns::MAX,
+            chg: WatchColumns::MIN,
+            ext: 50,
+        }
+    );
+}

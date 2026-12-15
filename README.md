@@ -3,7 +3,7 @@
 A native Alpaca trading dashboard built as a headless core plus thin shells.
 Linux-first, Rust, GTK4, no webview.
 
-**Status: v0.56.1.** Read-only by construction — there is no order-submission code
+**Status: v0.57.0.** Read-only by construction — there is no order-submission code
 in this workspace. Authentication (API keys or paper OAuth), REST reads,
 websocket smoke tests, a native candlestick chart with indicators and sandboxed
 Pine-like scripts, desktop sign-in, and an end-to-end access check are
@@ -49,8 +49,8 @@ Prebuilt Linux tarballs are published on
 
 ```bash
 # download both files from the release first
-sha256sum -c alpacanvas-0.56.1-x86_64-linux.tar.gz.sha256
-tar -xzf alpacanvas-0.56.1-x86_64-linux.tar.gz
+sha256sum -c alpacanvas-0.57.0-x86_64-linux.tar.gz.sha256
+tar -xzf alpacanvas-0.57.0-x86_64-linux.tar.gz
 cd alpacanvas
 ./install.sh
 alpa
@@ -147,8 +147,13 @@ On a headless machine, bare `alpa` prints the command list instead.
   an entry renames or deletes it
 - The header **+** appends the current chart symbol to the selected list; the
   always-visible rail **+** creates a new watchlist
-- Watchlist rows show last price and daily change, seeded from a shared quote
-  store so hidden lists are already populated when selected
+- Compact, single-line watchlist rows in both looks: a round logo, symbol,
+  last price, daily change, and extended-hours change under a single
+  `Symbol / Last / Chg% / Ext` header
+- Drag the **Last**, **Chg%**, or **Ext** header label to resize that column;
+  widths are clamped and persisted in `ui.toml`
+- Watchlist quotes are seeded from a shared quote store so hidden lists are
+  already populated when selected
 - Drag watchlist rows to reorder within a list; press Delete or right-click to
   remove (see [`docs/watchlists.md`](docs/watchlists.md))
 - Remappable keyboard shortcuts with conflict detection and per-action
@@ -240,8 +245,12 @@ On a headless machine, bare `alpa` prints the command list instead.
   status message instead of the generic offline state
 - Toggleable position entry and open-order price levels on the chart, including
   stop and limit orders
-- Ticker logos from Elbstream with a local disk cache and visible attribution
-  (see [`docs/logos.md`](docs/logos.md))
+- Round ticker logos from Elbstream (default) or TradingView, with a
+  provider-specific local disk cache and visible attribution (see
+  [`docs/logos.md`](docs/logos.md))
+- Bundled Inter and JetBrains Mono fonts with System / Inter / JetBrains Mono
+  presets; prices and chart labels use the monospaced face (see
+  [`docs/fonts.md`](docs/fonts.md))
 - Adjustable text size in Settings (100–150%) applied immediately
 - Compact positions and orders tables in the left panel, with a button that
   opens the full column set in a larger window

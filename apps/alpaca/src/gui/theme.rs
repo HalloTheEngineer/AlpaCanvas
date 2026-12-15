@@ -30,10 +30,11 @@ pub(crate) fn install(theme: &Theme, scale: u16, look: ui_state::Look) {
         ui_state::Look::TradingView => scaled_theme(include_str!("look_tradingview.css"), scale),
     };
     let css = format!(
-        "{}{}{}",
+        "{}{}{}{}",
         theme.css_defines(),
         scaled_theme(include_str!("theme.css"), scale),
-        look_css
+        look_css,
+        fonts::css(fonts::preset())
     );
     THEME_PROVIDER.with(|slot| {
         let mut slot = slot.borrow_mut();

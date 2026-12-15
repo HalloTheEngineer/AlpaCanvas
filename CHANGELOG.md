@@ -1,5 +1,51 @@
 # Changelog
 
+## 0.57.0 — 2026-12-15
+
+### Added
+
+- **Bundled trading-panel fonts.** Inter and JetBrains Mono (both SIL OFL) are
+  embedded in the binary and registered with fontconfig at startup, so they
+  work without a system install or a network request. Settings →
+  **Appearance → Font** offers **System**, **Inter** (default), and
+  **JetBrains Mono**. Inter pairs with JetBrains Mono for prices, percentages,
+  tables, and chart labels, while the rest of the interface stays
+  proportional. See [`docs/fonts.md`](docs/fonts.md).
+- **Compact four-column watchlist.** Both looks now use TradingView-style
+  single-line rows: a round logo, symbol, **Last**, **Chg%**, and **Ext** under
+  a single header strip above the list. Rows are about 30 px tall. Daily and
+  extended-hours percentages are separate columns instead of one combined
+  label.
+- **Draggable column widths.** Drag the **Last**, **Chg%**, or **Ext** header
+  label to resize that numeric column. Widths clamp to 42–160 px, resize the
+  header and visible rows together, and are saved to `[watch_columns]` in
+  `ui.toml` when the drag ends.
+- **TradingView ticker-logo provider.** Settings → **Appearance → Ticker
+  logos** can switch from Elbstream to TradingView. TradingView resolutions
+  query the public symbol search for a logo id, fetch its SVG, and cache both
+  per symbol; Elbstream stays the default. See
+  [`docs/logos.md`](docs/logos.md).
+
+### Changed
+
+- Ticker logos are drawn in a circular clip, 16 px in the watchlist and 18 px
+  in the positions and orders tables. Downloaded logos are cached per provider,
+  so switching back and forth does not refetch them. The legacy flat Elbstream
+  cache path is still read after upgrading.
+- The right-pane default width is 300 px in both looks, so the compact
+  watchlist columns fit without manual resizing.
+- The About panel credits Inter and JetBrains Mono as bundled fonts and
+  TradingView as an optional logo source.
+
+### Notes
+
+- Bundled fonts are extracted to `$XDG_CACHE_HOME/alpacanvas/fonts/`, keyed
+  by app version; deleting that directory is safe. `ui.toml` gains
+  `font`, `logo_provider`, and `[watch_columns]` keys.
+- Existing configurations without those keys keep Elbstream logos, the Inter
+  preset, and the default column widths.
+
+
 ## 0.56.1 — 2026-12-15
 
 ### Changed

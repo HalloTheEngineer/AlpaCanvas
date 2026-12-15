@@ -1,7 +1,7 @@
 use super::app::quote_phase;
 use super::search::{completion_display, search_hits};
 use super::theme::scaled_theme;
-use super::updates::{change_markup, merge_live_tail};
+use super::updates::{merge_live_tail, percent_markup};
 use super::watchlist::watchlist_union;
 use super::widgets::reorder_symbols;
 use super::{QuotePhase, QuoteState};
@@ -376,39 +376,18 @@ fn crypto_quote_percentages_use_the_daily_close_without_a_bracket() {
 }
 
 #[test]
-fn watch_change_markup_puts_extended_hours_first() {
-    let markup = change_markup(
-        Some(Decimal::from_str("4.45").unwrap()),
-        Some(Decimal::from_str("-2.11").unwrap()),
-        QuotePhase::AfterHours,
-    );
-    assert!(markup.find("(AH -2.11%)").unwrap() < markup.find("+4.45%").unwrap());
-    assert!(markup.contains(&theme::down_hex()));
-    assert!(markup.contains(&theme::up_hex()));
-
+fn watch_percent_markup_signs_and_colors_the_move() {
     assert_eq!(
-        change_markup(
-            Some(Decimal::from_str("4.45").unwrap()),
-            None,
-            QuotePhase::Regular
-        ),
-        "<span foreground=\"#34d399\">+4.45%</span>"
+        percent_markup(Decimal::from_str("4.45").unwrap()),
+        format!("<span foreground=\"{}\">+4.45%</span>", theme::up_hex())
     );
     assert_eq!(
-        change_markup(
-            None,
-            Some(Decimal::from_str("-2.11").unwrap()),
-            QuotePhase::AfterHours
-        ),
-        "<span foreground=\"#f87171\">(AH -2.11%)</span>"
+        percent_markup(Decimal::from_str("-2.11").unwrap()),
+        format!("<span foreground=\"{}\">-2.11%</span>", theme::down_hex())
     );
     assert_eq!(
-        change_markup(
-            Some(Decimal::from_str("4.45").unwrap()),
-            None,
-            QuotePhase::PreMarket
-        ),
-        "<span foreground=\"#34d399\">PRE +4.45%</span>"
+        percent_markup(Decimal::ZERO),
+        format!("<span foreground=\"{}\">0.00%</span>", theme::muted_hex())
     );
 }
 

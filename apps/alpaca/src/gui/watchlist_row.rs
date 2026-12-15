@@ -3,14 +3,24 @@
 use super::*;
 use crate::gui::theme;
 
+pub(crate) struct WatchRow {
+    pub(crate) row: ListBoxRow,
+    pub(crate) symbol: String,
+    pub(crate) price: Label,
+    pub(crate) change: Label,
+    pub(crate) extended: Label,
+}
+
 pub(crate) fn watchlist_color(id: u64) -> String {
     theme::series_hex(id as usize)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn add_watch_row(
     list: &ListBox,
     list_id: u64,
     symbol: &str,
+    columns: ui_state::WatchColumns,
     on_remove: &RemoveWatch,
     on_move: &MoveWatch,
     on_overview: &Rc<dyn Fn(&str)>,
@@ -20,41 +30,53 @@ pub(crate) fn add_watch_row(
     row.add_css_class("watch-row");
 
     let grid = gtk4::Grid::new();
-    grid.set_column_spacing(8);
-    grid.set_row_spacing(1);
+    grid.set_column_spacing(4);
     grid.set_hexpand(true);
-    grid.set_margin_top(6);
-    grid.set_margin_bottom(6);
-    grid.set_margin_start(10);
-    grid.set_margin_end(8);
+    grid.set_margin_top(3);
+    grid.set_margin_bottom(3);
+    grid.set_margin_start(8);
+    grid.set_margin_end(6);
 
-    let logo = logos::widget(symbol, 22);
+    let logo = logos::widget(symbol, 16);
     logo.set_valign(gtk4::Align::Center);
 
     let symbol_label = Label::new(Some(symbol));
     symbol_label.set_xalign(0.0);
     symbol_label.set_valign(gtk4::Align::Center);
+    symbol_label.set_hexpand(true);
     symbol_label.add_css_class("watch-symbol");
     symbol_label.set_ellipsize(pango::EllipsizeMode::End);
     symbol_label.set_max_width_chars(8);
 
     let price = Label::new(Some("—"));
     price.set_xalign(1.0);
-    price.set_hexpand(true);
+    price.set_valign(gtk4::Align::Center);
     price.add_css_class("watch-price");
     price.set_ellipsize(pango::EllipsizeMode::End);
-    price.set_max_width_chars(10);
+    price.set_max_width_chars(8);
+    price.set_size_request(columns.last, -1);
 
     let change = Label::new(None);
     change.set_xalign(1.0);
+    change.set_valign(gtk4::Align::Center);
     change.add_css_class("watch-change");
     change.set_ellipsize(pango::EllipsizeMode::End);
-    change.set_max_width_chars(18);
+    change.set_max_width_chars(7);
+    change.set_size_request(columns.chg, -1);
 
-    grid.attach(&logo, 0, 0, 1, 2);
-    grid.attach(&symbol_label, 1, 0, 1, 2);
+    let extended = Label::new(None);
+    extended.set_xalign(1.0);
+    extended.set_valign(gtk4::Align::Center);
+    extended.add_css_class("watch-ext");
+    extended.set_ellipsize(pango::EllipsizeMode::End);
+    extended.set_max_width_chars(7);
+    extended.set_size_request(columns.ext, -1);
+
+    grid.attach(&logo, 0, 0, 1, 1);
+    grid.attach(&symbol_label, 1, 0, 1, 1);
     grid.attach(&price, 2, 0, 1, 1);
-    grid.attach(&change, 2, 1, 1, 1);
+    grid.attach(&change, 3, 0, 1, 1);
+    grid.attach(&extended, 4, 0, 1, 1);
 
     row.set_child(Some(&grid));
     list.append(&row);
@@ -145,5 +167,6 @@ pub(crate) fn add_watch_row(
         symbol: symbol.to_string(),
         price,
         change,
+        extended,
     }
 }

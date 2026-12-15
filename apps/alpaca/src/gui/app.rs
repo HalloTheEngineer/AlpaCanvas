@@ -212,7 +212,7 @@ fn percent_change(value: Decimal, base: Option<Decimal>) -> Option<Decimal> {
 }
 
 pub(crate) const LEFT_PANEL_DEFAULT: i32 = 348;
-pub(crate) const RIGHT_PANEL_DEFAULT: i32 = 240;
+pub(crate) const RIGHT_PANEL_DEFAULT: i32 = 300;
 pub(crate) const BOTTOM_PANEL_DEFAULT: i32 = 320;
 pub(crate) const CHART_MIN_WIDTH: i32 = 500;
 pub(crate) const RAIL_WIDTH: i32 = 44;
@@ -290,6 +290,9 @@ pub struct AppState {
     pub keybinds: crate::gui::keybinds::Keybinds,
     pub theme: String,
     pub look: crate::gui::state::Look,
+    pub font: ui_state::FontPreset,
+    pub logo_provider: ui_state::LogoProvider,
+    pub watch_columns: ui_state::WatchColumns,
     pub indicators: Vec<alpa_indicators::IndicatorConfig>,
     pub equity: Option<PortfolioHistory>,
     pub benchmark: Option<BenchmarkSeries>,

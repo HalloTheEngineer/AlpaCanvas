@@ -54,6 +54,16 @@ pub fn open(parent: &ApplicationWindow) {
         "https://elbstream.com/logos",
     ));
     credits.append(&credit_row(
+        "Ticker logos (optional)",
+        "TradingView",
+        "https://www.tradingview.com",
+    ));
+    credits.append(&credit_row(
+        "Bundled fonts",
+        "Inter and JetBrains Mono (OFL)",
+        "https://openfontlicense.org",
+    ));
+    credits.append(&credit_row(
         "Application",
         "Rust, GTK4, and Cairo",
         "https://www.gtk.org",

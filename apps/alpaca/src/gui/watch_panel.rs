@@ -14,6 +14,7 @@ pub(crate) struct WatchPanelParts {
     pub(crate) watch_selector_body: gtk4::Box,
     pub(crate) add_ticker: Button,
     pub(crate) watch_rail_entries: gtk4::Box,
+    pub(crate) column_header: WatchColumnHeader,
     pub(crate) selected_watch_id: Rc<StdCell<u64>>,
     pub(crate) right_open: Rc<StdCell<bool>>,
     pub(crate) open_right_slot: OpenRightSlot,
@@ -78,6 +79,8 @@ pub(crate) fn build_watch_panel(
     watch_header.append(&watch_selector);
     watch_header.append(&add_ticker);
 
+    let (column_bar, column_header) = build_column_header(state.borrow().watch_columns);
+
     let watch_rail_entries = gtk4::Box::new(Orientation::Vertical, 6);
     watch_rail_entries.add_css_class("watch-rail-entries");
     let selected_watch_id = Rc::new(StdCell::new(
@@ -116,6 +119,7 @@ pub(crate) fn build_watch_panel(
     let watch_panel = gtk4::Box::new(Orientation::Vertical, 0);
     watch_panel.add_css_class("watch-panel");
     watch_panel.append(&watch_header);
+    watch_panel.append(&column_bar);
     watch_panel.append(&watch_scroll);
 
     WatchPanelParts {
@@ -130,6 +134,7 @@ pub(crate) fn build_watch_panel(
         watch_selector_body,
         add_ticker,
         watch_rail_entries,
+        column_header,
         selected_watch_id,
         right_open,
         open_right_slot,
@@ -138,4 +143,39 @@ pub(crate) fn build_watch_panel(
         close_right_for_ctx,
         watch_panel,
     }
+}
+
+fn build_column_header(columns: ui_state::WatchColumns) -> (gtk4::Box, WatchColumnHeader) {
+    let symbol = Label::new(Some("Symbol"));
+    symbol.set_xalign(0.0);
+    symbol.set_hexpand(true);
+    symbol.add_css_class("watch-column-heading");
+    let last = column_heading("Last", columns.last);
+    let chg = column_heading("Chg%", columns.chg);
+    let ext = column_heading("Ext", columns.ext);
+    let grid = gtk4::Grid::new();
+    grid.set_column_spacing(4);
+    grid.set_margin_top(3);
+    grid.set_margin_bottom(2);
+    grid.set_margin_start(8);
+    grid.set_margin_end(6);
+    let gutter = gtk4::Box::new(Orientation::Horizontal, 0);
+    gutter.set_size_request(16, -1);
+    grid.attach(&gutter, 0, 0, 1, 1);
+    grid.attach(&symbol, 1, 0, 1, 1);
+    grid.attach(&last, 2, 0, 1, 1);
+    grid.attach(&chg, 3, 0, 1, 1);
+    grid.attach(&ext, 4, 0, 1, 1);
+    let bar = gtk4::Box::new(Orientation::Vertical, 0);
+    bar.add_css_class("watch-columns");
+    bar.append(&grid);
+    (bar, WatchColumnHeader { last, chg, ext })
+}
+
+fn column_heading(text: &str, width: i32) -> Label {
+    let label = Label::new(Some(text));
+    label.set_xalign(1.0);
+    label.set_size_request(width, -1);
+    label.add_css_class("watch-column-heading");
+    label
 }

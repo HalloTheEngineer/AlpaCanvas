@@ -482,6 +482,81 @@ pub(crate) fn open_settings(
         &scale_dd,
     ));
 
+    let font_dd = DropDown::from_strings(&ui_state::FontPreset::ALL.map(|preset| preset.label()));
+    font_dd.set_valign(gtk4::Align::Center);
+    font_dd.set_selected(
+        ui_state::FontPreset::ALL
+            .iter()
+            .position(|preset| *preset == state.borrow().font)
+            .unwrap_or(0) as u32,
+    );
+    {
+        let st = state.clone();
+        let options = options.clone();
+        font_dd.connect_selected_notify(move |dropdown| {
+            let Some(preset) = ui_state::FontPreset::ALL
+                .get(dropdown.selected() as usize)
+                .copied()
+            else {
+                return;
+            };
+            if st.borrow().font == preset {
+                return;
+            }
+            let scale = st.borrow().text_scale;
+            let look = st.borrow().look;
+            {
+                let mut state = st.borrow_mut();
+                state.font = preset;
+            }
+            fonts::set(preset);
+            theme::install(&theme::active(), scale, look);
+            theme::queue_redraw();
+            persist(&options, &st);
+        });
+    }
+    body.append(&settings_row(
+        "Font",
+        "Inter pairs with JetBrains Mono for prices and chart labels. Bundled fonts apply immediately.",
+        &font_dd,
+    ));
+
+    let logo_dd =
+        DropDown::from_strings(&ui_state::LogoProvider::ALL.map(|provider| provider.label()));
+    logo_dd.set_valign(gtk4::Align::Center);
+    logo_dd.set_selected(
+        ui_state::LogoProvider::ALL
+            .iter()
+            .position(|provider| *provider == state.borrow().logo_provider)
+            .unwrap_or(0) as u32,
+    );
+    {
+        let st = state.clone();
+        let options = options.clone();
+        logo_dd.connect_selected_notify(move |dropdown| {
+            let Some(provider) = ui_state::LogoProvider::ALL
+                .get(dropdown.selected() as usize)
+                .copied()
+            else {
+                return;
+            };
+            if st.borrow().logo_provider == provider {
+                return;
+            }
+            {
+                let mut state = st.borrow_mut();
+                state.logo_provider = provider;
+            }
+            logos::set_provider(provider);
+            persist(&options, &st);
+        });
+    }
+    body.append(&settings_row(
+        "Ticker logos",
+        "Elbstream returns PNG logos. TradingView resolves ticker logoids and caches its SVG logos locally.",
+        &logo_dd,
+    ));
+
     let (theme_section, refresh_theme) =
         theme_settings::appearance(parent, &dialog, state, options);
     body.append(&chart_settings::appearance(state, options));

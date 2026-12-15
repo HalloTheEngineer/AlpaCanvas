@@ -146,6 +146,8 @@ impl Look {
 
 pub use alpa_domain::FundamentalsSource;
 
+pub use super::prefs::{FontPreset, LogoProvider, WatchColumns};
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct EquityViewPrefs {
     pub show_stats: bool,
@@ -177,6 +179,9 @@ pub struct UiState {
     pub keybinds: Keybinds,
     pub theme: String,
     pub look: Look,
+    pub font: FontPreset,
+    pub logo_provider: LogoProvider,
+    pub watch_columns: WatchColumns,
     pub indicators: Vec<IndicatorConfig>,
     pub news: NewsPrefs,
     pub screens: Vec<SavedScreen>,
@@ -210,6 +215,9 @@ impl Default for UiState {
             keybinds: Keybinds::default(),
             theme: "dark".to_string(),
             look: Look::Classic,
+            font: FontPreset::default(),
+            logo_provider: LogoProvider::default(),
+            watch_columns: WatchColumns::default(),
             indicators: Vec::new(),
             news: NewsPrefs::default(),
             screens: Vec::new(),
@@ -272,6 +280,12 @@ struct UiFile {
     theme: Option<String>,
     #[serde(default)]
     look: Option<String>,
+    #[serde(default)]
+    font: Option<String>,
+    #[serde(default)]
+    logo_provider: Option<String>,
+    #[serde(default)]
+    watch_columns: WatchColumns,
     #[serde(default)]
     indicators: Vec<IndicatorConfig>,
     #[serde(default)]
@@ -418,6 +432,17 @@ pub fn load(options: &ResolveOptions) -> UiState {
     if let Some(look) = file.look.as_deref().and_then(Look::parse) {
         state.look = look;
     }
+    state.font = file
+        .font
+        .as_deref()
+        .and_then(FontPreset::parse)
+        .unwrap_or_default();
+    state.logo_provider = file
+        .logo_provider
+        .as_deref()
+        .and_then(LogoProvider::parse)
+        .unwrap_or_default();
+    state.watch_columns = file.watch_columns.sanitized();
     let mut indicators = file.indicators;
     for warning in alpa_pine::sanitize(&mut indicators) {
         warn!(warning = %warning, "script indicator");
@@ -466,6 +491,9 @@ pub fn save(
     keybinds: &Keybinds,
     theme: &str,
     look: Look,
+    font: FontPreset,
+    logo_provider: LogoProvider,
+    watch_columns: WatchColumns,
     indicators: &[IndicatorConfig],
     news: &NewsPrefs,
     screens: &[SavedScreen],
@@ -549,6 +577,9 @@ pub fn save(
         keybinds: Some(keybinds.to_map()),
         theme: Some(theme.to_string()),
         look: Some(look.as_str().to_string()),
+        font: Some(font.as_str().to_string()),
+        logo_provider: Some(logo_provider.as_str().to_string()),
+        watch_columns: watch_columns.sanitized(),
         indicators: alpa_indicators::normalize(indicators.to_vec()).indicators,
         news: Some(news.clone().normalize()),
         screens: normalize_screens(screens.to_vec()),

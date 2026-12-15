@@ -29,6 +29,43 @@ chrome.
 - Crypto pairs use Alpaca's slash form, for example `BTC/USD`. Legacy
   `BTC-USD` entries are converted when the watchlist is loaded.
 
+## Rows and columns
+
+![A watchlist with round logos and the Symbol/Last/Chg%/Ext header](watchlist-columns.png)
+
+Both looks use the same compact, single-line watchlist. Each row shows a round
+logo, the symbol, the last price, the daily change, and the extended-hours
+change. Rows are about 30 px tall, and a single header strip sits above the
+list:
+
+| Column | Meaning |
+|---|---|
+| **Symbol** | Ticker with a 16 px round logo |
+| **Last** | Latest price, using the extended-hours quote when one is active |
+| **Chg%** | Daily percentage move |
+| **Ext** | Extended-hours percentage move, blank outside after-hours trading |
+
+The header is drawn once per pane, not per list, so switching lists keeps the
+columns aligned. It stays visible while the list scrolls.
+
+### Resizing columns
+
+Drag the **Last**, **Chg%**, or **Ext** header label horizontally; the cursor
+changes to a column-resize arrow. The header and every visible row resize
+together, and the widths are clamped to 42–160 px so a column cannot collapse
+or swallow the symbol. The drag is written to `ui.toml` when you release it:
+
+```toml
+[watch_columns]
+last = 58
+chg = 46
+ext = 46
+```
+
+These are the defaults. Missing values, unknown fields, and out-of-range
+widths fall back to the clamped defaults on load. The logo and symbol column
+takes the remaining width.
+
 ## Live quotes
 
 Every symbol in the union of all lists is subscribed to live quotes. Stock and
@@ -42,19 +79,18 @@ that appears in several lists updates in every place at once.
 
 ### Percentage columns
 
-The percentage under each price separates the daily move from extended-hours
-trading:
+The two percentage columns separate the daily move from after-hours trading:
 
-- During the regular session, the row shows the live daily change against the
-  previous regular-session close.
-- During pre-market and after-hours, the row shows `(extended) daily`, for
-  example `(-2.11%) +4.45%`:
-  - the bracketed number is the live move versus the latest regular-session
-    close,
-  - the unbracketed number is the latest completed regular session versus the
-    session before it.
-- During a closed period only the completed daily change is shown.
-- Crypto shows a 24/7 daily change and never uses extended brackets.
+- **Chg%** is the daily move. During pre-market and the regular session it
+  compares the displayed price with the latest regular-session close; after
+  hours it compares with the previous session's close; while the market is
+  closed it shows the last completed session against the session before it.
+- **Ext** is shown only after hours. It is the live move from the latest
+  regular-session close, so a row can read `+4.45%` under **Chg%** and
+  `-2.11%` under **Ext**.
+- During pre-market, the regular session, and closed periods, **Ext** is
+  blank.
+- Crypto shows a 24/7 daily change in **Chg%** and never uses **Ext**.
 
 Regular-session closes are read from the final minute of each session and
 cached by New York trading date. Chart bars only provide a price fallback; they
