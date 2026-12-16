@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.63.1 — 2026-12-16
+
+### Fixed
+
+- **Watchlist columns stay beside the symbol.** Last, Chg%, and Ext are packed
+  after the symbol column, and the pane's spare width sits to the right of
+  Ext. Widening the watchlist no longer strands the numbers at the far edge
+  with a growing gap after the ticker. Dragging the Symbol header (or the
+  Symbol|Last edge) moves the whole numeric block.
+- **Persisted symbol width.** `[watch_columns]` gains `symbol` (default
+  64 px, range 56–240). Configs written by older releases load the default.
+
 ## 0.63.0 — 2026-12-16
 
 ### Added

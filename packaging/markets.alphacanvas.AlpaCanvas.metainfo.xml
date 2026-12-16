@@ -30,6 +30,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.63.1" date="2026-12-16">
+      <description>
+        <p>The watchlist packs its numeric columns next to the symbol, so widening the pane puts the spare width to the right of Ext instead of stranding the numbers at the far edge. Dragging the Symbol header moves the numeric block, and the new symbol width is persisted with the column widths.</p>
+      </description>
+    </release>
     <release version="0.63.0" date="2026-12-16">
       <description>
         <p>The heatmap adds fourteen indices including Russell 1000 and 3000, adopts TradingView's colour ramp, uses high-resolution logos that fill their circle, and restyles app scrollbars as rounded capsules.</p>
