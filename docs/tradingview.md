@@ -148,6 +148,9 @@ the supported Alpaca feed and the unofficial TradingView guest source.
   latest volume from growing on every update. A slower history reconciliation
   (5 minutes while the market is live, 15 minutes when closed) runs as a
   safety net.
+- History requests are session-scoped. Frames that are still in flight for a
+  chart session deleted by the previous symbol are ignored, so switching
+  symbols cannot fold the old symbol's forming bar into the new chart.
 - Watchlist quotes stream from `qsd` updates. The one-shot quote snapshot is
   still used at startup and after watchlist changes so rows fill immediately.
 - The live task reconnects with capped exponential backoff (2–30 seconds) and

@@ -83,6 +83,9 @@ impl TvClient {
                 .await?;
             match method(&value) {
                 "symbol_resolved" => {
+                    if !session_matches(&value, &cs) {
+                        continue;
+                    }
                     let metadata =
                         value
                             .get("p")
@@ -92,7 +95,9 @@ impl TvClient {
                             })?;
                     break Ok(SymbolInfo::from_value(symbol, metadata));
                 }
-                "symbol_error" => break Err(TvError::Symbol(symbol.to_string())),
+                "symbol_error" if session_matches(&value, &cs) => {
+                    break Err(TvError::Symbol(symbol.to_string()));
+                }
                 "critical_error" | "protocol_error" => {
                     break Err(protocol_error(&value));
                 }
@@ -135,48 +140,28 @@ impl TvClient {
             .await?;
 
         let deadline = Instant::now() + HISTORY_TIMEOUT;
-        let mut bars: BTreeMap<i64, Bar> = BTreeMap::new();
-        let mut completed = false;
-        let mut error = None;
-        while !completed {
+        let mut frames = HistoryFrames::new(&cs);
+        while !frames.completed {
             let value = self
                 .transport
                 .recv_json(remaining(deadline, "series history")?)
                 .await?;
-            match method(&value) {
-                "timescale_update" | "du" | "data_update" | "tickmark_update" => {
-                    collect_bars(&value, &mut bars);
-                }
-                "series_completed" => completed = true,
-                "series_error" => {
-                    error = Some(series_error(&value));
-                    break;
-                }
-                "symbol_error" => {
-                    error = Some(TvError::Symbol(symbol.to_string()));
-                    break;
-                }
-                "critical_error" | "protocol_error" => {
-                    error = Some(protocol_error(&value));
-                    break;
-                }
-                _ => {}
-            }
+            frames.push(&value, symbol);
         }
 
-        if let Some(total) = total.filter(|total| *total > bars.len()) {
-            if completed {
-                self.page_history(cs.clone(), &mut bars, total).await;
+        if frames.error.is_none() {
+            if let Some(total) = total.filter(|total| *total > frames.bars.len()) {
+                self.page_history(cs.clone(), &mut frames.bars, total).await;
             }
         }
         let _ = self
             .transport
             .send_method("chart_delete_session", json!([cs]))
             .await;
-        if let Some(error) = error {
+        if let Some(error) = frames.error {
             return Err(error);
         }
-        let mut bars = bars.into_values().collect::<Vec<_>>();
+        let mut bars = frames.bars.into_values().collect::<Vec<_>>();
         bars.sort_by_key(|bar| bar.time);
         Ok(bars)
     }
@@ -204,10 +189,13 @@ impl TvClient {
                     break;
                 };
                 match method(&value) {
-                    "timescale_update" | "du" | "data_update" | "tickmark_update" => {
+                    "timescale_update" | "du" | "data_update" | "tickmark_update"
+                        if session_matches(&value, &cs) =>
+                    {
                         collect_bars(&value, bars);
                     }
-                    "series_error" | "critical_error" | "protocol_error" => return,
+                    "series_error" if session_matches(&value, &cs) => return,
+                    "critical_error" | "protocol_error" => return,
                     _ => {}
                 }
             }
@@ -359,6 +347,68 @@ pub async fn search(text: &str, limit: usize) -> Result<Vec<SearchHit>> {
     Ok(hits)
 }
 
+/// Frames collected while waiting for one chart session's history.
+///
+/// The transport is shared by every history request. A session that was just
+/// deleted can still have frames in flight, so anything that does not name the
+/// session we are waiting for must be ignored. Otherwise the previous symbol's
+/// latest bar can be folded into the next symbol's history.
+struct HistoryFrames {
+    session: String,
+    bars: BTreeMap<i64, Bar>,
+    completed: bool,
+    error: Option<TvError>,
+}
+
+impl HistoryFrames {
+    fn new(session: &str) -> Self {
+        Self {
+            session: session.to_string(),
+            bars: BTreeMap::new(),
+            completed: false,
+            error: None,
+        }
+    }
+
+    fn push(&mut self, value: &Value, symbol: &str) {
+        match method(value) {
+            "timescale_update" | "du" | "data_update" | "tickmark_update"
+                if session_matches(value, &self.session) =>
+            {
+                collect_bars(value, &mut self.bars);
+            }
+            "series_completed" if session_matches(value, &self.session) => {
+                self.completed = true;
+            }
+            "series_error" if session_matches(value, &self.session) => {
+                self.error = Some(series_error(value));
+                self.completed = true;
+            }
+            "symbol_error" if session_matches(value, &self.session) => {
+                self.error = Some(TvError::Symbol(symbol.to_string()));
+                self.completed = true;
+            }
+            "critical_error" | "protocol_error" => {
+                self.error = Some(protocol_error(value));
+                self.completed = true;
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Whether a chart frame belongs to the given TradingView chart session.
+///
+/// Frames that omit the session id are left to the caller. Frames that name a
+/// different session are stale and must be ignored.
+pub(crate) fn session_matches(value: &Value, session: &str) -> bool {
+    value
+        .get("p")
+        .and_then(|params| params.get(0))
+        .and_then(Value::as_str)
+        .is_none_or(|value| value == session)
+}
+
 pub(crate) fn method(value: &Value) -> &str {
     value.get("m").and_then(Value::as_str).unwrap_or("")
 }
@@ -505,5 +555,78 @@ mod tests {
         assert!(matches!(series_error(&value), TvError::Entitlement(_)));
         let value = json!({"m": "series_error", "p": ["cs", "bad"]});
         assert!(matches!(series_error(&value), TvError::Protocol(_)));
+    }
+
+    #[test]
+    fn session_matching_rejects_only_other_sessions() {
+        assert!(session_matches(&json!({"p": ["cs_1", {}]}), "cs_1"));
+        assert!(!session_matches(&json!({"p": ["cs_2", {}]}), "cs_1"));
+        // Frames without a session id keep their previous behaviour.
+        assert!(session_matches(&json!({"p": [{}]}), "cs_1"));
+        assert!(session_matches(&json!({}), "cs_1"));
+    }
+
+    #[test]
+    fn history_ignores_frames_from_a_previous_session() {
+        let mut frames = HistoryFrames::new("cs_new");
+        // The previous symbol's forming bar is still in flight when the next
+        // history request starts. Its high index would otherwise become the
+        // new symbol's latest candle.
+        frames.push(
+            &json!({"m": "du", "p": ["cs_old", {"sds_1": {"s": [
+                {"i": 299, "v": [1770163200, 500.0, 501.0, 499.0, 500.5, 10]}
+            ]}}]}),
+            "AAPL",
+        );
+        assert!(!frames.completed);
+        assert!(frames.bars.is_empty());
+
+        // An old session finishing must not complete the new request.
+        frames.push(
+            &json!({"m": "series_completed", "p": ["cs_old", "sds_1", "streaming", "s1", {}]}),
+            "AAPL",
+        );
+        assert!(!frames.completed);
+
+        frames.push(
+            &json!({"m": "timescale_update", "p": ["cs_new", {"sds_1": {"s": [
+                {"i": 0, "v": [1770163200, 100.0, 101.0, 99.0, 100.5, 20]},
+                {"i": 1, "v": [1770163500, 100.5, 102.0, 100.0, 101.5, 30]}
+            ]}}]}),
+            "MSFT",
+        );
+        frames.push(
+            &json!({"m": "series_completed", "p": ["cs_new", "sds_1", "streaming", "s1", {}]}),
+            "MSFT",
+        );
+        assert!(frames.completed);
+        assert!(frames.error.is_none());
+        assert_eq!(frames.bars.len(), 2);
+        assert_eq!(frames.bars[&1].close, Decimal::from_str("101.5").unwrap());
+    }
+
+    #[test]
+    fn history_ignores_errors_from_a_previous_session() {
+        let mut frames = HistoryFrames::new("cs_new");
+        frames.push(
+            &json!({"m": "symbol_error", "p": ["cs_old", "AAPL"]}),
+            "MSFT",
+        );
+        assert!(!frames.completed);
+        assert!(frames.error.is_none());
+
+        frames.push(
+            &json!({"m": "series_error", "p": ["cs_old", "sds_1", "s1", "unknown"]}),
+            "MSFT",
+        );
+        assert!(!frames.completed);
+        assert!(frames.error.is_none());
+
+        frames.push(
+            &json!({"m": "series_completed", "p": ["cs_new", "sds_1", "streaming", "s1", {}]}),
+            "MSFT",
+        );
+        assert!(frames.completed);
+        assert!(frames.error.is_none());
     }
 }
