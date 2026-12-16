@@ -16,6 +16,7 @@ pub(crate) struct Topbar {
     pub(crate) alerts_button: Button,
     pub(crate) news_button: Button,
     pub(crate) screener_button: Button,
+    pub(crate) heatmap_button: Button,
     pub(crate) sign_in: Button,
     pub(crate) settings_button: Button,
     pub(crate) devtools_button: Button,
@@ -104,6 +105,10 @@ pub(crate) fn build_topbar(
     screener_button.add_css_class("toolbar-button");
     screener_button.set_tooltip_text(Some("Stock screener"));
 
+    let heatmap_button = Button::from_icon_name("view-app-grid-symbolic");
+    heatmap_button.add_css_class("toolbar-button");
+    heatmap_button.set_tooltip_text(Some("Market heatmap"));
+
     let sign_in = Button::from_icon_name("avatar-default-symbolic");
     sign_in.add_css_class("toolbar-button");
     sign_in.set_tooltip_text(Some("Sign in or switch account"));
@@ -166,6 +171,7 @@ pub(crate) fn build_topbar(
     topbar.append(&alerts_button);
     topbar.append(&news_button);
     topbar.append(&screener_button);
+    topbar.append(&heatmap_button);
     topbar.append(&about_button);
     if let Some(account) = account {
         topbar.append(&account);
@@ -229,6 +235,7 @@ pub(crate) fn build_topbar(
         alerts_button,
         news_button,
         screener_button,
+        heatmap_button,
         sign_in,
         settings_button,
         devtools_button,

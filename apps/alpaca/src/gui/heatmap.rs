@@ -1,0 +1,677 @@
+//! Market heatmap window: index, custom, and portfolio sources.
+
+mod dev;
+mod editor;
+mod store;
+mod ui;
+mod view;
+
+use super::search_tv::chart_symbol;
+use super::watchlist::{activate_symbol, WatchCtx};
+use super::*;
+use alpa_client::{NetworkSource, NetworkTap};
+use alpa_domain::{Asset, HeatmapData, HeatmapMetric, HeatmapTile, Position};
+use alpa_tradingview::heatmap::{self as tv, HEATMAP_URL};
+use chrono::{DateTime, Utc};
+use rust_decimal::prelude::ToPrimitive;
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
+use store::HeatmapStore;
+use tracing::warn;
+
+/// How often an index or custom map refreshes while the window is open.
+const SCAN_REFRESH: Duration = Duration::from_secs(60);
+
+/// Colour saturation choices offered by the scale dropdown.
+pub(crate) const SCALES: [f64; 5] = [1.0, 2.0, 3.0, 5.0, 10.0];
+
+thread_local! {
+    static OPEN: RefCell<Option<Rc<HeatmapWindow>>> = const { RefCell::new(None) };
+}
+
+/// Which map is showing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum HeatmapSource {
+    Portfolio,
+    Index(&'static str),
+    Custom(String),
+}
+
+impl HeatmapSource {
+    pub(crate) fn id(&self) -> String {
+        match self {
+            Self::Portfolio => "portfolio".to_string(),
+            Self::Index(id) => format!("index:{id}"),
+            Self::Custom(name) => format!("custom:{name}"),
+        }
+    }
+
+    pub(crate) fn parse(value: &str, store: &HeatmapStore) -> Option<Self> {
+        if value == "portfolio" {
+            return Some(Self::Portfolio);
+        }
+        let (kind, rest) = value.split_once(':')?;
+        match kind {
+            "index" => tv::index_by_id(rest).map(|index| Self::Index(index.id)),
+            "custom" => store.saved(rest).map(|_| Self::Custom(rest.to_string())),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn label(&self, store: &HeatmapStore) -> String {
+        match self {
+            Self::Portfolio => "Portfolio".to_string(),
+            Self::Index(id) => tv::index_by_id(id)
+                .map(|index| index.label.to_string())
+                .unwrap_or_else(|| id.to_string()),
+            Self::Custom(name) => store
+                .saved(name)
+                .map(|saved| saved.name.clone())
+                .unwrap_or_else(|| name.clone()),
+        }
+    }
+
+    pub(crate) fn is_scan(&self) -> bool {
+        !matches!(self, Self::Portfolio)
+    }
+}
+
+/// Area weighting for scan sources.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum HeatmapSize {
+    #[default]
+    MarketCap,
+    Equal,
+}
+
+impl HeatmapSize {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::MarketCap => "market_cap",
+            Self::Equal => "equal",
+        }
+    }
+
+    pub(crate) fn parse(value: &str) -> Option<Self> {
+        match value {
+            "market_cap" | "cap" => Some(Self::MarketCap),
+            "equal" => Some(Self::Equal),
+            _ => None,
+        }
+    }
+}
+
+pub(crate) struct HeatmapState {
+    pub source: HeatmapSource,
+    pub metric: HeatmapMetric,
+    pub size_mode: HeatmapSize,
+    pub color_limit: f64,
+    pub group_sector: bool,
+    pub data: Option<HeatmapData>,
+    pub loading: bool,
+    pub error: Option<String>,
+    pub updated: Option<DateTime<Utc>>,
+    pub last_fetch: Option<Instant>,
+    pub generation: u64,
+    pub revision: u64,
+    pub hover: Option<usize>,
+}
+
+impl Default for HeatmapState {
+    fn default() -> Self {
+        Self {
+            source: HeatmapSource::Index("us-spx"),
+            metric: HeatmapMetric::Day,
+            size_mode: HeatmapSize::MarketCap,
+            color_limit: 3.0,
+            group_sector: true,
+            data: None,
+            loading: false,
+            error: None,
+            updated: None,
+            last_fetch: None,
+            generation: 0,
+            revision: 0,
+            hover: None,
+        }
+    }
+}
+
+/// A sidebar row and the text the filter searches.
+pub(crate) struct SidebarRow {
+    pub row: gtk4::ListBoxRow,
+    pub text: String,
+    pub header: bool,
+}
+
+pub(crate) struct HeatmapWindow {
+    pub window: gtk4::Window,
+    pub ctx: WatchCtx,
+    pub state: Rc<RefCell<HeatmapState>>,
+    pub store: Rc<RefCell<HeatmapStore>>,
+    pub drawing: gtk4::DrawingArea,
+    pub legend: gtk4::DrawingArea,
+    pub sidebar: gtk4::ListBox,
+    pub sidebar_filter: gtk4::Entry,
+    pub new_button: gtk4::Button,
+    pub sidebar_rows: RefCell<Vec<SidebarRow>>,
+    pub title: gtk4::Label,
+    pub subtitle: gtk4::Label,
+    pub status: gtk4::Label,
+    pub detail: gtk4::Label,
+    pub metric: gtk4::DropDown,
+    pub size: gtk4::DropDown,
+    pub scale: gtk4::DropDown,
+    pub sectors: gtk4::ToggleButton,
+    pub save: gtk4::Button,
+    pub refresh_button: gtk4::Button,
+    pub syncing: std::cell::Cell<bool>,
+    pub layout: RefCell<view::LayoutCache>,
+}
+
+pub(crate) fn open(parent: &ApplicationWindow, ctx: &WatchCtx) {
+    if let Some(window) = OPEN.with(|slot| slot.borrow().clone()) {
+        window.window.present();
+        return;
+    }
+    let options = ctx.options.clone();
+    let store = Rc::new(RefCell::new(HeatmapStore::load(&options)));
+    let mut initial = HeatmapState::default();
+    {
+        let saved = store.borrow();
+        initial.source = saved
+            .source
+            .as_deref()
+            .and_then(|id| HeatmapSource::parse(id, &saved))
+            .unwrap_or(HeatmapSource::Index("us-spx"));
+        initial.metric = saved
+            .metric
+            .as_deref()
+            .and_then(HeatmapMetric::parse)
+            .unwrap_or(HeatmapMetric::Day);
+        initial.size_mode = saved
+            .size
+            .as_deref()
+            .and_then(HeatmapSize::parse)
+            .unwrap_or(HeatmapSize::MarketCap);
+        initial.color_limit = saved.color_limit.map(nearest_scale).unwrap_or(3.0);
+        initial.group_sector = saved.group_sector.unwrap_or(true);
+    }
+    initial.metric = fit_metric(&initial.source, initial.metric);
+    let state = Rc::new(RefCell::new(initial));
+    let window = ui::build(parent, ctx, &state, &store);
+    OPEN.with(|slot| *slot.borrow_mut() = Some(window.clone()));
+    window.window.connect_close_request(|_| {
+        OPEN.with(|slot| *slot.borrow_mut() = None);
+        gtk4::glib::Propagation::Proceed
+    });
+    window.window.connect_destroy(|_| {
+        OPEN.with(|slot| *slot.borrow_mut() = None);
+    });
+    let weak = Rc::downgrade(&window);
+    gtk4::glib::timeout_add_seconds_local(1, move || {
+        let Some(window) = weak.upgrade() else {
+            return gtk4::glib::ControlFlow::Break;
+        };
+        if !window.window.is_visible() {
+            return gtk4::glib::ControlFlow::Break;
+        }
+        tick(&window);
+        gtk4::glib::ControlFlow::Continue
+    });
+    ui::sync(&window);
+    refresh(&window, true);
+}
+
+fn tick(window: &Rc<HeatmapWindow>) {
+    let (source, loading, last_fetch) = {
+        let state = window.state.borrow();
+        (state.source.clone(), state.loading, state.last_fetch)
+    };
+    if matches!(source, HeatmapSource::Portfolio) {
+        let data = portfolio_data(&window.ctx.state.borrow());
+        let changed = window
+            .state
+            .borrow()
+            .data
+            .as_ref()
+            .is_none_or(|current| current != &data);
+        if changed {
+            let mut state = window.state.borrow_mut();
+            state.data = Some(data);
+            state.revision = state.revision.wrapping_add(1);
+            state.updated = Some(Utc::now());
+            state.last_fetch = Some(Instant::now());
+            drop(state);
+            ui::sync_data(window);
+        }
+    } else if !loading && last_fetch.is_none_or(|at| at.elapsed() >= SCAN_REFRESH) {
+        refresh(window, false);
+    }
+    ui::sync_age(window);
+}
+
+/// Reload the selected source. A forced refresh supersedes an in-flight one.
+pub(crate) fn refresh(window: &Rc<HeatmapWindow>, force: bool) {
+    let (source, generation, custom_symbols) = {
+        let mut state = window.state.borrow_mut();
+        if state.loading && !force {
+            return;
+        }
+        state.generation = state.generation.wrapping_add(1);
+        state.loading = true;
+        state.error = None;
+        state.hover = None;
+        let source = state.source.clone();
+        let symbols = match &source {
+            HeatmapSource::Custom(name) => match window.store.borrow().symbols_for(name) {
+                Some(symbols) if !symbols.is_empty() => Some(symbols.clone()),
+                _ => None,
+            },
+            _ => None,
+        };
+        (source, state.generation, symbols)
+    };
+
+    if matches!(source, HeatmapSource::Custom(_)) && custom_symbols.is_none() {
+        let mut state = window.state.borrow_mut();
+        state.loading = false;
+        state.error = Some("This custom heatmap no longer exists".to_string());
+        drop(state);
+        ui::sync(window);
+        return;
+    }
+
+    if matches!(source, HeatmapSource::Portfolio) {
+        let data = portfolio_data(&window.ctx.state.borrow());
+        let mut state = window.state.borrow_mut();
+        state.data = Some(data);
+        state.loading = false;
+        state.updated = Some(Utc::now());
+        state.last_fetch = Some(Instant::now());
+        state.revision = state.revision.wrapping_add(1);
+        drop(state);
+        ui::sync(window);
+        return;
+    }
+
+    ui::sync(window);
+    let tap = NetworkTap::new(&window.ctx.state.borrow().network);
+    let (tx, rx) = async_channel::bounded(1);
+    let worker_source = source.clone();
+    std::thread::spawn(move || {
+        let started = Instant::now();
+        let outcome = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|error| error.to_string())
+            .and_then(|runtime| {
+                runtime.block_on(async {
+                    match &worker_source {
+                        HeatmapSource::Index(id) => {
+                            let index =
+                                tv::index_by_id(id).ok_or_else(|| format!("Unknown index {id}"))?;
+                            tap.http_request(
+                                NetworkSource::TradingViewHttp,
+                                "POST",
+                                HEATMAP_URL,
+                                1,
+                            );
+                            match tv::index_heatmap(index).await {
+                                Ok(response) => {
+                                    tap.http_response_meta(
+                                        NetworkSource::TradingViewHttp,
+                                        "POST",
+                                        &response.url,
+                                        response.status,
+                                        response
+                                            .elapsed_ms
+                                            .max(started.elapsed().as_millis() as u64),
+                                        response.bytes,
+                                        1,
+                                        Some(format!(
+                                            "{} tiles of {}",
+                                            response.data.tiles.len(),
+                                            response.data.total
+                                        )),
+                                        false,
+                                    );
+                                    Ok(response.data)
+                                }
+                                Err(error) => {
+                                    tap.http_error(
+                                        NetworkSource::TradingViewHttp,
+                                        "POST",
+                                        HEATMAP_URL,
+                                        1,
+                                        started.elapsed().as_millis() as u64,
+                                        &error.to_string(),
+                                    );
+                                    Err(error.to_string())
+                                }
+                            }
+                        }
+                        HeatmapSource::Custom(_) => {
+                            let symbols = custom_symbols.unwrap_or_default();
+                            tap.http_request(
+                                NetworkSource::TradingViewHttp,
+                                "POST",
+                                HEATMAP_URL,
+                                1,
+                            );
+                            match tv::symbols_heatmap(&symbols).await {
+                                Ok(response) => {
+                                    tap.http_response_meta(
+                                        NetworkSource::TradingViewHttp,
+                                        "POST",
+                                        &response.url,
+                                        response.status,
+                                        response
+                                            .elapsed_ms
+                                            .max(started.elapsed().as_millis() as u64),
+                                        response.bytes,
+                                        1,
+                                        Some(format!(
+                                            "{} tiles, {} missing",
+                                            response.data.tiles.len(),
+                                            response.data.missing.len()
+                                        )),
+                                        false,
+                                    );
+                                    Ok(response.data)
+                                }
+                                Err(error) => {
+                                    tap.http_error(
+                                        NetworkSource::TradingViewHttp,
+                                        "POST",
+                                        HEATMAP_URL,
+                                        1,
+                                        started.elapsed().as_millis() as u64,
+                                        &error.to_string(),
+                                    );
+                                    Err(error.to_string())
+                                }
+                            }
+                        }
+                        HeatmapSource::Portfolio => unreachable!(),
+                    }
+                })
+            });
+        let _ = tx.send_blocking(outcome);
+    });
+
+    let window = window.clone();
+    gtk4::glib::spawn_future_local(async move {
+        let Ok(outcome) = rx.recv().await else {
+            return;
+        };
+        let mut state = window.state.borrow_mut();
+        if state.generation != generation || state.source != source {
+            return;
+        }
+        state.loading = false;
+        state.last_fetch = Some(Instant::now());
+        match outcome {
+            Ok(data) => {
+                state.data = Some(data);
+                state.error = None;
+                state.updated = Some(Utc::now());
+                state.revision = state.revision.wrapping_add(1);
+            }
+            Err(error) => state.error = Some(error),
+        }
+        drop(state);
+        ui::sync(&window);
+    });
+}
+
+/// Switch the selected source, clearing the old map first.
+pub(crate) fn select_source(window: &Rc<HeatmapWindow>, source: HeatmapSource) {
+    {
+        let mut state = window.state.borrow_mut();
+        if state.source == source {
+            return;
+        }
+        state.source = source;
+        state.metric = fit_metric(&state.source, state.metric);
+        state.data = None;
+        state.error = None;
+        state.updated = None;
+        state.last_fetch = None;
+        state.hover = None;
+        state.loading = false;
+    }
+    persist_prefs(window);
+    ui::sync(window);
+    refresh(window, true);
+}
+
+pub(crate) fn set_metric(window: &Rc<HeatmapWindow>, metric: HeatmapMetric) {
+    {
+        let mut state = window.state.borrow_mut();
+        if state.metric == metric {
+            return;
+        }
+        state.metric = metric;
+    }
+    persist_prefs(window);
+    ui::sync_status(window);
+    view::redraw(window);
+    ui::update_detail(window);
+}
+
+pub(crate) fn set_size(window: &Rc<HeatmapWindow>, size: HeatmapSize) {
+    {
+        let mut state = window.state.borrow_mut();
+        if state.size_mode == size {
+            return;
+        }
+        state.size_mode = size;
+    }
+    persist_prefs(window);
+    view::redraw(window);
+}
+
+pub(crate) fn set_scale(window: &Rc<HeatmapWindow>, limit: f64) {
+    let limit = limit.clamp(0.5, 25.0);
+    {
+        let mut state = window.state.borrow_mut();
+        if (state.color_limit - limit).abs() < f64::EPSILON {
+            return;
+        }
+        state.color_limit = limit;
+    }
+    persist_prefs(window);
+    view::redraw(window);
+}
+
+pub(crate) fn set_sector_groups(window: &Rc<HeatmapWindow>, enabled: bool) {
+    {
+        let mut state = window.state.borrow_mut();
+        if state.group_sector == enabled {
+            return;
+        }
+        state.group_sector = enabled;
+    }
+    persist_prefs(window);
+    view::redraw(window);
+}
+
+pub(crate) fn persist_prefs(window: &HeatmapWindow) {
+    let (source, metric, size, limit, group) = {
+        let state = window.state.borrow();
+        (
+            state.source.id(),
+            state.metric.as_str().to_string(),
+            state.size_mode.as_str().to_string(),
+            state.color_limit,
+            state.group_sector,
+        )
+    };
+    {
+        let mut store = window.store.borrow_mut();
+        store.source = Some(source);
+        store.metric = Some(metric);
+        store.size = Some(size);
+        store.color_limit = Some(limit);
+        store.group_sector = Some(group);
+    }
+    if let Err(error) = window.store.borrow().save(&window.ctx.options) {
+        warn!(%error, "could not save heatmap preferences");
+    }
+}
+
+fn nearest_scale(value: f64) -> f64 {
+    SCALES
+        .iter()
+        .copied()
+        .min_by(|left, right| {
+            (left - value)
+                .abs()
+                .partial_cmp(&(right - value).abs())
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
+        .unwrap_or(3.0)
+}
+
+fn fit_metric(source: &HeatmapSource, metric: HeatmapMetric) -> HeatmapMetric {
+    if source.is_scan() {
+        if metric.is_scan() {
+            metric
+        } else {
+            HeatmapMetric::Day
+        }
+    } else if matches!(metric, HeatmapMetric::OpenPnl) {
+        metric
+    } else {
+        HeatmapMetric::Day
+    }
+}
+
+fn portfolio_data(state: &AppState) -> HeatmapData {
+    portfolio_tiles(&state.positions, &state.quotes, &state.assets)
+}
+
+fn portfolio_tiles(
+    positions: &[Position],
+    quotes: &HashMap<String, QuoteState>,
+    assets: &[Asset],
+) -> HeatmapData {
+    let mut tiles = Vec::new();
+    for position in positions {
+        let symbol = position.symbol.as_str().to_string();
+        let quote = quotes.get(&symbol);
+        let price = quote
+            .map(|quote| quote.price)
+            .or(position.current_price)
+            .and_then(|price| price.to_f64());
+        let size = position
+            .market_value
+            .and_then(|value| value.to_f64())
+            .map(f64::abs)
+            .filter(|value| value.is_finite() && *value > 0.0)
+            .or_else(|| {
+                let qty = position.qty.to_f64()?.abs();
+                let price = quote
+                    .map(|quote| quote.price)
+                    .or(position.current_price)
+                    .and_then(|price| price.to_f64())?;
+                let size = qty * price;
+                (size.is_finite() && size > 0.0).then_some(size)
+            });
+        let Some(size) = size else {
+            continue;
+        };
+        let change = quote
+            .and_then(|quote| {
+                let price = quote.price.to_f64()?;
+                let close = quote.last_close?.to_f64()?;
+                (close > 0.0).then(|| (price / close - 1.0) * 100.0)
+            })
+            .or_else(|| {
+                let price = position.current_price?.to_f64()?;
+                let close = position.lastday_price?.to_f64()?;
+                (close > 0.0).then(|| (price / close - 1.0) * 100.0)
+            })
+            .or_else(|| {
+                position
+                    .change_today
+                    .and_then(|value| value.to_f64())
+                    .map(|value| value * 100.0)
+            });
+        let pnl_pct = position
+            .unrealized_plpc
+            .and_then(|value| value.to_f64())
+            .map(|value| value * 100.0);
+        let asset = assets.iter().find(|asset| {
+            asset.symbol.eq_ignore_ascii_case(&symbol)
+                || asset.symbol.eq_ignore_ascii_case(position.symbol.as_str())
+        });
+        let ticker = symbol.rsplit(':').next().unwrap_or(&symbol).to_string();
+        tiles.push(HeatmapTile {
+            symbol,
+            ticker,
+            name: asset.map(|asset| asset.name.clone()).unwrap_or_default(),
+            exchange: asset
+                .map(|asset| asset.exchange.clone())
+                .unwrap_or_default(),
+            price,
+            change,
+            change_week: None,
+            change_month: None,
+            change_ytd: None,
+            market_cap: None,
+            sector: String::new(),
+            size,
+            pnl_pct,
+        });
+    }
+    let total = tiles.len();
+    HeatmapData {
+        tiles,
+        total,
+        missing: Vec::new(),
+    }
+}
+
+/// Resolve a tile to the symbol form the chart should load. Exchange-qualified
+/// symbols are TradingView-only; the chart guards the source.
+pub(crate) fn tile_chart_symbol(tile: &HeatmapTile) -> String {
+    chart_symbol(&tile.exchange, &tile.ticker, &tile.symbol)
+}
+
+pub(crate) use dev::{dev_activate, dev_close, dev_open_editor, dev_select};
+
+/// Load a clicked tile on the main chart and keep the heatmap open.
+pub(crate) fn activate_tile(window: &HeatmapWindow, index: usize) {
+    let (symbol, market_data) = {
+        let state = window.state.borrow();
+        let Some(tile) = state.data.as_ref().and_then(|data| data.tiles.get(index)) else {
+            return;
+        };
+        (
+            tile_chart_symbol(tile),
+            window.ctx.state.borrow().market_data,
+        )
+    };
+    if symbol.contains(':') && market_data != ui_state::MarketDataSource::TradingView {
+        window.status.set_text(&format!(
+            "{symbol} needs the TradingView market-data source"
+        ));
+        return;
+    }
+    let ctx = &window.ctx;
+    activate_symbol(
+        &symbol,
+        &ctx.state,
+        &ctx.symbol_label,
+        &ctx.chart,
+        &ctx.ensure_chart,
+        &ctx.watches,
+        &ctx.rows,
+        &ctx.options,
+    );
+}
+
+#[cfg(test)]
+mod tests;

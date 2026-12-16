@@ -11,10 +11,8 @@ use alpa_domain::{
     ScreenQuery, ScreenResult, ScreenRow, ScreenValue,
 };
 use serde_json::{json, Value};
-use std::time::{Duration, Instant};
 
 pub const SCANNER_URL: &str = "https://scanner.tradingview.com/america/scan";
-const SCAN_TIMEOUT: Duration = Duration::from_secs(20);
 const MAX_SCAN_BYTES: usize = 2 * 1024 * 1024;
 const EXCHANGES: [&str; 3] = ["NASDAQ", "NYSE", "AMEX"];
 
@@ -76,55 +74,15 @@ pub async fn scan_url(url: &str, query: &ScreenQuery) -> Result<ScanResponse> {
     query
         .validate_for(ScreenProvider::TradingView)
         .map_err(TvError::Protocol)?;
-    let client = reqwest::Client::builder()
-        .user_agent(crate::auth::USER_AGENT)
-        .timeout(SCAN_TIMEOUT)
-        .build()?;
     let body = scanner_request(&query);
-    let started = Instant::now();
-    let request = client
-        .post(url)
-        .header(reqwest::header::ORIGIN, "https://www.tradingview.com")
-        .header(
-            reqwest::header::REFERER,
-            "https://www.tradingview.com/screener/",
-        )
-        .header(reqwest::header::ACCEPT, "application/json")
-        .json(&body)
-        .build()?;
-    let response = client.execute(request).await?;
-    let status = response.status();
-    let declared = response.content_length().unwrap_or(0) as usize;
-    if declared > MAX_SCAN_BYTES {
-        return Err(TvError::Protocol(
-            "scanner response is too large".to_string(),
-        ));
-    }
-    let bytes = response.bytes().await?;
-    let elapsed_ms = started.elapsed().as_millis() as u64;
-    if bytes.len() > MAX_SCAN_BYTES {
-        return Err(TvError::Protocol(
-            "scanner response is too large".to_string(),
-        ));
-    }
-    if !status.is_success() {
-        return Err(TvError::Protocol(format!(
-            "scanner HTTP {}: {}",
-            status.as_u16(),
-            String::from_utf8_lossy(&bytes)
-                .chars()
-                .take(160)
-                .collect::<String>()
-        )));
-    }
-    let value: Value = serde_json::from_slice(&bytes)?;
-    let result = parse_result(&value)?;
+    let posted = crate::scanner::post(url, &body, MAX_SCAN_BYTES).await?;
+    let result = parse_result(&posted.value)?;
     Ok(ScanResponse {
         result,
         url: url.to_string(),
-        status: status.as_u16(),
-        bytes: bytes.len(),
-        elapsed_ms,
+        status: posted.status,
+        bytes: posted.bytes,
+        elapsed_ms: posted.elapsed_ms,
     })
 }
 
@@ -256,47 +214,12 @@ pub async fn fundamentals_for_url(url: &str, symbols: &[String]) -> Result<Funda
     if wanted.is_empty() {
         return Ok(map);
     }
-    let client = reqwest::Client::builder()
-        .user_agent(crate::auth::USER_AGENT)
-        .timeout(SCAN_TIMEOUT)
-        .build()?;
+    let client = crate::scanner::client()?;
     for chunk in wanted.chunks(FUNDAMENTALS_CHUNK) {
-        let request = client
-            .post(url)
-            .header(reqwest::header::ORIGIN, "https://www.tradingview.com")
-            .header(
-                reqwest::header::REFERER,
-                "https://www.tradingview.com/screener/",
-            )
-            .header(reqwest::header::ACCEPT, "application/json")
-            .json(&fundamentals_request(chunk))
-            .build()?;
-        let response = client.execute(request).await?;
-        let status = response.status();
-        let declared = response.content_length().unwrap_or(0) as usize;
-        if declared > MAX_SCAN_BYTES {
-            return Err(TvError::Protocol(
-                "scanner response is too large".to_string(),
-            ));
-        }
-        let bytes = response.bytes().await?;
-        if bytes.len() > MAX_SCAN_BYTES {
-            return Err(TvError::Protocol(
-                "scanner response is too large".to_string(),
-            ));
-        }
-        if !status.is_success() {
-            return Err(TvError::Protocol(format!(
-                "scanner HTTP {}: {}",
-                status.as_u16(),
-                String::from_utf8_lossy(&bytes)
-                    .chars()
-                    .take(160)
-                    .collect::<String>()
-            )));
-        }
-        let value: Value = serde_json::from_slice(&bytes)?;
-        map.extend(parse_fundamentals(&value));
+        let posted =
+            crate::scanner::post_with(&client, url, &fundamentals_request(chunk), MAX_SCAN_BYTES)
+                .await?;
+        map.extend(parse_fundamentals(&posted.value));
     }
     Ok(map)
 }

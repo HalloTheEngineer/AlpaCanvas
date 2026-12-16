@@ -277,7 +277,7 @@ pub(super) async fn refresh_quotes(
     }
     let requested = symbols
         .iter()
-        .filter(|symbol| !invalid.contains_key(*symbol))
+        .filter(|symbol| !symbol.contains(':') && !invalid.contains_key(*symbol))
         .cloned()
         .collect::<Vec<_>>();
     if requested.is_empty() {

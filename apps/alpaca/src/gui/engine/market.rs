@@ -35,6 +35,16 @@ pub(super) async fn refresh_bars(
     invalid: &mut HashMap<String, Instant>,
 ) -> Step {
     if market.source == MarketDataSource::Alpaca {
+        if target.symbol.contains(':') {
+            *symbol_ok = false;
+            let _ = updates
+                .send(crate::gui::engine::Update::SymbolNotFound {
+                    symbol: target.symbol.to_string(),
+                    message: format!("{} needs the TradingView market-data source", target.symbol),
+                })
+                .await;
+            return Step::Continue;
+        }
         return refresh(
             client, updates, target, cache, full, disk_cache, symbol_ok, invalid,
         )

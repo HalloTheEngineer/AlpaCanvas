@@ -483,3 +483,30 @@ fn completion_rows_include_company_names() {
     );
     assert_eq!(completion_display("SPY", ""), "SPY");
 }
+
+#[test]
+fn clean_symbol_accepts_exchange_qualified_listings() {
+    use super::search_tv::chart_symbol;
+    use super::state::clean_symbol;
+
+    assert_eq!(clean_symbol("aapl").as_deref(), Some("AAPL"));
+    assert_eq!(clean_symbol("xetr:sap").as_deref(), Some("XETR:SAP"));
+    assert_eq!(clean_symbol("NYSE:BRK.B").as_deref(), Some("NYSE:BRK.B"));
+    assert_eq!(clean_symbol("TSE:7203").as_deref(), Some("TSE:7203"));
+    assert_eq!(clean_symbol("BTC/USD").as_deref(), Some("BTC/USD"));
+    assert_eq!(clean_symbol("BTC-USD").as_deref(), Some("BTC/USD"));
+    assert!(clean_symbol("A:B:C").is_none());
+    assert!(clean_symbol(":AAPL").is_none());
+    assert!(clean_symbol("NASDAQ:").is_none());
+    assert!(clean_symbol("TOOLONGEXCHANGE:AAPL").is_none());
+    assert!(clean_symbol("NASDAQ:AAPL!").is_none());
+
+    assert_eq!(chart_symbol("NASDAQ", "AAPL", "NASDAQ:AAPL"), "AAPL");
+    assert_eq!(chart_symbol("NYSE", "BRK.B", "NYSE:BRK.B"), "BRK.B");
+    assert_eq!(chart_symbol("XETR", "SAP", "XETR:SAP"), "XETR:SAP");
+    assert_eq!(chart_symbol("TSE", "7203", "TSE:7203"), "TSE:7203");
+    assert_eq!(
+        chart_symbol("CRYPTO", "BTCUSD", "CRYPTO:BTCUSD"),
+        "CRYPTO:BTCUSD"
+    );
+}

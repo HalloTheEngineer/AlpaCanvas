@@ -665,6 +665,14 @@ pub(crate) fn apply_symbol(
     let Some(symbol) = ui_state::clean_symbol(symbol) else {
         return;
     };
+    if symbol.contains(':') {
+        let allowed = state.borrow().market_data == ui_state::MarketDataSource::TradingView;
+        if !allowed {
+            state.borrow_mut().status =
+                format!("{symbol} needs the TradingView market-data source");
+            return;
+        }
+    }
     ensure_chart();
     let mut st = state.borrow_mut();
     if st.selected == symbol {

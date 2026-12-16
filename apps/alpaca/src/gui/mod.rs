@@ -1,6 +1,7 @@
 //! GTK4 desktop shell: watchlist, account strip, and candlestick chart.
 
 mod about;
+mod actions;
 mod alerts;
 mod alerts_ui;
 mod app;
@@ -20,6 +21,7 @@ pub mod engine;
 mod equity_widget;
 mod font_settings;
 mod fonts;
+mod heatmap;
 mod history;
 mod indicator_editor;
 mod indicator_inputs;
@@ -352,6 +354,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         alerts_button,
         news_button,
         screener_button,
+        heatmap_button,
         sign_in,
         settings_button,
         devtools_button,
@@ -451,28 +454,14 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     };
     watch_ctx.install_column_drags();
 
-    {
-        let ctx = watch_ctx.clone();
-        alerts_button.connect_clicked(move |_| {
-            alerts_ui::open(&ctx.window, &ctx.state, &ctx.options);
-        });
-    }
-    {
-        let st = state.clone();
-        let options = login_options.clone();
-        let parent = window.clone();
-        news_button.connect_clicked(move |_| {
-            news_ui::open(&parent, &st, &options);
-        });
-    }
-    screener_ui::wire(&screener_button, &watch_ctx);
-    {
-        let ctx = watch_ctx.clone();
-        add_ticker.connect_clicked(move |_| {
-            let id = ctx.selected.get();
-            ctx.add_current(id);
-        });
-    }
+    actions::wire(
+        &alerts_button,
+        &news_button,
+        &screener_button,
+        &heatmap_button,
+        &add_ticker,
+        &watch_ctx,
+    );
     for list in state.borrow().watchlists.clone() {
         watch_ctx.add_section(&list);
     }

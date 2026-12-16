@@ -150,9 +150,16 @@ fn display_symbol(hit: &alpa_tradingview::SearchHit) -> String {
             }
         }
     }
-    match hit.exchange.to_ascii_uppercase().as_str() {
-        "NASDAQ" | "NYSE" | "AMEX" | "ARCA" | "NYSE ARCA" | "BATS" | "CBOE" => tail,
-        _ => hit.symbol.clone(),
+    chart_symbol(&hit.exchange, &tail, &hit.symbol)
+}
+
+/// The symbol form AlpaCanvas should chart. US major listings drop the
+/// exchange prefix; every other listing stays exchange-qualified so
+/// TradingView resolves the intended venue.
+pub(crate) fn chart_symbol(exchange: &str, ticker: &str, symbol: &str) -> String {
+    match exchange.to_ascii_uppercase().as_str() {
+        "NASDAQ" | "NYSE" | "AMEX" | "ARCA" | "NYSE ARCA" | "BATS" | "CBOE" => ticker.to_string(),
+        _ => symbol.to_string(),
     }
 }
 

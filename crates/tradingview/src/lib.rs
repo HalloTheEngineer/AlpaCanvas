@@ -11,8 +11,10 @@
 pub mod auth;
 pub mod error;
 pub mod frame;
+pub mod heatmap;
 mod market;
 mod news;
+mod scanner;
 mod screen;
 mod stream;
 mod transport;

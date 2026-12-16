@@ -699,11 +699,30 @@ fn normalize_crypto_dash(symbol: String) -> String {
     format!("{base}/{quote}")
 }
 
+/// Normalize a symbol. Exchange-qualified forms such as `XETR:SAP` are
+/// accepted for TradingView listings; US tickers stay bare.
 pub(crate) fn clean_symbol(value: &str) -> Option<String> {
     let symbol = normalize_crypto_dash(value.trim().to_ascii_uppercase());
-    if symbol.is_empty()
-        || symbol.len() > 16
-        || !symbol.chars().all(|character| {
+    if symbol.is_empty() || symbol.len() > 24 {
+        return None;
+    }
+    let (prefix, tail) = match symbol.split_once(':') {
+        Some((prefix, tail)) => (Some(prefix), tail),
+        None => (None, symbol.as_str()),
+    };
+    if let Some(prefix) = prefix {
+        if prefix.is_empty()
+            || prefix.len() > 10
+            || !prefix
+                .chars()
+                .all(|character| character.is_ascii_alphanumeric())
+        {
+            return None;
+        }
+    }
+    if tail.is_empty()
+        || tail.contains(':')
+        || !tail.chars().all(|character| {
             character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '/')
         })
     {

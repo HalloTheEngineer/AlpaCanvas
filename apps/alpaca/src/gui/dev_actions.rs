@@ -17,6 +17,7 @@ thread_local! {
     static SETTINGS_REFRESH: RefCell<Option<Rc<dyn Fn()>>> = const { RefCell::new(None) };
     static SEARCH: RefCell<Option<gtk4::Entry>> = const { RefCell::new(None) };
     static SCREENER: RefCell<Option<SearchActivation>> = const { RefCell::new(None) };
+    static HEATMAP: RefCell<Option<Rc<dyn Fn()>>> = const { RefCell::new(None) };
 }
 
 struct Handles {
@@ -34,6 +35,10 @@ pub(crate) struct EditorHandle {
 
 pub(crate) fn register_screener(activation: SearchActivation) {
     SCREENER.with(|slot| *slot.borrow_mut() = Some(activation));
+}
+
+pub(crate) fn register_heatmap(open: Rc<dyn Fn()>) {
+    HEATMAP.with(|slot| *slot.borrow_mut() = Some(open));
 }
 
 pub(crate) fn enabled() -> bool {
@@ -121,6 +126,17 @@ pub(crate) fn install(
             });
         });
     });
+    simple_action(app, "dev-open-heatmap", || {
+        HEATMAP.with(|slot| {
+            if let Some(open) = slot.borrow().as_ref() {
+                open();
+            }
+        });
+    });
+    string_action(app, "dev-heatmap-source", heatmap::dev_select);
+    string_action(app, "dev-heatmap-tile", heatmap::dev_activate);
+    simple_action(app, "dev-heatmap-editor", heatmap::dev_open_editor);
+    simple_action(app, "dev-close-heatmap", heatmap::dev_close);
     simple_action(app, "dev-open-news-settings", || {
         with_handles(|handles| {
             news_settings::open(&handles.window, &handles.state, &handles.options)

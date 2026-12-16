@@ -176,6 +176,10 @@ the supported Alpaca feed and the unofficial TradingView guest source.
   It needs no sign-in and is labelled as unofficial. A local Alpaca-backed
   provider can screen a bounded universe without TradingView; see
   [`screener.md`](screener.md).
+- The top-bar **Market heatmap** button loads curated index maps and custom
+  symbol lists from the same public scanner. Non-US tiles stay
+  exchange-qualified, so charting them needs this source; see
+  [`heatmap.md`](heatmap.md).
 - Settings shows the signed-in TradingView account and plan, or `Guest`, with
   **Sign in**, **Reload**, and **Sign out** buttons. Sign in launches the
   browser login in a subprocess and applies the new session when it returns.

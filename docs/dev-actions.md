@@ -50,6 +50,11 @@ method: org.gtk.Actions.Activate
 | `dev-open-overview` | symbol | Open the stock overview window for that symbol |
 | `dev-overview-tab` | tab name | Switch the open overview to `overview`, `fundamentals`, `technicals`, `company`, `news`, or `earnings` |
 | `dev-close-overview` | none | Close every overview window |
+| `dev-open-heatmap` | none | Open the market heatmap window |
+| `dev-close-heatmap` | none | Close the heatmap window |
+| `dev-heatmap-source` | `portfolio`, `index:<id>`, or `custom:<name>` | Select a heatmap source |
+| `dev-heatmap-tile` | ticker or qualified symbol | Activate a heatmap tile as if clicked |
+| `dev-heatmap-editor` | none | Open the custom heatmap editor prefilled from the current map |
 | `dev-open-devtools` | none | Open the developer network panel |
 | `dev-export-network` | file path | Export captured network events as JSONL |
 

@@ -19,7 +19,7 @@ pub(super) fn borderless() -> bool {
 /// A wide table such as the screener needs more room than a small laptop
 /// offers. Clamping the requested size keeps the window on-screen; the dialog
 /// stays resizable and its content scrolls.
-fn clamp_to_monitor(parent: &ApplicationWindow, width: i32, height: i32) -> (i32, i32) {
+fn clamp_to_monitor(parent: &Window, width: i32, height: i32) -> (i32, i32) {
     if width <= 0 && height <= 0 {
         return (width, height);
     }
@@ -91,6 +91,28 @@ impl DialogWindow {
 #[allow(clippy::too_many_arguments)]
 pub(super) fn dialog(
     parent: &ApplicationWindow,
+    title: &str,
+    width: i32,
+    height: i32,
+    resizable: bool,
+    modal: bool,
+    destroy_with_parent: bool,
+) -> DialogWindow {
+    dialog_window(
+        parent.upcast_ref(),
+        title,
+        width,
+        height,
+        resizable,
+        modal,
+        destroy_with_parent,
+    )
+}
+
+/// Dialog for a non-application parent, such as another dialog.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn dialog_window(
+    parent: &Window,
     title: &str,
     width: i32,
     height: i32,
