@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.61.0 — 2026-12-16
+
+### Added
+
+- **Tab workspace.** The fixed chart shell and the separate Heatmap, Screener,
+  News, and Overview windows are replaced by tabs in the main window. Chart
+  tabs keep their symbol, timeframe, zoom, and price range; Account holds the
+  canonical equity workspace; Heatmap, Screener, and News are singletons; each
+  symbol overview gets its own tab. A new-tab launcher offers the views and a
+  symbol search, plus recent and watchlist symbols. **Ctrl+T** opens it,
+  **Ctrl+W** closes a tab, **Ctrl+Tab** / **Ctrl+Shift+Tab** cycle,
+  **Ctrl+Shift+T** reopens a closed tab, and **Ctrl+E** switches between the
+  active chart and Account. Closing the last tab leaves the launcher open. See
+  [`docs/tabs.md`](docs/tabs.md).
+- **Restored workspaces.** Tab order, active tab, chart sessions, heatmap
+  source, and recent symbols persist in `workspace.toml`. A missing or
+  malformed file falls back to one Chart tab.
+
+### Changed
+
+- Selecting a symbol from the watchlist, search, a heatmap tile, or a screener
+  row now targets a Chart tab and switches to it while leaving the source tab
+  open. The top bar no longer carries separate Heatmap, Screener, and News
+  buttons; the new-tab launcher replaces them.
+
 ## 0.60.0 — 2026-12-16
 
 ### Added

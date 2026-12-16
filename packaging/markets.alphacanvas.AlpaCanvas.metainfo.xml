@@ -30,6 +30,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.61.0" date="2026-12-16">
+      <description>
+        <p>A tab workspace replaces the fixed chart shell and separate content windows with chart, account, heatmap, screener, news, and per-symbol overview tabs, a new-tab launcher, chart-session restore, and keyboard tab shortcuts.</p>
+      </description>
+    </release>
     <release version="0.60.0" date="2026-12-16">
       <description>
         <p>A non-modal market heatmap adds curated index maps, named custom symbol lists, and a live portfolio treemap with sector grouping, several colour metrics, adjustable scaling, and chart drill-down for exchange-qualified non-US listings.</p>
