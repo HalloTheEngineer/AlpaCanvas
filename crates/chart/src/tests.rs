@@ -59,6 +59,31 @@ fn padded_layout_maps_bars_to_their_slots_and_ignores_blank_space() {
 }
 
 #[test]
+fn padded_layout_resolves_blank_slots_by_offset() {
+    let layout = layout_with_pads(
+        &sample(),
+        800.0,
+        600.0,
+        Timeframe::Min1,
+        None,
+        false,
+        None,
+        2,
+        3,
+    );
+    let slot = layout.slot;
+    assert_eq!(layout.slot_at_x(layout.plot.x + 1.5 * slot), Some(1));
+    assert_eq!(layout.bar_index_at(layout.plot.x + 1.5 * slot), Some(-1));
+    assert_eq!(layout.bar_index_at(layout.plot.x + 2.5 * slot), Some(0));
+    assert_eq!(layout.bar_index_at(layout.plot.x + 5.5 * slot), Some(3));
+    assert_eq!(layout.bar_index_at(layout.plot.x + 7.5 * slot), Some(5));
+    assert!((layout.slot_center_x(0) - (layout.plot.x + 0.5 * slot)).abs() < 1e-9);
+    assert!((layout.slot_center_x(7) - layout.candles[2].center_x - 3.0 * slot).abs() < 1e-9);
+    assert_eq!(layout.slot_at_x(layout.plot.x - 1.0), None);
+    assert_eq!(layout.slot_at_x(layout.plot.right() + 1.0), None);
+}
+
+#[test]
 fn manual_price_range_overrides_auto_fit() {
     let layout = layout_with_range(
         &sample(),

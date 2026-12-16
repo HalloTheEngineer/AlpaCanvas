@@ -64,6 +64,9 @@ charts, and 300 for intraday. Older bars are fetched while you browse.
 - With Auto off, drag the right-hand price axis vertically to stretch or
   compress the Y scale around the dragged price.
 - Scroll and drag still control X zoom and pan.
+- Hovering the empty space before the first bar or past the newest one still
+  snaps a crosshair to that slot and labels its extrapolated time. The OHLC
+  readout appears once a bar exists in that slot.
 - `F` fits the loaded series and resets the manual Y range to automatic.
 - Changing symbol or timeframe resets the manual Y range.
 - The Auto preference is stored in `ui.toml`; the manual range itself is
@@ -92,6 +95,10 @@ when no trade arrives.
   current pre/post price is still visible when those bars are hidden. The
   session comes from the exchange calendar, so the line also appears when
   quotes come from TradingView, which does not report a last-close date.
+- A second muted **CLOSE** line marks the last chart-bar close. It stays fixed
+  while the live extended line moves and remains visible after the extended
+  session ends, when the extended line freezes at its final price. When both
+  prices are equal only one line is drawn.
 - With TradingView quotes the line, its tag, and the watchlist row use the
   extended last trade (`rtc`) rather than the regular-session close, and the
   after-hours bracket is measured from the regular close.
@@ -248,6 +255,8 @@ The file is owner-only (`0600`) and versioned. At most 500 drawings are kept
 per chart and 128 charts are loaded.
 
 Trendlines, rectangles, and Fibonacci drawings need both endpoints in the
-loaded chart window; horizontal lines render across the plot whenever their
-price is in the visible range. Drawings are currently available on the price
-chart, not the equity chart.
+visible chart, including the blank space before the oldest bar or after the
+newest one. Blank-slot endpoints use a time extrapolated from the nearest bar,
+so they stay anchored as new bars arrive. Horizontal lines render across the
+plot whenever their price is in the visible range. Drawings are currently
+available on the price chart, not the equity chart.

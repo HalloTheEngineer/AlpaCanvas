@@ -133,6 +133,9 @@ impl Painter {
         let mut font = pango::FontDescription::from_string(super::fonts::numeric_family());
         font.set_absolute_size(f64::from(size) * f64::from(pango::SCALE));
         layout.set_font_description(Some(&font));
+        let attrs = pango::AttrList::new();
+        attrs.insert(pango::AttrFontFeatures::new("tnum"));
+        layout.set_attributes(Some(&attrs));
         layout.set_text(text);
         layout
     }
@@ -481,23 +484,30 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                                 let min_price = drawing.start.price.min(drawing.end.price);
                                 let max_price = drawing.start.price.max(drawing.end.price);
                                 price_delta = price_delta.clamp(lo - min_price, hi - max_price);
+                                let clock = SeriesClock::for_state(&state);
+                                let bound = layout.bar_count as isize;
                                 for point in [&mut drawing.start, &mut drawing.end] {
-                                    if let Some(global) =
-                                        all.iter().position(|bar| bar.time == point.time)
-                                    {
-                                        let next = (global as isize + index_delta)
-                                            .clamp(0, all.len() as isize - 1);
-                                        point.time = all[next as usize].time;
-                                        point.price = (point.price + price_delta).clamp(lo, hi);
+                                    let Some(current) = slot_of_time(all, clock, point.time) else {
+                                        continue;
+                                    };
+                                    let next = (current + index_delta)
+                                        .clamp(-bound, all.len() as isize + bound);
+                                    if let Some(time) = slot_time(all, clock, next) {
+                                        point.time = time;
                                     }
+                                    point.price = (point.price + price_delta).clamp(lo, hi);
                                 }
                             }
                         }
                         DragHandle::Start | DragHandle::End => {
-                            let Some(index) = layout.index_at(pointer_x, pointer_y) else {
+                            let Some(index) = layout.bar_index_at(pointer_x) else {
                                 return;
                             };
-                            let Some(bar) = all.get(start + index) else {
+                            let Some(time) = slot_time(
+                                &all[start..start + view.data_len],
+                                SeriesClock::for_state(&state),
+                                index,
+                            ) else {
                                 return;
                             };
                             let point = if active.handle == DragHandle::Start {
@@ -505,7 +515,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                             } else {
                                 &mut drawing.end
                             };
-                            point.time = bar.time;
+                            point.time = time;
                             point.price = pointer_price.clamp(lo, hi);
                         }
                         DragHandle::Corner(corner) => {
@@ -513,6 +523,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                                 &original,
                                 &all[start..start + view.data_len],
                                 &layout,
+                                SeriesClock::for_state(&state),
                             ) else {
                                 return;
                             };
@@ -522,10 +533,14 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                                 2 => (geometry.right(), geometry.top()),
                                 _ => (geometry.left(), geometry.top()),
                             };
-                            let Some(index) = layout.index_at(pointer_x, pointer_y) else {
+                            let Some(index) = layout.bar_index_at(pointer_x) else {
                                 return;
                             };
-                            let Some(bar) = all.get(start + index) else {
+                            let Some(time) = slot_time(
+                                &all[start..start + view.data_len],
+                                SeriesClock::for_state(&state),
+                                index,
+                            ) else {
                                 return;
                             };
                             let fixed_time = if (geometry.start_x - fixed_x).abs()
@@ -547,7 +562,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                                 price: fixed_price.clamp(lo, hi),
                             };
                             drawing.end = DrawingPoint {
-                                time: bar.time,
+                                time,
                                 price: pointer_price.clamp(lo, hi),
                             };
                         }

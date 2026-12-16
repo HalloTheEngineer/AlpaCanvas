@@ -3,6 +3,130 @@
 use super::*;
 use crate::gui::chart_series::series;
 use alpa_domain::Market;
+use chrono::{DateTime, Datelike, Duration, Months, Utc};
+
+/// Timeframe and market needed to turn blank chart slots into times.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct SeriesClock {
+    pub timeframe: Timeframe,
+    pub crypto: bool,
+}
+
+impl SeriesClock {
+    pub(crate) fn for_state(state: &AppState) -> Self {
+        Self {
+            timeframe: state.timeframe,
+            crypto: Market::from_symbol(&state.selected).is_crypto(),
+        }
+    }
+}
+
+/// Time for a slot relative to the loaded bars.
+///
+/// Slots inside the bars return the real timestamp. Slots in the blank
+/// padding before the first bar or after the last one are extrapolated from
+/// the nearest bar, so hover and drawings still have a time in empty space.
+pub(crate) fn slot_time(bars: &[Bar], clock: SeriesClock, index: isize) -> Option<DateTime<Utc>> {
+    let first = bars.first()?.time;
+    let last = bars.last()?.time;
+    if let Ok(index) = usize::try_from(index) {
+        if let Some(bar) = bars.get(index) {
+            return Some(bar.time);
+        }
+        return Some(step_time(
+            last,
+            clock,
+            index as isize - bars.len() as isize + 1,
+        ));
+    }
+    Some(step_time(first, clock, index))
+}
+
+/// Slot index for a time, relative to the loaded bars.
+///
+/// Real timestamps map to their bar. Other times are extrapolated, so a point
+/// placed in blank space keeps its slot as new bars arrive.
+pub(crate) fn slot_of_time(bars: &[Bar], clock: SeriesClock, time: DateTime<Utc>) -> Option<isize> {
+    let first = bars.first()?.time;
+    let last = bars.last()?.time;
+    if let Some(index) = bars.iter().position(|bar| bar.time == time) {
+        return Some(index as isize);
+    }
+    if time >= last {
+        Some(bars.len() as isize - 1 + steps_between(last, time, clock))
+    } else {
+        Some(-steps_between(time, first, clock))
+    }
+}
+
+fn step_time(from: DateTime<Utc>, clock: SeriesClock, steps: isize) -> DateTime<Utc> {
+    match clock.timeframe {
+        Timeframe::Month1 => {
+            let date = from.date_naive().with_day(1).unwrap_or(from.date_naive());
+            let months = Months::new(steps.unsigned_abs() as u32);
+            let date = if steps >= 0 {
+                date.checked_add_months(months)
+            } else {
+                date.checked_sub_months(months)
+            };
+            date.map_or(from, |date| date.and_time(chrono::NaiveTime::MIN).and_utc())
+        }
+        Timeframe::Week1 => from + Duration::weeks(steps as i64),
+        Timeframe::Day1 if clock.crypto => from + Duration::days(steps as i64),
+        Timeframe::Day1 => step_weekdays(from, steps),
+        _ => from + Duration::seconds(clock.timeframe.seconds().unwrap_or(86_400) * steps as i64),
+    }
+}
+
+fn steps_between(from: DateTime<Utc>, to: DateTime<Utc>, clock: SeriesClock) -> isize {
+    match clock.timeframe {
+        Timeframe::Month1 => {
+            let from = from.date_naive();
+            let to = to.date_naive();
+            (i64::from(to.year()) * 12 + i64::from(to.month0())
+                - (i64::from(from.year()) * 12 + i64::from(from.month0()))) as isize
+        }
+        Timeframe::Week1 => ((to - from).num_seconds() as f64 / 604_800.0).round() as isize,
+        Timeframe::Day1 if clock.crypto => ((to - from).num_days() as f64).round() as isize,
+        Timeframe::Day1 => weekdays_between(from, to),
+        _ => {
+            let seconds = clock.timeframe.seconds().unwrap_or(86_400);
+            ((to - from).num_seconds() as f64 / seconds as f64).round() as isize
+        }
+    }
+}
+
+fn step_weekdays(from: DateTime<Utc>, steps: isize) -> DateTime<Utc> {
+    let direction = steps.signum();
+    let mut time = from;
+    let mut left = steps.unsigned_abs();
+    while left > 0 {
+        time += Duration::days(direction as i64);
+        if !matches!(time.weekday(), chrono::Weekday::Sat | chrono::Weekday::Sun) {
+            left -= 1;
+        }
+    }
+    time
+}
+
+fn weekdays_between(from: DateTime<Utc>, to: DateTime<Utc>) -> isize {
+    if to == from {
+        return 0;
+    }
+    let direction: i64 = if to > from { 1 } else { -1 };
+    let mut time = from;
+    let mut count = 0_isize;
+    while time != to {
+        time += Duration::days(direction);
+        if !matches!(time.weekday(), chrono::Weekday::Sat | chrono::Weekday::Sun) {
+            count += direction as isize;
+        }
+        if direction > 0 && time >= to || direction < 0 && time <= to {
+            break;
+        }
+    }
+    count
+}
 
 /// The loaded bars and blank pad slots that make up the current view.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -243,10 +367,11 @@ pub(crate) fn measure_point_at(
     if !layout.plot.contains(x, y) {
         return None;
     }
-    let index = layout.index_at(x, y)?;
-    let bar = all.get(view.start + index)?;
+    let index = layout.bar_index_at(x)?;
+    let bars = &all[view.start..view.start + view.data_len];
+    let time = slot_time(bars, SeriesClock::for_state(state), index)?;
     Some(MeasurePoint {
-        time: bar.time,
+        time,
         value: layout.y_to_price(y),
     })
 }
@@ -324,20 +449,67 @@ pub(crate) fn drawing_xy(
     point: DrawingPoint,
     bars: &[alpa_domain::Bar],
     layout: &ChartLayout,
+    clock: SeriesClock,
 ) -> Option<(f64, f64)> {
-    let index = bars.iter().position(|bar| bar.time == point.time)?;
-    let candle = layout.candles.get(index)?;
+    let x = x_at_time(bars, layout, clock, point.time)?;
     let y = layout.price_to_y(point.price);
-    layout
-        .plot
-        .contains(candle.center_x, y)
-        .then_some((candle.center_x, y))
+    layout.plot.contains(x, y).then_some((x, y))
+}
+
+/// Pointer position resolved to a chart slot.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct HoverSlot {
+    /// Snapped x of the slot under the pointer.
+    pub x: f64,
+    /// Time of the slot, extrapolated for blank padding.
+    pub time: DateTime<Utc>,
+    /// Index into the visible bars, or `None` in blank padding.
+    pub bar: Option<usize>,
+}
+
+/// Slot under the pointer, including blank slots without candles.
+pub(crate) fn hover_slot(
+    state: &AppState,
+    layout: &ChartLayout,
+    stack: &alpa_chart::PaneStack,
+    bars: &[alpa_domain::Bar],
+) -> Option<HoverSlot> {
+    let (x, y) = state.hover?;
+    let over = layout.plot.contains(x, y)
+        || layout.volume.contains(x, y)
+        || stack.panes.iter().any(|pane| pane.contains(x, y));
+    if !over {
+        return None;
+    }
+    let slot = layout.slot_at_x(x)?;
+    let index = slot as isize - layout.pad_start as isize;
+    Some(HoverSlot {
+        x: layout.slot_center_x(slot),
+        time: slot_time(bars, SeriesClock::for_state(state), index)?,
+        bar: usize::try_from(index)
+            .ok()
+            .filter(|index| *index < bars.len()),
+    })
+}
+
+/// Horizontal center of a time, including times in the blank padding.
+pub(crate) fn x_at_time(
+    bars: &[alpa_domain::Bar],
+    layout: &ChartLayout,
+    clock: SeriesClock,
+    time: DateTime<Utc>,
+) -> Option<f64> {
+    let index = slot_of_time(bars, clock, time)?;
+    let slot = layout.pad_start as isize + index;
+    let slot = usize::try_from(slot).ok()?;
+    (slot < layout.bar_count).then(|| layout.slot_center_x(slot))
 }
 
 pub(crate) fn drawing_geometry(
     drawing: &Drawing,
     bars: &[alpa_domain::Bar],
     layout: &ChartLayout,
+    clock: SeriesClock,
 ) -> Option<DrawingGeometry> {
     if drawing.kind == DrawingKind::Horizontal {
         let y = layout.price_to_y(drawing.start.price);
@@ -351,8 +523,8 @@ pub(crate) fn drawing_geometry(
             end_y: y,
         });
     }
-    let (start_x, start_y) = drawing_xy(drawing.start, bars, layout)?;
-    let (end_x, end_y) = drawing_xy(drawing.end, bars, layout)?;
+    let (start_x, start_y) = drawing_xy(drawing.start, bars, layout, clock)?;
+    let (end_x, end_y) = drawing_xy(drawing.end, bars, layout, clock)?;
     Some(DrawingGeometry {
         start_x,
         start_y,
@@ -395,7 +567,7 @@ pub(crate) fn drawing_grab_at(
         .enumerate()
         .rev()
         .find_map(|(index, drawing)| {
-            let geometry = drawing_geometry(drawing, bars, &layout)?;
+            let geometry = drawing_geometry(drawing, bars, &layout, SeriesClock::for_state(state))?;
             let selected = state.selected_drawing == Some(index);
             if selected || drawing.kind != DrawingKind::Rectangle {
                 for (handle, handle_x, handle_y) in drawing_handles(drawing.kind, geometry) {

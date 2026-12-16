@@ -1,4 +1,6 @@
 use super::*;
+use chrono::{TimeZone, Utc};
+use rust_decimal::Decimal;
 
 #[test]
 fn session_marker_labels_skip_collisions_and_overflow() {
@@ -179,7 +181,7 @@ fn zoom_clamps_to_the_loaded_data() {
 }
 
 #[test]
-fn extended_price_line_only_applies_when_the_chart_hides_extended_bars() {
+fn extended_price_line_covers_pre_post_and_closed() {
     use alpa_chart::MarketSession;
     let place = super::render::extended_price_line;
     assert_eq!(
@@ -216,6 +218,16 @@ fn extended_price_line_only_applies_when_the_chart_hides_extended_bars() {
         place(
             false,
             Timeframe::Min5,
+            MarketSession::Closed,
+            Some(101.0),
+            100.0
+        ),
+        Some(101.0)
+    );
+    assert_eq!(
+        place(
+            false,
+            Timeframe::Min5,
             MarketSession::Regular,
             Some(101.0),
             100.0
@@ -232,6 +244,14 @@ fn extended_price_line_only_applies_when_the_chart_hides_extended_bars() {
         ),
         Some(100.0)
     );
+}
+
+#[test]
+fn fixed_close_line_is_only_drawn_for_a_different_extended_price() {
+    let fixed = super::render::fixed_close_line;
+    assert_eq!(fixed(Some(101.0), 100.0), Some(100.0));
+    assert_eq!(fixed(Some(100.0), 100.0), None);
+    assert_eq!(fixed(None, 100.0), None);
 }
 
 #[test]
@@ -396,4 +416,93 @@ fn zooming_a_padded_view_keeps_the_anchor() {
     let (visible, offset) = zoom_at(50, 0, 100, 1.2, 25.0);
     assert!(visible > 50);
     assert_eq!(offset, 0);
+}
+fn slot_bar(time: &str) -> alpa_domain::Bar {
+    let time = chrono::DateTime::parse_from_rfc3339(time)
+        .unwrap()
+        .with_timezone(&Utc);
+    alpa_domain::Bar {
+        time,
+        open: Decimal::ONE,
+        high: Decimal::ONE,
+        low: Decimal::ONE,
+        close: Decimal::ONE,
+        volume: 0,
+        trade_count: None,
+        vwap: None,
+    }
+}
+
+fn slot_clock(timeframe: Timeframe, crypto: bool) -> SeriesClock {
+    SeriesClock { timeframe, crypto }
+}
+
+#[test]
+fn blank_slots_extrapolate_intraday_times() {
+    let bars = [
+        slot_bar("2026-12-01T13:30:00Z"),
+        slot_bar("2026-12-01T13:35:00Z"),
+    ];
+    let clock = slot_clock(Timeframe::Min5, false);
+    let at = |index| slot_time(&bars, clock, index).unwrap();
+    assert_eq!(
+        at(-1),
+        Utc.with_ymd_and_hms(2026, 12, 1, 13, 25, 0).unwrap()
+    );
+    assert_eq!(at(0), bars[0].time);
+    assert_eq!(at(1), bars[1].time);
+    assert_eq!(at(2), Utc.with_ymd_and_hms(2026, 12, 1, 13, 40, 0).unwrap());
+    assert_eq!(slot_of_time(&bars, clock, at(-1)), Some(-1));
+    assert_eq!(slot_of_time(&bars, clock, at(2)), Some(2));
+    // Each extrapolated time maps back to the slot it came from.
+    for index in -4..=6 {
+        assert_eq!(slot_of_time(&bars, clock, at(index)), Some(index));
+    }
+}
+
+#[test]
+fn blank_slots_skip_weekends_on_daily_equity_charts() {
+    let bars = [slot_bar("2026-12-04T05:00:00Z")];
+    let equity = slot_clock(Timeframe::Day1, false);
+    let at = |index| slot_time(&bars, equity, index).unwrap();
+    assert_eq!(at(-1), Utc.with_ymd_and_hms(2026, 12, 3, 5, 0, 0).unwrap());
+    assert_eq!(at(1), Utc.with_ymd_and_hms(2026, 12, 7, 5, 0, 0).unwrap());
+    assert_eq!(at(5), Utc.with_ymd_and_hms(2026, 12, 11, 5, 0, 0).unwrap());
+    for index in -6..=6 {
+        assert_eq!(slot_of_time(&bars, equity, at(index)), Some(index));
+    }
+
+    // Crypto trades through the weekend, so its daily slots step every day.
+    let crypto = slot_clock(Timeframe::Day1, true);
+    assert_eq!(
+        slot_time(&bars, crypto, 1).unwrap(),
+        Utc.with_ymd_and_hms(2026, 12, 5, 5, 0, 0).unwrap()
+    );
+}
+
+#[test]
+fn blank_slots_place_drawings_in_the_padding() {
+    let bars = [
+        slot_bar("2026-12-01T13:30:00Z"),
+        slot_bar("2026-12-01T13:35:00Z"),
+        slot_bar("2026-12-01T13:40:00Z"),
+    ];
+    let layout = alpa_chart::layout_with_pads(
+        &bars,
+        600.0,
+        400.0,
+        Timeframe::Min5,
+        None,
+        false,
+        None,
+        0,
+        3,
+    );
+    let clock = slot_clock(Timeframe::Min5, false);
+    let future = slot_time(&bars, clock, 3).unwrap();
+    let x = x_at_time(&bars, &layout, clock, future).unwrap();
+    assert!((x - layout.slot_center_x(3)).abs() < 1e-9);
+    // A time past the loaded padding does not resolve to a visible slot.
+    let far = slot_time(&bars, clock, 12).unwrap();
+    assert_eq!(x_at_time(&bars, &layout, clock, far), None);
 }

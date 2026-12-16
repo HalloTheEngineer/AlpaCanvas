@@ -17,7 +17,8 @@ pub(crate) fn draw_drawings(
         .iter()
         .enumerate()
     {
-        let Some(geometry) = drawing_geometry(drawing, bars, layout) else {
+        let Some(geometry) = drawing_geometry(drawing, bars, layout, SeriesClock::for_state(state))
+        else {
             continue;
         };
         let selected = state.selected_drawing == Some(index);
@@ -28,20 +29,20 @@ pub(crate) fn draw_drawings(
     let Some(draft) = state.drawing_draft.as_ref() else {
         return;
     };
-    let Some((start_x, start_y)) = drawing_xy(draft.start, bars, layout) else {
+    let clock = SeriesClock::for_state(state);
+    let Some((start_x, start_y)) = drawing_xy(draft.start, bars, layout, clock) else {
         return;
     };
     let end = state
         .hover
         .filter(|(x, y)| layout.plot.contains(*x, *y))
         .and_then(|(x, y)| {
-            let index = layout.index_at(x, y)?;
-            let bar = bars.get(index)?;
-            let candle = layout.candles.get(index)?;
+            let index = layout.bar_index_at(x)?;
+            let slot = layout.slot_at_x(x)?;
             Some((
-                candle.center_x,
+                layout.slot_center_x(slot),
                 DrawingPoint {
-                    time: bar.time,
+                    time: slot_time(bars, clock, index)?,
                     price: layout.y_to_price(y),
                 },
             ))
@@ -291,11 +292,12 @@ pub(crate) fn draw_measure(
     let Some(measure) = state.measure else {
         return;
     };
-    let Some(start_index) = bars.iter().position(|bar| bar.time == measure.start.time) else {
+    let clock = SeriesClock::for_state(state);
+    let Some(start_index) = slot_of_time(bars, clock, measure.start.time) else {
         return;
     };
     let (end_index, end_value, preview) = if let Some(end) = measure.end {
-        let Some(index) = bars.iter().position(|bar| bar.time == end.time) else {
+        let Some(index) = slot_of_time(bars, clock, end.time) else {
             return;
         };
         (index, end.value, false)
@@ -306,14 +308,14 @@ pub(crate) fn draw_measure(
         if !layout.plot.contains(mouse_x, mouse_y) {
             return;
         }
-        let Some(index) = layout.index_at(mouse_x, mouse_y) else {
+        let Some(index) = layout.bar_index_at(mouse_x) else {
             return;
         };
         (index, layout.y_to_price(mouse_y), true)
     };
-    let (Some(start_candle), Some(end_candle)) = (
-        layout.candles.get(start_index),
-        layout.candles.get(end_index),
+    let (Some(x1), Some(x2)) = (
+        x_at_time(bars, layout, clock, measure.start.time),
+        slot_time(bars, clock, end_index).and_then(|time| x_at_time(bars, layout, clock, time)),
     ) else {
         return;
     };
@@ -321,8 +323,6 @@ pub(crate) fn draw_measure(
     let start_value = measure.start.value;
     let y1 = layout.price_to_y(start_value);
     let y2 = layout.price_to_y(end_value);
-    let x1 = start_candle.center_x;
-    let x2 = end_candle.center_x;
     if !layout.plot.contains(x1, y1) || !layout.plot.contains(x2, y2) {
         return;
     }
@@ -330,7 +330,7 @@ pub(crate) fn draw_measure(
     let summary: MeasureSummary = summarize_measure(
         measure.start,
         MeasurePoint {
-            time: bars[end_index].time,
+            time: slot_time(bars, clock, end_index).unwrap_or(measure.start.time),
             value: end_value,
         },
         end_index.abs_diff(start_index) + 1,
@@ -446,30 +446,16 @@ pub(crate) fn draw_crosshair(
     painter: &Painter,
     layout: &ChartLayout,
     bars: &[alpa_domain::Bar],
-    index: usize,
-    _global_index: usize,
+    hover: &HoverSlot,
     state: &AppState,
     mouse_x: f64,
     mouse_y: f64,
     bottom: f64,
     legend_offset: f64,
 ) {
-    let Some(candle) = layout.candles.get(index) else {
-        return;
-    };
-    let Some(bar) = bars.get(index) else {
-        return;
-    };
+    let bar = hover.bar.and_then(|index| bars.get(index));
     cr.set_dash(&[3.0, 4.0], 0.0);
-    line(
-        cr,
-        candle.center_x,
-        layout.plot.y,
-        candle.center_x,
-        bottom,
-        cross(),
-        1.0,
-    );
+    line(cr, hover.x, layout.plot.y, hover.x, bottom, cross(), 1.0);
     if layout.plot.contains(mouse_x, mouse_y) {
         line(
             cr,
@@ -495,11 +481,12 @@ pub(crate) fn draw_crosshair(
         );
     }
 
-    let time_label = alpa_chart::detailed_time_label(bar.time, state.timeframe);
+    // Blank padding slots still show the extrapolated time, without an
+    // OHLC summary because there is no bar there yet.
+    let time_label = alpa_chart::detailed_time_label(hover.time, state.timeframe);
     let (time_width, _) = painter.measure(&time_label, 10);
     let tag_width = f64::from(time_width) + 14.0;
-    let tag_x =
-        (candle.center_x - tag_width / 2.0).clamp(layout.plot.x, layout.plot.right() - tag_width);
+    let tag_x = (hover.x - tag_width / 2.0).clamp(layout.plot.x, layout.plot.right() - tag_width);
     fill(
         cr,
         Rect {
@@ -520,6 +507,9 @@ pub(crate) fn draw_crosshair(
         Align::Center,
     );
 
+    let Some(bar) = bar else {
+        return;
+    };
     let line_one = format!("{} · {}", state.selected, state.timeframe.as_api());
     let line_two = format!(
         "O {}   H {}   L {}   C {}   V {}",

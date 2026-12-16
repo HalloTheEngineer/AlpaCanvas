@@ -147,8 +147,15 @@ impl ChartLayout {
     /// Index under an x coordinate, regardless of which pane the pointer is in.
     ///
     /// The index is relative to the loaded bars: blank padding slots return
-    /// `None`, so hover and drawing hit-testing ignore the empty area.
+    /// `None`, so candle hit-testing ignores the empty area.
     pub fn index_at_x(&self, x: f64) -> Option<usize> {
+        let index = self.bar_index_at(x)?;
+        let index = usize::try_from(index).ok()?;
+        (index < self.candles.len()).then_some(index)
+    }
+
+    /// Slot under an x coordinate, including the blank padding.
+    pub fn slot_at_x(&self, x: f64) -> Option<usize> {
         if self.bar_count == 0 || self.slot <= 0.0 {
             return None;
         }
@@ -156,13 +163,22 @@ impl ChartLayout {
         if slot < 0.0 || slot >= self.bar_count as f64 {
             return None;
         }
-        let slot = slot as usize;
-        let end = self.pad_start + self.candles.len();
-        if slot >= self.pad_start && slot < end {
-            Some(slot - self.pad_start)
-        } else {
-            None
-        }
+        Some(slot as usize)
+    }
+
+    /// Bar index under an x coordinate, allowing blank slots.
+    ///
+    /// The value is relative to the loaded bars: negative indexes fall in the
+    /// blank space before the first bar, and indexes at or past
+    /// `candles.len()` fall after the last one.
+    pub fn bar_index_at(&self, x: f64) -> Option<isize> {
+        let slot = self.slot_at_x(x)?;
+        Some(slot as isize - self.pad_start as isize)
+    }
+
+    /// Center x of any slot, including the blank padding.
+    pub fn slot_center_x(&self, slot: usize) -> f64 {
+        self.plot.x + slot as f64 * self.slot + self.slot / 2.0
     }
 }
 

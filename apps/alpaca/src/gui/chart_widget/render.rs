@@ -107,7 +107,7 @@ pub(crate) fn draw(
         &stack,
         all,
         state,
-        hover_index(state, &layout, &stack),
+        hover_index(state, &layout, &stack, bars),
     );
     draw_last_price(cr, &painter, &layout, bars, state);
     draw_position_levels(cr, &painter, &layout, state);
@@ -115,14 +115,13 @@ pub(crate) fn draw(
     draw_drawing_badge(cr, &painter, &layout, state);
 
     if let Some((mouse_x, mouse_y)) = state.hover {
-        if let Some(index) = hover_index(state, &layout, &stack) {
+        if let Some(hover) = hover_slot(state, &layout, &stack, bars) {
             draw_crosshair(
                 cr,
                 &painter,
                 &layout,
                 bars,
-                index,
-                view.start + index,
+                &hover,
                 state,
                 mouse_x,
                 mouse_y,
@@ -355,12 +354,9 @@ fn hover_index(
     state: &AppState,
     layout: &ChartLayout,
     stack: &alpa_chart::PaneStack,
+    bars: &[alpa_domain::Bar],
 ) -> Option<usize> {
-    let (x, y) = state.hover?;
-    let over = layout.plot.contains(x, y)
-        || layout.volume.contains(x, y)
-        || stack.panes.iter().any(|pane| pane.contains(x, y));
-    over.then(|| layout.index_at_x(x)).flatten()
+    hover_slot(state, layout, stack, bars).and_then(|hover| hover.bar)
 }
 
 pub(crate) fn draw_last_price(
@@ -380,9 +376,45 @@ pub(crate) fn draw_last_price(
     let extended_line = extended_price.is_some();
     let price = extended_price.unwrap_or(close);
     let y = layout.price_to_y(price);
-    if y < layout.plot.y || y > layout.plot.bottom() {
-        return;
+    // The two reference lines are independent: a live extended price outside
+    // the view must not hide the fixed chart close.
+    if y >= layout.plot.y && y <= layout.plot.bottom() {
+        draw_price_tag(
+            cr,
+            painter,
+            layout,
+            last,
+            state,
+            session,
+            extended_line,
+            price,
+            y,
+        );
     }
+    if let Some(fixed) = fixed_close_line(extended_price, close) {
+        draw_level(
+            cr,
+            painter,
+            layout,
+            fixed,
+            theme::rgb(Token::Muted),
+            &format!("CLOSE {}", format_price(fixed)),
+        );
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_price_tag(
+    cr: &cairo::Context,
+    painter: &Painter,
+    layout: &ChartLayout,
+    last: &alpa_domain::Bar,
+    state: &AppState,
+    session: alpa_chart::MarketSession,
+    extended_line: bool,
+    price: f64,
+    y: f64,
+) {
     let (color, foreground, label) = if extended_line {
         let color = if session == alpa_chart::MarketSession::PreMarket {
             theme::rgb(Token::SessionPre)
@@ -448,15 +480,22 @@ fn market_session(phase: crate::gui::QuotePhase) -> alpa_chart::MarketSession {
 pub(super) fn extended_live_price(state: &AppState, bars: &[alpa_domain::Bar]) -> Option<f64> {
     let close = bars.last().map(|bar| alpa_chart::to_f64(bar.close))?;
     let phase = current_phase(state);
-    let live = state
-        .quotes
-        .get(&state.selected)
-        .map(|quote| alpa_chart::to_f64(quote.display_price(phase)));
+    if !matches!(
+        phase,
+        crate::gui::QuotePhase::PreMarket
+            | crate::gui::QuotePhase::AfterHours
+            | crate::gui::QuotePhase::Closed
+    ) {
+        return None;
+    }
+    let quote = state.quotes.get(&state.selected)?;
+    quote.extended?;
+    let live = alpa_chart::to_f64(quote.display_price(phase));
     extended_price_line(
         state.chart_extended_hours,
         state.timeframe,
         market_session(phase),
-        live,
+        Some(live),
         close,
     )
 }
@@ -471,7 +510,9 @@ pub(super) fn extended_price_line(
 ) -> Option<f64> {
     if !matches!(
         session,
-        alpa_chart::MarketSession::PreMarket | alpa_chart::MarketSession::AfterHours
+        alpa_chart::MarketSession::PreMarket
+            | alpa_chart::MarketSession::AfterHours
+            | alpa_chart::MarketSession::Closed
     ) {
         return None;
     }
@@ -479,6 +520,12 @@ pub(super) fn extended_price_line(
         return None;
     }
     Some(quote.unwrap_or(close))
+}
+
+/// Last chart close shown as a fixed reference below an extended price line.
+pub(super) fn fixed_close_line(extended: Option<f64>, close: f64) -> Option<f64> {
+    let extended = extended?;
+    ((extended - close).abs() > 1e-9).then_some(close)
 }
 
 pub(crate) fn draw_position_levels(
