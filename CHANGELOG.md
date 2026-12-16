@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.59.1 — 2026-12-16
+
+### Fixed
+
+- **Previous symbol's candle after switching.** With the TradingView source,
+  the history client reused one socket and collected bars from any chart
+  session. A forming-bar update still in flight for the symbol that was just
+  left could become the new symbol's newest candle at its old price. History,
+  paging, and symbol resolution now ignore frames that name another chart
+  session; global protocol errors still abort the request. See
+  [`docs/tradingview.md`](docs/tradingview.md).
+
 ## 0.59.0 — 2026-12-16
 
 ### Added

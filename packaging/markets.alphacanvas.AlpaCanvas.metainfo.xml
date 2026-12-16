@@ -29,6 +29,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.59.1" date="2026-12-16">
+      <description>
+        <p>TradingView history now ignores frames from a previously deleted chart session, so the old symbol's latest candle can no longer appear on the newly selected chart.</p>
+      </description>
+    </release>
     <release version="0.59.0" date="2026-12-16">
       <description>
         <p>Watchlist change percentages separate the last regular-session move from the current extended move, closed charts keep both price lines visible, hover and drawings work in empty chart space, and a numeric font setting controls prices and labels.</p>
