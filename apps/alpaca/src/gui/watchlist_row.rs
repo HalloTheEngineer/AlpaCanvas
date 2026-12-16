@@ -233,3 +233,49 @@ pub(crate) fn add_watch_row(
         flash_token: Rc::new(StdCell::new(0)),
     }
 }
+
+pub(crate) fn set_watch_change(
+    entry: &WatchRow,
+    daily: Option<Decimal>,
+    extended: Option<Decimal>,
+    meta: super::updates::WatchQuoteMeta,
+) {
+    set_percent(&entry.change, daily);
+    set_percent(&entry.extended, extended);
+    let baseline = meta.baseline.map(|date| {
+        format!(
+            "Compared with the {date} regular close ({} feed)",
+            meta.feed.as_api().to_uppercase()
+        )
+    });
+    let session = match meta.phase {
+        QuotePhase::PreMarket => "Pre-market",
+        QuotePhase::AfterHours => "After-hours",
+        QuotePhase::Regular => "Regular session",
+        QuotePhase::Closed => "Closed",
+    };
+    let daily = if meta.phase == QuotePhase::Regular {
+        "Daily move"
+    } else {
+        "Last regular-session move"
+    };
+    let daily_tip = baseline
+        .as_ref()
+        .map_or_else(|| daily.to_string(), |line| format!("{daily}. {line}"));
+    entry.change.set_tooltip_text(Some(&daily_tip));
+    let extended_tip =
+        matches!(meta.phase, QuotePhase::PreMarket | QuotePhase::AfterHours).then(|| {
+            baseline.as_ref().map_or_else(
+                || format!("{session} move since the last regular close."),
+                |line| format!("{session} move since the last regular close. {line}"),
+            )
+        });
+    entry.extended.set_tooltip_text(extended_tip.as_deref());
+}
+
+fn set_percent(label: &Label, value: Option<Decimal>) {
+    match value {
+        Some(value) => label.set_markup(&super::updates::percent_markup(value)),
+        None => label.set_text(""),
+    }
+}

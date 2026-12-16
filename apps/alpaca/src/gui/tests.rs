@@ -216,7 +216,7 @@ fn extended_price_drives_the_after_hours_row() {
     assert_eq!(phase, QuotePhase::AfterHours);
     assert_eq!(
         daily,
-        Some((dec("124.10") - dec("127.53")) / dec("127.53") * Decimal::from(100))
+        Some((dec("123.62") - dec("127.53")) / dec("127.53") * Decimal::from(100))
     );
     assert_eq!(
         extended,
@@ -225,7 +225,7 @@ fn extended_price_drives_the_after_hours_row() {
 }
 
 #[test]
-fn extended_price_leads_the_pre_market_row_without_a_bracket() {
+fn extended_price_adds_the_pre_market_bracket() {
     let quote = QuoteState {
         price: dec("123.62"),
         extended: Some(dec("124.00")),
@@ -244,9 +244,12 @@ fn extended_price_leads_the_pre_market_row_without_a_bracket() {
     assert_eq!(phase, QuotePhase::PreMarket);
     assert_eq!(
         daily,
+        Some((dec("123.62") - dec("127.53")) / dec("127.53") * Decimal::from(100))
+    );
+    assert_eq!(
+        extended,
         Some((dec("124.00") - dec("123.62")) / dec("123.62") * Decimal::from(100))
     );
-    assert_eq!(extended, None);
 }
 
 #[test]
@@ -269,7 +272,7 @@ fn extended_price_survives_the_closed_phase() {
     assert_eq!(phase, QuotePhase::Closed);
     assert_eq!(
         daily,
-        Some((dec("124.10") - dec("127.53")) / dec("127.53") * Decimal::from(100))
+        Some((dec("123.62") - dec("127.53")) / dec("127.53") * Decimal::from(100))
     );
     assert_eq!(extended, None);
 }
@@ -297,15 +300,15 @@ fn regular_session_keeps_the_provider_change() {
 }
 
 #[test]
-fn watch_quote_percentages_use_the_previous_regular_close() {
+fn watch_quote_percentages_separate_regular_and_extended_moves() {
     let premarket = Utc
         .with_ymd_and_hms(2026, 12, 1, 12, 0, 0)
         .single()
         .unwrap();
     let quote = quote_state(99, Some(100), Some(80));
     let (daily, extended, phase) = quote.percentages("AAPL", premarket, None);
-    assert_eq!(daily, Some(Decimal::from(-1)));
-    assert_eq!(extended, None);
+    assert_eq!(daily, Some(Decimal::from(25)));
+    assert_eq!(extended, Some(Decimal::from(-1)));
     assert_eq!(phase, QuotePhase::PreMarket);
 
     let regular = Utc
@@ -324,12 +327,12 @@ fn watch_quote_percentages_use_the_previous_regular_close() {
         .unwrap();
     let quote = quote_state(98, Some(100), Some(80));
     let (daily, extended, phase) = quote.percentages("AAPL", after_hours, None);
-    assert_eq!(daily, Some(Decimal::from_str("22.5").unwrap()));
+    assert_eq!(daily, Some(Decimal::from(25)));
     assert_eq!(extended, Some(Decimal::from(-2)));
     assert_eq!(phase, QuotePhase::AfterHours);
 
-    // If today's close is missing, fall back to the last completed session
-    // instead of showing an after-hours bracket against a stale close.
+    // Once the extended window ends both columns stop moving: Chg% keeps the
+    // regular-session move and Ext is blank.
     let stale_close = QuoteState {
         last_close_date: Some(chrono::NaiveDate::from_ymd_opt(2026, 11, 30).unwrap()),
         ..quote
@@ -339,7 +342,7 @@ fn watch_quote_percentages_use_the_previous_regular_close() {
         after_hours,
         Some(clock(false, "2026-12-02T14:30:00Z", "2026-12-02T21:00:00Z")),
     );
-    assert_eq!(daily, Some(Decimal::from_str("22.5").unwrap()));
+    assert_eq!(daily, Some(Decimal::from(25)));
     assert_eq!(extended, None);
     assert_eq!(phase, QuotePhase::Closed);
 }

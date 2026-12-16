@@ -89,17 +89,18 @@ that appears in several lists updates in every place at once.
 
 ### Percentage columns
 
-The two percentage columns separate the daily move from after-hours trading:
+The two percentage columns separate the last regular session from the
+current extended session:
 
-- **Chg%** is the daily move. During pre-market and the regular session it
-  compares the displayed price with the latest regular-session close; after
-  hours it compares with the previous session's close; while the market is
-  closed it shows the last completed session against the session before it.
-- **Ext** is shown only after hours. It is the live move from the latest
-  regular-session close, so a row can read `+4.45%` under **Chg%** and
-  `-2.11%` under **Ext**.
-- During pre-market, the regular session, and closed periods, **Ext** is
-  blank.
+- **Chg%** is the last completed regular-session move while the market is
+  pre-market, after-hours, or closed. It compares the latest regular close
+  with the close before it, so it keeps the meaning of the prior session.
+  During the regular session it is the live move from the latest regular
+  close.
+- **Ext** is the current pre- or post-market move from the latest regular
+  close. A pre-market row can read `+25.00%` under **Chg%** and `-1.00%`
+  under **Ext**; after hours the same row can read `+25.00%` and `-2.00%`.
+- During the regular session and closed periods, **Ext** is blank.
 - Crypto shows a 24/7 daily change in **Chg%** and never uses **Ext**.
 
 ### Change flashes

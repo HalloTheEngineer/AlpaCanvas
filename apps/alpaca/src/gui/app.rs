@@ -144,13 +144,13 @@ impl QuoteState {
 
     /// Main and extended percentage moves for the watchlist.
     ///
-    /// The main number is always the move from the previous trading day's
-    /// close, so it means the same thing during regular and extended hours.
-    /// The extended bracket is the move since the regular close and is only
-    /// shown after hours, where it differs from the main number.
+    /// During pre-market, after-hours, and closed periods `Chg%` is the last
+    /// completed regular-session move and `Ext` is the current move since the
+    /// last regular close. During the regular session `Chg%` is the live move
+    /// and `Ext` is blank.
     ///
-    /// When the provider sends a separate extended price, the moves use it so
-    /// the percentage matches the price on the same row.
+    /// When the provider sends a separate extended price, the extended move
+    /// uses it so the percentage matches the price on the same row.
     pub fn percentages(
         &self,
         symbol: &str,
@@ -166,43 +166,25 @@ impl QuoteState {
             );
         }
         let price = self.display_price(phase);
-        if self.extended.is_some() {
-            match phase {
-                QuotePhase::PreMarket => {
-                    if let Some(daily) = percent_change(price, self.last_close) {
-                        return (Some(daily), None, phase);
-                    }
-                }
-                QuotePhase::AfterHours => {
-                    if let (Some(daily), Some(bracket)) = (
-                        percent_change(price, self.prior_close),
-                        percent_change(price, self.last_close),
-                    ) {
-                        return (Some(daily), Some(bracket), phase);
-                    }
-                }
-                QuotePhase::Closed => {
-                    if let Some(daily) = percent_change(price, self.prior_close) {
-                        return (Some(daily), None, phase);
-                    }
-                }
-                QuotePhase::Regular => {}
+        let regular = self
+            .last_close
+            .and_then(|value| percent_change(value, self.prior_close));
+        let extended = match phase {
+            QuotePhase::PreMarket | QuotePhase::AfterHours => {
+                percent_change(price, self.last_close)
             }
-        }
-        if let Some(change) = self.direct_change {
-            return (Some(change), None, phase);
-        }
-        match phase {
-            QuotePhase::Regular | QuotePhase::PreMarket => {
-                (percent_change(price, self.last_close), None, phase)
+            _ => None,
+        };
+        let daily = match phase {
+            QuotePhase::Regular => self
+                .direct_change
+                .or_else(|| percent_change(price, self.last_close)),
+            QuotePhase::PreMarket | QuotePhase::AfterHours => {
+                regular.or(self.direct_change).or(extended)
             }
-            QuotePhase::AfterHours => (
-                percent_change(price, self.prior_close),
-                percent_change(price, self.last_close),
-                phase,
-            ),
-            QuotePhase::Closed => (percent_change(price, self.prior_close), None, phase),
-        }
+            QuotePhase::Closed => regular.or(self.direct_change),
+        };
+        (daily, extended, phase)
     }
 }
 
@@ -291,6 +273,7 @@ pub struct AppState {
     pub theme: String,
     pub look: crate::gui::state::Look,
     pub font: ui_state::FontPreset,
+    pub numeric_font: ui_state::NumericFont,
     pub logo_provider: ui_state::LogoProvider,
     pub watch_columns: ui_state::WatchColumns,
     pub watch_flash: bool,

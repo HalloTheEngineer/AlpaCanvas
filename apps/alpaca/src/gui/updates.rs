@@ -160,7 +160,7 @@ pub(crate) fn set_watch_quote(
                 .map(|value| format!("{value:.2}"))
                 .unwrap_or_else(|| "—".to_string()),
         );
-        set_watch_change(entry, daily, extended, meta);
+        super::watchlist_row::set_watch_change(entry, daily, extended, meta);
         let direction = change_direction(previous_price, price)
             .or_else(|| change_direction(previous_daily, daily))
             .or_else(|| change_direction(previous_extended, extended));
@@ -184,42 +184,6 @@ fn change_direction(previous: Option<Decimal>, next: Option<Decimal>) -> Option<
         Some(ChangeDirection::Down)
     } else {
         None
-    }
-}
-
-pub(crate) fn set_watch_change(
-    entry: &WatchRow,
-    daily: Option<Decimal>,
-    extended: Option<Decimal>,
-    meta: WatchQuoteMeta,
-) {
-    set_percent(&entry.change, daily);
-    set_percent(&entry.extended, extended);
-    let baseline = meta.baseline.map(|date| {
-        format!(
-            "Compared with the {date} regular close ({} feed)",
-            meta.feed.as_api().to_uppercase()
-        )
-    });
-    let phase = match meta.phase {
-        QuotePhase::PreMarket => Some("Pre-market"),
-        QuotePhase::AfterHours => Some("After-hours"),
-        QuotePhase::Regular | QuotePhase::Closed => None,
-    };
-    let daily_tip = match (&baseline, phase) {
-        (Some(baseline), Some(phase)) => Some(format!("Daily move. {phase}. {baseline}")),
-        (Some(baseline), None) => Some(format!("Daily move. {baseline}")),
-        (None, Some(phase)) => Some(format!("Daily move. {phase}.")),
-        (None, None) => Some("Daily move".to_string()),
-    };
-    entry.change.set_tooltip_text(daily_tip.as_deref());
-    entry.extended.set_tooltip_text(baseline.as_deref());
-}
-
-fn set_percent(label: &Label, value: Option<Decimal>) {
-    match value {
-        Some(value) => label.set_markup(&percent_markup(value)),
-        None => label.set_text(""),
     }
 }
 
