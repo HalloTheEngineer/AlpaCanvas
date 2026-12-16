@@ -148,7 +148,7 @@ pub(crate) fn build_watch_panel(
 fn build_column_header(columns: ui_state::WatchColumns) -> (gtk4::Box, WatchColumnHeader) {
     let symbol = Label::new(Some("Symbol"));
     symbol.set_xalign(0.0);
-    symbol.set_hexpand(true);
+    symbol.set_size_request(columns.symbol, -1);
     symbol.add_css_class("watch-column-heading");
     let last = column_heading("Last", columns.last);
     let chg = column_heading("Chg%", columns.chg);
@@ -161,11 +161,16 @@ fn build_column_header(columns: ui_state::WatchColumns) -> (gtk4::Box, WatchColu
     grid.set_margin_end(6);
     let gutter = gtk4::Box::new(Orientation::Horizontal, 0);
     gutter.set_size_request(16, -1);
+    // The spare width belongs after Ext, so widening the pane never pushes the
+    // numeric columns away from the symbol.
+    let slack = gtk4::Box::new(Orientation::Horizontal, 0);
+    slack.set_hexpand(true);
     grid.attach(&gutter, 0, 0, 1, 1);
     grid.attach(&symbol, 1, 0, 1, 1);
     grid.attach(&last, 2, 0, 1, 1);
     grid.attach(&chg, 3, 0, 1, 1);
     grid.attach(&ext, 4, 0, 1, 1);
+    grid.attach(&slack, 5, 0, 1, 1);
     let bar = gtk4::Box::new(Orientation::Vertical, 0);
     bar.add_css_class("watch-columns");
     bar.append(&grid);
@@ -173,6 +178,7 @@ fn build_column_header(columns: ui_state::WatchColumns) -> (gtk4::Box, WatchColu
         bar.clone(),
         WatchColumnHeader {
             bar,
+            symbol,
             last,
             chg,
             ext,

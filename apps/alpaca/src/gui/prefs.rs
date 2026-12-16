@@ -130,17 +130,26 @@ impl LogoProvider {
     }
 }
 
-/// Resizable watchlist numeric column widths, in pixels.
+/// Resizable watchlist column widths, in pixels. The symbol width doubles as
+/// the position of the numeric block: the pane's spare width sits to the right
+/// of the Ext column.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WatchColumns {
+    #[serde(default = "default_symbol_width")]
+    pub symbol: i32,
     pub last: i32,
     pub chg: i32,
     pub ext: i32,
 }
 
+fn default_symbol_width() -> i32 {
+    64
+}
+
 impl Default for WatchColumns {
     fn default() -> Self {
         Self {
+            symbol: default_symbol_width(),
             last: 58,
             chg: 46,
             ext: 46,
@@ -151,10 +160,13 @@ impl Default for WatchColumns {
 impl WatchColumns {
     pub const MIN: i32 = 42;
     pub const MAX: i32 = 160;
+    pub const SYMBOL_MIN: i32 = 56;
+    pub const SYMBOL_MAX: i32 = 240;
 
     pub fn sanitized(self) -> Self {
         let clamp = |value: i32| value.clamp(Self::MIN, Self::MAX);
         Self {
+            symbol: self.symbol.clamp(Self::SYMBOL_MIN, Self::SYMBOL_MAX),
             last: clamp(self.last),
             chg: clamp(self.chg),
             ext: clamp(self.ext),

@@ -37,6 +37,7 @@ fn font_and_logo_preferences_parse_and_default() {
 #[test]
 fn watch_columns_clamp_to_the_resize_range() {
     let columns = WatchColumns {
+        symbol: 5,
         last: 5,
         chg: 500,
         ext: 60,
@@ -45,6 +46,7 @@ fn watch_columns_clamp_to_the_resize_range() {
     assert_eq!(
         columns,
         WatchColumns {
+            symbol: WatchColumns::SYMBOL_MIN,
             last: WatchColumns::MIN,
             chg: WatchColumns::MAX,
             ext: 60,
@@ -53,6 +55,7 @@ fn watch_columns_clamp_to_the_resize_range() {
     assert_eq!(
         WatchColumns::default(),
         WatchColumns {
+            symbol: 64,
             last: 58,
             chg: 46,
             ext: 46,
@@ -88,6 +91,7 @@ fn display_preferences_round_trip_and_unknown_values_fall_back() {
     let dir = tempfile::tempdir().unwrap();
     let options = options(dir.path());
     let columns = WatchColumns {
+        symbol: 104,
         last: 80,
         chg: 52,
         ext: 44,
@@ -146,6 +150,8 @@ fn display_preferences_round_trip_and_unknown_values_fall_back() {
     assert_eq!(
         state.watch_columns,
         WatchColumns {
+            // Older ui.toml files have no symbol entry.
+            symbol: 64,
             last: WatchColumns::MAX,
             chg: WatchColumns::MIN,
             ext: 50,

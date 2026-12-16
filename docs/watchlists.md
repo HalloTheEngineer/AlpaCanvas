@@ -50,31 +50,35 @@ columns aligned. It stays visible while the list scrolls.
 
 ### Resizing columns
 
-Each column boundary is a resize handle. Hover over the left edge of
-**Last**, **Chg%**, or **Ext** until the cursor changes to a column-resize
-arrow, then drag:
+Each column boundary is a resize handle. Hover over the **Symbol** header or
+the left edge of **Last**, **Chg%**, or **Ext** until the cursor changes to a
+column-resize arrow, then drag:
 
-- **Symbol | Last** moves the symbol/price boundary. Dragging right gives the
-  symbol more room and narrows **Last**.
+- **Symbol** moves the whole numeric block. Dragging right widens the symbol
+  column and pushes **Last**, **Chg%**, and **Ext** right together. Dragging
+  left pulls them back towards the ticker.
 - **Last | Chg%** and **Chg% | Ext** move the boundary with the pointer.
   Dragging right widens the left column and narrows the right one by the same
-  amount, so the pane never overflows.
+  amount.
 
-The header and every visible row resize together. Both neighbours are clamped
-to 42–160 px, and the boundary stops when either side reaches its limit. The
-**Symbol** column takes the remaining width and never collapses below its
-content. The widths are written to `ui.toml` when you release the drag:
+The header and every visible row resize together. The numeric columns are
+clamped to 42–160 px and the symbol column to 56–240 px, and a boundary stops
+when its column reaches its limit. The pane's spare width always sits to the
+right of **Ext**, so widening the pane keeps the numbers next to the symbol
+instead of stranding them at the far edge. The widths are written to `ui.toml`
+when you release the drag:
 
 ```toml
 [watch_columns]
+symbol = 64
 last = 58
 chg = 46
 ext = 46
 ```
 
-These are the defaults. Missing values, unknown fields, and out-of-range
-widths fall back to the clamped defaults on load. The logo and symbol column
-takes the remaining width.
+These are the defaults. Missing values (including `symbol` from older
+releases), unknown fields, and out-of-range widths fall back to the clamped
+defaults on load.
 
 ## Live quotes
 

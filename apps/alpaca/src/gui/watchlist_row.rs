@@ -29,6 +29,7 @@ pub(crate) fn set_flash_enabled(enabled: bool) {
 pub(crate) struct WatchRow {
     pub(crate) row: ListBoxRow,
     pub(crate) symbol: String,
+    pub(crate) symbol_label: Label,
     pub(crate) price: Label,
     pub(crate) change: Label,
     pub(crate) extended: Label,
@@ -105,7 +106,7 @@ pub(crate) fn add_watch_row(
     let symbol_label = Label::new(Some(symbol));
     symbol_label.set_xalign(0.0);
     symbol_label.set_valign(gtk4::Align::Center);
-    symbol_label.set_hexpand(true);
+    symbol_label.set_size_request(columns.symbol, -1);
     symbol_label.add_css_class("watch-symbol");
     symbol_label.set_ellipsize(pango::EllipsizeMode::End);
     symbol_label.set_max_width_chars(8);
@@ -134,11 +135,16 @@ pub(crate) fn add_watch_row(
     extended.set_max_width_chars(7);
     extended.set_size_request(columns.ext, -1);
 
+    // Extra pane width sits after Ext, keeping the numeric columns next to the
+    // symbol at any pane size.
+    let slack = gtk4::Box::new(Orientation::Horizontal, 0);
+    slack.set_hexpand(true);
     grid.attach(&logo, 0, 0, 1, 1);
     grid.attach(&symbol_label, 1, 0, 1, 1);
     grid.attach(&price, 2, 0, 1, 1);
     grid.attach(&change, 3, 0, 1, 1);
     grid.attach(&extended, 4, 0, 1, 1);
+    grid.attach(&slack, 5, 0, 1, 1);
 
     row.set_child(Some(&grid));
     list.append(&row);
@@ -227,6 +233,7 @@ pub(crate) fn add_watch_row(
     WatchRow {
         row,
         symbol: symbol.to_string(),
+        symbol_label,
         price,
         change,
         extended,
