@@ -16,6 +16,8 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use tracing::warn;
 
+mod open;
+
 thread_local! {
     static HOST: RefCell<Option<Rc<TabHost>>> = const { RefCell::new(None) };
 }
@@ -324,111 +326,6 @@ impl TabHost {
         if !changed {
             return;
         }
-        self.rebuild_strip();
-        self.apply_active();
-        self.save();
-    }
-
-    fn open_launcher(self: &Rc<Self>) {
-        let existing = self.set.borrow().find_singleton(TabKind::Launcher);
-        if let Some(index) = existing {
-            if self.set.borrow().active_index() == index {
-                self.pages.focus_launcher();
-                return;
-            }
-            self.activate_index(index);
-            return;
-        }
-        if self.set.borrow().len() >= MAX_TABS {
-            return;
-        }
-        let tab = self.set.borrow_mut().new_tab(TabKind::Launcher);
-        self.set.borrow_mut().insert_after_active(tab);
-        self.rebuild_strip();
-        self.apply_active();
-        self.save();
-    }
-
-    fn open_singleton(self: &Rc<Self>, kind: TabKind) {
-        let existing = self.set.borrow().find_singleton(kind);
-        if let Some(index) = existing {
-            self.activate_index(index);
-            return;
-        }
-        if self.set.borrow().len() >= MAX_TABS {
-            return;
-        }
-        let tab = self.set.borrow_mut().new_tab(kind);
-        self.set.borrow_mut().insert_after_active(tab);
-        self.rebuild_strip();
-        self.apply_active();
-        self.save();
-    }
-
-    fn open_chart(self: &Rc<Self>, raw_symbol: &str) {
-        let Some(symbol) = ui_state::clean_symbol(raw_symbol) else {
-            return;
-        };
-        let converted = {
-            let mut set = self.set.borrow_mut();
-            let Some(tab) = set.active_mut() else {
-                return;
-            };
-            if tab.kind == TabKind::Launcher {
-                let mut session = self.current_session();
-                session.symbol = symbol.clone();
-                session.offset = 0;
-                session.price_range = None;
-                session.view = ChartView::Chart;
-                tab.kind = TabKind::Chart;
-                tab.symbol = symbol.clone();
-                tab.session = Some(session);
-                true
-            } else {
-                false
-            }
-        };
-        if converted {
-            self.remember_symbol(&symbol);
-            self.rebuild_strip();
-            self.apply_active();
-            self.save();
-            return;
-        }
-        if self.set.borrow().len() >= MAX_TABS {
-            return;
-        }
-        let mut tab = self.set.borrow_mut().new_tab(TabKind::Chart);
-        let mut session = self.current_session();
-        session.symbol = symbol.clone();
-        session.offset = 0;
-        session.visible = 140;
-        session.price_range = None;
-        session.view = ChartView::Chart;
-        tab.symbol = symbol.clone();
-        tab.session = Some(session);
-        self.set.borrow_mut().insert_after_active(tab);
-        self.remember_symbol(&symbol);
-        self.rebuild_strip();
-        self.apply_active();
-        self.save();
-    }
-
-    fn open_overview(self: &Rc<Self>, raw_symbol: &str) {
-        let Some(symbol) = ui_state::clean_symbol(raw_symbol) else {
-            return;
-        };
-        let existing = self.set.borrow().find_overview(&symbol);
-        if let Some(index) = existing {
-            self.activate_index(index);
-            return;
-        }
-        if self.set.borrow().len() >= MAX_TABS {
-            return;
-        }
-        let mut tab = self.set.borrow_mut().new_tab(TabKind::Overview);
-        tab.symbol = symbol;
-        self.set.borrow_mut().insert_after_active(tab);
         self.rebuild_strip();
         self.apply_active();
         self.save();
