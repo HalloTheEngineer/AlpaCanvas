@@ -5,6 +5,8 @@ use super::*;
 pub(crate) struct LayoutChrome {
     pub(crate) stack: Stack,
     pub(crate) overlay: gtk4::Overlay,
+    pub(crate) workspace: Stack,
+    pub(crate) tab_slot: gtk4::Box,
     pub(crate) error_body: Label,
     pub(crate) error_sign_in: Button,
     pub(crate) retry: Button,
@@ -40,13 +42,22 @@ pub(crate) fn build(
 
     let separator = gtk4::Separator::new(Orientation::Horizontal);
 
+    let workspace = Stack::new();
+    workspace.add_named(shell, Some("workspace"));
+    workspace.set_vexpand(true);
+
+    let tab_slot = gtk4::Box::new(Orientation::Horizontal, 0);
+    tab_slot.add_css_class("tab-slot");
+    tab_slot.set_hexpand(true);
+
     let content = gtk4::Box::new(Orientation::Vertical, 0);
     content.add_css_class("app-content");
     if !tradingview {
         content.append(strip);
         content.append(&separator);
     }
-    content.append(shell);
+    content.append(&tab_slot);
+    content.append(&workspace);
     content.append(&status_bar);
 
     let error_title = Label::new(None);
@@ -87,6 +98,8 @@ pub(crate) fn build(
     LayoutChrome {
         stack,
         overlay,
+        workspace,
+        tab_slot,
         error_body,
         error_sign_in,
         retry,

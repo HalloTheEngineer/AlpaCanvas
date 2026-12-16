@@ -10,8 +10,6 @@ mod sparkline;
 
 use super::*;
 use alpa_finnhub::NewsItem;
-use gtk4::Window;
-use std::collections::HashMap;
 
 const TABS: [&str; 6] = [
     "Overview",
@@ -33,21 +31,12 @@ const PAGES: [&str; 6] = [
 type TabSwitch = Rc<dyn Fn(&str)>;
 
 thread_local! {
-    static WINDOWS: RefCell<HashMap<String, Window>> = RefCell::new(HashMap::new());
     static SWITCH: RefCell<Option<TabSwitch>> = const { RefCell::new(None) };
 }
 
-/// Close every open overview window.
+/// Close every open overview tab.
 pub(crate) fn close_all() {
-    let windows = WINDOWS.with(|slot| {
-        slot.borrow_mut()
-            .drain()
-            .map(|(_, window)| window)
-            .collect::<Vec<_>>()
-    });
-    for window in windows {
-        window.close();
-    }
+    super::tabs::close_overviews();
 }
 
 /// Switch the open overview to a tab by name, for screenshots and D-Bus
@@ -84,43 +73,11 @@ struct Flags {
     earnings: bool,
 }
 
-pub(crate) fn open(
-    parent: &ApplicationWindow,
-    state: &Rc<RefCell<AppState>>,
-    options: &ResolveOptions,
-    raw_symbol: &str,
-) {
+pub(crate) fn build_panel(watch: &WatchCtx, raw_symbol: &str) -> gtk4::Box {
+    let parent = &watch.window;
+    let state = &watch.state;
+    let options = &watch.options;
     let symbol = raw_symbol.trim().to_ascii_uppercase();
-    if symbol.is_empty() {
-        return;
-    }
-    if let Some(window) = WINDOWS.with(|slot| slot.borrow().get(&symbol).cloned()) {
-        window.present();
-        return;
-    }
-
-    let title = format!("{symbol} overview");
-    let frame = chrome::dialog(parent, &title, 960, 680, true, false, false);
-    let window = frame.window.clone();
-    WINDOWS.with(|slot| {
-        slot.borrow_mut().insert(symbol.clone(), window.clone());
-    });
-    {
-        let symbol = symbol.clone();
-        let closed = window.clone();
-        window.connect_close_request(move |_| {
-            WINDOWS.with(|slot| {
-                if slot
-                    .borrow()
-                    .get(&symbol)
-                    .is_some_and(|open| *open == closed)
-                {
-                    slot.borrow_mut().remove(&symbol);
-                }
-            });
-            glib::Propagation::Proceed
-        });
-    }
 
     let ctx = Ctx {
         parent: parent.clone(),
@@ -135,7 +92,6 @@ pub(crate) fn open(
     body.set_margin_bottom(10);
     body.set_margin_start(16);
     body.set_margin_end(16);
-    frame.content.append(&body);
 
     let header = gtk4::Box::new(Orientation::Horizontal, 12);
     let identity = gtk4::Box::new(Orientation::Vertical, 0);
@@ -369,7 +325,17 @@ pub(crate) fn open(
             }
         },
     );
-    window.present();
+    body
+}
+
+/// Open an overview as a workspace tab.
+pub(crate) fn open(
+    _parent: &ApplicationWindow,
+    _state: &Rc<RefCell<AppState>>,
+    _options: &ResolveOptions,
+    raw_symbol: &str,
+) {
+    super::tabs::open_overview(raw_symbol);
 }
 
 fn page(stack: &gtk4::Stack, name: &str) -> gtk4::Box {

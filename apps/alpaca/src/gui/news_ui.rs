@@ -17,20 +17,16 @@ pub(crate) fn refresh_open() {
     }
 }
 
-pub(crate) fn open(
-    parent: &ApplicationWindow,
-    state: &Rc<RefCell<AppState>>,
-    options: &ResolveOptions,
-) {
-    let frame = chrome::dialog(parent, "News", 1040, 720, true, true, true);
-    let dialog = frame.window.clone();
+pub(crate) fn build_panel(ctx: &WatchCtx) -> gtk4::Box {
+    let state = &ctx.state;
+    let options = &ctx.options;
+    let parent = &ctx.window;
     let body = gtk4::Box::new(Orientation::Vertical, 10);
     body.add_css_class("settings-body");
     body.set_margin_top(16);
     body.set_margin_bottom(12);
     body.set_margin_start(16);
     body.set_margin_end(16);
-    frame.content.append(&body);
 
     let title = Label::new(Some("News"));
     title.add_css_class("settings-title");
@@ -93,7 +89,9 @@ pub(crate) fn open(
     scroll.set_child(Some(&list));
     scroll.set_vexpand(true);
 
-    let reader = Rc::new(super::news_reader::NewsReader::new(&dialog));
+    let reader = Rc::new(super::news_reader::NewsReader::new(
+        parent.upcast_ref::<gtk4::Window>(),
+    ));
     let articles: Rc<RefCell<HashMap<String, alpa_domain::NewsArticle>>> =
         Rc::new(RefCell::new(HashMap::new()));
     let dots: Rc<RefCell<HashMap<String, Label>>> = Rc::new(RefCell::new(HashMap::new()));
@@ -396,11 +394,20 @@ pub(crate) fn open(
         });
     }
 
-    dialog.connect_destroy(|_| {
-        REFRESH.with(|slot| *slot.borrow_mut() = None);
-    });
-
     render();
     fetch();
-    dialog.present();
+    body
+}
+
+pub(crate) fn close_panel() {
+    REFRESH.with(|slot| *slot.borrow_mut() = None);
+}
+
+/// Open news as a workspace tab.
+pub(crate) fn open(
+    _parent: &ApplicationWindow,
+    _state: &Rc<RefCell<AppState>>,
+    _options: &ResolveOptions,
+) {
+    tabs::open_news();
 }

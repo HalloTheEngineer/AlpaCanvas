@@ -1,8 +1,8 @@
 # Market heatmap
 
-AlpaCanvas opens a dedicated market heatmap from the grid button in the top
-bar. The window is non-modal, so the chart and watchlists stay usable behind
-it. The heatmap is read-only: it never places or changes an order.
+AlpaCanvas opens the market heatmap as a workspace tab beside the chart. The
+tab is non-modal and stays open while you use other tabs. The heatmap is
+read-only: it never places or changes an order.
 
 ![The S&P 500 heatmap coloured by daily move](heatmap.png)
 
@@ -19,8 +19,8 @@ The sidebar lists three kinds of maps:
   watchlist, or snapshot from an index or the portfolio.
 
 Pick a map in the sidebar or filter the list above it. **Refresh** reloads the
-current map; index and custom maps also refresh once a minute while the window
-is open.
+current map; index and custom maps also refresh once a minute while the tab
+is active.
 
 ## Reading the map
 
@@ -94,6 +94,7 @@ The portfolio map uses Alpaca positions and the same quotes as the watchlist.
 Short positions keep their absolute market value and the instrument's own price
 move, and open P&L comes from the position.
 
-The window saves its last source, metric, size, scale, and sector setting, plus
+The heatmap saves its last source, metric, size, scale, and sector setting, plus
 every custom list, in `heatmaps.toml` next to `alerts.toml` in the
-configuration directory.
+configuration directory. Its tab is restored with the rest of the
+[workspace](tabs.md).

@@ -25,10 +25,6 @@ const SCAN_REFRESH: Duration = Duration::from_secs(60);
 /// Colour saturation choices offered by the scale dropdown.
 pub(crate) const SCALES: [f64; 5] = [1.0, 2.0, 3.0, 5.0, 10.0];
 
-thread_local! {
-    static OPEN: RefCell<Option<Rc<HeatmapWindow>>> = const { RefCell::new(None) };
-}
-
 /// Which map is showing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum HeatmapSource {
@@ -145,8 +141,9 @@ pub(crate) struct SidebarRow {
 }
 
 pub(crate) struct HeatmapWindow {
-    pub window: gtk4::Window,
+    pub page: gtk4::Box,
     pub ctx: WatchCtx,
+    pub active: std::cell::Cell<bool>,
     pub state: Rc<RefCell<HeatmapState>>,
     pub store: Rc<RefCell<HeatmapStore>>,
     pub drawing: gtk4::DrawingArea,
@@ -169,11 +166,30 @@ pub(crate) struct HeatmapWindow {
     pub layout: RefCell<view::LayoutCache>,
 }
 
-pub(crate) fn open(parent: &ApplicationWindow, ctx: &WatchCtx) {
-    if let Some(window) = OPEN.with(|slot| slot.borrow().clone()) {
-        window.window.present();
-        return;
+impl HeatmapWindow {
+    /// Pause background refreshes when the tab is hidden.
+    pub(crate) fn set_active(&self, active: bool) {
+        self.active.set(active);
+        if active {
+            ui::sync(self);
+        }
     }
+
+    pub(crate) fn tab_title(&self) -> String {
+        let title = self.title.text().to_string();
+        if title.trim().is_empty() {
+            "Heatmap".to_string()
+        } else {
+            title
+        }
+    }
+
+    pub(crate) fn source_id(&self) -> Option<String> {
+        Some(self.state.borrow().source.id())
+    }
+}
+
+pub(crate) fn build_tab(ctx: &WatchCtx) -> Rc<HeatmapWindow> {
     let options = ctx.options.clone();
     let store = Rc::new(RefCell::new(HeatmapStore::load(&options)));
     let mut initial = HeatmapState::default();
@@ -199,28 +215,26 @@ pub(crate) fn open(parent: &ApplicationWindow, ctx: &WatchCtx) {
     }
     initial.metric = fit_metric(&initial.source, initial.metric);
     let state = Rc::new(RefCell::new(initial));
-    let window = ui::build(parent, ctx, &state, &store);
-    OPEN.with(|slot| *slot.borrow_mut() = Some(window.clone()));
-    window.window.connect_close_request(|_| {
-        OPEN.with(|slot| *slot.borrow_mut() = None);
-        gtk4::glib::Propagation::Proceed
-    });
-    window.window.connect_destroy(|_| {
-        OPEN.with(|slot| *slot.borrow_mut() = None);
-    });
-    let weak = Rc::downgrade(&window);
+    let view = ui::build(ctx, &state, &store);
+    view.active.set(true);
+    let weak = Rc::downgrade(&view);
     gtk4::glib::timeout_add_seconds_local(1, move || {
-        let Some(window) = weak.upgrade() else {
+        let Some(view) = weak.upgrade() else {
             return gtk4::glib::ControlFlow::Break;
         };
-        if !window.window.is_visible() {
-            return gtk4::glib::ControlFlow::Break;
+        if view.active.get() {
+            tick(&view);
         }
-        tick(&window);
         gtk4::glib::ControlFlow::Continue
     });
-    ui::sync(&window);
-    refresh(&window, true);
+    ui::sync(&view);
+    refresh(&view, true);
+    view
+}
+
+/// Open the heatmap as a workspace tab.
+pub(crate) fn open(_parent: &ApplicationWindow, _ctx: &WatchCtx) {
+    super::tabs::open_heatmap();
 }
 
 fn tick(window: &Rc<HeatmapWindow>) {

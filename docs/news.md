@@ -5,13 +5,13 @@ public TradingView, and your own RSS/Atom feeds. Stories open in an embedded
 WebKit reader beside the list. Nothing here submits orders or changes account
 data.
 
-![News dialog with the headline list and embedded reader](news.png)
+![News tab with the headline list and embedded reader](news.png)
 
 ## Open the news view
 
-Click the document icon in the top bar, or run `alpa gui` and open **News**.
-The dialog fetches headlines when it opens and whenever you press **Refresh**.
-The gear button opens feed and notification settings.
+Open it from the new-tab launcher (`Ctrl+T` → **News**). The tab fetches
+headlines when it opens and whenever you press **Refresh**. The gear button
+opens feed and notification settings. See [Tab workspace](tabs.md).
 
 Controls:
 
@@ -25,13 +25,13 @@ Controls:
 
 Click a story to mark it read and load it in the embedded reader on the
 right. Read ids are stored in `news-read.json` under the config directory and
-capped at 1,000 entries. Provider filters are local to the open dialog and are
+capped at 1,000 entries. Provider filters are local to the open tab and are
 not persisted. Refreshing keeps stories from providers that returned no new
 items.
 
 ## Embedded reader
 
-The news dialog is split into a headline list and a WebKitGTK article reader.
+The news tab is split into a headline list and a WebKitGTK article reader.
 Selecting a story loads the publisher page inside AlpaCanvas, so headlines
 from TradingView, Dow Jones, GuruFocus, and other providers can be read
 without leaving the app. The reader keeps its own toolbar with back, forward,
@@ -40,7 +40,7 @@ headline, provider, time, symbols, and summary stay pinned above the page.
 
 The reader is deliberately limited:
 
-- A fresh ephemeral network session is used for each dialog, and cookies and
+- A fresh ephemeral network session is used for each tab, and cookies and
   site data are not persisted between runs.
 - Only `http` and `https` navigation is allowed. Downloads, popups, file
   access, media capture, and permission prompts are blocked.
@@ -74,7 +74,7 @@ The headless `--no-default-features` build does not need it.
   rejected. Responses are capped at 2 MiB and 15 seconds.
 
 Stories are deduplicated by provider id or canonical URL, with related symbols
-merged onto the surviving story. Provider failures are reported in the dialog
+merged onto the surviving story. Provider failures are reported in the tab
 status line and never discard results from another provider. TradingView and
 feed traffic appear in the developer network panel as **TradingView HTTP** and
 **Feed HTTP**.
@@ -82,7 +82,7 @@ feed traffic appear in the developer network panel as **TradingView HTTP** and
 ## Background refresh and notifications
 
 When desktop notifications are enabled, AlpaCanvas polls news in the background
-every 2–30 minutes (5 minutes by default) while the window is active. Feeds that
+every 2–30 minutes (5 minutes by default) while the app is running. Feeds that
 send an `ETag` are revalidated with `If-None-Match`; a `304` returns no stories.
 Only stories not seen on a previous refresh can trigger a notification.
 On first launch, existing stories are marked seen silently, so there is no

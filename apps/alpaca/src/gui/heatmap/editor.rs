@@ -88,7 +88,8 @@ fn open_editor_with(
         );
         return;
     }
-    let frame = chrome::dialog_window(&window.window, "Custom heatmap", 680, 580, true, true, true);
+    let parent = window.ctx.window.upcast_ref::<gtk4::Window>();
+    let frame = chrome::dialog_window(parent, "Custom heatmap", 680, 580, true, true, true);
     let dialog = frame.window.clone();
     let body = gtk4::Box::new(Orientation::Vertical, 10);
     body.add_css_class("settings-body");

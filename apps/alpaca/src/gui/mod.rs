@@ -30,6 +30,7 @@ mod keybind_editor;
 mod keybinds;
 mod layout;
 mod layout_chrome;
+mod layout_rows;
 mod login;
 mod logos;
 mod look_settings;
@@ -50,10 +51,12 @@ mod search;
 mod search_tv;
 mod search_ui;
 mod settings;
+mod shortcuts;
 mod state;
 mod table_pane;
 mod table_tab;
 mod tables;
+mod tabs;
 #[cfg(test)]
 mod tests;
 mod theme;
@@ -352,9 +355,6 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         refresh_stack,
         refresh_spinner,
         alerts_button,
-        news_button,
-        screener_button,
-        heatmap_button,
         sign_in,
         settings_button,
         devtools_button,
@@ -419,13 +419,10 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         draw_rail,
     } = chart_controls;
     let ensure_chart: Rc<dyn Fn()> = Rc::new({
-        let st = state.clone();
         let chart_toggle = chart_view.clone();
         move || {
-            let is_equity = st.borrow().view == ui_state::ChartView::Equity;
-            if is_equity {
-                chart_toggle.set_active(true);
-            }
+            tabs::ensure_chart();
+            chart_toggle.set_active(true);
         }
     });
 
@@ -454,14 +451,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     };
     watch_ctx.install_column_drags();
 
-    actions::wire(
-        &alerts_button,
-        &news_button,
-        &screener_button,
-        &heatmap_button,
-        &add_ticker,
-        &watch_ctx,
-    );
+    actions::wire(&alerts_button, &add_ticker, &watch_ctx);
     for list in state.borrow().watchlists.clone() {
         watch_ctx.add_section(&list);
     }
@@ -476,6 +466,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
 
     let LayoutParts {
         stack,
+        workspace,
+        tab_slot,
         error_body,
         positions_list,
         orders_list,
@@ -578,202 +570,32 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         },
     );
 
-    {
-        let window_for_keys = window.clone();
-        let search_for_keys = search.clone();
-        let state_for_keys = state.clone();
-        let options_for_keys = login_options.clone();
-        let buttons_for_keys = tf_buttons.clone();
-        let ranges_for_keys = range_buttons.clone();
-        let chart_view_for_keys = chart_view.clone();
-        let equity_view_for_keys = equity_view.clone();
-        let chart_for_keys = key_chart;
-        let equity_chart_for_keys = key_equity_chart;
-        let draw_toggles_for_keys = draw_toggles.clone();
-        let draw_rail_toggles_for_keys = draw_rail_toggles.clone();
-        let draw_menu_for_keys = draw_menu.clone();
-        let refresh_stack_for_keys = refresh_stack.clone();
-        let refresh_spinner_for_keys = refresh_spinner.clone();
-        let keys = gtk4::EventControllerKey::new();
-        keys.connect_key_pressed(move |_, key, _, modifiers| {
-            let text_focus = keybinds::text_focus(&window_for_keys);
-            let action = {
-                let state = state_for_keys.borrow();
-                keybinds::resolve(&state.keybinds, key, modifiers, text_focus, state.view)
-            };
-            let Some(action) = action else {
-                return glib::Propagation::Proceed;
-            };
-            match action {
-                keybinds::Action::Search => {
-                    search_for_keys.grab_focus();
-                    glib::Propagation::Stop
-                }
-                keybinds::Action::Settings => {
-                    open_settings(&window_for_keys, &state_for_keys, &options_for_keys);
-                    glib::Propagation::Stop
-                }
-                keybinds::Action::Refresh => {
-                    spin_refresh(&refresh_stack_for_keys, &refresh_spinner_for_keys);
-                    let mut state = state_for_keys.borrow_mut();
-                    state.loading = true;
-                    let _ = state.commands.try_send(Command::Refresh);
-                    glib::Propagation::Stop
-                }
-                keybinds::Action::ToggleView => {
-                    let is_equity = state_for_keys.borrow().view == ui_state::ChartView::Equity;
-                    if is_equity {
-                        chart_view_for_keys.set_active(true);
-                    } else {
-                        equity_view_for_keys.set_active(true);
-                    }
-                    glib::Propagation::Stop
-                }
-                keybinds::Action::Developer => {
-                    developer::open(&window_for_keys, &state_for_keys);
-                    glib::Propagation::Stop
-                }
-                keybinds::Action::Alerts => {
-                    alerts_ui::open(&window_for_keys, &state_for_keys, &options_for_keys);
-                    glib::Propagation::Stop
-                }
-                keybinds::Action::DrawMenu => {
-                    draw_menu_for_keys.popup();
-                    glib::Propagation::Stop
-                }
-                keybinds::Action::ToolCursor
-                | keybinds::Action::ToolHorizontal
-                | keybinds::Action::ToolTrend
-                | keybinds::Action::ToolRectangle
-                | keybinds::Action::ToolFibonacci => {
-                    let tool = match action {
-                        keybinds::Action::ToolHorizontal => DrawingTool::Horizontal,
-                        keybinds::Action::ToolTrend => DrawingTool::Trend,
-                        keybinds::Action::ToolRectangle => DrawingTool::Rectangle,
-                        keybinds::Action::ToolFibonacci => DrawingTool::Fibonacci,
-                        _ => DrawingTool::Cursor,
-                    };
-                    if let Some(button) = draw_toggles_for_keys.borrow().get(&tool) {
-                        button.set_active(true);
-                    }
-                    if let Some(button) = draw_rail_toggles_for_keys.borrow().get(&tool) {
-                        button.set_active(true);
-                    }
-                    glib::Propagation::Stop
-                }
-                keybinds::Action::Undo => {
-                    let mut state = state_for_keys.borrow_mut();
-                    if undo_drawing(&mut state) {
-                        save_drawings_now(&options_for_keys, &state);
-                    }
-                    drop(state);
-                    chart_for_keys.queue_draw();
-                    glib::Propagation::Stop
-                }
-                keybinds::Action::Redo => {
-                    let mut state = state_for_keys.borrow_mut();
-                    if redo_drawing(&mut state) {
-                        save_drawings_now(&options_for_keys, &state);
-                    }
-                    drop(state);
-                    chart_for_keys.queue_draw();
-                    glib::Propagation::Stop
-                }
-                keybinds::Action::DeleteDrawing => {
-                    tracing::debug!("window delete key");
-                    let mut state = state_for_keys.borrow_mut();
-                    if delete_selected_drawing(&mut state) {
-                        save_drawings_now(&options_for_keys, &state);
-                        drop(state);
-                        chart_for_keys.queue_draw();
-                        glib::Propagation::Stop
-                    } else {
-                        glib::Propagation::Proceed
-                    }
-                }
-                keybinds::Action::ClearInteraction => {
-                    let mut state = state_for_keys.borrow_mut();
-                    let draft = state.drawing_draft.take().is_some();
-                    let measure = state.measure.take().is_some();
-                    let selection = state.selected_drawing.take().is_some();
-                    let tool_changed = state.drawing_tool != DrawingTool::Cursor;
-                    if tool_changed {
-                        state.drawing_tool = DrawingTool::Cursor;
-                    }
-                    drop(state);
-                    if tool_changed {
-                        if let Some(button) =
-                            draw_toggles_for_keys.borrow().get(&DrawingTool::Cursor)
-                        {
-                            button.set_active(true);
-                        }
-                        if let Some(button) = draw_rail_toggles_for_keys
-                            .borrow()
-                            .get(&DrawingTool::Cursor)
-                        {
-                            button.set_active(true);
-                        }
-                        chart_for_keys.set_cursor_from_name(Some("default"));
-                    }
-                    let changed = draft || measure || selection || tool_changed;
-                    if changed {
-                        tracing::debug!(
-                            draft,
-                            measure,
-                            selection,
-                            tool_changed,
-                            "cleared chart interaction"
-                        );
-                        chart_for_keys.queue_draw();
-                        equity_chart_for_keys.queue_draw();
-                        glib::Propagation::Stop
-                    } else {
-                        glib::Propagation::Proceed
-                    }
-                }
-                keybinds::Action::FitChart => {
-                    let mut state = state_for_keys.borrow_mut();
-                    let bars_key = (state.selected.clone(), state.timeframe);
-                    let len = chart_series::series(&state, &bars_key)
-                        .map(|bars| bars.len())
-                        .unwrap_or(0);
-                    if len > 0 {
-                        state.visible = chart_widget::fit_window(len);
-                        state.offset = 0;
-                        state.price_range = None;
-                    }
-                    drop(state);
-                    chart_for_keys.queue_draw();
-                    glib::Propagation::Stop
-                }
-                keybinds::Action::PaneToggleTable => toggle_table(),
-                keybinds::Action::PaneToggleWatchlist => toggle_watchlist(),
-                _ if action.timeframe().is_some() => {
-                    if let Some(timeframe) = action.timeframe() {
-                        if let Some((_, button)) = buttons_for_keys
-                            .iter()
-                            .find(|(value, _)| *value == timeframe)
-                        {
-                            button.set_active(true);
-                        }
-                    }
-                    glib::Propagation::Stop
-                }
-                _ if action.portfolio_range().is_some() => {
-                    if let Some(range) = action.portfolio_range() {
-                        if let Some((_, button)) =
-                            ranges_for_keys.iter().find(|(value, _)| *value == range)
-                        {
-                            button.set_active(true);
-                        }
-                    }
-                    glib::Propagation::Stop
-                }
-                _ => glib::Propagation::Proceed,
-            }
-        });
-        window.add_controller(keys);
-    }
+    shortcuts::install(shortcuts::Handles {
+        window: window.clone(),
+        state: state.clone(),
+        options: login_options.clone(),
+        search,
+        timeframe_buttons: tf_buttons.clone(),
+        range_buttons: range_buttons.clone(),
+        chart: key_chart,
+        equity_chart: key_equity_chart,
+        draw_toggles,
+        draw_rail_toggles,
+        draw_menu,
+        refresh_stack,
+        refresh_spinner,
+        toggle_table,
+        toggle_watchlist,
+    });
+
+    tabs::init(tabs::Shell {
+        ctx: watch_ctx.clone(),
+        stack: workspace,
+        strip_slot: tab_slot,
+        chart_view,
+        equity_view,
+        timeframe_buttons: tf_buttons.clone(),
+    });
 
     window.present();
     developer::maybe_open_on_startup(&window, &state);

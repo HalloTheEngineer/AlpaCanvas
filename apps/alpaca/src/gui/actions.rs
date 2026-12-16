@@ -5,35 +5,14 @@
 
 use super::*;
 
-pub(crate) fn wire(
-    alerts_button: &Button,
-    news_button: &Button,
-    screener_button: &Button,
-    heatmap_button: &Button,
-    add_ticker: &Button,
-    ctx: &WatchCtx,
-) {
+pub(crate) fn wire(alerts_button: &Button, add_ticker: &Button, ctx: &WatchCtx) {
     {
         let ctx = ctx.clone();
         alerts_button.connect_clicked(move |_| {
             alerts_ui::open(&ctx.window, &ctx.state, &ctx.options);
         });
     }
-    {
-        let st = ctx.state.clone();
-        let options = ctx.options.clone();
-        let parent = ctx.window.clone();
-        news_button.connect_clicked(move |_| {
-            news_ui::open(&parent, &st, &options);
-        });
-    }
-    screener_ui::wire(screener_button, ctx);
-    {
-        let ctx = ctx.clone();
-        heatmap_button.connect_clicked(move |_| {
-            heatmap::open(&ctx.window, &ctx);
-        });
-    }
+    dev_actions::register_screener(tabs::search_activation(ctx));
     if dev_actions::enabled() {
         let ctx = ctx.clone();
         dev_actions::register_heatmap(Rc::new(move || heatmap::open(&ctx.window, &ctx)));

@@ -82,9 +82,9 @@ key saved from Settings.
 
 ## Open the screener
 
-Click the list icon in the top bar, between News and About. The dialog scans
+Open it from the new-tab launcher (`Ctrl+T` → **Screener**). The tab scans
 immediately. TradingView sorts by market cap; Local sorts by volume and reports
-the universe size in the status line.
+the universe size in the status line. See [Tab workspace](tabs.md).
 
 ## Filters
 
@@ -152,9 +152,9 @@ Technical values:
   (MACD minus signal); **MACD crossed up** needs a positive histogram after a
   non-positive one.
 
-Click a row to load that symbol on the chart. The dialog closes. Depositary
-shares, preferreds, and non-chartable symbols stay visible but are not
-activatable.
+Click a row to load that symbol on the chart tab. The screener tab stays open
+behind it. Depositary shares, preferreds, and non-chartable symbols stay visible
+but are not activatable.
 
 ## Saved screens
 

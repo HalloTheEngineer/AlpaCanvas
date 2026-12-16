@@ -102,6 +102,18 @@ pub(crate) fn install(
             settings::open_settings(&handles.window, &handles.state, &handles.options)
         });
     });
+    simple_action(app, "dev-new-tab", tabs::new_tab);
+    simple_action(app, "dev-close-tab", tabs::close_active);
+    simple_action(app, "dev-reopen-tab", tabs::reopen_closed);
+    simple_action(app, "dev-next-tab", tabs::next_tab);
+    simple_action(app, "dev-previous-tab", tabs::previous_tab);
+    simple_action(app, "dev-toggle-account", tabs::toggle_account);
+    string_action(app, "dev-activate-tab", |value| {
+        tabs::activate_by_title(value);
+    });
+    string_action(app, "dev-open-tab", |value| {
+        tabs::open_parameter(value);
+    });
     simple_action(app, "dev-open-news", || {
         with_handles(|handles| news_ui::open(&handles.window, &handles.state, &handles.options));
     });

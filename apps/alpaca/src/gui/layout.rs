@@ -4,6 +4,8 @@ use super::*;
 
 pub(crate) struct LayoutParts {
     pub(crate) stack: Stack,
+    pub(crate) workspace: Stack,
+    pub(crate) tab_slot: gtk4::Box,
     pub(crate) error_body: Label,
     pub(crate) positions_list: ListBox,
     pub(crate) orders_list: ListBox,
@@ -58,7 +60,7 @@ pub(crate) fn build_layout(
     devtools_button: &Button,
 ) -> LayoutParts {
     let chart_stack = chart_stack.clone();
-    let view_box = view_box.clone();
+    let _ = view_box;
     let price_controls = price_controls.clone();
     let equity_controls = equity_controls.clone();
     let spacer = spacer.clone();
@@ -87,7 +89,6 @@ pub(crate) fn build_layout(
     toolbar.set_margin_bottom(4);
     toolbar.set_margin_start(8);
     toolbar.set_margin_end(8);
-    toolbar.append(&view_box);
     toolbar.append(&price_controls);
     toolbar.append(&equity_controls);
     toolbar.append(&spacer);
@@ -567,61 +568,23 @@ pub(crate) fn build_layout(
     let chrome = layout_chrome::build(state, &shell, &strip, &status, tradingview);
     let stack = chrome.stack;
     let overlay = chrome.overlay;
+    let workspace = chrome.workspace;
+    let tab_slot = chrome.tab_slot;
     let error_body = chrome.error_body;
     let error_sign_in = chrome.error_sign_in;
     let retry = chrome.retry;
 
-    {
-        let st = state.clone();
-        let ensure_chart_for_positions = ensure_chart.clone();
-        let symbol_for_positions = symbol_label.clone();
-        let chart_for_positions = chart.clone();
-        let options_for_positions = options.clone();
-        let watches_for_positions = watches.clone();
-        let rows_for_positions = rows.clone();
-        positions_list.connect_row_activated(move |_, row| {
-            let symbol = row.widget_name().to_string();
-            if symbol.is_empty() {
-                return;
-            }
-            activate_symbol(
-                &symbol,
-                &st,
-                &symbol_for_positions,
-                &chart_for_positions,
-                &ensure_chart_for_positions,
-                &watches_for_positions,
-                &rows_for_positions,
-                &options_for_positions,
-            );
-        });
-    }
-
-    {
-        let st = state.clone();
-        let ensure_chart_for_orders = ensure_chart.clone();
-        let symbol_for_orders = symbol_label.clone();
-        let chart_for_orders = chart.clone();
-        let options_for_orders = options.clone();
-        let watches_for_orders = watches.clone();
-        let rows_for_orders = rows.clone();
-        orders_list.connect_row_activated(move |_, row| {
-            let symbol = row.widget_name().to_string();
-            if symbol.is_empty() {
-                return;
-            }
-            activate_symbol(
-                &symbol,
-                &st,
-                &symbol_for_orders,
-                &chart_for_orders,
-                &ensure_chart_for_orders,
-                &watches_for_orders,
-                &rows_for_orders,
-                &options_for_orders,
-            );
-        });
-    }
+    layout_rows::install(
+        &positions_list,
+        &orders_list,
+        state,
+        &symbol_label,
+        &chart,
+        ensure_chart,
+        watches,
+        rows,
+        options,
+    );
 
     let refresh_search = search_ui::build_search_ui(
         &overlay,
@@ -785,6 +748,8 @@ pub(crate) fn build_layout(
 
     LayoutParts {
         stack,
+        workspace,
+        tab_slot,
         error_body,
         positions_list,
         orders_list,

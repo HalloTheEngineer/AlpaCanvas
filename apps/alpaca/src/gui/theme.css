@@ -1085,3 +1085,170 @@ button.overview-tab:checked {
 .error-text {
     color: @danger-text;
 }
+
+/* --- Tab workspace ------------------------------------------------------- */
+
+.tab-slot {
+    background-color: @panel;
+    border-bottom: 1px solid @border;
+    min-height: 36px;
+}
+
+.tab-scroll {
+    background: transparent;
+}
+
+.tab-buttons {
+    padding: 3px 4px 0 4px;
+}
+
+button.tab-button {
+    background-color: transparent;
+    background-image: none;
+    border: 1px solid transparent;
+    border-bottom: none;
+    border-radius: 7px 7px 0 0;
+    box-shadow: none;
+    color: @muted;
+    padding: 4px 4px 4px 9px;
+    min-height: 28px;
+}
+
+button.tab-button:hover {
+    background-color: alpha(@text, 0.06);
+    color: @text;
+}
+
+button.tab-button.tab-active {
+    background-color: @bg;
+    border-color: @border;
+    color: @text;
+}
+
+.tab-icon {
+    color: @accent;
+}
+
+button.tab-button.tab-active .tab-icon {
+    color: @accent_bright;
+}
+
+.tab-title {
+    font-size: 12px;
+    font-weight: 600;
+}
+
+button.tab-close {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    min-width: 18px;
+    min-height: 18px;
+    padding: 0;
+    margin-left: 2px;
+    border-radius: 4px;
+    opacity: 0.45;
+}
+
+button.tab-close:hover {
+    background-color: alpha(@text, 0.10);
+    opacity: 1;
+}
+
+button.tab-plus {
+    min-width: 30px;
+    min-height: 30px;
+    margin: 3px 2px 0 0;
+    border-radius: 7px;
+}
+
+.tab-page {
+    background-color: @bg;
+}
+
+/* --- New-tab launcher ---------------------------------------------------- */
+
+.tab-launcher {
+    background-color: @bg;
+    padding: 28px;
+}
+
+.launcher-content {
+    margin: 0 24px;
+}
+
+.launcher-heading {
+    font-size: 26px;
+    font-weight: 700;
+    color: @text;
+}
+
+.launcher-subtitle {
+    font-size: 13px;
+    color: @muted;
+    margin-bottom: 4px;
+}
+
+entry.launcher-search {
+    background-color: @panel2;
+    border: 1px solid @border;
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 15px;
+    min-height: 34px;
+}
+
+entry.launcher-search:focus {
+    border-color: @accent;
+}
+
+button.launcher-card {
+    background-color: @panel;
+    background-image: none;
+    border: 1px solid @border;
+    border-radius: 12px;
+    box-shadow: none;
+    padding: 14px;
+    min-height: 92px;
+}
+
+button.launcher-card:hover {
+    background-color: alpha(@accent, 0.08);
+    border-color: @accent;
+}
+
+.launcher-card-icon {
+    color: @accent;
+}
+
+.launcher-card-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: @text;
+}
+
+.launcher-card-detail {
+    font-size: 12px;
+    color: @muted;
+}
+
+.launcher-recents {
+    margin-top: 4px;
+}
+
+button.launcher-chip {
+    background-color: @panel;
+    background-image: none;
+    border: 1px solid @border;
+    border-radius: 999px;
+    box-shadow: none;
+    color: @text;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 12px;
+}
+
+button.launcher-chip:hover {
+    background-color: alpha(@accent, 0.14);
+    border-color: @accent;
+}

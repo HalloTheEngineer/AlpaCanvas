@@ -26,7 +26,15 @@ method: org.gtk.Actions.Activate
 | Action | Parameter | Effect |
 |---|---|---|
 | `dev-open-settings` | none | Open the Settings dialog |
-| `dev-open-news` | none | Open the News dialog with its embedded reader |
+| `dev-new-tab` | none | Open the new-tab launcher |
+| `dev-close-tab` | none | Close the active tab |
+| `dev-reopen-tab` | none | Reopen the most recently closed tab |
+| `dev-next-tab` | none | Activate the next tab |
+| `dev-previous-tab` | none | Activate the previous tab |
+| `dev-toggle-account` | none | Switch between the active Chart tab and Account |
+| `dev-activate-tab` | tab title or index | Activate a tab by title fragment or zero-based index |
+| `dev-open-tab` | `chart:SYMBOL`, `overview:SYMBOL`, `heatmap`, `screener`, `news`, `account`, or `launcher` | Open or focus a tab |
+| `dev-open-news` | none | Open the News tab with its embedded reader |
 | `dev-open-news-settings` | none | Open the news feed and notification settings |
 | `dev-close-settings` | none | Close the Settings dialog |
 | `dev-open-theme-editor` | `new` or a theme ID | Open the color editor |
@@ -47,11 +55,11 @@ method: org.gtk.Actions.Activate
 | `dev-set-market-data` | `alpaca` or `tradingview` | Switch the chart/watchlist data source and persist it |
 | `dev-search` | query | Type a query into symbol search and show results |
 | `dev-activate-search` | none | Activate the first search result after results load |
-| `dev-open-overview` | symbol | Open the stock overview window for that symbol |
+| `dev-open-overview` | symbol | Open the stock overview tab for that symbol |
 | `dev-overview-tab` | tab name | Switch the open overview to `overview`, `fundamentals`, `technicals`, `company`, `news`, or `earnings` |
-| `dev-close-overview` | none | Close every overview window |
-| `dev-open-heatmap` | none | Open the market heatmap window |
-| `dev-close-heatmap` | none | Close the heatmap window |
+| `dev-close-overview` | none | Close every overview tab |
+| `dev-open-heatmap` | none | Open the market heatmap tab |
+| `dev-close-heatmap` | none | Close the heatmap tab |
 | `dev-heatmap-source` | `portfolio`, `index:<id>`, or `custom:<name>` | Select a heatmap source |
 | `dev-heatmap-tile` | ticker or qualified symbol | Activate a heatmap tile as if clicked |
 | `dev-heatmap-editor` | none | Open the custom heatmap editor prefilled from the current map |

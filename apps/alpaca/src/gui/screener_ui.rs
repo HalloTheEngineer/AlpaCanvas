@@ -33,34 +33,17 @@ fn greater_filter(field: ScreenField) -> ScreenFilter {
     }
 }
 
-thread_local! {
-    static OPEN: RefCell<Option<gtk4::Window>> = const { RefCell::new(None) };
-}
-
-pub(crate) fn open(
-    parent: &ApplicationWindow,
+pub(crate) fn build_panel(
     state: &Rc<RefCell<AppState>>,
     activation: &SearchActivation,
     options: &ResolveOptions,
-) {
-    let existing = OPEN.with(|slot| slot.borrow().clone());
-    if let Some(window) = existing {
-        window.present();
-        return;
-    }
-    // The local table has up to 20 columns, so give it more room than the
-    // other dialogs; it still scrolls horizontally on narrow screens.
-    let frame = chrome::dialog(parent, "Stock screener", 1380, 780, true, true, true);
-    let dialog = frame.window.clone();
-    OPEN.with(|slot| *slot.borrow_mut() = Some(dialog.clone().upcast::<gtk4::Window>()));
-
+) -> gtk4::Box {
     let body = gtk4::Box::new(Orientation::Vertical, 9);
     body.add_css_class("settings-body");
     body.set_margin_top(16);
     body.set_margin_bottom(12);
     body.set_margin_start(16);
     body.set_margin_end(16);
-    frame.content.append(&body);
 
     let title = Label::new(Some("Stock screener"));
     title.add_css_class("settings-title");
@@ -752,7 +735,6 @@ pub(crate) fn open(
     }
     {
         let activation = activation.clone();
-        let dialog = dialog.clone();
         list.connect_row_activated(move |_, row| {
             let symbol = row.widget_name().to_string();
             let plain = symbol.rsplit(':').next().unwrap_or(&symbol).to_string();
@@ -760,40 +742,28 @@ pub(crate) fn open(
                 return;
             }
             activation.activate(&plain);
-            dialog.close();
         });
     }
 
-    dialog.connect_destroy(|_| {
-        screener::set_refresh(None);
-        OPEN.with(|slot| *slot.borrow_mut() = None);
-    });
     apply_provider(state.borrow().screener.provider);
     render();
     let has_result = state.borrow().screener.result.is_some();
     if !has_result {
         run_screen();
     }
-    dialog.present();
+    body
 }
 
-/// Attach the top-bar screener button to the shared chart activation.
-pub(crate) fn wire(button: &Button, ctx: &WatchCtx) {
-    let activation = SearchActivation {
-        state: ctx.state.clone(),
-        symbol_label: ctx.symbol_label.clone(),
-        chart: ctx.chart.clone(),
-        ensure_chart: ctx.ensure_chart.clone(),
-        watches: ctx.watches.clone(),
-        rows: ctx.rows.clone(),
-        options: ctx.options.clone(),
-    };
-    dev_actions::register_screener(activation.clone());
-    let state = ctx.state.clone();
-    let options = ctx.options.clone();
-    let window = ctx.window.clone();
-    let button = button.clone();
-    button.connect_clicked(move |_| {
-        open(&window, &state, &activation, &options);
-    });
+pub(crate) fn close_panel() {
+    screener::set_refresh(None);
+}
+
+/// Open the screener as a workspace tab.
+pub(crate) fn open(
+    _parent: &ApplicationWindow,
+    _state: &Rc<RefCell<AppState>>,
+    _activation: &SearchActivation,
+    _options: &ResolveOptions,
+) {
+    tabs::open_screener();
 }

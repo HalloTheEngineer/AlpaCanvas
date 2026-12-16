@@ -1,14 +1,15 @@
 # Stock overview
 
-Right-click a symbol in any watchlist and choose **Overview**. The window is
-non-modal, so it can stay open next to the chart while you work through the
-list. Each symbol gets its own window; opening the same symbol again raises the
-existing one. Escape or the close button dismisses it.
+Right-click a symbol in any watchlist and choose **Overview**. The overview
+opens as a workspace tab, so it can stay open next to the chart while you work
+through the list. Each symbol gets its own tab; opening the same symbol again
+focuses the existing one. Close it with the tab's × or `Ctrl+W`. See
+[Tab workspace](tabs.md).
 
-![The overview window for AAPL](overview.png)
+![The overview tab for AAPL](overview.png)
 
-The window has six tabs. **Overview**, **Fundamentals**, and **Technicals** load
-as soon as the window opens. **Company**, **News**, and **Earnings** fetch their
+The tab has six sections. **Overview**, **Fundamentals**, and **Technicals** load
+as soon as the tab opens. **Company**, **News**, and **Earnings** fetch their
 data the first time you select them, so a quick glance does not spend API calls
 on tabs you never open.
 
@@ -46,7 +47,7 @@ Computed from 260 daily Alpaca bars, using the same code as the local screener:
 
 Profile fields from Finnhub (exchange, industry, country, currency, IPO date,
 phone), the company website, peers, and the latest insider filings. Click a
-peer to open its own overview window; insider rows show the transaction date,
+peer to open its own overview tab; insider rows show the transaction date,
 insider, sale or other code, share change, and price.
 
 ## News
@@ -71,19 +72,19 @@ and surprise percentage.
   wins. No shared key is bundled.
 - Profiles and metrics reuse the screener's on-disk cache: profiles for 30
   days, metrics for 24 hours. Analyst, calendar, news, insider, and peer calls
-  are not cached, so each new window spends a handful of the free plan's 60
+  are not cached, so each new overview spends a handful of the free plan's 60
   calls per minute.
 - A missing key or a rejected one only affects the Finnhub sections. Alpaca
   bars, the sparkline, and technicals still load, and the Finnhub tabs show a
   message pointing at Settings.
 - Finnhub's free plan returns partial or empty data for some funds and unknown
-  symbols. Blank values are shown as em dashes instead of failing the window.
+  symbols. Blank values are shown as em dashes instead of failing the tab.
 - Analyst counts, calendar dates, and metrics come from Finnhub and may be
-  delayed. There is no order entry anywhere in the window.
+  delayed. There is no order entry anywhere in the overview.
 
 ## Scripted checks
 
-With `ALPA_DEV_ACTIONS=1`, the developer actions can open and drive the window:
+With `ALPA_DEV_ACTIONS=1`, the developer actions can open and drive the overview tab:
 
 ```bash
 call dev-open-overview "[<'AAPL'>]"

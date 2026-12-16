@@ -1,24 +1,21 @@
 //! Heatmap window layout, sidebar, controls, and the custom-map editor.
 
 use super::*;
-use crate::gui::chrome;
 use alpa_domain::{format_amount, format_price, HeatmapMetric};
 use chrono::Local;
 use gtk4::prelude::*;
 use gtk4::{pango, Entry, Label, Orientation};
 
 pub(crate) fn build(
-    parent: &ApplicationWindow,
     ctx: &WatchCtx,
     state: &Rc<RefCell<HeatmapState>>,
     store: &Rc<RefCell<HeatmapStore>>,
 ) -> Rc<HeatmapWindow> {
-    let frame = chrome::dialog(parent, "Market heatmap", 1280, 820, true, false, true);
-    let dialog = frame.window.clone();
-
     let root = gtk4::Box::new(Orientation::Horizontal, 0);
+    root.add_css_class("tab-page");
     root.set_vexpand(true);
-    frame.content.append(&root);
+    root.set_hexpand(true);
+    let page = root.clone();
 
     let sidebar_box = gtk4::Box::new(Orientation::Vertical, 8);
     sidebar_box.set_size_request(238, -1);
@@ -141,8 +138,9 @@ pub(crate) fn build(
     root.append(&main);
 
     let window = Rc::new(HeatmapWindow {
-        window: dialog,
+        page,
         ctx: ctx.clone(),
+        active: std::cell::Cell::new(true),
         state: state.clone(),
         store: store.clone(),
         drawing,
@@ -166,7 +164,6 @@ pub(crate) fn build(
     });
     wire(&window);
     fill_sidebar(&window);
-    frame.window.present();
     window
 }
 
