@@ -111,6 +111,8 @@ pub(crate) struct HeatmapState {
     pub generation: u64,
     pub revision: u64,
     pub hover: Option<usize>,
+    /// Sector label the map is focused on, if any.
+    pub focus: Option<String>,
 }
 
 impl Default for HeatmapState {
@@ -129,6 +131,7 @@ impl Default for HeatmapState {
             generation: 0,
             revision: 0,
             hover: None,
+            focus: None,
         }
     }
 }
@@ -162,8 +165,13 @@ pub(crate) struct HeatmapWindow {
     pub sectors: gtk4::ToggleButton,
     pub save: gtk4::Button,
     pub refresh_button: gtk4::Button,
+    pub focus_back: gtk4::Button,
     pub syncing: std::cell::Cell<bool>,
     pub layout: RefCell<view::LayoutCache>,
+    pub logos: RefCell<view::LogoCache>,
+    pub zoom: std::cell::Cell<f64>,
+    pub pan: std::cell::Cell<(f64, f64)>,
+    pub pointer: std::cell::Cell<(f64, f64)>,
 }
 
 impl HeatmapWindow {
@@ -453,11 +461,40 @@ pub(crate) fn select_source(window: &Rc<HeatmapWindow>, source: HeatmapSource) {
         state.updated = None;
         state.last_fetch = None;
         state.hover = None;
+        state.focus = None;
         state.loading = false;
     }
+    view::reset(window);
     persist_prefs(window);
     ui::sync(window);
     refresh(window, true);
+}
+
+/// Focus one sector, or clear the focus when `sector` is `None`.
+pub(crate) fn set_focus(window: &Rc<HeatmapWindow>, sector: Option<String>) {
+    {
+        let mut state = window.state.borrow_mut();
+        if state.focus == sector {
+            return;
+        }
+        state.focus = sector;
+        state.hover = None;
+    }
+    view::reset(window);
+    ui::sync_controls(window);
+    view::redraw(window);
+    ui::update_detail(window);
+}
+
+/// Leave a focused sector and clear any zoom or pan.
+pub(crate) fn reset_view(window: &Rc<HeatmapWindow>) {
+    let focused = window.state.borrow().focus.is_some();
+    if focused {
+        set_focus(window, None);
+    }
+    view::reset(window);
+    view::redraw(window);
+    ui::sync_controls(window);
 }
 
 pub(crate) fn set_metric(window: &Rc<HeatmapWindow>, metric: HeatmapMetric) {

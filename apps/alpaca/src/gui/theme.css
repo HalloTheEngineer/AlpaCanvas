@@ -1086,6 +1086,93 @@ button.overview-tab:checked {
     color: @danger-text;
 }
 
+/* --- Heatmap ------------------------------------------------------------- */
+
+.heatmap-sidebar {
+    background-color: @panel;
+    border: 1px solid @border;
+    border-radius: 9px;
+    padding: 10px;
+}
+
+entry.heatmap-filter {
+    background-color: @panel2;
+    background-image: none;
+    border: 1px solid @border;
+    border-radius: 7px;
+    min-height: 26px;
+    color: @text;
+}
+
+entry.heatmap-filter:focus {
+    border-color: @accent;
+    box-shadow: 0 0 0 1px alpha(@accent, 0.35);
+}
+
+list.heatmap-sources,
+list.heatmap-sources row {
+    background-color: transparent;
+    background-image: none;
+    box-shadow: none;
+}
+
+list.heatmap-sources row {
+    color: @muted;
+    border-radius: 6px;
+    margin: 1px 0;
+    padding: 0 3px;
+    min-height: 27px;
+}
+
+list.heatmap-sources row:hover {
+    background-color: alpha(@text, 0.07);
+    color: @text;
+}
+
+list.heatmap-sources row:selected,
+list.heatmap-sources row:selected:hover {
+    background-color: @row_selected;
+    color: @text;
+}
+
+list.heatmap-sources row.heatmap-source-header,
+list.heatmap-sources row.heatmap-source-header:hover,
+list.heatmap-sources row.heatmap-source-header:selected {
+    background-color: transparent;
+    color: @muted;
+    min-height: 20px;
+}
+
+.heatmap-source-name {
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
+list.heatmap-sources row:selected .heatmap-source-name {
+    color: @text;
+}
+
+list.heatmap-sources row.heatmap-source-header label {
+    font-size: 10px;
+}
+
+button.heatmap-new {
+    color: @accent;
+    font-weight: 600;
+}
+
+button.heatmap-focus-back {
+    color: @accent;
+    font-weight: 600;
+    padding: 3px 9px;
+}
+
+.heatmap-canvas {
+    background-color: @bg;
+    border: 1px solid @border;
+    border-radius: 8px;
+}
+
 /* --- Tab workspace ------------------------------------------------------- */
 
 .tab-slot {
@@ -1110,18 +1197,39 @@ button.tab-button {
     border-radius: 7px 7px 0 0;
     box-shadow: none;
     color: @muted;
-    padding: 4px 4px 4px 9px;
     min-height: 28px;
+    padding: 0 4px 0 0;
 }
 
-button.tab-button:hover {
+.tab-button:hover {
     background-color: alpha(@text, 0.06);
     color: @text;
 }
 
-button.tab-button.tab-active {
+.tab-button.tab-active {
     background-color: @bg;
     border-color: @border;
+    color: @text;
+}
+
+button.tab-activate {
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    border-radius: 7px 0 0 0;
+    box-shadow: none;
+    color: @muted;
+    padding: 4px 4px 4px 9px;
+    min-height: 0;
+}
+
+button.tab-activate:hover {
+    background-color: transparent;
+    border-color: transparent;
+}
+
+.tab-button:hover button.tab-activate,
+.tab-button.tab-active button.tab-activate {
     color: @text;
 }
 
@@ -1129,7 +1237,7 @@ button.tab-button.tab-active {
     color: @accent;
 }
 
-button.tab-button.tab-active .tab-icon {
+.tab-button.tab-active .tab-icon {
     color: @accent_bright;
 }
 
@@ -1142,6 +1250,7 @@ button.tab-close {
     background: transparent;
     border: none;
     box-shadow: none;
+    color: @muted;
     min-width: 18px;
     min-height: 18px;
     padding: 0;
@@ -1152,6 +1261,7 @@ button.tab-close {
 
 button.tab-close:hover {
     background-color: alpha(@text, 0.10);
+    color: @text;
     opacity: 1;
 }
 

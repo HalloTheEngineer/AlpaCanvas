@@ -6,6 +6,11 @@ use chrono::Local;
 use gtk4::prelude::*;
 use gtk4::{pango, Entry, Label, Orientation};
 
+mod sidebar;
+mod wire;
+
+pub(crate) use sidebar::rebuild_sidebar;
+
 pub(crate) fn build(
     ctx: &WatchCtx,
     state: &Rc<RefCell<HeatmapState>>,
@@ -18,6 +23,7 @@ pub(crate) fn build(
     let page = root.clone();
 
     let sidebar_box = gtk4::Box::new(Orientation::Vertical, 8);
+    sidebar_box.add_css_class("heatmap-sidebar");
     sidebar_box.set_size_request(238, -1);
     sidebar_box.set_margin_top(12);
     sidebar_box.set_margin_bottom(12);
@@ -28,6 +34,7 @@ pub(crate) fn build(
     heading.add_css_class("settings-section");
     heading.set_xalign(0.0);
     let filter = Entry::new();
+    filter.add_css_class("heatmap-filter");
     filter.set_placeholder_text(Some("Filter markets"));
     filter.set_icon_from_icon_name(
         gtk4::EntryIconPosition::Primary,
@@ -47,6 +54,7 @@ pub(crate) fn build(
     new_content.append(&Label::new(Some("New custom heatmap")));
     new_button.set_child(Some(&new_content));
     new_button.add_css_class("flat");
+    new_button.add_css_class("heatmap-new");
     new_button.set_halign(gtk4::Align::Start);
     sidebar_box.append(&heading);
     sidebar_box.append(&filter);
@@ -72,12 +80,18 @@ pub(crate) fn build(
     subtitle.set_xalign(0.0);
     subtitle.set_hexpand(true);
     subtitle.set_ellipsize(pango::EllipsizeMode::End);
+    let focus_back = Button::with_label("All sectors");
+    focus_back.add_css_class("toolbar-button");
+    focus_back.add_css_class("heatmap-focus-back");
+    focus_back.set_tooltip_text(Some("Show every sector (Esc)"));
+    focus_back.set_visible(false);
     let refresh_button = Button::from_icon_name("view-refresh-symbolic");
     refresh_button.add_css_class("toolbar-button");
     refresh_button.set_tooltip_text(Some("Refresh now"));
     let save = Button::with_label("Save as custom…");
     header.append(&title);
     header.append(&subtitle);
+    header.append(&focus_back);
     header.append(&refresh_button);
     header.append(&save);
 
@@ -159,11 +173,16 @@ pub(crate) fn build(
         sectors,
         save,
         refresh_button,
+        focus_back,
         syncing: std::cell::Cell::new(false),
         layout: RefCell::new(view::LayoutCache::default()),
+        logos: RefCell::new(view::LogoCache::default()),
+        zoom: std::cell::Cell::new(1.0),
+        pan: std::cell::Cell::new((0.0, 0.0)),
+        pointer: std::cell::Cell::new((0.0, 0.0)),
     });
-    wire(&window);
-    fill_sidebar(&window);
+    wire::wire(&window);
+    sidebar::fill_sidebar(&window);
     window
 }
 
@@ -174,185 +193,6 @@ fn control<W: IsA<gtk4::Widget>>(label: &str, widget: &W) -> gtk4::Box {
     row.append(&text);
     row.append(widget);
     row
-}
-
-fn wire(window: &Rc<HeatmapWindow>) {
-    {
-        let weak = Rc::downgrade(window);
-        window.refresh_button.connect_clicked(move |_| {
-            if let Some(window) = weak.upgrade() {
-                refresh(&window, true);
-            }
-        });
-    }
-    {
-        let weak = Rc::downgrade(window);
-        window.save.connect_clicked(move |_| {
-            if let Some(window) = weak.upgrade() {
-                editor::save_current(&window);
-            }
-        });
-    }
-    {
-        let weak = Rc::downgrade(window);
-        window.metric.connect_selected_notify(move |dropdown| {
-            let Some(window) = weak.upgrade() else {
-                return;
-            };
-            if window.syncing.get() {
-                return;
-            }
-            let scan = window.state.borrow().source.is_scan();
-            let metrics = if scan {
-                HeatmapMetric::SCAN.as_slice()
-            } else {
-                HeatmapMetric::PORTFOLIO.as_slice()
-            };
-            if let Some(metric) = metrics.get(dropdown.selected() as usize) {
-                set_metric(&window, *metric);
-            }
-        });
-    }
-    {
-        let weak = Rc::downgrade(window);
-        window.size.connect_selected_notify(move |dropdown| {
-            let Some(window) = weak.upgrade() else {
-                return;
-            };
-            if window.syncing.get() {
-                return;
-            }
-            let size = if dropdown.selected() == 1 {
-                HeatmapSize::Equal
-            } else {
-                HeatmapSize::MarketCap
-            };
-            set_size(&window, size);
-        });
-    }
-    {
-        let weak = Rc::downgrade(window);
-        window.scale.connect_selected_notify(move |dropdown| {
-            let Some(window) = weak.upgrade() else {
-                return;
-            };
-            if window.syncing.get() {
-                return;
-            }
-            if let Some(limit) = SCALES.get(dropdown.selected() as usize) {
-                set_scale(&window, *limit);
-            }
-        });
-    }
-    {
-        let weak = Rc::downgrade(window);
-        window.sectors.connect_toggled(move |button| {
-            let Some(window) = weak.upgrade() else {
-                return;
-            };
-            if window.syncing.get() {
-                return;
-            }
-            set_sector_groups(&window, button.is_active());
-        });
-    }
-    {
-        let weak = Rc::downgrade(window);
-        window
-            .drawing
-            .set_draw_func(move |area, cr, width, height| {
-                if let Some(window) = weak.upgrade() {
-                    view::draw(&window, area, cr, width, height);
-                }
-            });
-    }
-    {
-        let weak = Rc::downgrade(window);
-        window.legend.set_draw_func(move |area, cr, width, height| {
-            if let Some(window) = weak.upgrade() {
-                view::draw_legend(&window, area, cr, width, height);
-            }
-        });
-    }
-    {
-        let motion = gtk4::EventControllerMotion::new();
-        let weak = Rc::downgrade(window);
-        motion.connect_motion(move |_, x, y| {
-            let Some(window) = weak.upgrade() else {
-                return;
-            };
-            if view::set_hover(&window, x, y) {
-                view::redraw(&window);
-                update_detail(&window);
-            }
-        });
-        let weak = Rc::downgrade(window);
-        motion.connect_leave(move |_| {
-            let Some(window) = weak.upgrade() else {
-                return;
-            };
-            if view::clear_hover(&window) {
-                view::redraw(&window);
-                update_detail(&window);
-            }
-        });
-        window.drawing.add_controller(motion);
-    }
-    {
-        let click = gtk4::GestureClick::new();
-        click.set_button(1);
-        let weak = Rc::downgrade(window);
-        click.connect_pressed(move |_, _, x, y| {
-            let Some(window) = weak.upgrade() else {
-                return;
-            };
-            if let Some(index) = view::hit_test(&window, x, y) {
-                activate_tile(&window, index);
-            }
-        });
-        window.drawing.add_controller(click);
-    }
-    {
-        let weak = Rc::downgrade(window);
-        window.sidebar.connect_row_selected(move |_, row| {
-            let Some(window) = weak.upgrade() else {
-                return;
-            };
-            if window.syncing.get() {
-                return;
-            }
-            let Some(row) = row else {
-                return;
-            };
-            let id = row.widget_name().to_string();
-            if id.is_empty() {
-                return;
-            }
-            let source = {
-                let store = window.store.borrow();
-                HeatmapSource::parse(&id, &store)
-            };
-            if let Some(source) = source {
-                select_source(&window, source);
-            }
-        });
-    }
-    {
-        let weak = Rc::downgrade(window);
-        window.sidebar_filter.connect_changed(move |_| {
-            if let Some(window) = weak.upgrade() {
-                apply_filter(&window);
-            }
-        });
-    }
-    {
-        let weak = Rc::downgrade(window);
-        window.new_button.connect_clicked(move |_| {
-            if let Some(window) = weak.upgrade() {
-                editor::open_editor(&window, None);
-            }
-        });
-    }
 }
 
 pub(crate) fn sync(window: &HeatmapWindow) {
@@ -425,7 +265,7 @@ pub(crate) fn sync_data(window: &HeatmapWindow) {
     view::redraw(window);
 }
 
-fn sync_controls(window: &HeatmapWindow) {
+pub(super) fn sync_controls(window: &HeatmapWindow) {
     window.syncing.set(true);
     {
         let state = window.state.borrow();
@@ -470,6 +310,10 @@ fn sync_controls(window: &HeatmapWindow) {
         window.scale.set_selected(selected as u32);
         window.sectors.set_sensitive(scan);
         window.sectors.set_active(scan && state.group_sector);
+        window.focus_back.set_visible(state.focus.is_some());
+        if let Some(sector) = &state.focus {
+            window.focus_back.set_label(&format!("← {sector}"));
+        }
     }
     window.syncing.set(false);
 }
@@ -553,7 +397,18 @@ fn subtitle_text(state: &HeatmapState) -> String {
     if state.loading {
         parts.push("Refreshing…".to_string());
     }
-    if matches!(state.source, HeatmapSource::Portfolio) {
+    if let Some(sector) = &state.focus {
+        let count = data
+            .tiles
+            .iter()
+            .filter(|tile| view::short_sector(tile.sector.as_str()) == sector)
+            .count();
+        parts.push(format!("{sector} sector"));
+        parts.push(format!(
+            "{count} of {}",
+            count_label(data.tiles.len(), "tile", "tiles")
+        ));
+    } else if matches!(state.source, HeatmapSource::Portfolio) {
         parts.push(count_label(data.tiles.len(), "position", "positions"));
         parts.push("live".to_string());
     } else {
@@ -575,155 +430,4 @@ fn subtitle_text(state: &HeatmapState) -> String {
         }
     }
     parts.join("  ·  ")
-}
-
-fn clear_list(list: &gtk4::ListBox) {
-    while let Some(child) = list.first_child() {
-        list.remove(&child);
-    }
-}
-
-fn header_row(text: &str) -> gtk4::ListBoxRow {
-    let row = gtk4::ListBoxRow::new();
-    row.set_selectable(false);
-    row.set_activatable(false);
-    let label = Label::new(Some(&text.to_ascii_uppercase()));
-    label.add_css_class("settings-section");
-    label.set_xalign(0.0);
-    label.set_margin_top(8);
-    label.set_margin_bottom(2);
-    label.set_margin_start(6);
-    label.set_margin_end(6);
-    row.set_child(Some(&label));
-    row
-}
-
-fn source_row(id: &str, text: &str) -> gtk4::ListBoxRow {
-    let row = gtk4::ListBoxRow::new();
-    row.set_widget_name(id);
-    let label = Label::new(Some(text));
-    label.set_xalign(0.0);
-    label.set_ellipsize(pango::EllipsizeMode::End);
-    label.set_margin_top(6);
-    label.set_margin_bottom(6);
-    label.set_margin_start(6);
-    label.set_margin_end(6);
-    row.set_child(Some(&label));
-    row
-}
-
-fn custom_row(name: &str, window: &Rc<HeatmapWindow>) -> gtk4::ListBoxRow {
-    let row = gtk4::ListBoxRow::new();
-    row.set_widget_name(&format!("custom:{name}"));
-    let content = gtk4::Box::new(Orientation::Horizontal, 4);
-    let label = Label::new(Some(name));
-    label.set_xalign(0.0);
-    label.set_hexpand(true);
-    label.set_ellipsize(pango::EllipsizeMode::End);
-    label.set_margin_top(6);
-    label.set_margin_bottom(6);
-    label.set_margin_start(6);
-    let edit = Button::from_icon_name("document-edit-symbolic");
-    edit.add_css_class("flat");
-    edit.set_tooltip_text(Some("Edit custom heatmap"));
-    edit.set_valign(gtk4::Align::Center);
-    let weak = Rc::downgrade(window);
-    let name = name.to_string();
-    edit.connect_clicked(move |_| {
-        if let Some(window) = weak.upgrade() {
-            editor::open_editor(&window, Some(&name));
-        }
-    });
-    content.append(&label);
-    content.append(&edit);
-    row.set_child(Some(&content));
-    row
-}
-
-fn fill_sidebar(window: &Rc<HeatmapWindow>) {
-    clear_list(&window.sidebar);
-    window.sidebar_rows.borrow_mut().clear();
-    let mut rows = Vec::new();
-
-    let portfolio = source_row("portfolio", "Portfolio");
-    window.sidebar.append(&portfolio);
-    rows.push(SidebarRow {
-        row: portfolio,
-        text: "Portfolio".to_string(),
-        header: false,
-    });
-
-    for region in tv::HeatmapRegion::ALL {
-        let header = header_row(region.label());
-        window.sidebar.append(&header);
-        rows.push(SidebarRow {
-            row: header,
-            text: region.label().to_string(),
-            header: true,
-        });
-        for index in tv::INDICES.iter().filter(|index| index.region == region) {
-            let row = source_row(&format!("index:{}", index.id), index.label);
-            window.sidebar.append(&row);
-            rows.push(SidebarRow {
-                row,
-                text: format!("{} {}", region.label(), index.label),
-                header: false,
-            });
-        }
-    }
-
-    let custom_header = header_row("Custom heatmaps");
-    window.sidebar.append(&custom_header);
-    rows.push(SidebarRow {
-        row: custom_header,
-        text: "Custom heatmaps".to_string(),
-        header: true,
-    });
-    let saved = window.store.borrow().heatmaps.clone();
-    if saved.is_empty() {
-        let hint = header_row("No custom heatmaps yet");
-        window.sidebar.append(&hint);
-        rows.push(SidebarRow {
-            row: hint,
-            text: "No custom heatmaps yet".to_string(),
-            header: true,
-        });
-    } else {
-        for saved in saved {
-            let row = custom_row(&saved.name, window);
-            window.sidebar.append(&row);
-            rows.push(SidebarRow {
-                row,
-                text: saved.name,
-                header: false,
-            });
-        }
-    }
-
-    *window.sidebar_rows.borrow_mut() = rows;
-    apply_filter(window);
-}
-
-pub(crate) fn rebuild_sidebar(window: &Rc<HeatmapWindow>) {
-    fill_sidebar(window);
-    sync_sidebar(window);
-}
-
-fn apply_filter(window: &HeatmapWindow) {
-    let query = window
-        .sidebar_filter
-        .text()
-        .to_string()
-        .trim()
-        .to_ascii_lowercase();
-    for entry in window.sidebar_rows.borrow().iter() {
-        let visible = if query.is_empty() {
-            true
-        } else if entry.header {
-            false
-        } else {
-            entry.text.to_ascii_lowercase().contains(&query)
-        };
-        entry.row.set_visible(visible);
-    }
 }

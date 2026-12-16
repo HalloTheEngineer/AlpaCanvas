@@ -40,6 +40,24 @@ Equal** gives every tile the same area.
 **Sectors** groups tiles by sector and draws a header over each group when the
 group is large enough. Turn it off for one continuous layout.
 
+Large tiles show the company logo above a centered ticker and percentage, the
+way TradingView's heatmap does. Smaller tiles keep the ticker and percentage
+centered and drop the logo; labels shrink to fit before they are ellipsized.
+Tile colours come from the active theme's up and down colours, with the
+saturation raised and a small neutral band around zero so flat movers stay
+grey.
+
+## Sector focus and zoom
+
+Click a sector header to focus that sector: the map redraws with only its
+companies and the header switches to an **← Sector** button that returns to the
+whole map. **Esc** does the same. A focused map keeps the same area weighting,
+so the largest companies stay the largest tiles.
+
+Hold **Ctrl** and scroll over the map to zoom between 1× and 3.5×. The point
+under the pointer stays fixed. While zoomed, hold **Ctrl** and drag to pan.
+**Esc** or the **All sectors** button resets both zoom and focus.
+
 Hover a tile to see its ticker, name, price, the selected metric, market cap or
 position value, and open P&L. Click a tile to load that symbol on the main
 chart; the heatmap stays open.

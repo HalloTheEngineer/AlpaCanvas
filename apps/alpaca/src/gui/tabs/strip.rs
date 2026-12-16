@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 struct TabButton {
-    button: Button,
+    activate: Button,
     label: Label,
 }
 
@@ -55,12 +55,17 @@ impl TabStrip {
         let mut buttons = Vec::new();
         for (index, tab) in tabs.iter().enumerate() {
             let title = tab.title();
-            let button = Button::new();
-            button.add_css_class("tab-button");
+            // The activate and close buttons are siblings. Nesting a button in
+            // another button stops the inner one from receiving clicks in GTK4.
+            let container = GtkBox::new(Orientation::Horizontal, 0);
+            container.add_css_class("tab-button");
             if index == active {
-                button.add_css_class("tab-active");
+                container.add_css_class("tab-active");
             }
-            button.set_tooltip_text(Some(&title));
+
+            let activate = Button::new();
+            activate.add_css_class("tab-activate");
+            activate.set_tooltip_text(Some(&title));
             let content = GtkBox::new(Orientation::Horizontal, 5);
             let icon = Image::from_icon_name(tab.kind.icon());
             icon.add_css_class("tab-icon");
@@ -70,6 +75,13 @@ impl TabStrip {
             label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
             label.set_max_width_chars(24);
             content.append(&label);
+            activate.set_child(Some(&content));
+            {
+                let on_activate = on_activate.clone();
+                activate.connect_clicked(move |_| on_activate(index));
+            }
+            container.append(&activate);
+
             let close = Button::from_icon_name("window-close-symbolic");
             close.add_css_class("flat");
             close.add_css_class("tab-close");
@@ -79,14 +91,10 @@ impl TabStrip {
                 let on_close = on_close.clone();
                 close.connect_clicked(move |_| on_close(index));
             }
-            content.append(&close);
-            button.set_child(Some(&content));
-            {
-                let on_activate = on_activate.clone();
-                button.connect_clicked(move |_| on_activate(index));
-            }
-            self.row.append(&button);
-            buttons.push(TabButton { button, label });
+            container.append(&close);
+
+            self.row.append(&container);
+            buttons.push(TabButton { activate, label });
         }
         *self.buttons.borrow_mut() = buttons;
     }
@@ -95,7 +103,7 @@ impl TabStrip {
         if let Some(button) = self.buttons.borrow().get(index) {
             if button.label.text() != title {
                 button.label.set_text(title);
-                button.button.set_tooltip_text(Some(title));
+                button.activate.set_tooltip_text(Some(title));
             }
         }
     }

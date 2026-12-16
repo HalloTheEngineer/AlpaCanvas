@@ -41,6 +41,7 @@ thread_local! {
     static PENDING: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
     static MISSING: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
     static PROVIDER: Cell<LogoProvider> = const { Cell::new(LogoProvider::Elbstream) };
+    static REVISION: Cell<u64> = const { Cell::new(1) };
     static REGISTRY: RefCell<Vec<(String, glib::WeakRef<Stack>)>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -108,6 +109,7 @@ pub(crate) fn set_provider(next: LogoProvider) {
         return;
     }
     PROVIDER.with(|active| active.set(next));
+    REVISION.with(|revision| revision.set(revision.get().wrapping_add(1)));
     TEXTURES.with(|cache| cache.borrow_mut().clear());
     MISSING.with(|missing| missing.borrow_mut().clear());
     PENDING.with(|pending| pending.borrow_mut().clear());
@@ -128,6 +130,64 @@ pub(crate) fn set_provider(next: LogoProvider) {
 
 fn provider() -> LogoProvider {
     PROVIDER.with(Cell::get)
+}
+
+/// Increments whenever the provider changes, so caches outside the logo
+/// widgets can drop textures drawn for the previous provider.
+pub(crate) fn revision() -> u64 {
+    REVISION.with(Cell::get)
+}
+
+/// Look up a logo for a Cairo surface. The callback runs on the main loop and
+/// receives `None` when the provider has no logo for the symbol.
+pub(crate) fn texture(symbol: &str, callback: impl FnOnce(Option<gdk::Texture>) + 'static) {
+    init();
+    let logo_symbol = symbol.split('/').next().unwrap_or(symbol).to_string();
+    let active = provider();
+    let cache_key = key(active, &logo_symbol);
+    if let Some(texture) = TEXTURES.with(|cache| cache.borrow().get(&cache_key).cloned()) {
+        callback(Some(texture));
+        return;
+    }
+    if MISSING.with(|missing| missing.borrow().contains(&cache_key)) {
+        callback(None);
+        return;
+    }
+    for path in cache_candidates(active, &logo_symbol) {
+        if let Ok(texture) = gdk::Texture::from_filename(&path) {
+            TEXTURES.with(|cache| {
+                cache
+                    .borrow_mut()
+                    .insert(cache_key.clone(), texture.clone());
+            });
+            callback(Some(texture));
+            if !fresh(&path, TTL) {
+                enqueue_job(active, &logo_symbol);
+            }
+            return;
+        }
+    }
+    WAITING.with(|waiting| {
+        waiting
+            .borrow_mut()
+            .entry(cache_key)
+            .or_default()
+            .push(Box::new(callback));
+    });
+    enqueue_job(active, &logo_symbol);
+}
+
+fn enqueue_job(provider: LogoProvider, symbol: &str) {
+    let cache_key = key(provider, symbol);
+    let should_send = PENDING.with(|pending| pending.borrow_mut().insert(cache_key));
+    if should_send {
+        if let Some(jobs) = JOBS.get() {
+            let _ = jobs.send(LogoJob {
+                provider,
+                symbol: symbol.to_string(),
+            });
+        }
+    }
 }
 
 pub fn widget(symbol: &str, size: i32) -> Stack {
@@ -190,7 +250,7 @@ fn enqueue(provider: LogoProvider, symbol: &str, stack: &Stack, view: &LogoView)
     WAITING.with(|waiting| {
         waiting
             .borrow_mut()
-            .entry(cache_key.clone())
+            .entry(cache_key)
             .or_default()
             .push(Box::new(move |texture| {
                 if let Some(texture) = texture {
@@ -198,12 +258,7 @@ fn enqueue(provider: LogoProvider, symbol: &str, stack: &Stack, view: &LogoView)
                 }
             }));
     });
-    let should_send = PENDING.with(|pending| pending.borrow_mut().insert(cache_key));
-    if should_send {
-        if let Some(jobs) = JOBS.get() {
-            let _ = jobs.send(LogoJob { provider, symbol });
-        }
-    }
+    enqueue_job(provider, &symbol);
 }
 
 fn apply(stack: &Stack, view: &LogoView, texture: &gdk::Texture) {

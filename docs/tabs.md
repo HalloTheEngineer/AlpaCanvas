@@ -33,10 +33,10 @@ chart.
 
 ## Opening and closing
 
-The strip above the workspace shows tabs in order. The **+** button and
-`Ctrl+T` open the launcher, where you can search a symbol or pick a view.
-Closing the last tab replaces it with the launcher instead of closing the
-window.
+The strip above the workspace shows tabs in order. Each tab has a **×** button
+that closes it. The **+** button and `Ctrl+T` open the launcher, where you can
+search a symbol or pick a view. Closing the last tab replaces it with the
+launcher instead of closing the window.
 
 | Shortcut | Action |
 |---|---|
