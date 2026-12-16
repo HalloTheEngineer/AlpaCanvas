@@ -517,9 +517,10 @@ pub(crate) fn open_settings(
     }
     body.append(&settings_row(
         "Font",
-        "Inter pairs with JetBrains Mono for prices and chart labels. Bundled fonts apply immediately.",
+        "Bundled fonts apply immediately to interface text and symbols.",
         &font_dd,
     ));
+    body.append(&font_settings::numeric_row(state, options));
 
     let logo_dd =
         DropDown::from_strings(&ui_state::LogoProvider::ALL.map(|provider| provider.label()));

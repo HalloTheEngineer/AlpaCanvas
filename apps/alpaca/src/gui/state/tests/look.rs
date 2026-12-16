@@ -54,6 +54,7 @@ fn look_round_trips_through_ui_toml() {
         "tradingview",
         Look::TradingView,
         FontPreset::default(),
+        NumericFont::default(),
         LogoProvider::default(),
         WatchColumns::default(),
         true,

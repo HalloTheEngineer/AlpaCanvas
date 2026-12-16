@@ -15,7 +15,16 @@ fn font_and_logo_preferences_parse_and_default() {
     assert_eq!(FontPreset::parse("nope"), None);
     assert_eq!(FontPreset::ALL.len(), 3);
     assert_eq!(FontPreset::Inter.ui_family(), Some("Inter"));
-    assert_eq!(FontPreset::Inter.numeric_family(), "JetBrains Mono");
+    assert_eq!(NumericFont::default(), NumericFont::JetBrainsMono);
+    assert_eq!(
+        NumericFont::parse("match interface"),
+        Some(NumericFont::MatchInterface)
+    );
+    assert_eq!(
+        NumericFont::parse("system-mono"),
+        Some(NumericFont::SystemMono)
+    );
+    assert_eq!(NumericFont::ALL.len(), 3);
     assert_eq!(LogoProvider::default(), LogoProvider::Elbstream);
     assert_eq!(LogoProvider::parse("tv"), Some(LogoProvider::TradingView));
     assert_eq!(
@@ -105,6 +114,7 @@ fn display_preferences_round_trip_and_unknown_values_fall_back() {
         "dark",
         Look::Classic,
         FontPreset::JetBrainsMono,
+        NumericFont::MatchInterface,
         LogoProvider::TradingView,
         columns,
         false,
@@ -119,17 +129,19 @@ fn display_preferences_round_trip_and_unknown_values_fall_back() {
 
     let state = load(&options);
     assert_eq!(state.font, FontPreset::JetBrainsMono);
+    assert_eq!(state.numeric_font, NumericFont::MatchInterface);
     assert_eq!(state.logo_provider, LogoProvider::TradingView);
     assert_eq!(state.watch_columns, columns);
     assert!(!state.watch_flash);
 
     fs::write(
         dir.path().join("ui.toml"),
-        "font = \"comic\"\nlogo_provider = \"nope\"\n[watch_columns]\nlast = 9999\nchg = 1\next = 50\n",
+        "font = \"comic\"\nnumeric_font = \"nope\"\nlogo_provider = \"nope\"\n[watch_columns]\nlast = 9999\nchg = 1\next = 50\n",
     )
     .unwrap();
     let state = load(&options);
     assert_eq!(state.font, FontPreset::Inter);
+    assert_eq!(state.numeric_font, NumericFont::JetBrainsMono);
     assert_eq!(state.logo_provider, LogoProvider::Elbstream);
     assert_eq!(
         state.watch_columns,

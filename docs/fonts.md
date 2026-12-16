@@ -9,7 +9,7 @@ installed.
 | Family | Source | License | Used for |
 |---|---|---|---|
 | Inter | [rsms/inter](https://github.com/rsms/inter) | SIL OFL 1.1 | Interface text, symbol names, headers |
-| JetBrains Mono | [JetBrains/JetBrainsMono](https://github.com/JetBrains/JetBrainsMono) | SIL OFL 1.1 | Prices, percentages, tables, chart labels |
+| JetBrains Mono | [JetBrains/JetBrainsMono](https://github.com/JetBrains/JetBrainsMono) | SIL OFL 1.1 | Numbers, when the numeric font is set to JetBrains Mono (the default) |
 
 Both are variable fonts. The license texts ship in
 `apps/alpaca/assets/fonts/` and are included in the source distribution.
@@ -19,11 +19,11 @@ Both are variable fonts. The license texts ship in
 Open **Settings → Appearance → Font** and pick one. The change applies
 immediately; no restart is needed.
 
-| Preset | Interface | Numbers and labels |
-|---|---|---|
-| `system` | The desktop's font stack | DejaVu Sans Mono |
-| `inter` (default) | Inter | JetBrains Mono |
-| `jetbrainsmono` | JetBrains Mono | JetBrains Mono |
+| Preset | Interface |
+|---|---|
+| `system` | The desktop's font stack |
+| `inter` (default) | Inter |
+| `jetbrainsmono` | JetBrains Mono |
 
 The default pairs proportional Inter with monospaced JetBrains Mono. Tabular
 figures stay aligned in the watchlist, positions, orders, and chart labels while
@@ -31,6 +31,20 @@ the rest of the interface keeps Inter's tighter spacing.
 
 `system` keeps whatever the theme and desktop resolve, which is useful if you
 prefer your distribution's fonts or run with a custom fontconfig setup.
+
+## Numeric font
+
+Prices, percentages, tables, and chart labels have their own setting under
+**Settings → Appearance → Numeric font**:
+
+| Value | Family |
+|---|---|
+| `match` | Follows the interface preset. Inter numbers use tabular figures. |
+| `jetbrainsmono` (default) | JetBrains Mono, keeping fixed-width columns. |
+| `systemmono` | The system monospace family (DejaVu Sans Mono). |
+
+Choose **Match interface** if you want changing the Font preset to change
+numbers too. The default keeps the alignment-first JetBrains Mono look.
 
 ## How the fonts are loaded
 
@@ -59,11 +73,14 @@ The selected preset lives in `ui.toml`:
 
 ```toml
 font = "inter"
+numeric_font = "jetbrainsmono"
 ```
 
-Accepted values are `system`, `inter`, and `jetbrainsmono`
-(`jetbrains` is accepted as an alias). Missing or unknown values fall back to
-`inter`, so existing configurations pick up the bundled fonts after upgrading.
+Accepted interface values are `system`, `inter`, and `jetbrainsmono`
+(`jetbrains` is accepted as an alias). Accepted numeric values are `match`,
+`jetbrainsmono`, and `systemmono`. Missing or unknown values fall back to
+`inter` and `jetbrainsmono`, so existing configurations keep the bundled
+fonts and alignment after upgrading.
 
 ## Attribution
 

@@ -255,8 +255,8 @@ On a headless machine, bare `alpa` prints the command list instead.
   provider-specific local disk cache and visible attribution (see
   [`docs/logos.md`](docs/logos.md))
 - Bundled Inter and JetBrains Mono fonts with System / Inter / JetBrains Mono
-  presets; prices and chart labels use the monospaced face (see
-  [`docs/fonts.md`](docs/fonts.md))
+  presets, plus a separate numeric font that can match the interface or stay
+  monospaced (see [`docs/fonts.md`](docs/fonts.md))
 - Adjustable text size in Settings (100–150%) applied immediately
 - Compact positions and orders tables in the left panel, with a button that
   opens the full column set in a larger window

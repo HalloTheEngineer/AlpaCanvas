@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Built-in font presets. Inter pairs with JetBrains Mono for numbers.
+/// Built-in interface font presets. Numeric fonts are selected separately.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum FontPreset {
@@ -49,12 +49,48 @@ impl FontPreset {
             Self::JetBrainsMono => Some("JetBrains Mono"),
         }
     }
+}
 
-    /// Family used for prices, tables, and chart labels.
-    pub const fn numeric_family(self) -> &'static str {
+/// Family used for prices, percentages, tables, and chart labels.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum NumericFont {
+    #[default]
+    #[serde(rename = "jetbrainsmono", alias = "jetbrains")]
+    JetBrainsMono,
+    #[serde(rename = "match", alias = "interface")]
+    MatchInterface,
+    #[serde(rename = "systemmono", alias = "system-mono")]
+    SystemMono,
+}
+
+impl NumericFont {
+    pub const ALL: [Self; 3] = [Self::MatchInterface, Self::JetBrainsMono, Self::SystemMono];
+
+    pub const fn as_str(self) -> &'static str {
         match self {
-            Self::System => "DejaVu Sans Mono",
-            Self::Inter | Self::JetBrainsMono => "JetBrains Mono",
+            Self::MatchInterface => "match",
+            Self::JetBrainsMono => "jetbrainsmono",
+            Self::SystemMono => "systemmono",
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::MatchInterface => "Match interface",
+            Self::JetBrainsMono => "JetBrains Mono",
+            Self::SystemMono => "System mono",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "match" | "match interface" | "interface" => Some(Self::MatchInterface),
+            "jetbrainsmono" | "jetbrains" | "jetbrains mono" => Some(Self::JetBrainsMono),
+            "systemmono" | "system mono" | "system-mono" | "mono" | "system" => {
+                Some(Self::SystemMono)
+            }
+            _ => None,
         }
     }
 }

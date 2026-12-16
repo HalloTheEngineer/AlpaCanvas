@@ -105,6 +105,9 @@ impl Painter {
         let mut font = pango::FontDescription::from_string(super::fonts::numeric_family());
         font.set_absolute_size(f64::from(size) * f64::from(pango::SCALE));
         layout.set_font_description(Some(&font));
+        let attrs = pango::AttrList::new();
+        attrs.insert(pango::AttrFontFeatures::new("tnum"));
+        layout.set_attributes(Some(&attrs));
         layout.set_text(text);
         layout
     }

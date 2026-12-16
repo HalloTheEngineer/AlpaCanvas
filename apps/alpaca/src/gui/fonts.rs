@@ -4,7 +4,7 @@
 //! extracted to the cache directory, and registered as application fonts with
 //! fontconfig before GTK creates its first Pango context.
 
-use super::ui_state::FontPreset;
+use super::ui_state::{FontPreset, NumericFont};
 use std::{
     cell::Cell,
     ffi::CString,
@@ -22,6 +22,7 @@ const FONTS: &[(&str, &[u8])] = &[
 
 thread_local! {
     static ACTIVE: Cell<FontPreset> = const { Cell::new(FontPreset::Inter) };
+    static ACTIVE_NUMERIC: Cell<NumericFont> = const { Cell::new(NumericFont::JetBrainsMono) };
 }
 
 #[link(name = "fontconfig")]
@@ -84,23 +85,48 @@ pub(crate) fn preset() -> FontPreset {
     ACTIVE.with(Cell::get)
 }
 
+pub(crate) fn set_numeric(font: NumericFont) {
+    ACTIVE_NUMERIC.with(|active| active.set(font));
+}
+
+pub(crate) fn numeric() -> NumericFont {
+    ACTIVE_NUMERIC.with(Cell::get)
+}
+
 /// Family for prices, tables, and chart labels.
 pub(crate) fn numeric_family() -> &'static str {
-    preset().numeric_family()
+    match numeric() {
+        NumericFont::MatchInterface => preset().ui_family().unwrap_or("sans-serif"),
+        NumericFont::JetBrainsMono => "JetBrains Mono",
+        NumericFont::SystemMono => "DejaVu Sans Mono",
+    }
 }
 
 /// CSS appended after the theme and look stylesheets.
-pub(crate) fn css(preset: FontPreset) -> String {
-    let Some(ui) = preset.ui_family() else {
-        return String::new();
+pub(crate) fn css(preset: FontPreset, numeric: NumericFont) -> String {
+    let mut css = String::new();
+    if let Some(ui) = preset.ui_family() {
+        css.push_str(&format!(
+            "window {{ font-family: \"{ui}\", \"Noto Sans\", sans-serif; }}\n\
+             .chart-symbol, .watch-symbol {{ font-family: \"{ui}\", \"Noto Sans\", sans-serif; }}\n"
+        ));
+    }
+    let family = match numeric {
+        NumericFont::MatchInterface => match preset.ui_family() {
+            Some(ui) => format!("\"{ui}\", \"DejaVu Sans Mono\", monospace"),
+            None => "sans-serif, \"DejaVu Sans Mono\", monospace".to_string(),
+        },
+        NumericFont::JetBrainsMono => {
+            "\"JetBrains Mono\", \"DejaVu Sans Mono\", monospace".to_string()
+        }
+        NumericFont::SystemMono => "\"DejaVu Sans Mono\", monospace".to_string(),
     };
-    let numeric = preset.numeric_family();
-    format!(
-        "window {{ font-family: \"{ui}\", \"Noto Sans\", sans-serif; }}\n\
-         .chart-symbol, .watch-symbol {{ font-family: \"{ui}\", \"Noto Sans\", sans-serif; }}\n\
-         .monospace, .stat-value, .search-result, .watch-price, .watch-change, .watch-ext,\n\
+    css.push_str(&format!(
+        ".monospace, .stat-value, .search-result, .watch-price, .watch-change, .watch-ext,\n\
          .settings-path, .shortcut-key, .benchmark-line, .month-value, .overview-price {{\n\
-             font-family: \"{numeric}\", \"DejaVu Sans Mono\", monospace;\n\
+             font-family: {family};\n\
+             font-feature-settings: \"tnum\";\n\
          }}\n"
-    )
+    ));
+    css
 }

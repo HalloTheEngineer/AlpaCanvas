@@ -18,6 +18,7 @@ mod drawing_actions;
 mod drawings;
 pub mod engine;
 mod equity_widget;
+mod font_settings;
 mod fonts;
 mod history;
 mod indicator_editor;
@@ -150,6 +151,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
 
     let ui_state = ui_state::load(&resolve);
     fonts::set(ui_state.font);
+    fonts::set_numeric(ui_state.numeric_font);
     logos::set_provider(ui_state.logo_provider);
     watchlist_row::set_flash_enabled(ui_state.watch_flash);
     let initial_theme = theme::load(&resolve, &ui_state.theme);
@@ -270,6 +272,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         theme: ui_state.theme.clone(),
         look: ui_state.look,
         font: ui_state.font,
+        numeric_font: ui_state.numeric_font,
         logo_provider: ui_state.logo_provider,
         watch_columns: ui_state.watch_columns,
         watch_flash: ui_state.watch_flash,

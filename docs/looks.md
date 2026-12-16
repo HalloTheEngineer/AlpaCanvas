@@ -2,7 +2,7 @@
 
 AlpaCanvas has two selectable shells. A **look** decides where the widgets
 live and how the window chrome is styled. Themes and fonts stay independent:
-any look can use any palette and any font preset.
+any look can use any palette, interface font preset, and numeric font.
 
 ![The TradingView-style look](tradingview-look.png)
 

@@ -31,6 +31,7 @@ fn local_fundamentals_default_to_off_and_round_trip() {
         "dark",
         Look::Classic,
         FontPreset::default(),
+        NumericFont::default(),
         LogoProvider::default(),
         WatchColumns::default(),
         true,

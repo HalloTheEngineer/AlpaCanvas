@@ -41,6 +41,7 @@ pub(crate) fn persist(options: &ResolveOptions, state: &Rc<RefCell<AppState>>) {
         &state.theme,
         state.look,
         state.font,
+        state.numeric_font,
         state.logo_provider,
         state.watch_columns,
         state.watch_flash,

@@ -146,7 +146,7 @@ impl Look {
 
 pub use alpa_domain::FundamentalsSource;
 
-pub use super::prefs::{FontPreset, LogoProvider, WatchColumns};
+pub use super::prefs::{FontPreset, LogoProvider, NumericFont, WatchColumns};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct EquityViewPrefs {
@@ -180,6 +180,7 @@ pub struct UiState {
     pub theme: String,
     pub look: Look,
     pub font: FontPreset,
+    pub numeric_font: NumericFont,
     pub logo_provider: LogoProvider,
     pub watch_columns: WatchColumns,
     pub watch_flash: bool,
@@ -217,6 +218,7 @@ impl Default for UiState {
             theme: "dark".to_string(),
             look: Look::Classic,
             font: FontPreset::default(),
+            numeric_font: NumericFont::default(),
             logo_provider: LogoProvider::default(),
             watch_columns: WatchColumns::default(),
             watch_flash: true,
@@ -284,6 +286,8 @@ struct UiFile {
     look: Option<String>,
     #[serde(default)]
     font: Option<String>,
+    #[serde(default)]
+    numeric_font: Option<String>,
     #[serde(default)]
     logo_provider: Option<String>,
     #[serde(default)]
@@ -441,6 +445,11 @@ pub fn load(options: &ResolveOptions) -> UiState {
         .as_deref()
         .and_then(FontPreset::parse)
         .unwrap_or_default();
+    state.numeric_font = file
+        .numeric_font
+        .as_deref()
+        .and_then(NumericFont::parse)
+        .unwrap_or_default();
     state.logo_provider = file
         .logo_provider
         .as_deref()
@@ -497,6 +506,7 @@ pub fn save(
     theme: &str,
     look: Look,
     font: FontPreset,
+    numeric_font: NumericFont,
     logo_provider: LogoProvider,
     watch_columns: WatchColumns,
     watch_flash: bool,
@@ -584,6 +594,7 @@ pub fn save(
         theme: Some(theme.to_string()),
         look: Some(look.as_str().to_string()),
         font: Some(font.as_str().to_string()),
+        numeric_font: Some(numeric_font.as_str().to_string()),
         logo_provider: Some(logo_provider.as_str().to_string()),
         watch_columns: watch_columns.sanitized(),
         watch_flash: Some(watch_flash),

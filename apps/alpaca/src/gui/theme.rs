@@ -34,7 +34,7 @@ pub(crate) fn install(theme: &Theme, scale: u16, look: ui_state::Look) {
         theme.css_defines(),
         scaled_theme(include_str!("theme.css"), scale),
         look_css,
-        fonts::css(fonts::preset())
+        fonts::css(fonts::preset(), fonts::numeric())
     );
     THEME_PROVIDER.with(|slot| {
         let mut slot = slot.borrow_mut();
