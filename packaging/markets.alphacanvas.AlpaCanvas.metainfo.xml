@@ -30,6 +30,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.61.1" date="2026-12-16">
+      <description>
+        <p>Account now returns to the Chart tab that opened it when several charts are open, and symbol activation from other tabs uses the same last-chart target.</p>
+      </description>
+    </release>
     <release version="0.61.0" date="2026-12-16">
       <description>
         <p>A tab workspace replaces the fixed chart shell and separate content windows with chart, account, heatmap, screener, news, and per-symbol overview tabs, a new-tab launcher, chart-session restore, and keyboard tab shortcuts.</p>

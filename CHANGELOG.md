@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.61.1 — 2026-12-16
+
+### Fixed
+
+- **Account returns to the chart you left.** With several Chart tabs open,
+  `Ctrl+E` now switches back to the chart that opened Account instead of the
+  rightmost Chart tab. The same last-chart target is used when a watchlist,
+  search result, heatmap tile, or screener row activates a symbol from another
+  tab.
+
 ## 0.61.0 — 2026-12-16
 
 ### Added
