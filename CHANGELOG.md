@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.60.0 — 2026-12-16
+
+### Added
+
+- **Market heatmap.** A grid button in the top bar opens a dedicated,
+  non-modal treemap window. It offers 47 curated TradingView index maps, named
+  custom symbol lists, and a live portfolio map. Tiles use market-cap or equal
+  area, colour by day, week, month, year-to-date, or open P&L, have an
+  adjustable saturation scale, and can group by sector. Hovering shows ticker,
+  name, price, and values; clicking loads the symbol on the main chart without
+  closing the map. Custom lists can be typed, pasted, appended from a
+  watchlist, or snapshotted from an index or the portfolio, and persist in
+  `heatmaps.toml` beside `alerts.toml`. See
+  [`docs/heatmap.md`](docs/heatmap.md).
+- **Exchange-qualified chart symbols.** Non-US heatmap tiles carry their
+  TradingView exchange (`XETR:SAP`, `TSE:7203`, `HKEX:700`) so chart
+  drill-down loads the intended listing. US major listings keep bare tickers.
+  Qualified symbols chart only while the TradingView market-data source is
+  selected; Alpaca quote and bar paths skip them and explain why.
+
 ## 0.59.1 — 2026-12-16
 
 ### Fixed
