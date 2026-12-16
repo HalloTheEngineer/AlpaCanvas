@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.63.2 — 2026-12-16
+
+### Fixed
+
+- **Watchlist price stays readable.** The Last column's 42 px minimum was
+  exactly the width of a six-character price, so the narrowest watchlist pane
+  could ellipsize the decimals. Last now has a 56 px minimum, which fits a
+  four-digit price with two decimals; drags clamp at the same limit. Chg% and
+  Ext keep their 42 px minimum.
+
 ## 0.63.1 — 2026-12-16
 
 ### Fixed
