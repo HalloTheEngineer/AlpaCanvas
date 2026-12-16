@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.61.2 — 2026-12-16
+
+### Fixed
+
+- **The launcher opens into itself.** Clicking a view card or a search result
+  on the new-tab launcher now turns that blank tab into the chosen Chart,
+  Account, Heatmap, Screener, News, or Overview view. Previously it opened the
+  view in a new tab and left the empty launcher behind.
+- **Existing views are focused.** If the requested view is already open, the
+  launcher is closed and that tab is activated instead of creating a duplicate.
+
 ## 0.61.1 — 2026-12-16
 
 ### Fixed
