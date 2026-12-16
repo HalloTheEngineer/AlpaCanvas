@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 #[test]
 fn index_table_is_valid() {
-    assert_eq!(INDICES.len(), 47);
+    assert_eq!(INDICES.len(), 61);
     let mut ids = HashSet::new();
     for index in &INDICES {
         assert!(!index.id.is_empty(), "{index:?}");

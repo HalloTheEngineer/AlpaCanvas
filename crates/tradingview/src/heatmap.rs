@@ -80,7 +80,7 @@ pub struct HeatmapIndex {
 
 /// Curated indices, grouped by region. Counts in the UI come from the live
 /// response, not this table.
-pub const INDICES: [HeatmapIndex; 47] = [
+pub const INDICES: [HeatmapIndex; 61] = [
     HeatmapIndex {
         id: "us-spx",
         label: "S&P 500",
@@ -112,10 +112,70 @@ pub const INDICES: [HeatmapIndex; 47] = [
         symbolset: "SYML:TVC;RUT",
     },
     HeatmapIndex {
+        id: "us-rui",
+        label: "Russell 1000",
+        region: HeatmapRegion::UnitedStates,
+        symbolset: "SYML:TVC;RUI",
+    },
+    HeatmapIndex {
+        id: "us-rua",
+        label: "Russell 3000",
+        region: HeatmapRegion::UnitedStates,
+        symbolset: "SYML:TVC;RUA",
+    },
+    HeatmapIndex {
         id: "us-ndxt",
         label: "NASDAQ-100 Technology",
         region: HeatmapRegion::UnitedStates,
         symbolset: "SYML:NASDAQ;NDXT",
+    },
+    HeatmapIndex {
+        id: "us-djt",
+        label: "Dow Jones Transportation",
+        region: HeatmapRegion::UnitedStates,
+        symbolset: "SYML:DJ;DJT",
+    },
+    HeatmapIndex {
+        id: "us-dju",
+        label: "Dow Jones Utility",
+        region: HeatmapRegion::UnitedStates,
+        symbolset: "SYML:DJ;DJU",
+    },
+    HeatmapIndex {
+        id: "us-nasdaq-bank",
+        label: "NASDAQ Bank",
+        region: HeatmapRegion::UnitedStates,
+        symbolset: "SYML:NASDAQ;BANK",
+    },
+    HeatmapIndex {
+        id: "us-nasdaq-biotech",
+        label: "NASDAQ Biotech",
+        region: HeatmapRegion::UnitedStates,
+        symbolset: "SYML:NASDAQ;NBI",
+    },
+    HeatmapIndex {
+        id: "us-nasdaq-computer",
+        label: "NASDAQ Computer",
+        region: HeatmapRegion::UnitedStates,
+        symbolset: "SYML:NASDAQ;IXCO",
+    },
+    HeatmapIndex {
+        id: "us-nasdaq-industrial",
+        label: "NASDAQ Industrial",
+        region: HeatmapRegion::UnitedStates,
+        symbolset: "SYML:NASDAQ;INDS",
+    },
+    HeatmapIndex {
+        id: "us-nasdaq-transport",
+        label: "NASDAQ Transportation",
+        region: HeatmapRegion::UnitedStates,
+        symbolset: "SYML:NASDAQ;TRAN",
+    },
+    HeatmapIndex {
+        id: "us-nasdaq-telecom",
+        label: "NASDAQ Telecommunications",
+        region: HeatmapRegion::UnitedStates,
+        symbolset: "SYML:NASDAQ;IXTC",
     },
     HeatmapIndex {
         id: "br-ibov",
@@ -140,6 +200,12 @@ pub const INDICES: [HeatmapIndex; 47] = [
         label: "Germany MDAX",
         region: HeatmapRegion::Europe,
         symbolset: "SYML:XETR;MDAX",
+    },
+    HeatmapIndex {
+        id: "de-tecdax",
+        label: "Germany TecDAX",
+        region: HeatmapRegion::Europe,
+        symbolset: "SYML:XETR;TDXP",
     },
     HeatmapIndex {
         id: "fr-cac40",
@@ -244,6 +310,12 @@ pub const INDICES: [HeatmapIndex; 47] = [
         symbolset: "SYML:TVC;NI225",
     },
     HeatmapIndex {
+        id: "jp-topix",
+        label: "Japan TOPIX",
+        region: HeatmapRegion::AsiaPacific,
+        symbolset: "SYML:TSE;TOPIX",
+    },
+    HeatmapIndex {
         id: "hk-hsi",
         label: "Hong Kong Hang Seng",
         region: HeatmapRegion::AsiaPacific,
@@ -260,6 +332,12 @@ pub const INDICES: [HeatmapIndex; 47] = [
         label: "China Shenzhen Component",
         region: HeatmapRegion::AsiaPacific,
         symbolset: "SYML:SZSE;399001",
+    },
+    HeatmapIndex {
+        id: "cn-csi300",
+        label: "China CSI 300",
+        region: HeatmapRegion::AsiaPacific,
+        symbolset: "SYML:SSE;000300",
     },
     HeatmapIndex {
         id: "kr-kospi",
@@ -284,6 +362,12 @@ pub const INDICES: [HeatmapIndex; 47] = [
         label: "India BSE Sensex",
         region: HeatmapRegion::AsiaPacific,
         symbolset: "SYML:BSE;SENSEX",
+    },
+    HeatmapIndex {
+        id: "in-nifty-bank",
+        label: "India NIFTY Bank",
+        region: HeatmapRegion::AsiaPacific,
+        symbolset: "SYML:NSE;BANKNIFTY",
     },
     HeatmapIndex {
         id: "au-asx200",

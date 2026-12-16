@@ -12,7 +12,7 @@ The sidebar lists three kinds of maps:
 
 - **Portfolio** sizes every open position by absolute market value and follows
   the live quotes already streaming into AlpaCanvas.
-- **Curated indices** cover 47 TradingView symbol sets in the United States,
+- **Curated indices** cover 61 TradingView symbol sets in the United States,
   the Americas, Europe, Asia-Pacific, and the Middle East and Africa. Names and
   live member counts come from each request.
 - **Custom heatmaps** are named symbol lists you type, paste, load from a

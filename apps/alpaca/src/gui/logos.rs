@@ -33,7 +33,7 @@ static INIT: OnceLock<()> = OnceLock::new();
 static RESULTS: OnceLock<async_channel::Sender<LogoResult>> = OnceLock::new();
 static JOBS: OnceLock<mpsc::Sender<LogoJob>> = OnceLock::new();
 
-type LogoCallback = Box<dyn FnOnce(Option<gdk::Texture>)>;
+type LogoCallback = Box<dyn FnOnce(Option<Vec<u8>>)>;
 
 thread_local! {
     static TEXTURES: RefCell<HashMap<String, gdk::Texture>> = RefCell::new(HashMap::new());
@@ -87,8 +87,9 @@ fn init() {
                 }
                 let callbacks = WAITING
                     .with(|waiting| waiting.borrow_mut().remove(&cache_key).unwrap_or_default());
+                let bytes = result.bytes.clone();
                 for callback in callbacks {
-                    callback(texture.clone());
+                    callback(bytes.clone());
                 }
             }
         });
@@ -138,32 +139,30 @@ pub(crate) fn revision() -> u64 {
     REVISION.with(Cell::get)
 }
 
-/// Look up a logo for a Cairo surface. The callback runs on the main loop and
-/// receives `None` when the provider has no logo for the symbol.
-pub(crate) fn texture(symbol: &str, callback: impl FnOnce(Option<gdk::Texture>) + 'static) {
+/// High-resolution logo for Cairo drawing. SVG assets are rasterized at
+/// several times their intrinsic size so they stay sharp on large tiles and
+/// scaled text.
+pub(crate) fn texture_hd(symbol: &str, callback: impl FnOnce(Option<gdk::Texture>) + 'static) {
+    request_bytes(symbol, move |bytes| {
+        callback(bytes.as_deref().and_then(decode_hd));
+    });
+}
+
+fn request_bytes(symbol: &str, callback: impl FnOnce(Option<Vec<u8>>) + 'static) {
     init();
     let logo_symbol = symbol.split('/').next().unwrap_or(symbol).to_string();
     let active = provider();
     let cache_key = key(active, &logo_symbol);
-    if let Some(texture) = TEXTURES.with(|cache| cache.borrow().get(&cache_key).cloned()) {
-        callback(Some(texture));
-        return;
-    }
     if MISSING.with(|missing| missing.borrow().contains(&cache_key)) {
         callback(None);
         return;
     }
     for path in cache_candidates(active, &logo_symbol) {
-        if let Ok(texture) = gdk::Texture::from_filename(&path) {
-            TEXTURES.with(|cache| {
-                cache
-                    .borrow_mut()
-                    .insert(cache_key.clone(), texture.clone());
-            });
-            callback(Some(texture));
+        if let Ok(bytes) = fs::read(&path) {
             if !fresh(&path, TTL) {
                 enqueue_job(active, &logo_symbol);
             }
+            callback(Some(bytes));
             return;
         }
     }
@@ -252,8 +251,8 @@ fn enqueue(provider: LogoProvider, symbol: &str, stack: &Stack, view: &LogoView)
             .borrow_mut()
             .entry(cache_key)
             .or_default()
-            .push(Box::new(move |texture| {
-                if let Some(texture) = texture {
+            .push(Box::new(move |bytes| {
+                if let Some(texture) = bytes.as_deref().and_then(decode) {
                     apply(&stack, &view, &texture);
                 }
             }));
@@ -269,6 +268,63 @@ fn apply(stack: &Stack, view: &LogoView, texture: &gdk::Texture) {
 fn decode(bytes: &[u8]) -> Option<gdk::Texture> {
     let bytes = glib::Bytes::from(bytes);
     gdk::Texture::from_bytes(&bytes).ok()
+}
+
+/// Vector logos from TradingView are only 18 or 56 pixels wide. Rewriting the
+/// root width, height, and viewBox lets the SVG loader rasterize them at a
+/// usable size instead of upscaling the tiny intrinsic bitmap.
+fn decode_hd(bytes: &[u8]) -> Option<gdk::Texture> {
+    match upscale_svg(bytes, 224) {
+        Some(scaled) => decode(&scaled),
+        None => decode(bytes),
+    }
+}
+
+fn upscale_svg(bytes: &[u8], target: u32) -> Option<Vec<u8>> {
+    let text = std::str::from_utf8(bytes).ok()?;
+    let start = text.find("<svg")?;
+    let end = start + text[start..].find('>')?;
+    let tag = &text[start..=end];
+    let width = svg_length(tag, "width")?;
+    let height = svg_length(tag, "height")?;
+    if width <= 0.0 || height <= 0.0 {
+        return None;
+    }
+    let scale = f64::from(target) / width.max(height);
+    let mut next = String::with_capacity(text.len() + 48);
+    next.push_str(&text[..start]);
+    let mut new_tag = tag.to_string();
+    if !tag.contains("viewBox") {
+        new_tag.insert_str(4, &format!(" viewBox=\"0 0 {width} {height}\""));
+    }
+    new_tag = replace_svg_length(&new_tag, "width", width * scale);
+    new_tag = replace_svg_length(&new_tag, "height", height * scale);
+    next.push_str(&new_tag);
+    next.push_str(&text[end + 1..]);
+    Some(next.into_bytes())
+}
+
+fn svg_length(tag: &str, name: &str) -> Option<f64> {
+    let prefix = format!("{name}=\"");
+    let start = tag.find(&prefix)? + prefix.len();
+    let end = start + tag[start..].find('"')?;
+    tag[start..end].trim().trim_end_matches("px").parse().ok()
+}
+
+fn replace_svg_length(tag: &str, name: &str, value: f64) -> String {
+    let prefix = format!("{name}=\"");
+    let Some(start) = tag.find(&prefix) else {
+        return tag.to_string();
+    };
+    let Some(end) = tag[start + prefix.len()..].find('"') else {
+        return tag.to_string();
+    };
+    let end = start + prefix.len() + end;
+    let mut next = String::with_capacity(tag.len() + 8);
+    next.push_str(&tag[..start + prefix.len()]);
+    next.push_str(&format!("{value:.0}"));
+    next.push_str(&tag[end..]);
+    next
 }
 
 fn worker(rx: mpsc::Receiver<LogoJob>) {
@@ -342,14 +398,21 @@ fn fetch_elbstream(client: &reqwest::blocking::Client, symbol: &str) -> Option<V
 
 fn fetch_tradingview(client: &reqwest::blocking::Client, symbol: &str) -> Option<Vec<u8>> {
     let logoid = cached_logoid(symbol).or_else(|| resolve_logoid(client, symbol))?;
-    let response = client
-        .get(format!("{TRADINGVIEW_LOGO}/{logoid}.svg"))
-        .send()
-        .ok()?;
-    if !response.status().is_success() {
-        return None;
+    // The big variant is 56x56 instead of 18x18; fall back for logos that
+    // have no big file.
+    for suffix in ["--big", ""] {
+        let response = client
+            .get(format!("{TRADINGVIEW_LOGO}/{logoid}{suffix}.svg"))
+            .send()
+            .ok()?;
+        if !response.status().is_success() {
+            continue;
+        }
+        if let Ok(bytes) = response.bytes() {
+            return Some(bytes.to_vec());
+        }
     }
-    response.bytes().ok().map(|bytes| bytes.to_vec())
+    None
 }
 
 fn cached_logoid(symbol: &str) -> Option<String> {
@@ -469,7 +532,9 @@ fn cache_path(provider: LogoProvider, symbol: &str) -> Option<PathBuf> {
         .join(provider.as_str());
     let extension = match provider {
         LogoProvider::Elbstream => "png",
-        LogoProvider::TradingView => "svg",
+        // Versioned so the original 18px TradingView icons are refetched as
+        // the 56px big variant.
+        LogoProvider::TradingView => "v2.svg",
     };
     Some(root.join(format!("{symbol}.{extension}")))
 }
@@ -590,5 +655,21 @@ mod tests {
             ]
         });
         assert!(pick_logoid(&json, "MSFT").is_none());
+    }
+
+    #[test]
+    fn svg_upscale_adds_a_viewbox_and_larger_dimensions() {
+        let svg = br#"<svg width="18" height="18" xmlns="http://www.w3.org/2000/svg"><path d="M0 0h18v18H0z"/></svg>"#;
+        let scaled = upscale_svg(svg, 224).unwrap();
+        let text = String::from_utf8(scaled).unwrap();
+        assert!(text.contains("viewBox=\"0 0 18 18\""));
+        assert!(text.contains("width=\"224\""));
+        assert!(text.contains("height=\"224\""));
+        assert!(text.contains("M0 0h18v18H0z"));
+    }
+
+    #[test]
+    fn svg_upscale_keeps_non_svg_bytes() {
+        assert!(upscale_svg(b"not an svg", 224).is_none());
     }
 }

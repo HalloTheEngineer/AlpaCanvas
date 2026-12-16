@@ -297,9 +297,10 @@ pub(crate) fn draw_legend(
     cr.set_source_rgb(background.0, background.1, background.2);
     cr.paint().ok();
 
-    let base = theme::rgb(Token::PanelPressed);
-    let down = vivid(theme::rgb(Token::Down), 0.48);
-    let up = vivid(theme::rgb(Token::Up), 0.44);
+    let palette = palette();
+    let base = palette.neutral;
+    let down = palette.down_strong;
+    let up = palette.up_strong;
     let bar_x = 46.0_f64;
     let bar_width = (f64::from(width) - 92.0).max(30.0);
     let bar_y = 2.0;
@@ -352,26 +353,73 @@ pub(crate) fn draw_legend(
     );
 }
 
-/// TradingView-style ramp that keeps the theme's up/down hues but raises their
-/// saturation and darkens the strongest tiles.
-pub(crate) fn tile_color(value: Option<f64>, limit: f64) -> (f64, f64, f64) {
-    let base = theme::rgb(Token::PanelPressed);
-    let Some(intensity) = color_intensity(value, limit) else {
-        return base;
-    };
-    let target = if intensity >= 0.0 {
-        vivid(theme::rgb(Token::Up), 0.44)
-    } else {
-        vivid(theme::rgb(Token::Down), 0.48)
-    };
-    // A small dead zone keeps flat movers neutral instead of tinting them.
-    let magnitude = ((intensity.abs() - 0.08) / 0.92).max(0.0);
-    blend(base, target, magnitude.powf(0.75))
+#[derive(Clone, Copy)]
+struct Palette {
+    neutral: (f64, f64, f64),
+    up_weak: (f64, f64, f64),
+    up_mid: (f64, f64, f64),
+    up_strong: (f64, f64, f64),
+    down_weak: (f64, f64, f64),
+    down_mid: (f64, f64, f64),
+    down_strong: (f64, f64, f64),
 }
 
-fn vivid(color: (f64, f64, f64), max_lightness: f64) -> (f64, f64, f64) {
-    let (hue, saturation, lightness) = rgb_to_hsl(color);
-    hsl_to_rgb(hue, saturation.max(0.6), lightness.min(max_lightness))
+const fn rgb(hex: u32) -> (f64, f64, f64) {
+    (
+        ((hex >> 16) & 0xff) as f64 / 255.0,
+        ((hex >> 8) & 0xff) as f64 / 255.0,
+        (hex & 0xff) as f64 / 255.0,
+    )
+}
+
+/// TradingView's stock heatmap palette. Near-flat tiles are neutral, moderate
+/// moves use a dark tint, and only large moves reach the saturated endpoint.
+const DARK_PALETTE: Palette = Palette {
+    neutral: rgb(0x1b1b1b),
+    up_weak: rgb(0x12301f),
+    up_mid: rgb(0x1a6b3c),
+    up_strong: rgb(0x22944f),
+    down_weak: rgb(0x3a191d),
+    down_mid: rgb(0x992a34),
+    down_strong: rgb(0xc03a44),
+};
+
+const LIGHT_PALETTE: Palette = Palette {
+    neutral: rgb(0xe8ebe9),
+    up_weak: rgb(0xcfe8d9),
+    up_mid: rgb(0x5dbb7e),
+    up_strong: rgb(0x1e8e4e),
+    down_weak: rgb(0xf2d6d8),
+    down_mid: rgb(0xd9737a),
+    down_strong: rgb(0xc62828),
+};
+
+fn palette() -> Palette {
+    if theme::active().is_dark() {
+        DARK_PALETTE
+    } else {
+        LIGHT_PALETTE
+    }
+}
+
+pub(crate) fn tile_color(value: Option<f64>, limit: f64) -> (f64, f64, f64) {
+    let palette = palette();
+    let Some(intensity) = color_intensity(value, limit) else {
+        return palette.neutral;
+    };
+    let magnitude = ((intensity.abs() - 0.03) / 0.97).clamp(0.0, 1.0);
+    let (weak, mid, strong) = if intensity >= 0.0 {
+        (palette.up_weak, palette.up_mid, palette.up_strong)
+    } else {
+        (palette.down_weak, palette.down_mid, palette.down_strong)
+    };
+    if magnitude < 0.35 {
+        blend(palette.neutral, weak, magnitude / 0.35)
+    } else if magnitude < 0.7 {
+        blend(weak, mid, (magnitude - 0.35) / 0.35)
+    } else {
+        blend(mid, strong, (magnitude - 0.7) / 0.3)
+    }
 }
 
 fn text_color(background: (f64, f64, f64)) -> (f64, f64, f64) {
@@ -394,94 +442,34 @@ fn luminance(color: (f64, f64, f64)) -> f64 {
     0.2126 * color.0 + 0.7152 * color.1 + 0.0722 * color.2
 }
 
-fn rgb_to_hsl((red, green, blue): (f64, f64, f64)) -> (f64, f64, f64) {
-    let max = red.max(green).max(blue);
-    let min = red.min(green).min(blue);
-    let lightness = (max + min) / 2.0;
-    if (max - min).abs() < f64::EPSILON {
-        return (0.0, 0.0, lightness);
-    }
-    let delta = max - min;
-    let saturation = if lightness > 0.5 {
-        delta / (2.0 - max - min)
-    } else {
-        delta / (max + min)
-    };
-    let hue = if (max - red).abs() < f64::EPSILON {
-        ((green - blue) / delta + if green < blue { 6.0 } else { 0.0 }) / 6.0
-    } else if (max - green).abs() < f64::EPSILON {
-        ((blue - red) / delta + 2.0) / 6.0
-    } else {
-        ((red - green) / delta + 4.0) / 6.0
-    };
-    (hue, saturation, lightness)
-}
-
-fn hsl_to_rgb(hue: f64, saturation: f64, lightness: f64) -> (f64, f64, f64) {
-    if saturation <= f64::EPSILON {
-        return (lightness, lightness, lightness);
-    }
-    let q = if lightness < 0.5 {
-        lightness * (1.0 + saturation)
-    } else {
-        lightness + saturation - lightness * saturation
-    };
-    let p = 2.0 * lightness - q;
-    (
-        hue_channel(p, q, hue + 1.0 / 3.0),
-        hue_channel(p, q, hue),
-        hue_channel(p, q, hue - 1.0 / 3.0),
-    )
-}
-
-fn hue_channel(p: f64, q: f64, mut t: f64) -> f64 {
-    if t < 0.0 {
-        t += 1.0;
-    }
-    if t > 1.0 {
-        t -= 1.0;
-    }
-    if t < 1.0 / 6.0 {
-        p + (q - p) * 6.0 * t
-    } else if t < 0.5 {
-        q
-    } else if t < 2.0 / 3.0 {
-        p + (q - p) * (2.0 / 3.0 - t) * 6.0
-    } else {
-        p
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn neutral_values_keep_the_panel_color() {
-        assert_eq!(tile_color(None, 3.0), theme::rgb(Token::PanelPressed));
-        assert_eq!(tile_color(Some(0.0), 3.0), theme::rgb(Token::PanelPressed));
+    fn neutral_values_keep_the_heatmap_neutral() {
+        assert_eq!(tile_color(None, 3.0), DARK_PALETTE.neutral);
+        assert_eq!(tile_color(Some(0.0), 3.0), DARK_PALETTE.neutral);
+        assert_eq!(tile_color(Some(0.05), 3.0), DARK_PALETTE.neutral);
     }
 
     #[test]
-    fn stronger_moves_saturate_toward_the_theme_hue() {
-        let weak = tile_color(Some(0.3), 3.0);
+    fn stronger_moves_reach_the_saturated_green() {
+        let weak = tile_color(Some(0.6), 3.0);
         let strong = tile_color(Some(3.0), 3.0);
-        assert!(strong.1 > weak.1);
-        let base = theme::rgb(Token::PanelPressed);
-        let up = vivid(theme::rgb(Token::Up), 0.44);
-        assert!((strong.0 - up.0).abs() < 1e-9);
-        assert!((strong.1 - up.1).abs() < 1e-9);
-        assert!((strong.2 - up.2).abs() < 1e-9);
-        assert_ne!(base, strong);
+        assert_ne!(weak, strong);
+        assert!((strong.0 - DARK_PALETTE.up_strong.0).abs() < 1e-9);
+        assert!((strong.1 - DARK_PALETTE.up_strong.1).abs() < 1e-9);
+        assert!((strong.2 - DARK_PALETTE.up_strong.2).abs() < 1e-9);
     }
 
     #[test]
-    fn down_moves_use_the_down_hue() {
-        let down = vivid(theme::rgb(Token::Down), 0.48);
+    fn down_moves_reach_the_saturated_red() {
         let strong = tile_color(Some(-3.0), 3.0);
-        assert!((strong.0 - down.0).abs() < 1e-9);
-        assert!((strong.1 - down.1).abs() < 1e-9);
-        assert!((strong.2 - down.2).abs() < 1e-9);
+        assert!((strong.0 - DARK_PALETTE.down_strong.0).abs() < 1e-9);
+        assert!((strong.1 - DARK_PALETTE.down_strong.1).abs() < 1e-9);
+        assert!((strong.2 - DARK_PALETTE.down_strong.2).abs() < 1e-9);
+        assert_ne!(tile_color(Some(-0.3), 3.0), strong);
     }
 
     #[test]
