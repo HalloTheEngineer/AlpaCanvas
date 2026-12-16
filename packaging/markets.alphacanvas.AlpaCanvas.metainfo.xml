@@ -30,6 +30,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.63.0" date="2026-12-16">
+      <description>
+        <p>The heatmap adds fourteen indices including Russell 1000 and 3000, adopts TradingView's colour ramp, uses high-resolution logos that fill their circle, and restyles app scrollbars as rounded capsules.</p>
+      </description>
+    </release>
     <release version="0.62.0" date="2026-12-16">
       <description>
         <p>The heatmap now shows company logos, larger centered labels, theme-derived TradingView-style colours, clickable sector focus, and Ctrl+scroll zoom with pan. The source sidebar follows the app theme, and tab close buttons now work.</p>

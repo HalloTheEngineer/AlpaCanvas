@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.63.0 — 2026-12-16
+
+### Added
+
+- **Fourteen more heatmap indices.** Russell 1000 and Russell 3000, Dow Jones
+  Transportation and Utility, six NASDAQ sector indices (Bank, Biotech,
+  Computer, Industrial, Transportation, Telecommunications), Germany TecDAX,
+  Japan TOPIX, China CSI 300, and India NIFTY Bank join the curated table,
+  bringing it to 61 TradingView symbol sets.
+- **High-resolution TradingView logos.** The heatmap now requests the 56px
+  TradingView logo variant and rasterizes SVGs at 224px for Cairo, so logos
+  stay sharp on large tiles and scaled text.
+
+### Changed
+
+- **TradingView heatmap palette.** Tiles now use TradingView's fixed ramp:
+  neutral near zero, dark green/red for moderate moves, and saturated endpoints
+  for the largest movers, with a light-theme variant.
+- **Logos fill their circle.** Removed the white backing ring and inset; opaque
+  logos fill the clipped circle, and only transparent assets get a backing.
+- **Smoother scrollbars.** App-wide scrollbars now use a transparent trough and
+  a rounded capsule thumb with hover and drag states.
+
 ## 0.62.0 — 2026-12-16
 
 ### Added
