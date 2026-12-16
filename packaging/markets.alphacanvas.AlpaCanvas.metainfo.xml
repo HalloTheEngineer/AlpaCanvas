@@ -30,6 +30,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.62.0" date="2026-12-16">
+      <description>
+        <p>The heatmap now shows company logos, larger centered labels, theme-derived TradingView-style colours, clickable sector focus, and Ctrl+scroll zoom with pan. The source sidebar follows the app theme, and tab close buttons now work.</p>
+      </description>
+    </release>
     <release version="0.61.2" date="2026-12-16">
       <description>
         <p>The new-tab launcher now opens the chosen view in the current blank tab instead of a new tab, and focuses the view when it is already open.</p>

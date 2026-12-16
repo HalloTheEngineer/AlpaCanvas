@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.62.0 — 2026-12-16
+
+### Added
+
+- **Heatmap company logos and larger labels.** Large tiles show the company
+  logo above a centered ticker and percentage, matching TradingView's layout.
+  Labels scale with the tile and shrink to fit before they are ellipsized.
+- **Sector focus.** Click a sector header to show only that sector. The header
+  becomes an **← Sector** button and **Esc** returns to the full map.
+- **Heatmap zoom and pan.** Hold **Ctrl** and scroll to zoom between 1× and
+  3.5× around the pointer, **Ctrl**-drag to pan while zoomed, and **Esc** or
+  **All sectors** to reset.
+- **TradingView-style tile colours.** The ramp now derives richer saturated
+  green and red tints from the active theme's up and down colours, with a small
+  neutral band around zero.
+
+### Changed
+
+- **Heatmap sidebar follows the app theme.** The source list, headers, filter,
+  and selected row now use AlpaCanvas surfaces, borders, accent selection, and
+  hover states instead of the native list styling.
+
+### Fixed
+
+- **Tab close buttons work.** The **×** on each tab is now a sibling of the tab
+  button instead of a nested button. GTK4 delivered the click to the outer tab
+  before, so the close button did nothing.
+
 ## 0.61.2 — 2026-12-16
 
 ### Fixed
