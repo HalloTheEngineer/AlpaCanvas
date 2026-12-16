@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.59.0 — 2026-12-16
+
+### Added
+
+- **Numeric font setting.** Settings → **Appearance → Numeric font** picks
+  the family used for prices, percentages, tables, and chart labels: **Match
+  interface**, **JetBrains Mono** (default), or **System mono**. Changing the
+  interface font preset no longer has to leave numbers behind when **Match
+  interface** is selected, and numeric text always uses tabular figures so
+  columns stay aligned. The choice persists as `numeric_font` in
+  `ui.toml`. See [`docs/fonts.md`](docs/fonts.md).
+- **Hover and drawings in blank chart space.** The crosshair snaps to the
+  empty slots before the oldest bar and after the newest one and labels their
+  extrapolated time, without an OHLC readout until a bar exists there.
+  Trendlines, rectangles, Fibonacci drawings, their handles, and measurements
+  can start or end in those slots. Their times are extrapolated from the
+  nearest bar, so they stay anchored as new bars arrive. See
+  [`docs/chart.md`](docs/chart.md).
+
+### Fixed
+
+- **Watchlist percentage semantics.** `Chg%` now reports the last completed
+  regular-session move during pre-market, after-hours, and closed periods,
+  while `Ext` reports the current pre/post move since the last regular close.
+  Rows no longer mix the two moves, and tooltips name both baselines. See
+  [`docs/watchlists.md`](docs/watchlists.md).
+- **Closed-market price lines.** When the extended session ends, the chart
+  keeps the final extended price line and draws the last chart close as a
+  separate muted **CLOSE** line, so both references stay visible. A live
+  extended price outside the visible range no longer hides the close line.
+
 ## 0.58.0 — 2026-12-15
 
 ### Added
