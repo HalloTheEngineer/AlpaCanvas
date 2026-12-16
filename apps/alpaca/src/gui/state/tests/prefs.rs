@@ -47,7 +47,7 @@ fn watch_columns_clamp_to_the_resize_range() {
         columns,
         WatchColumns {
             symbol: WatchColumns::SYMBOL_MIN,
-            last: WatchColumns::MIN,
+            last: WatchColumns::LAST_MIN,
             chg: WatchColumns::MAX,
             ext: 60,
         }

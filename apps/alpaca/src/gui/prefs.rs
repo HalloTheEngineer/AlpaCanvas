@@ -158,7 +158,13 @@ impl Default for WatchColumns {
 }
 
 impl WatchColumns {
+    /// Minimum for Chg% and Ext.
     pub const MIN: i32 = 42;
+    /// Minimum for Last, wide enough to show a four-digit price with two
+    /// decimals in the price font. The watchlist pane cannot shrink past the
+    /// sum of the column minimums, so this also keeps the price readable at the
+    /// pane's narrowest size.
+    pub const LAST_MIN: i32 = 56;
     pub const MAX: i32 = 160;
     pub const SYMBOL_MIN: i32 = 56;
     pub const SYMBOL_MAX: i32 = 240;
@@ -167,7 +173,7 @@ impl WatchColumns {
         let clamp = |value: i32| value.clamp(Self::MIN, Self::MAX);
         Self {
             symbol: self.symbol.clamp(Self::SYMBOL_MIN, Self::SYMBOL_MAX),
-            last: clamp(self.last),
+            last: self.last.clamp(Self::LAST_MIN, Self::MAX),
             chg: clamp(self.chg),
             ext: clamp(self.ext),
         }

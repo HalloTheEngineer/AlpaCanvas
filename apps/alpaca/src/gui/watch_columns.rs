@@ -151,8 +151,9 @@ fn resized_widths(
             );
         }
         WatchBoundary::LastChg => {
+            let last_min = ui_state::WatchColumns::LAST_MIN;
             let delta = delta.clamp(
-                (min - start.last).max(start.chg - max),
+                (last_min - start.last).max(start.chg - max),
                 (max - start.last).min(start.chg - min),
             );
             widths.last = start.last + delta;
@@ -212,6 +213,20 @@ mod tests {
 
         let moved = resized_widths(start, WatchBoundary::SymbolLast, 500);
         assert_eq!(moved.symbol, ui_state::WatchColumns::SYMBOL_MAX);
+    }
+
+    #[test]
+    fn the_price_column_keeps_room_for_two_decimals() {
+        let start = widths(64, 58, 100, 46);
+        let moved = resized_widths(start, WatchBoundary::LastChg, -80);
+        assert_eq!(moved.last, ui_state::WatchColumns::LAST_MIN);
+        assert_eq!(moved.last + moved.chg, start.last + start.chg);
+
+        // Chg% and Ext still shrink to their own smaller minimum.
+        let start = widths(64, 58, 60, 46);
+        let moved = resized_widths(start, WatchBoundary::ChgExt, -80);
+        assert_eq!(moved.chg, ui_state::WatchColumns::MIN);
+        assert_eq!(moved.chg + moved.ext, start.chg + start.ext);
     }
 
     #[test]

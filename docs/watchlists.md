@@ -61,11 +61,12 @@ column-resize arrow, then drag:
   Dragging right widens the left column and narrows the right one by the same
   amount.
 
-The header and every visible row resize together. The numeric columns are
-clamped to 42–160 px and the symbol column to 56–240 px, and a boundary stops
-when its column reaches its limit. The pane's spare width always sits to the
-right of **Ext**, so widening the pane keeps the numbers next to the symbol
-instead of stranding them at the far edge. The widths are written to `ui.toml`
+The header and every visible row resize together. **Last** is clamped to
+56–160 px so a price with two decimals still fits at the pane's narrowest
+size; **Chg%** and **Ext** are clamped to 42–160 px, and the symbol column to
+56–240 px. A boundary stops when its column reaches its limit. The pane's
+spare width always sits to the right of **Ext**, so widening the pane keeps
+the numbers next to the symbol instead of stranding them at the far edge. The widths are written to `ui.toml`
 when you release the drag:
 
 ```toml
