@@ -12,7 +12,7 @@ use crate::gui::watchlist::{apply_symbol, WatchCtx};
 use alpa_domain::Timeframe;
 use gtk4::prelude::*;
 use gtk4::{glib, Box as GtkBox, Button, Stack, ToggleButton};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use tracing::warn;
 
@@ -47,6 +47,7 @@ pub(crate) struct TabHost {
     set: RefCell<TabSet>,
     closed: RefCell<Vec<ClosedTab>>,
     recent: RefCell<Vec<String>>,
+    last_chart: Cell<Option<u64>>,
     strip: TabStrip,
     pages: TabPages,
 }
@@ -64,6 +65,7 @@ pub(crate) fn init(shell: Shell) {
         set: RefCell::new(TabSet::new()),
         closed: RefCell::new(Vec::new()),
         recent: RefCell::new(Vec::new()),
+        last_chart: Cell::new(None),
         strip,
         pages,
     });
@@ -209,6 +211,9 @@ impl TabHost {
             };
             (tab.kind, tab.symbol.clone(), tab.session.clone(), tab.id)
         };
+        if kind == TabKind::Chart {
+            self.last_chart.set(Some(id));
+        }
         match kind {
             TabKind::Chart => {
                 self.stack.set_visible_child_name("workspace");
@@ -603,10 +608,7 @@ pub(crate) fn ensure_chart() {
         {
             return;
         }
-        let target = {
-            let set = host.set.borrow();
-            set.last_chart(set.active_index())
-        };
+        let target = chart_target(host);
         if let Some(index) = target {
             host.activate_index(index);
             return;
@@ -628,15 +630,26 @@ pub(crate) fn open_account() {
     with_host(|host| host.open_singleton(TabKind::Account));
 }
 
+fn chart_target(host: &TabHost) -> Option<usize> {
+    let set = host.set.borrow();
+    if let Some(id) = host.last_chart.get() {
+        if let Some(index) = set
+            .tabs()
+            .iter()
+            .position(|tab| tab.id == id && tab.kind == TabKind::Chart)
+        {
+            return Some(index);
+        }
+    }
+    set.last_chart(set.active_index())
+}
+
 /// Ctrl+E: switch between the active chart tab and the Account tab.
 pub(crate) fn toggle_account() {
     with_host(|host| {
         let active = host.set.borrow().active().map(|tab| tab.kind);
         if active == Some(TabKind::Account) {
-            let target = {
-                let set = host.set.borrow();
-                set.last_chart(set.active_index())
-            };
+            let target = chart_target(host);
             if let Some(chart) = target {
                 host.activate_index(chart);
                 return;
