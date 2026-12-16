@@ -822,23 +822,65 @@ headerbar {
     border-bottom: 1px solid @border;
 }
 
-scrollbar slider {
-    background-color: @border_strong;
-    border-radius: 6px;
+scrollbar {
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    padding: 0;
 }
 
-scrollbar.vertical slider {
-    min-width: 6px;
-    min-height: 24px;
+scrollbar trough {
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    border-radius: 999px;
+    margin: 2px;
+}
+
+scrollbar slider {
+    background-color: alpha(@text, 0.18);
+    background-image: none;
+    border: none;
+    box-shadow: none;
+    border-radius: 999px;
+    min-width: 8px;
+    min-height: 36px;
+    margin: 3px;
 }
 
 scrollbar.horizontal slider {
-    min-width: 24px;
-    min-height: 6px;
+    min-width: 36px;
+    min-height: 8px;
 }
 
 scrollbar slider:hover {
-    background-color: @border_hover;
+    background-color: alpha(@text, 0.28);
+}
+
+scrollbar slider:active {
+    background-color: alpha(@accent, 0.72);
+}
+
+scrollbar button {
+    background: transparent;
+    background-image: none;
+    border: none;
+    box-shadow: none;
+    min-width: 0;
+    min-height: 0;
+}
+
+scrollbar.overlay-indicator:not(.dragging):not(.hovering) {
+    opacity: 0.55;
+}
+
+scrollbar.overlay-indicator:not(.dragging):not(.hovering) slider {
+    background-color: alpha(@text, 0.22);
+}
+
+scrollbar.overlay-indicator.dragging slider,
+scrollbar.overlay-indicator.hovering slider {
+    background-color: alpha(@text, 0.32);
 }
 
 
