@@ -121,6 +121,7 @@ impl NewsReader {
 
         let root = gtk4::Box::new(Orientation::Vertical, 8);
         root.add_css_class("news-reader");
+        root.set_size_request(480, -1);
         let header = gtk4::Box::new(Orientation::Vertical, 4);
         header.set_margin_start(10);
         header.set_margin_end(10);

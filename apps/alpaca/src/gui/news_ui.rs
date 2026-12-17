@@ -86,6 +86,7 @@ pub(crate) fn build_panel(ctx: &WatchCtx) -> gtk4::Box {
     list.set_selection_mode(gtk4::SelectionMode::Single);
     let scroll = ScrolledWindow::new();
     scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
+    scroll.set_size_request(400, -1);
     scroll.set_child(Some(&list));
     scroll.set_vexpand(true);
 
@@ -101,8 +102,12 @@ pub(crate) fn build_panel(ctx: &WatchCtx) -> gtk4::Box {
     let paned = gtk4::Paned::new(Orientation::Horizontal);
     paned.set_start_child(Some(&scroll));
     paned.set_end_child(Some(reader.widget()));
-    paned.set_position(340);
+    paned.set_position(400);
     paned.set_wide_handle(true);
+    // Keep both panes at readable widths instead of letting the list eat the
+    // reader down to a clipped headline.
+    paned.set_shrink_start_child(false);
+    paned.set_shrink_end_child(false);
     paned.set_vexpand(true);
     body.append(&paned);
 
@@ -243,11 +248,11 @@ pub(crate) fn build_panel(ctx: &WatchCtx) -> gtk4::Box {
                 articles
                     .borrow_mut()
                     .insert(article.id.clone(), article.clone());
-                let content = gtk4::Box::new(Orientation::Vertical, 3);
-                content.set_margin_top(7);
-                content.set_margin_bottom(7);
-                content.set_margin_start(8);
-                content.set_margin_end(8);
+                let content = gtk4::Box::new(Orientation::Vertical, 4);
+                content.set_margin_top(10);
+                content.set_margin_bottom(10);
+                content.set_margin_start(12);
+                content.set_margin_end(12);
 
                 let top = gtk4::Box::new(Orientation::Horizontal, 7);
                 let dot = Label::new(Some(if read { " " } else { "●" }));
@@ -259,7 +264,7 @@ pub(crate) fn build_panel(ctx: &WatchCtx) -> gtk4::Box {
                 headline.set_xalign(0.0);
                 headline.set_hexpand(true);
                 headline.set_wrap(true);
-                headline.set_max_width_chars(96);
+                headline.set_max_width_chars(110);
                 top.append(&dot);
                 top.append(&headline);
                 content.append(&top);
@@ -396,7 +401,7 @@ pub(crate) fn build_panel(ctx: &WatchCtx) -> gtk4::Box {
 
     render();
     fetch();
-    body
+    super::widgets::centered(&body)
 }
 
 pub(crate) fn close_panel() {

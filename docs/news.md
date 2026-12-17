@@ -2,7 +2,9 @@
 
 AlpaCanvas has a read-only news view that merges headlines from Alpaca,
 public TradingView, and your own RSS/Atom feeds. Stories open in an embedded
-WebKit reader beside the list. Nothing here submits orders or changes account
+WebKit reader beside the list. The list and reader sit in a centered column,
+with roomier rows, larger headlines, and a reader pane wide enough to wrap a
+headline instead of clipping it. Nothing here submits orders or changes account
 data.
 
 ![News tab with the headline list and embedded reader](news.png)
