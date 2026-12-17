@@ -30,6 +30,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.65.0" date="2026-12-17">
+      <description>
+        <p>The heatmap adopts TradingView's seven flat colour buckets with an automatic scale derived from the map and an optional manual ±1–10% scale. The TradingView-style watchlist header becomes a colour-dotted picker with a tinted active row and a settled New watchlist action.</p>
+      </description>
+    </release>
     <release version="0.64.0" date="2026-12-17">
       <description>
         <p>The window size, maximized state, and pane layout now survive a restart. Window and watchlist geometry, the positions/orders pane size and tab, the selected watchlist, and the watchlist scroll offset are saved in a new layout table in the configuration file.</p>

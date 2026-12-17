@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.65.0 — 2026-12-17
+
+### Added
+
+- **TradingView colour buckets.** The heatmap paints seven flat colours
+  instead of a blended ramp. **Auto**, the new default, derives the bucket
+  cuts from the map's own moves: the 95th percentile is snapped to TradingView's
+  step list, giving a lighter neutral band for flat tiles and three ranges per
+  side. The legend shows the computed labels, such as ±1.5%, ±3.5%, and ±5.5%.
+- **Manual colour scale.** The Scale dropdown keeps ±1%, ±2%, ±3%, ±5%, and
+  ±10% as a fixed outer label, using the same symmetric buckets, for maps whose
+  spread does not suit Auto.
+
+### Changed
+
+- **Watchlist picker in the header.** The TradingView-style watchlist header is
+  now a `● <name> ▾` picker with a colour dot, a per-list tinted active row
+  with a check, and a separated New watchlist action. Classic keeps its
+  `Watchlists - <name>` label and rail.
+- **Palette matches TradingView.** Both themes use TradingView's seven stock
+  heatmap colours, including its lighter neutral grey, so a move lands on the
+  same colour as on tradingview.com/heatmap/stock.
+- **Scale persistence.** `heatmaps.toml` stores `scale = "auto"` or the chosen
+  percentage. The old `color_limit` key is ignored, so existing configurations
+  start in Auto.
+
 ## 0.64.0 — 2026-12-17
 
 ### Added
