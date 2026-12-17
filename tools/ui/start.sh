@@ -31,7 +31,7 @@ mock_ready() {
   curl -fsS "http://127.0.0.1:8765/oauth/authorize?redirect_uri=http://localhost:1/callback&state=x" >/dev/null 2>&1
 }
 if ! mock_ready; then
-  (cd "$UI_ROOT" && python3 tools/mock_alpaca.py >"$UI_RUN_DIR/mock.log" 2>&1) &
+  (cd "$UI_ROOT" && exec python3 tools/mock_alpaca.py >"$UI_RUN_DIR/mock.log" 2>&1) &
   echo $! > "$UI_RUN_DIR/mock.pid"
   ready=0
   for _ in $(seq 1 50); do
