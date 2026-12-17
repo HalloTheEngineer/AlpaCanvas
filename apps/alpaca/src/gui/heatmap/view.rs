@@ -196,7 +196,7 @@ pub(crate) fn draw(
             placed.rect,
             tile,
             state.metric,
-            state.color_limit,
+            state.scale,
         );
     }
 

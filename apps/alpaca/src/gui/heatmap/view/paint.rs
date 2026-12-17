@@ -4,7 +4,7 @@ use super::layout::SectorHeader;
 use super::logo;
 use crate::gui::heatmap::HeatmapWindow;
 use crate::gui::theme;
-use alpa_domain::{color_intensity, HeatmapMetric, HeatmapTile, TreemapRect};
+use alpa_domain::{HeatmapMetric, HeatmapScale, HeatmapTile, TreemapRect};
 use alpa_theme::Token;
 use gtk4::cairo;
 use gtk4::pango;
@@ -160,9 +160,9 @@ pub(crate) fn draw_tile(
     rect: TreemapRect,
     tile: &HeatmapTile,
     metric: HeatmapMetric,
-    limit: f64,
+    scale: HeatmapScale,
 ) {
-    let color = tile_color(metric.value(tile), limit);
+    let color = tile_color(metric.value(tile), scale);
     let gap = if rect.width > 3.0 && rect.height > 3.0 {
         0.75
     } else {
@@ -292,79 +292,63 @@ pub(crate) fn draw_legend(
     if width <= 0 || height <= 0 {
         return;
     }
-    let limit = window.state.borrow().color_limit;
+    let scale = window.state.borrow().scale;
     let background = theme::rgb(Token::Bg);
     cr.set_source_rgb(background.0, background.1, background.2);
     cr.paint().ok();
 
-    let palette = palette();
-    let base = palette.neutral;
-    let down = palette.down_strong;
-    let up = palette.up_strong;
-    let bar_x = 46.0_f64;
-    let bar_width = (f64::from(width) - 92.0).max(30.0);
-    let bar_y = 2.0;
-    let bar_height = 7.0;
-    let gradient = cairo::LinearGradient::new(bar_x, 0.0, bar_x + bar_width, 0.0);
-    gradient.add_color_stop_rgb(0.0, down.0, down.1, down.2);
-    gradient.add_color_stop_rgb(0.5, base.0, base.1, base.2);
-    gradient.add_color_stop_rgb(1.0, up.0, up.1, up.2);
-    cr.set_source(&gradient).ok();
-    cr.rectangle(bar_x, bar_y, bar_width, bar_height);
-    cr.fill().ok();
-
     let painter = Painter::new(area);
     let muted = theme::rgb(Token::Muted);
-    painter.text(
-        cr,
-        0.0,
-        bar_y + bar_height + 1.0,
-        44.0,
-        &format!("−{limit:.0}%"),
-        9.0,
-        false,
-        muted,
-        1.0,
-        Align::Left,
-    );
-    painter.text(
-        cr,
-        bar_x + bar_width / 2.0 - 12.0,
-        bar_y + bar_height + 1.0,
-        24.0,
-        "0",
-        9.0,
-        false,
-        muted,
-        1.0,
-        Align::Center,
-    );
-    painter.text(
-        cr,
-        f64::from(width) - 46.0,
-        bar_y + bar_height + 1.0,
-        46.0,
-        &format!("+{limit:.0}%"),
-        9.0,
-        false,
-        muted,
-        1.0,
-        Align::Right,
-    );
+    let colors = palette();
+    let centers = scale.centers();
+    let labels = [
+        format!("−{}%", format_scale(centers[2])),
+        format!("−{}%", format_scale(centers[1])),
+        format!("−{}%", format_scale(centers[0])),
+        "0%".to_string(),
+        format!("{}%", format_scale(centers[0])),
+        format!("{}%", format_scale(centers[1])),
+        format!("{}%", format_scale(centers[2])),
+    ];
+    let margin = 4.0_f64;
+    let gap = 2.0_f64;
+    let bar_y = 2.0_f64;
+    let bar_height = 7.0_f64;
+    let available = (f64::from(width) - margin * 2.0 - gap * 6.0).max(7.0);
+    let swatch = (available / 7.0).max(6.0);
+    for (index, color) in colors.iter().enumerate() {
+        let x = margin + index as f64 * (swatch + gap);
+        cr.set_source_rgb(color.0, color.1, color.2);
+        cr.rectangle(x, bar_y, swatch, bar_height);
+        cr.fill().ok();
+        painter.text(
+            cr,
+            x,
+            bar_y + bar_height + 2.0,
+            swatch,
+            &labels[index],
+            9.0,
+            false,
+            muted,
+            1.0,
+            Align::Center,
+        );
+    }
 }
 
-#[derive(Clone, Copy)]
-struct Palette {
-    neutral: (f64, f64, f64),
-    up_weak: (f64, f64, f64),
-    up_mid: (f64, f64, f64),
-    up_strong: (f64, f64, f64),
-    down_weak: (f64, f64, f64),
-    down_mid: (f64, f64, f64),
-    down_strong: (f64, f64, f64),
+/// Legend labels keep one decimal at most and drop trailing zeros.
+fn format_scale(value: f64) -> String {
+    let rounded = (value * 10.0).round() / 10.0;
+    if rounded.fract().abs() < 1e-9 {
+        format!("{rounded:.0}")
+    } else {
+        format!("{rounded:.1}")
+    }
 }
 
-const fn rgb(hex: u32) -> (f64, f64, f64) {
+type Rgb = (f64, f64, f64);
+
+const fn rgb(hex: u32) -> Rgb {
     (
         ((hex >> 16) & 0xff) as f64 / 255.0,
         ((hex >> 8) & 0xff) as f64 / 255.0,
@@ -372,54 +356,39 @@ const fn rgb(hex: u32) -> (f64, f64, f64) {
     )
 }
 
-/// TradingView's stock heatmap palette. Near-flat tiles are neutral, moderate
-/// moves use a dark tint, and only large moves reach the saturated endpoint.
-const DARK_PALETTE: Palette = Palette {
-    neutral: rgb(0x1b1b1b),
-    up_weak: rgb(0x12301f),
-    up_mid: rgb(0x1a6b3c),
-    up_strong: rgb(0x22944f),
-    down_weak: rgb(0x3a191d),
-    down_mid: rgb(0x992a34),
-    down_strong: rgb(0xc03a44),
-};
+/// TradingView's seven heatmap colours for the default green/red scheme,
+/// ordered strongest loss first, neutral fourth, strongest gain last.
+const DARK_PALETTE: [Rgb; 7] = [
+    rgb(0xF23645),
+    rgb(0xB22833),
+    rgb(0x801922),
+    rgb(0x303030),
+    rgb(0x1A3326),
+    rgb(0x056636),
+    rgb(0x089950),
+];
 
-const LIGHT_PALETTE: Palette = Palette {
-    neutral: rgb(0xe8ebe9),
-    up_weak: rgb(0xcfe8d9),
-    up_mid: rgb(0x5dbb7e),
-    up_strong: rgb(0x1e8e4e),
-    down_weak: rgb(0xf2d6d8),
-    down_mid: rgb(0xd9737a),
-    down_strong: rgb(0xc62828),
-};
+const LIGHT_PALETTE: [Rgb; 7] = [
+    rgb(0x991F29),
+    rgb(0xF23645),
+    rgb(0xF77C80),
+    rgb(0xC9C9C9),
+    rgb(0x42BD7F),
+    rgb(0x089950),
+    rgb(0x056636),
+];
 
-fn palette() -> Palette {
+fn palette() -> &'static [Rgb; 7] {
     if theme::active().is_dark() {
-        DARK_PALETTE
+        &DARK_PALETTE
     } else {
-        LIGHT_PALETTE
+        &LIGHT_PALETTE
     }
 }
 
-pub(crate) fn tile_color(value: Option<f64>, limit: f64) -> (f64, f64, f64) {
-    let palette = palette();
-    let Some(intensity) = color_intensity(value, limit) else {
-        return palette.neutral;
-    };
-    let magnitude = ((intensity.abs() - 0.03) / 0.97).clamp(0.0, 1.0);
-    let (weak, mid, strong) = if intensity >= 0.0 {
-        (palette.up_weak, palette.up_mid, palette.up_strong)
-    } else {
-        (palette.down_weak, palette.down_mid, palette.down_strong)
-    };
-    if magnitude < 0.35 {
-        blend(palette.neutral, weak, magnitude / 0.35)
-    } else if magnitude < 0.7 {
-        blend(weak, mid, (magnitude - 0.35) / 0.35)
-    } else {
-        blend(mid, strong, (magnitude - 0.7) / 0.3)
-    }
+pub(crate) fn tile_color(value: Option<f64>, scale: HeatmapScale) -> Rgb {
+    let index = value.map_or(3, |value| scale.index(value));
+    palette()[index]
 }
 
 fn text_color(background: (f64, f64, f64)) -> (f64, f64, f64) {
@@ -428,14 +397,6 @@ fn text_color(background: (f64, f64, f64)) -> (f64, f64, f64) {
     } else {
         (0.05, 0.06, 0.08)
     }
-}
-
-fn blend(base: (f64, f64, f64), target: (f64, f64, f64), amount: f64) -> (f64, f64, f64) {
-    (
-        base.0 + (target.0 - base.0) * amount,
-        base.1 + (target.1 - base.1) * amount,
-        base.2 + (target.2 - base.2) * amount,
-    )
 }
 
 fn luminance(color: (f64, f64, f64)) -> f64 {
@@ -448,28 +409,30 @@ mod tests {
 
     #[test]
     fn neutral_values_keep_the_heatmap_neutral() {
-        assert_eq!(tile_color(None, 3.0), DARK_PALETTE.neutral);
-        assert_eq!(tile_color(Some(0.0), 3.0), DARK_PALETTE.neutral);
-        assert_eq!(tile_color(Some(0.05), 3.0), DARK_PALETTE.neutral);
+        let scale = HeatmapScale::fixed(3.0);
+        assert_eq!(tile_color(None, scale), DARK_PALETTE[3]);
+        assert_eq!(tile_color(Some(0.0), scale), DARK_PALETTE[3]);
+        assert_eq!(tile_color(Some(0.05), scale), DARK_PALETTE[3]);
+        assert_eq!(tile_color(Some(-0.5), scale), DARK_PALETTE[3]);
     }
 
     #[test]
-    fn stronger_moves_reach_the_saturated_green() {
-        let weak = tile_color(Some(0.6), 3.0);
-        let strong = tile_color(Some(3.0), 3.0);
-        assert_ne!(weak, strong);
-        assert!((strong.0 - DARK_PALETTE.up_strong.0).abs() < 1e-9);
-        assert!((strong.1 - DARK_PALETTE.up_strong.1).abs() < 1e-9);
-        assert!((strong.2 - DARK_PALETTE.up_strong.2).abs() < 1e-9);
+    fn buckets_use_tradingsview_colors() {
+        let scale = HeatmapScale::fixed(3.0);
+        assert_eq!(tile_color(Some(1.0), scale), DARK_PALETTE[4]);
+        assert_eq!(tile_color(Some(-1.0), scale), DARK_PALETTE[2]);
+        assert_eq!(tile_color(Some(1.5), scale), DARK_PALETTE[5]);
+        assert_eq!(tile_color(Some(-1.6), scale), DARK_PALETTE[1]);
+        assert_eq!(tile_color(Some(2.5), scale), DARK_PALETTE[6]);
+        assert_eq!(tile_color(Some(-2.6), scale), DARK_PALETTE[0]);
     }
 
     #[test]
-    fn down_moves_reach_the_saturated_red() {
-        let strong = tile_color(Some(-3.0), 3.0);
-        assert!((strong.0 - DARK_PALETTE.down_strong.0).abs() < 1e-9);
-        assert!((strong.1 - DARK_PALETTE.down_strong.1).abs() < 1e-9);
-        assert!((strong.2 - DARK_PALETTE.down_strong.2).abs() < 1e-9);
-        assert_ne!(tile_color(Some(-0.3), 3.0), strong);
+    fn legend_labels_round_to_one_decimal() {
+        assert_eq!(format_scale(1.5), "1.5");
+        assert_eq!(format_scale(13.0), "13");
+        assert_eq!(format_scale(0.916_666), "0.9");
+        assert_eq!(format_scale(2.333_3), "2.3");
     }
 
     #[test]

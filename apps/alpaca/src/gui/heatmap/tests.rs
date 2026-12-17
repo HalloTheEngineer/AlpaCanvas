@@ -99,11 +99,41 @@ fn source_round_trips_through_ids() {
 }
 
 #[test]
-fn stored_scale_snaps_to_the_dropdown() {
-    assert_eq!(nearest_scale(1.4), 1.0);
-    assert_eq!(nearest_scale(4.0), 3.0);
-    assert_eq!(nearest_scale(9.0), 10.0);
-    assert_eq!(nearest_scale(0.2), 1.0);
+fn stored_scale_parses_only_dropdown_values() {
+    assert_eq!(ColorScaleMode::parse(None), ColorScaleMode::Auto);
+    assert_eq!(ColorScaleMode::parse(Some("auto")), ColorScaleMode::Auto);
+    assert_eq!(ColorScaleMode::parse(Some("3")), ColorScaleMode::Fixed(3.0));
+    assert_eq!(
+        ColorScaleMode::parse(Some(" 10 ")),
+        ColorScaleMode::Fixed(10.0)
+    );
+    assert_eq!(ColorScaleMode::parse(Some("4")), ColorScaleMode::Auto);
+    assert_eq!(ColorScaleMode::parse(Some("-2")), ColorScaleMode::Auto);
+}
+
+#[test]
+fn auto_scale_tracks_the_stored_metric() {
+    let mut state = HeatmapState {
+        metric: HeatmapMetric::YearToDate,
+        scale_mode: ColorScaleMode::Auto,
+        ..HeatmapState::default()
+    };
+    state.data = Some(HeatmapData {
+        tiles: (1..=80)
+            .map(|value| HeatmapTile {
+                change_ytd: Some(f64::from(value)),
+                ..HeatmapTile::default()
+            })
+            .collect(),
+        total: 80,
+        missing: Vec::new(),
+    });
+    refresh_scale(&mut state);
+    assert_eq!(state.scale.centers(), [13.0, 38.0, 63.0]);
+
+    state.scale_mode = ColorScaleMode::Fixed(3.0);
+    refresh_scale(&mut state);
+    assert_eq!(state.scale.centers(), [1.0, 2.0, 3.0]);
 }
 
 #[test]

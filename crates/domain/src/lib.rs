@@ -13,9 +13,7 @@ pub mod portfolio;
 pub mod screen;
 
 pub use fundamentals::{Fundamentals, FundamentalsMap};
-pub use heatmap::{
-    color_intensity, squarify, HeatmapData, HeatmapMetric, HeatmapTile, TreemapRect,
-};
+pub use heatmap::{squarify, HeatmapData, HeatmapMetric, HeatmapScale, HeatmapTile, TreemapRect};
 pub use market::{Adjustment, Feed, Market, Timeframe};
 pub use models::{
     Account, Asset, Bar, BarsResponse, Clock, Order, OrderStatus, OrderStatusFilter, OrderType,

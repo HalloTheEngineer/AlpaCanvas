@@ -6,6 +6,10 @@
 
 use serde::{Deserialize, Serialize};
 
+mod scale;
+
+pub use scale::HeatmapScale;
+
 /// One symbol on a heatmap.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct HeatmapTile {
@@ -337,16 +341,6 @@ fn layout_row(
         rect.y += strip;
         rect.height = (rect.height - strip).max(0.0);
     }
-}
-
-/// Map a percent change onto `-1..=1` for colour interpolation. Missing or
-/// non-finite values, and a non-positive limit, return `None`.
-pub fn color_intensity(value: Option<f64>, limit: f64) -> Option<f64> {
-    let value = value.filter(|value| value.is_finite())?;
-    if !limit.is_finite() || limit <= 0.0 {
-        return None;
-    }
-    Some((value / limit).clamp(-1.0, 1.0))
 }
 
 #[cfg(test)]

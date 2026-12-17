@@ -34,7 +34,8 @@ pub(crate) struct HeatmapStore {
     pub source: Option<String>,
     pub metric: Option<String>,
     pub size: Option<String>,
-    pub color_limit: Option<f64>,
+    /// Colour buckets: `auto` or a fixed outer percentage such as `3`.
+    pub scale: Option<String>,
     pub group_sector: Option<bool>,
     pub heatmaps: Vec<SavedHeatmap>,
 }
@@ -72,10 +73,6 @@ impl HeatmapStore {
 
     /// Drop malformed names and symbols, deduplicate, and cap the list.
     pub(crate) fn normalize(&mut self) {
-        self.color_limit = self
-            .color_limit
-            .filter(|value| value.is_finite() && *value > 0.0)
-            .map(|value| value.clamp(0.5, 25.0));
         let mut names = HashSet::new();
         let mut output = Vec::new();
         for saved in self.heatmaps.drain(..) {
@@ -312,7 +309,7 @@ mod tests {
             source: Some("index:us-spx".to_string()),
             metric: Some("week".to_string()),
             size: Some("equal".to_string()),
-            color_limit: Some(5.0),
+            scale: Some("5".to_string()),
             group_sector: Some(true),
             heatmaps: vec![SavedHeatmap {
                 name: "Tech".to_string(),
@@ -324,7 +321,7 @@ mod tests {
         assert_eq!(loaded.source.as_deref(), Some("index:us-spx"));
         assert_eq!(loaded.metric.as_deref(), Some("week"));
         assert_eq!(loaded.size.as_deref(), Some("equal"));
-        assert_eq!(loaded.color_limit, Some(5.0));
+        assert_eq!(loaded.scale.as_deref(), Some("5"));
         assert_eq!(loaded.group_sector, Some(true));
         assert_eq!(loaded.heatmaps.len(), 1);
         assert_eq!(loaded.heatmaps[0].symbols, vec!["AAPL", "XETR:SAP"]);

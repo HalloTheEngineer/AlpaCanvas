@@ -97,16 +97,6 @@ fn squarify_handles_a_long_tail() {
 }
 
 #[test]
-fn color_intensity_clamps_and_ignores_bad_values() {
-    assert_eq!(color_intensity(Some(3.0), 3.0), Some(1.0));
-    assert_eq!(color_intensity(Some(-6.0), 3.0), Some(-1.0));
-    assert_eq!(color_intensity(Some(0.0), 3.0), Some(0.0));
-    assert_eq!(color_intensity(None, 3.0), None);
-    assert_eq!(color_intensity(Some(f64::NAN), 3.0), None);
-    assert_eq!(color_intensity(Some(1.0), 0.0), None);
-}
-
-#[test]
 fn metrics_read_the_matching_field() {
     let tile = tile(Some(-1.0), Some(2.0), Some(3.0), Some(4.0));
     assert_eq!(HeatmapMetric::Day.value(&tile), Some(-1.0));

@@ -10,7 +10,7 @@ use super::search_tv::chart_symbol;
 use super::watchlist::{activate_symbol, WatchCtx};
 use super::*;
 use alpa_client::{NetworkSource, NetworkTap};
-use alpa_domain::{Asset, HeatmapData, HeatmapMetric, HeatmapTile, Position};
+use alpa_domain::{Asset, HeatmapData, HeatmapMetric, HeatmapScale, HeatmapTile, Position};
 use alpa_tradingview::heatmap::{self as tv, HEATMAP_URL};
 use chrono::{DateTime, Utc};
 use rust_decimal::prelude::ToPrimitive;
@@ -22,7 +22,7 @@ use tracing::warn;
 /// How often an index or custom map refreshes while the window is open.
 const SCAN_REFRESH: Duration = Duration::from_secs(60);
 
-/// Colour saturation choices offered by the scale dropdown.
+/// Outer percentages offered by the manual colour scale.
 pub(crate) const SCALES: [f64; 5] = [1.0, 2.0, 3.0, 5.0, 10.0];
 
 /// Which map is showing.
@@ -97,11 +97,45 @@ impl HeatmapSize {
     }
 }
 
+/// How tile colours pick their percentage buckets.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum ColorScaleMode {
+    /// Derive the buckets from the map's own values, like TradingView.
+    Auto,
+    /// Use a fixed outer percentage from `SCALES`.
+    Fixed(f64),
+}
+
+impl ColorScaleMode {
+    pub(crate) fn as_str(self) -> String {
+        match self {
+            Self::Auto => "auto".to_string(),
+            Self::Fixed(limit) => format!("{limit:.0}"),
+        }
+    }
+
+    pub(crate) fn parse(value: Option<&str>) -> Self {
+        let Some(value) = value else {
+            return Self::Auto;
+        };
+        let Ok(limit) = value.trim().parse::<f64>() else {
+            return Self::Auto;
+        };
+        SCALES
+            .iter()
+            .copied()
+            .find(|scale| (scale - limit).abs() < 0.01)
+            .map(Self::Fixed)
+            .unwrap_or(Self::Auto)
+    }
+}
+
 pub(crate) struct HeatmapState {
     pub source: HeatmapSource,
     pub metric: HeatmapMetric,
     pub size_mode: HeatmapSize,
-    pub color_limit: f64,
+    pub scale_mode: ColorScaleMode,
+    pub scale: HeatmapScale,
     pub group_sector: bool,
     pub data: Option<HeatmapData>,
     pub loading: bool,
@@ -121,7 +155,8 @@ impl Default for HeatmapState {
             source: HeatmapSource::Index("us-spx"),
             metric: HeatmapMetric::Day,
             size_mode: HeatmapSize::MarketCap,
-            color_limit: 3.0,
+            scale_mode: ColorScaleMode::Auto,
+            scale: HeatmapScale::fixed(3.0),
             group_sector: true,
             data: None,
             loading: false,
@@ -218,7 +253,7 @@ pub(crate) fn build_tab(ctx: &WatchCtx) -> Rc<HeatmapWindow> {
             .as_deref()
             .and_then(HeatmapSize::parse)
             .unwrap_or(HeatmapSize::MarketCap);
-        initial.color_limit = saved.color_limit.map(nearest_scale).unwrap_or(3.0);
+        initial.scale_mode = ColorScaleMode::parse(saved.scale.as_deref());
         initial.group_sector = saved.group_sector.unwrap_or(true);
     }
     initial.metric = fit_metric(&initial.source, initial.metric);
@@ -261,6 +296,7 @@ fn tick(window: &Rc<HeatmapWindow>) {
         if changed {
             let mut state = window.state.borrow_mut();
             state.data = Some(data);
+            refresh_scale(&mut state);
             state.revision = state.revision.wrapping_add(1);
             state.updated = Some(Utc::now());
             state.last_fetch = Some(Instant::now());
@@ -308,6 +344,7 @@ pub(crate) fn refresh(window: &Rc<HeatmapWindow>, force: bool) {
         let data = portfolio_data(&window.ctx.state.borrow());
         let mut state = window.state.borrow_mut();
         state.data = Some(data);
+        refresh_scale(&mut state);
         state.loading = false;
         state.updated = Some(Utc::now());
         state.last_fetch = Some(Instant::now());
@@ -436,6 +473,7 @@ pub(crate) fn refresh(window: &Rc<HeatmapWindow>, force: bool) {
         match outcome {
             Ok(data) => {
                 state.data = Some(data);
+                refresh_scale(&mut state);
                 state.error = None;
                 state.updated = Some(Utc::now());
                 state.revision = state.revision.wrapping_add(1);
@@ -504,6 +542,7 @@ pub(crate) fn set_metric(window: &Rc<HeatmapWindow>, metric: HeatmapMetric) {
             return;
         }
         state.metric = metric;
+        refresh_scale(&mut state);
     }
     persist_prefs(window);
     ui::sync_status(window);
@@ -523,14 +562,14 @@ pub(crate) fn set_size(window: &Rc<HeatmapWindow>, size: HeatmapSize) {
     view::redraw(window);
 }
 
-pub(crate) fn set_scale(window: &Rc<HeatmapWindow>, limit: f64) {
-    let limit = limit.clamp(0.5, 25.0);
+pub(crate) fn set_scale_mode(window: &Rc<HeatmapWindow>, mode: ColorScaleMode) {
     {
         let mut state = window.state.borrow_mut();
-        if (state.color_limit - limit).abs() < f64::EPSILON {
+        if state.scale_mode == mode {
             return;
         }
-        state.color_limit = limit;
+        state.scale_mode = mode;
+        refresh_scale(&mut state);
     }
     persist_prefs(window);
     view::redraw(window);
@@ -549,13 +588,13 @@ pub(crate) fn set_sector_groups(window: &Rc<HeatmapWindow>, enabled: bool) {
 }
 
 pub(crate) fn persist_prefs(window: &HeatmapWindow) {
-    let (source, metric, size, limit, group) = {
+    let (source, metric, size, scale, group) = {
         let state = window.state.borrow();
         (
             state.source.id(),
             state.metric.as_str().to_string(),
             state.size_mode.as_str().to_string(),
-            state.color_limit,
+            state.scale_mode.as_str(),
             state.group_sector,
         )
     };
@@ -564,7 +603,7 @@ pub(crate) fn persist_prefs(window: &HeatmapWindow) {
         store.source = Some(source);
         store.metric = Some(metric);
         store.size = Some(size);
-        store.color_limit = Some(limit);
+        store.scale = Some(scale);
         store.group_sector = Some(group);
     }
     if let Err(error) = window.store.borrow().save(&window.ctx.options) {
@@ -572,17 +611,25 @@ pub(crate) fn persist_prefs(window: &HeatmapWindow) {
     }
 }
 
-fn nearest_scale(value: f64) -> f64 {
-    SCALES
-        .iter()
-        .copied()
-        .min_by(|left, right| {
-            (left - value)
-                .abs()
-                .partial_cmp(&(right - value).abs())
-                .unwrap_or(std::cmp::Ordering::Equal)
-        })
-        .unwrap_or(3.0)
+/// Recompute the tile buckets from the current map and metric.
+fn refresh_scale(state: &mut HeatmapState) {
+    let scale = match state.scale_mode {
+        ColorScaleMode::Auto => {
+            let values = state
+                .data
+                .as_ref()
+                .map(|data| {
+                    data.tiles
+                        .iter()
+                        .filter_map(|tile| state.metric.value(tile))
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default();
+            HeatmapScale::auto(values)
+        }
+        ColorScaleMode::Fixed(limit) => HeatmapScale::fixed(limit),
+    };
+    state.scale = scale;
 }
 
 fn fit_metric(source: &HeatmapSource, metric: HeatmapMetric) -> HeatmapMetric {

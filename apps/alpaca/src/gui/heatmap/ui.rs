@@ -98,9 +98,8 @@ pub(crate) fn build(
     let controls = gtk4::Box::new(Orientation::Horizontal, 12);
     let metric = DropDown::from_strings(&["Day"]);
     let size = DropDown::from_strings(&["Market cap"]);
-    let scale_labels = SCALES
-        .iter()
-        .map(|value| format!("±{value:.0}%"))
+    let scale_labels = std::iter::once("Auto".to_string())
+        .chain(SCALES.iter().map(|value| format!("±{value:.0}%")))
         .collect::<Vec<_>>();
     let scale_refs = scale_labels.iter().map(String::as_str).collect::<Vec<_>>();
     let scale = DropDown::from_strings(&scale_refs);
@@ -129,7 +128,7 @@ pub(crate) fn build(
     detail.set_hexpand(true);
     detail.set_ellipsize(pango::EllipsizeMode::End);
     let legend = gtk4::DrawingArea::new();
-    legend.set_size_request(230, 18);
+    legend.set_size_request(320, 22);
     legend.set_valign(gtk4::Align::Center);
     footer.append(&detail);
     footer.append(&legend);
@@ -303,10 +302,13 @@ pub(super) fn sync_controls(window: &HeatmapWindow) {
             });
         window.size.set_sensitive(scan);
 
-        let selected = SCALES
-            .iter()
-            .position(|value| (*value - state.color_limit).abs() < 0.01)
-            .unwrap_or(2);
+        let selected = match state.scale_mode {
+            ColorScaleMode::Auto => 0,
+            ColorScaleMode::Fixed(limit) => SCALES
+                .iter()
+                .position(|value| (*value - limit).abs() < 0.01)
+                .map_or(0, |index| index + 1),
+        };
         window.scale.set_selected(selected as u32);
         window.sectors.set_sensitive(scan);
         window.sectors.set_active(scan && state.group_sector);

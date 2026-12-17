@@ -34,8 +34,13 @@ Equal** gives every tile the same area.
   maps.
 - **Day** and **Open P&L** for the portfolio.
 
-**Scale** sets the percentage change that reaches full saturation (±1% to
-±10%). A tile with no value stays neutral.
+**Scale** controls the colour buckets. **Auto** derives seven buckets from the
+map's own moves, the way TradingView's stock heatmap does: the 95th percentile
+is snapped to a round step, giving a neutral band for flat tiles and three
+ranges per side. Picking ±1% to ±10% fixes the outer legend label instead.
+Tiles use TradingView's seven palette colours — one flat colour per bucket,
+never a gradient — and the legend under the map labels every bucket. A tile
+with no value stays neutral.
 
 **Sectors** groups tiles by sector and draws a header over each group when the
 group is large enough. Turn it off for one continuous layout.
@@ -43,9 +48,8 @@ group is large enough. Turn it off for one continuous layout.
 Large tiles show the company logo above a centered ticker and percentage, the
 way TradingView's heatmap does. Smaller tiles keep the ticker and percentage
 centered and drop the logo; labels shrink to fit before they are ellipsized.
-Tile colours come from the active theme's up and down colours, with the
-saturation raised and a small neutral band around zero so flat movers stay
-grey.
+Tile colours follow TradingView's seven-bucket green/red palette in both
+themes, so a move lands on the same colour as it would on the stock heatmap.
 
 ## Sector focus and zoom
 

@@ -66,9 +66,16 @@ pub(super) fn wire(window: &Rc<HeatmapWindow>) {
             if window.syncing.get() {
                 return;
             }
-            if let Some(limit) = SCALES.get(dropdown.selected() as usize) {
-                set_scale(&window, *limit);
-            }
+            let selected = dropdown.selected() as usize;
+            let mode = if selected == 0 {
+                ColorScaleMode::Auto
+            } else {
+                SCALES
+                    .get(selected - 1)
+                    .copied()
+                    .map_or(ColorScaleMode::Auto, ColorScaleMode::Fixed)
+            };
+            set_scale_mode(&window, mode);
         });
     }
     {
