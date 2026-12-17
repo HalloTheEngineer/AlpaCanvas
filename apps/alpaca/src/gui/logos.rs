@@ -193,6 +193,10 @@ pub fn widget(symbol: &str, size: i32) -> Stack {
     init();
     let stack = Stack::new();
     stack.set_size_request(size, size);
+    // A box stretches its children to the row height; keep the logo's own
+    // square slot instead of letting it grow into a tall, squashed oval.
+    stack.set_valign(gtk4::Align::Center);
+    stack.set_halign(gtk4::Align::Center);
     stack.add_css_class("ticker-logo");
     // Crypto pairs such as BTC/USD use the base asset for the logo lookup so
     // the slash never reaches the image endpoint.
@@ -563,6 +567,15 @@ fn fresh(path: &Path, ttl: Duration) -> bool {
         .is_some_and(|age| age < ttl)
 }
 
+/// The largest square that fits an allocation and stays centred in it.
+///
+/// Logos are drawn inside this square so a container that hands out a taller
+/// or wider slot than the requested size still gets a circle, never an oval.
+fn square_bounds(width: f32, height: f32) -> graphene::Rect {
+    let side = width.min(height).max(0.0);
+    graphene::Rect::new((width - side) / 2.0, (height - side) / 2.0, side, side)
+}
+
 mod imp {
     use super::*;
 
@@ -585,13 +598,11 @@ mod imp {
             let Some(texture) = self.texture.borrow().clone() else {
                 return;
             };
-            let width = self.obj().width() as f32;
-            let height = self.obj().height() as f32;
-            if width <= 0.0 || height <= 0.0 {
+            let bounds = square_bounds(self.obj().width() as f32, self.obj().height() as f32);
+            if bounds.width() <= 0.0 {
                 return;
             }
-            let bounds = graphene::Rect::new(0.0, 0.0, width, height);
-            let radius = width.min(height) / 2.0;
+            let radius = bounds.width() / 2.0;
             let corner = graphene::Size::new(radius, radius);
             let rounded = gsk::RoundedRect::new(bounds, corner, corner, corner, corner);
             snapshot.push_rounded_clip(&rounded);
@@ -671,5 +682,23 @@ mod tests {
     #[test]
     fn svg_upscale_keeps_non_svg_bytes() {
         assert!(upscale_svg(b"not an svg", 224).is_none());
+    }
+
+    #[test]
+    fn logo_bounds_stay_square_in_a_tall_slot() {
+        let rect = square_bounds(16.0, 22.0);
+        assert_eq!(rect.width(), 16.0);
+        assert_eq!(rect.height(), 16.0);
+        assert!((rect.x() - 0.0).abs() < 1e-6);
+        assert!((rect.y() - 3.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn logo_bounds_stay_square_in_a_wide_slot() {
+        let rect = square_bounds(30.0, 16.0);
+        assert_eq!(rect.width(), 16.0);
+        assert_eq!(rect.height(), 16.0);
+        assert!((rect.x() - 7.0).abs() < 1e-6);
+        assert!((rect.y() - 0.0).abs() < 1e-6);
     }
 }
