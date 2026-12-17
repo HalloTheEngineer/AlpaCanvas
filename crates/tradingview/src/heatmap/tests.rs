@@ -107,6 +107,54 @@ fn parses_rows_and_performance_columns() {
 }
 
 #[test]
+fn index_maps_keep_the_primary_share_class() {
+    let value = json!({
+        "totalCount": 5,
+        "data": [
+            {"s": "NASDAQ:GOOG", "d": ["GOOG", "Alphabet Inc.", 273.5, 4.4,
+                3371727043281.0, "Technology Services", "NASDAQ", 0.0, 0.0, 0.0, false]},
+            {"s": "NASDAQ:GOOGL", "d": ["GOOGL", "Alphabet Inc.", 277.7, 4.4,
+                3370894436391.0, "Technology Services", "NASDAQ", 0.0, 0.0, 0.0, true]},
+            {"s": "NASDAQ:FOXA", "d": ["FOXA", "Fox Corporation", 60.0, 1.0,
+                37376719633.0, "Consumer Services", "NASDAQ", 0.0, 0.0, 0.0, false]},
+            {"s": "NASDAQ:FOX", "d": ["FOX", "Fox Corporation", 58.0, 1.0,
+                37308406538.0, "Consumer Services", "NASDAQ", 0.0, 0.0, 0.0, true]},
+            {"s": "NYSE:BRK.B", "d": ["BRK.B", "Berkshire Hathaway Inc. New", 561.7, 0.5,
+                1193713533731.0, "Finance", "NYSE", 0.0, 0.0, 0.0, false]}
+        ]
+    });
+    let data = parse_index_heatmap(&value);
+    let symbols = data
+        .tiles
+        .iter()
+        .map(|tile| tile.symbol.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(symbols, vec!["NASDAQ:GOOGL", "NASDAQ:FOX", "NYSE:BRK.B"]);
+    assert_eq!(data.total, 3);
+    assert!(!data.truncated());
+
+    // A custom map keeps every ticker the user asked for.
+    assert_eq!(parse_heatmap(&value).tiles.len(), 5);
+}
+
+#[test]
+fn index_maps_fall_back_to_the_largest_without_a_primary_flag() {
+    let value = json!({
+        "totalCount": 2,
+        "data": [
+            {"s": "XETR:AAA", "d": ["AAA", "Example AG", 10.0, 1.0, 100.0,
+                "Technology Services", "XETR", 0.0, 0.0, 0.0]},
+            {"s": "FRA:AAA", "d": ["AAA", "Example AG", 10.0, 1.0, 250.0,
+                "Technology Services", "FRA", 0.0, 0.0, 0.0]}
+        ]
+    });
+    let data = parse_index_heatmap(&value);
+    assert_eq!(data.tiles.len(), 1);
+    assert_eq!(data.tiles[0].symbol, "FRA:AAA");
+    assert_eq!(data.total, 1);
+}
+
+#[test]
 fn parse_defaults_totals_and_exchange() {
     let value = json!({
         "data": [{ "s": "TSE:7203", "d": ["7203"] }]

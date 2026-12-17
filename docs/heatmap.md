@@ -51,6 +51,12 @@ centered and drop the logo; labels shrink to fit before they are ellipsized.
 Tile colours follow TradingView's seven-bucket green/red palette in both
 themes, so a move lands on the same colour as it would on the stock heatmap.
 
+Index maps list one row per company. When TradingView returns several share
+classes, the listing it flags as primary survives: GOOGL replaces GOOG, FOX
+replaces FOXA, and NWS replaces NWSA. A non-primary row with no sibling, such
+as BRK.B, stays. Custom maps keep every ticker you type, so you can still chart
+both classes deliberately.
+
 ## Sector focus and zoom
 
 Click a sector header to focus that sector: the map redraws with only its
@@ -58,9 +64,13 @@ companies and the header switches to an **← Sector** button that returns to th
 whole map. **Esc** does the same. A focused map keeps the same area weighting,
 so the largest companies stay the largest tiles.
 
-Hold **Ctrl** and scroll over the map to zoom between 1× and 3.5×. The point
-under the pointer stays fixed. While zoomed, hold **Ctrl** and drag to pan.
-**Esc** or the **All sectors** button resets both zoom and focus.
+Hold **Ctrl** and scroll over the map to zoom between 1× and 256×. The point
+under the pointer stays fixed. As tiles grow, the ticker, percentage, and logo
+appear and scale up to a readable ceiling instead of turning into oversized
+text; even a tile that is too small at 1× eventually shows its identity. The
+tile gap stays one screen pixel at every zoom level. While zoomed, hold
+**Ctrl** and drag to pan. **Esc** or the **All sectors** button resets both zoom
+and focus.
 
 Hover a tile to see its ticker, name, price, the selected metric, market cap or
 position value, and open P&L. Click a tile to load that symbol on the main

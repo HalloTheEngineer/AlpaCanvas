@@ -11,10 +11,15 @@ pub(crate) use logo::LogoCache;
 use paint::Painter;
 
 use super::*;
+use alpa_domain::TreemapRect;
 use alpa_theme::Token;
 use gtk4::cairo;
 use gtk4::prelude::*;
 use std::rc::Rc;
+
+/// Deep enough that any single constituent can fill the viewport. Labels are
+/// capped in screen space, so the limit is only about numeric headroom.
+const MAX_ZOOM: f64 = 256.0;
 
 pub(crate) fn redraw(window: &HeatmapWindow) {
     window.drawing.queue_draw();
@@ -74,7 +79,7 @@ pub(crate) fn clear_hover(window: &HeatmapWindow) -> bool {
 /// the zoom changed.
 pub(crate) fn zoom_at(window: &HeatmapWindow, x: f64, y: f64, factor: f64) -> bool {
     let old = window.zoom.get();
-    let next = (old * factor).clamp(1.0, 3.5);
+    let next = (old * factor).clamp(1.0, MAX_ZOOM);
     if (next - old).abs() < 0.001 {
         return false;
     }
@@ -179,47 +184,74 @@ pub(crate) fn draw(
     }
     let painter = Painter::new(area);
 
-    let zoom = window.zoom.get();
+    let zoom = window.zoom.get().max(0.01);
     let (pan_x, pan_y) = window.pan.get();
+    let viewport = TreemapRect {
+        x: 0.0,
+        y: 0.0,
+        width: f64::from(width),
+        height: f64::from(height),
+    };
+    let to_screen = |rect: TreemapRect| TreemapRect {
+        x: rect.x * zoom - pan_x,
+        y: rect.y * zoom - pan_y,
+        width: rect.width * zoom,
+        height: rect.height * zoom,
+    };
+    let visible = |rect: TreemapRect| {
+        rect.x + rect.width >= 0.0
+            && rect.y + rect.height >= 0.0
+            && rect.x <= viewport.width
+            && rect.y <= viewport.height
+    };
+
+    // Fills live in virtual treemap space; labels and headers are painted
+    // afterwards in screen space so their sizes can be capped and small tiles
+    // reveal text and logos as the user zooms.
+    let mut labels = Vec::new();
     cr.save().ok();
     cr.translate(-pan_x, -pan_y);
     cr.scale(zoom, zoom);
-
     for placed in &cache.placed {
         let Some(tile) = data.tiles.get(placed.tile) else {
             continue;
         };
-        paint::draw_tile(
-            window,
-            &painter,
-            cr,
-            placed.rect,
-            tile,
-            state.metric,
-            state.scale,
-        );
+        let screen = to_screen(placed.rect);
+        if !visible(screen) {
+            continue;
+        }
+        paint::draw_tile_fill(cr, placed.rect, tile, state.metric, state.scale, zoom);
+        labels.push((screen, tile));
     }
+    cr.restore().ok();
 
+    for (rect, tile) in &labels {
+        paint::draw_tile_labels(window, &painter, cr, *rect, tile, state.metric, state.scale);
+    }
     for header in &cache.headers {
-        paint::draw_header(&painter, cr, header);
+        let rect = to_screen(header.rect);
+        if visible(rect) {
+            paint::draw_header(&painter, cr, rect, &header.label);
+        }
     }
 
     if let Some(hover) = state.hover {
         if let Some(placed) = cache.placed.iter().find(|placed| placed.tile == hover) {
-            let rect = placed.rect;
-            let line = 1.5 / zoom.max(1.0);
-            cr.set_source_rgb(1.0, 1.0, 1.0);
-            cr.set_line_width(line);
-            cr.rectangle(
-                rect.x + line / 2.0,
-                rect.y + line / 2.0,
-                (rect.width - line).max(0.5),
-                (rect.height - line).max(0.5),
-            );
-            cr.stroke().ok();
+            let rect = to_screen(placed.rect);
+            if visible(rect) {
+                let line = 1.5;
+                cr.set_source_rgb(1.0, 1.0, 1.0);
+                cr.set_line_width(line);
+                cr.rectangle(
+                    rect.x + line / 2.0,
+                    rect.y + line / 2.0,
+                    (rect.width - line).max(0.5),
+                    (rect.height - line).max(0.5),
+                );
+                cr.stroke().ok();
+            }
         }
     }
-    cr.restore().ok();
 }
 
 pub(crate) fn draw_legend(

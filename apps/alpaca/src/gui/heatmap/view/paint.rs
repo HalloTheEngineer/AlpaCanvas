@@ -1,6 +1,5 @@
 //! Tile, header, and legend painting for the treemap.
 
-use super::layout::SectorHeader;
 use super::logo;
 use crate::gui::heatmap::HeatmapWindow;
 use crate::gui::theme;
@@ -153,18 +152,20 @@ pub(crate) fn message(
     pangocairo::functions::show_layout(cr, &layout);
 }
 
-pub(crate) fn draw_tile(
-    window: &Rc<HeatmapWindow>,
-    painter: &Painter,
+/// Paint the tile rectangle. Text and logos are drawn later, in screen space,
+/// so they stay crisp and keep a fixed size ceiling at deep zoom.
+pub(crate) fn draw_tile_fill(
     cr: &cairo::Context,
     rect: TreemapRect,
     tile: &HeatmapTile,
     metric: HeatmapMetric,
     scale: HeatmapScale,
+    zoom: f64,
 ) {
     let color = tile_color(metric.value(tile), scale);
-    let gap = if rect.width > 3.0 && rect.height > 3.0 {
-        0.75
+    let zoom = zoom.max(0.01);
+    let gap = if rect.width * zoom > 3.0 && rect.height * zoom > 3.0 {
+        0.75 / zoom
     } else {
         0.0
     };
@@ -176,15 +177,28 @@ pub(crate) fn draw_tile(
         (rect.height - gap * 2.0).max(0.5),
     );
     cr.fill().ok();
+}
 
+/// Draw ticker, value, and logo for one tile. `rect` is already in screen
+/// space, so a tile that was too small at 1x reveals its labels as it grows.
+pub(crate) fn draw_tile_labels(
+    window: &Rc<HeatmapWindow>,
+    painter: &Painter,
+    cr: &cairo::Context,
+    rect: TreemapRect,
+    tile: &HeatmapTile,
+    metric: HeatmapMetric,
+    scale: HeatmapScale,
+) {
     if rect.width < 30.0 || rect.height < 14.0 {
         return;
     }
+    let color = tile_color(metric.value(tile), scale);
     let foreground = text_color(color);
     let inner_width = (rect.width - 8.0).max(4.0);
     let smallest = rect.width.min(rect.height).max(1.0);
-    let ticker_size = (smallest * 0.17).clamp(12.0, 23.0);
-    let value_size = (smallest * 0.13).clamp(11.0, 17.0);
+    let ticker_size = (smallest * 0.17).clamp(12.0, 30.0);
+    let value_size = (smallest * 0.13).clamp(11.0, 20.0);
     let value_text = metric
         .value(tile)
         .map_or_else(|| "—".to_string(), |value| format!("{value:+.2}%"));
@@ -192,7 +206,7 @@ pub(crate) fn draw_tile(
     let value_size = painter.fit(&value_text, value_size, 8.5, false, inner_width);
     let show_value = rect.height >= 34.0;
     let show_logo = rect.width >= 78.0 && rect.height >= 74.0;
-    let logo_size = (smallest * 0.3).clamp(14.0, 52.0).min(rect.height * 0.42);
+    let logo_size = (smallest * 0.3).clamp(14.0, 64.0).min(rect.height * 0.42);
     let (_, ticker_height) = painter.measure(&tile.ticker, ticker_size, true, inner_width);
     let (_, value_height) = if show_value {
         painter.measure(&value_text, value_size, false, inner_width)
@@ -242,24 +256,27 @@ pub(crate) fn draw_tile(
     }
 }
 
-pub(crate) fn draw_header(painter: &Painter, cr: &cairo::Context, header: &SectorHeader) {
-    let rect = header.rect;
+/// Sector headers are painted in screen space too. The strip keeps the usual
+/// 20px height at any zoom; the reserved band below it blends into the map
+/// background instead of becoming a huge solid block.
+pub(crate) fn draw_header(painter: &Painter, cr: &cairo::Context, rect: TreemapRect, label: &str) {
+    let bar = rect.height.min(20.0);
     let color = theme::rgb(Token::Panel2);
     cr.set_source_rgb(color.0, color.1, color.2);
-    cr.rectangle(rect.x, rect.y, rect.width.max(0.5), rect.height.max(0.5));
+    cr.rectangle(rect.x, rect.y, rect.width.max(0.5), bar.max(0.5));
     cr.fill().ok();
     if rect.width < 24.0 {
         return;
     }
     let muted = theme::rgb(Token::Muted);
     let label_width = (rect.width - 22.0).max(4.0);
-    let label_size = painter.fit(&header.label, 10.5, 8.0, true, label_width);
+    let label_size = painter.fit(label, 10.5, 8.0, true, label_width);
     painter.text(
         cr,
         rect.x + 7.0,
         rect.y + 3.0,
         label_width,
-        &header.label,
+        label,
         label_size,
         true,
         muted,

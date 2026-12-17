@@ -10,7 +10,12 @@
 //! endpoint and is intentionally small enough to review quickly.
 
 use crate::error::Result;
-use alpa_domain::{HeatmapData, HeatmapTile};
+use alpa_domain::HeatmapData;
+
+mod parse;
+
+pub use parse::parse_heatmap;
+use parse::parse_index_heatmap;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashSet};
 
@@ -25,7 +30,7 @@ const MAX_HEATMAP_BYTES: usize = 4 * 1024 * 1024;
 const US_EXCHANGES: [&str; 6] = ["NASDAQ", "NYSE", "AMEX", "ARCA", "BATS", "CBOE"];
 
 /// Scanner columns, in response order.
-const COLUMNS: [&str; 10] = [
+const COLUMNS: [&str; 11] = [
     "name",
     "description",
     "close",
@@ -36,6 +41,7 @@ const COLUMNS: [&str; 10] = [
     "Perf.W",
     "Perf.1M",
     "Perf.YTD",
+    "is_primary",
 ];
 
 /// A region in the heatmap sidebar.
@@ -473,7 +479,7 @@ pub async fn index_heatmap(index: &HeatmapIndex) -> Result<HeatmapResponse> {
 pub async fn index_heatmap_url(url: &str, index: &HeatmapIndex) -> Result<HeatmapResponse> {
     let body = index_request(index);
     let posted = crate::scanner::post(url, &body, MAX_HEATMAP_BYTES).await?;
-    let data = parse_heatmap(&posted.value);
+    let data = parse_index_heatmap(&posted.value);
     Ok(HeatmapResponse {
         data,
         url: url.to_string(),
@@ -671,60 +677,6 @@ pub fn resolve_plain(value: &Value, requested: &[String]) -> BTreeMap<String, St
         .collect()
 }
 
-/// Parse scanner rows into heatmap tiles.
-pub fn parse_heatmap(value: &Value) -> HeatmapData {
-    let reported = value.get("totalCount").and_then(Value::as_u64).unwrap_or(0) as usize;
-    let mut tiles = Vec::new();
-    if let Some(rows) = value.get("data").and_then(Value::as_array) {
-        for row in rows {
-            let Some(symbol) = row
-                .get("s")
-                .and_then(Value::as_str)
-                .filter(|symbol| !symbol.is_empty())
-            else {
-                continue;
-            };
-            let data = row.get("d").and_then(Value::as_array);
-            let cell = |index: usize| data.and_then(|data| data.get(index));
-            let market_cap = cell(4).and_then(number_value);
-            let ticker = cell(0)
-                .and_then(text_value)
-                .unwrap_or_else(|| tail(symbol).to_string());
-            let exchange = cell(6).and_then(text_value).unwrap_or_else(|| {
-                symbol
-                    .split_once(':')
-                    .map(|(exchange, _)| exchange.to_string())
-                    .unwrap_or_default()
-            });
-            tiles.push(HeatmapTile {
-                symbol: symbol.to_string(),
-                ticker,
-                name: cell(1).and_then(text_value).unwrap_or_default(),
-                exchange,
-                price: cell(2).and_then(number_value),
-                change: cell(3).and_then(number_value),
-                change_week: cell(7).and_then(number_value),
-                change_month: cell(8).and_then(number_value),
-                change_ytd: cell(9).and_then(number_value),
-                market_cap,
-                sector: cell(5).and_then(text_value).unwrap_or_default(),
-                size: market_cap.unwrap_or(0.0),
-                pnl_pct: None,
-            });
-        }
-    }
-    let total = if reported == 0 { tiles.len() } else { reported };
-    HeatmapData {
-        tiles,
-        total,
-        missing: Vec::new(),
-    }
-}
-
-fn tail(symbol: &str) -> &str {
-    symbol.rsplit(':').next().unwrap_or(symbol)
-}
-
 fn number_value(value: &Value) -> Option<f64> {
     value
         .as_f64()
@@ -734,6 +686,10 @@ fn number_value(value: &Value) -> Option<f64> {
 
 fn text_value(value: &Value) -> Option<String> {
     value.as_str().map(str::to_string)
+}
+
+fn tail(symbol: &str) -> &str {
+    symbol.rsplit(':').next().unwrap_or(symbol)
 }
 
 #[cfg(test)]
