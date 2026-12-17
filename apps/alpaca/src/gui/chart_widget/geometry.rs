@@ -181,12 +181,9 @@ pub(crate) fn clamp_offset(offset: i64, len: usize, visible: usize) -> i64 {
 /// While a zoom or fit animation is running this is the sampled window; the
 /// target lives in the application state so gestures and history paging see
 /// where the chart is heading.
-pub(crate) fn viewport(state: &AppState) -> (usize, i64) {
+pub(crate) fn viewport(state: &AppState, len: usize) -> (usize, i64) {
     match state.view_anim {
-        Some(anim) => (
-            anim.visible.round().max(1.0) as usize,
-            anim.offset.round() as i64,
-        ),
+        Some(anim) => super::viewport::sample_window(len, anim.visible, anim.offset),
         None => (state.visible, state.offset),
     }
 }
@@ -201,7 +198,7 @@ pub(crate) fn chart_view(
     if all.is_empty() {
         return None;
     }
-    let (visible, offset) = viewport(state);
+    let (visible, offset) = viewport(state, all.len());
     let visible = visible.max(10).min(all.len());
     let view = view_slice(all.len(), visible, offset);
     let bars = &all[view.start..view.start + view.data_len];
@@ -331,7 +328,7 @@ pub(crate) fn auto_range_target(state: &AppState) -> Option<(f64, f64)> {
     if all.is_empty() {
         return None;
     }
-    let (visible, offset) = viewport(state);
+    let (visible, offset) = viewport(state, all.len());
     let visible = visible.max(10).min(all.len());
     let view = view_slice(all.len(), visible, offset);
     let bars = &all[view.start..view.start + view.data_len];
@@ -446,6 +443,7 @@ pub(crate) fn zoom_at(
 ///
 /// Blank space after the newest bar is allowed: zooming out with the pointer
 /// near the left edge reveals future padding instead of sliding the anchor.
+#[cfg(test)]
 pub(crate) fn zoom_to_anchor(
     current: usize,
     offset: i64,

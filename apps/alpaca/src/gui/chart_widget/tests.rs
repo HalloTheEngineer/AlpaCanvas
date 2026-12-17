@@ -1,3 +1,4 @@
+use super::viewport::{sample_window, zoom_to_anchor_f64};
 use super::*;
 use chrono::{TimeZone, Utc};
 use rust_decimal::Decimal;
@@ -426,6 +427,125 @@ fn zooming_a_padded_view_keeps_the_anchor() {
     assert_eq!(offset, -10);
     assert!(offset <= 0);
 }
+/// Drawn left edge of a sampled window, in bar index.
+fn sampled_start(len: usize, visible: f64, offset: f64) -> i64 {
+    let (visible, offset) = sample_window(len, visible, offset);
+    len as i64 - offset - visible as i64
+}
+
+#[test]
+fn animated_zoom_samples_one_monotone_left_edge() {
+    // The frame loop eases visible and offset with the same curve, so the
+    // drawn left edge moves linearly between the two windows. Rounding the
+    // visible count and the offset separately would make that edge step a bar
+    // back and forth on every frame; one rounding decision keeps it monotone.
+    let len = 1_000;
+    let edges = |current: f64, offset: f64, next: f64| {
+        let (target_visible, target_offset) = zoom_to_anchor_f64(current, offset, len, next, 0.3);
+        (0..=80)
+            .map(|step| {
+                let k = step as f64 / 80.0;
+                let visible = current + (target_visible - current) * k;
+                let offset = offset + (target_offset - offset) * k;
+                sampled_start(len, visible, offset)
+            })
+            .collect::<Vec<_>>()
+    };
+
+    let zoom_in = edges(300.0, 0.0, 261.0);
+    assert!(
+        zoom_in.windows(2).all(|pair| pair[1] >= pair[0]),
+        "{zoom_in:?}"
+    );
+
+    let zoom_out = edges(300.0, 0.0, 345.0);
+    assert!(
+        zoom_out.windows(2).all(|pair| pair[1] <= pair[0]),
+        "{zoom_out:?}"
+    );
+
+    // The sampled window is still a window: one bar at most per frame step.
+    assert!(zoom_in.windows(2).all(|pair| pair[1] - pair[0] <= 1));
+    assert!(zoom_out.windows(2).all(|pair| pair[0] - pair[1] <= 1));
+
+    // Rounding visible and offset separately is what used to flicker; this
+    // guard fails if the sampling ever goes back to it.
+    let naive_flickers = |current: f64, offset: f64, next: f64, rising: bool| {
+        let (target_visible, target_offset) = zoom_to_anchor_f64(current, offset, len, next, 0.3);
+        let edges = (0..=80)
+            .map(|step| {
+                let k = step as f64 / 80.0;
+                let visible = current + (target_visible - current) * k;
+                let offset = offset + (target_offset - offset) * k;
+                len as i64 - offset.round() as i64 - visible.round() as i64
+            })
+            .collect::<Vec<_>>();
+        edges.windows(2).any(|pair| {
+            if rising {
+                pair[1] < pair[0]
+            } else {
+                pair[1] > pair[0]
+            }
+        })
+    };
+    assert!(naive_flickers(300.0, 0.0, 261.0, true));
+    assert!(naive_flickers(300.0, 0.0, 345.0, false));
+}
+
+#[test]
+fn zoom_target_ignores_the_lagging_frame() {
+    // The target window is 100 bars with three blank slots after the newest
+    // one, but the frame on screen still shows something else. The pointer
+    // sits 30% across the plot, so the bar under it is defined by the target.
+    let len = 261;
+    let before = len as f64 - (-3.0) - 100.0 + 0.3 * 100.0;
+    let (visible, offset) = zoom_to_anchor_f64(100.0, -3.0, len, 261.0, 0.3);
+    assert_eq!(visible, 261.0);
+    let after = len as f64 - offset - visible + 0.3 * visible;
+    assert!((after - before).abs() < 1e-9, "{before} became {after}");
+}
+
+#[test]
+fn a_burst_of_notches_keeps_the_pointer_bar() {
+    let len = 2_000;
+    let (mut visible, mut offset) = (300.0, 0.0);
+    let before = len as f64 - offset - visible + 0.3 * visible;
+    for _ in 0..5 {
+        let next = zoom_window_f64(visible, 1.15, len);
+        let (next_visible, next_offset) = zoom_to_anchor_f64(visible, offset, len, next, 0.3);
+        visible = next_visible;
+        offset = next_offset;
+    }
+    assert_eq!(visible, MAX_VISIBLE as f64);
+    let after = len as f64 - offset - visible + 0.3 * visible;
+    assert!((after - before).abs() < 1e-6, "{before} became {after}");
+}
+
+#[test]
+fn fractional_anchor_matches_the_integer_helper() {
+    for (current, offset, next, cursor) in [
+        (300usize, 100i64, 345usize, 150.0),
+        (300, 0, 345, 150.0),
+        (50, -20, 40, 40.0),
+        (50, 0, 60, 25.0),
+    ] {
+        let (visible, placed) = zoom_to_anchor(current, offset, 1_000, next, cursor);
+        let (fractional_visible, fractional_offset) = zoom_to_anchor_f64(
+            current as f64,
+            offset as f64,
+            1_000,
+            next as f64,
+            cursor / current as f64,
+        );
+        // The integer helper rounds the left edge first, so compare the window
+        // the two produce rather than the offsets, which round at .5 ties.
+        let start = 1_000 - placed - visible as i64;
+        let fractional_start = (1_000.0 - fractional_offset - fractional_visible).round() as i64;
+        assert_eq!(visible, fractional_visible.round() as usize);
+        assert_eq!(start, fractional_start);
+    }
+}
+
 fn slot_bar(time: &str) -> alpa_domain::Bar {
     let time = chrono::DateTime::parse_from_rfc3339(time)
         .unwrap()

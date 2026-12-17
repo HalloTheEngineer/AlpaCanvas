@@ -85,6 +85,22 @@ pub(crate) fn cancel_motion(state: &mut AppState) {
     state.momentum = None;
 }
 
+/// Round an animated window for drawing.
+///
+/// The plotted left edge is `len - offset - visible`. Rounding `visible` and
+/// `offset` on their own lets that edge step back and forth by a bar while an
+/// animation runs, which reads as a horizontal shudder. One rounding decision
+/// on the visible count plus a single rounded left edge keep the sample
+/// monotone, so the content only moves the way the animation moves it.
+pub(crate) fn sample_window(len: usize, visible: f64, offset: f64) -> (usize, i64) {
+    let rounded = visible.round().max(1.0) as usize;
+    if len == 0 {
+        return (rounded, offset.round() as i64);
+    }
+    let start = (len as f64 - offset - visible).round() as i64;
+    (rounded, len as i64 - rounded as i64 - start)
+}
+
 /// Handle a wheel event over the chart.
 pub(crate) fn wheel(
     state: &Rc<RefCell<AppState>>,
@@ -121,9 +137,12 @@ pub(crate) fn wheel(
     };
     let factor = scroll_zoom_factor(delta);
     let next_visible_f = zoom_window_f64(base_visible, factor, len);
-    let next_visible = next_visible_f.round().max(1.0) as usize;
 
-    let mut cursor = None;
+    // The pointer is measured as a fraction of the plot, not as a bar index in
+    // the window currently on screen: while an animation is still catching up
+    // those are different windows, and anchoring the target to the lagging one
+    // slides the view away from the bar under the pointer.
+    let mut fraction = None;
     let mut over_plot = false;
     let mut layout_range = st.price_range;
     if let (Some((x, y)), Some((_, layout))) = (st.hover, chart_view(&st, all, width, height)) {
@@ -132,12 +151,14 @@ pub(crate) fn wheel(
             || layout.volume.contains(x, y)
             || stack.panes.iter().any(|pane| pane.contains(x, y));
         if over_chart {
-            cursor = Some((x - layout.plot.x) / layout.slot.max(f64::EPSILON));
+            fraction =
+                Some(((x - layout.plot.x) / layout.plot.w.max(f64::EPSILON)).clamp(0.0, 1.0));
             over_plot = layout.plot.contains(x, y);
             layout_range = Some((layout.lo, layout.hi));
         }
     }
-    let cursor = cursor.unwrap_or(base_visible);
+    // Without a pointer, zoom around the right edge where new bars arrive.
+    let fraction = fraction.unwrap_or(1.0);
 
     let free_zoom = ctrl && !st.auto_scale;
     let range = if free_zoom && over_plot {
@@ -158,13 +179,11 @@ pub(crate) fn wheel(
         st.price_range
     };
 
-    let (next_visible, next_offset) = zoom_to_anchor(
-        base_visible.round().max(1.0) as usize,
-        base_offset.round() as i64,
-        len,
-        next_visible,
-        cursor,
-    );
+    let (target_visible, target_offset) =
+        zoom_to_anchor_f64(base_visible, base_offset, len, next_visible_f, fraction);
+    // The state keeps integers, but store the same rounded window the last
+    // animation frame draws so the chart does not jump when the easing ends.
+    let (next_visible, next_offset) = sample_window(len, target_visible, target_offset);
     st.visible = next_visible;
     st.offset = next_offset;
     if free_zoom && range.is_some() {
@@ -178,11 +197,13 @@ pub(crate) fn wheel(
             .and_then(|anim| anim.range)
             .or(layout_range)
             .or(st.price_range);
+        // Keep the fractional target so a burst of notches accumulates on the
+        // true window instead of on a rounded one.
         st.view_anim = Some(ViewAnim::new(
             sampled_visible,
             sampled_offset,
-            next_visible as f64,
-            next_offset as f64,
+            target_visible,
+            target_offset,
             sampled_range,
             range.or(st.price_range),
         ));
@@ -191,6 +212,39 @@ pub(crate) fn wheel(
     }
     drop(st);
     request_frames();
+}
+
+/// Zoom to a fractional window while keeping the bar under the pointer fixed.
+///
+/// `fraction` is the pointer position across the plot: 0 at the left edge, 1
+/// at the right. It is applied to the target window, since the pointer's bar
+/// is defined there even when the frame on screen still lags behind. The new
+/// window stays fractional so consecutive wheel notches add up without a
+/// rounding loss on every event.
+pub(crate) fn zoom_to_anchor_f64(
+    current: f64,
+    offset: f64,
+    len: usize,
+    next: f64,
+    fraction: f64,
+) -> (f64, f64) {
+    if len == 0 || !current.is_finite() || current < 1.0 {
+        return (current, offset);
+    }
+    let current = current.min(len as f64);
+    let offset = offset.clamp(-(current - 1.0), (len as f64 - 1.0).max(0.0));
+    if !next.is_finite() {
+        return (current, offset);
+    }
+    let next = next.clamp(1.0, len.min(MAX_VISIBLE) as f64);
+    if (next - current).abs() < f64::EPSILON {
+        return (current, offset);
+    }
+    let cursor = fraction.clamp(0.0, 1.0) * current;
+    let anchor = len as f64 - offset - current + cursor;
+    let start = anchor - cursor * next / current;
+    let next_offset = (len as f64 - next - start).clamp(-(next - 1.0), (len as f64 - 1.0).max(0.0));
+    (next, next_offset)
 }
 
 /// Fit the loaded series into the window, optionally easing into it.
