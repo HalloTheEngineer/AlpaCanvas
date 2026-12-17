@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.64.0 — 2026-12-17
+
+### Added
+
+- **Window and pane layout survives a restart.** Window size, maximized state,
+  the watchlist pane's visibility, width, and scroll offset, the selected
+  watchlist, and the positions/orders pane's visibility, size, and tab are
+  stored in a new `[layout]` table in `ui.toml`. The layout is written when
+  the window closes and three quarters of a second after the last drag,
+  resize, or toggle. The window position is left to the desktop.
+- **Per-field fallback.** A configuration without `[layout]` keeps the old
+  start state: Classic opens no panes and TradingView opens the watchlist and
+  the bottom table. A partial or malformed table is read field by field with
+  clamped values, so it cannot reject the rest of `ui.toml`.
+
 ## 0.63.2 — 2026-12-16
 
 ### Fixed

@@ -30,6 +30,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.64.0" date="2026-12-17">
+      <description>
+        <p>The window size, maximized state, and pane layout now survive a restart. Window and watchlist geometry, the positions/orders pane size and tab, the selected watchlist, and the watchlist scroll offset are saved in a new layout table in the configuration file.</p>
+      </description>
+    </release>
     <release version="0.63.2" date="2026-12-16">
       <description>
         <p>The watchlist's Last column keeps a wider minimum so prices with two decimals stay readable at the pane's narrowest size.</p>
