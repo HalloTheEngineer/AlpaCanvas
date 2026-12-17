@@ -30,6 +30,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.68.0" date="2026-12-17">
+      <description>
+        <p>News stories now render natively: TradingView story documents and Readability-extracted publisher pages are drawn with GTK widgets, including images, links, symbol chips, and tables, with the embedded browser kept as an automatic fallback. The font settings add IBM Plex Sans, Source Sans 3, Geist, IBM Plex Mono, Fira Code, Source Code Pro, and Geist Mono with live previews.</p>
+      </description>
+    </release>
     <release version="0.67.0" date="2026-12-17">
       <description>
         <p>Chart zoom now eases toward the pointer, can reveal blank space past the newest bar, and no longer snaps at the right edge. Fit, pan momentum, automatic price scale changes, page switches, hover states, and fresh series each animate independently and can be turned off under Settings - Motion. A logarithmic price axis adds geometric gestures and 1-2-5 ticks, and drawings can extend into the volume strip.</p>

@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.68.0 — 2026-12-17
+
+### Added
+
+- **Native article reader.** Selecting a story now renders the article inside
+  AlpaCanvas with GTK widgets instead of an embedded browser frame.
+  TradingView story pages are read from their typed document, so paragraphs,
+  emphasis, links, symbol chips, tables, disclaimers, and the lead image
+  appear natively. Alpaca, RSS, and other publisher links are fetched and
+  extracted with a Rust port of Mozilla Readability.
+- **Reader fallback.** When extraction fails, the text is too short, or the
+  publisher blocks the request, the pane falls back to the embedded WebKit
+  page automatically. **Open original** and **Copy link** stay available.
+- **Six interface and seven numeric fonts.** Settings → Font adds IBM Plex
+  Sans, Source Sans 3, and Geist as interface presets. Numeric options add IBM
+  Plex Mono, Fira Code, Source Code Pro, and Geist Mono. Both dropdowns show a
+  live sample in the selected family.
+
+### Improved
+
+- **Duplicate stories.** Headlines that match in text and publisher within
+  15 minutes are merged, and the original publisher link wins over a
+  TradingView story page.
+- **TradingView stories without a link.** Stories that only carry a TradingView
+  story page are now readable in-app instead of requiring a browser.
+
 ## 0.67.0 — 2026-12-17
 
 ### Added
