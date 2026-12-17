@@ -7,8 +7,22 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$here/env.sh"
 
 export UI_NEWS_SOURCES=local
+finish() {
+  code=$?
+  if [ "$code" -ne 0 ]; then
+    echo "--- status ---" >&2
+    "$here/status.sh" >&2 || true
+    for log in app mock feed; do
+      echo "--- $log.log ---" >&2
+      tail -40 "$UI_RUN_DIR/$log.log" >&2 || true
+    done
+  fi
+  "$here/stop.sh"
+  exit "$code"
+}
+trap finish EXIT
+
 "$here/start.sh" --reset
-trap '"$here/stop.sh"' EXIT
 
 "$here/action.sh" dev-open-news
 "$here/wait.sh" 's["news"]["present"]' 20

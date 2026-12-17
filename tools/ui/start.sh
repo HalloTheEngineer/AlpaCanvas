@@ -33,20 +33,38 @@ mock_ready() {
 if ! mock_ready; then
   (cd "$UI_ROOT" && python3 tools/mock_alpaca.py >"$UI_RUN_DIR/mock.log" 2>&1) &
   echo $! > "$UI_RUN_DIR/mock.pid"
+  ready=0
   for _ in $(seq 1 50); do
-    mock_ready && break
+    if mock_ready; then
+      ready=1
+      break
+    fi
     sleep 0.2
   done
+  if [ "$ready" -ne 1 ]; then
+    echo "mock Alpaca server did not start" >&2
+    tail -20 "$UI_RUN_DIR/mock.log" >&2 || true
+    exit 1
+  fi
 fi
 
 if ! curl -fsS "http://127.0.0.1:$UI_FEED_PORT/feed.xml" >/dev/null 2>&1; then
   python3 -m http.server "$UI_FEED_PORT" --directory "$UI_ROOT/tools/fixtures/news" \
     >"$UI_RUN_DIR/feed.log" 2>&1 &
   echo $! > "$UI_RUN_DIR/feed.pid"
+  ready=0
   for _ in $(seq 1 50); do
-    curl -fsS "http://127.0.0.1:$UI_FEED_PORT/feed.xml" >/dev/null 2>&1 && break
+    if curl -fsS "http://127.0.0.1:$UI_FEED_PORT/feed.xml" >/dev/null 2>&1; then
+      ready=1
+      break
+    fi
     sleep 0.1
   done
+  if [ "$ready" -ne 1 ]; then
+    echo "fixture server did not start on port $UI_FEED_PORT" >&2
+    tail -20 "$UI_RUN_DIR/feed.log" >&2 || true
+    exit 1
+  fi
 fi
 
 if [ ! -f "$UI_CONFIG/alpa/ui.toml" ]; then
