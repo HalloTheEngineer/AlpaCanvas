@@ -181,17 +181,7 @@ pub(crate) fn install(handles: Handles) {
                 }
             }
             keybinds::Action::FitChart => {
-                let mut state = state.borrow_mut();
-                let bars_key = (state.selected.clone(), state.timeframe);
-                let len = chart_series::series(&state, &bars_key)
-                    .map(|bars| bars.len())
-                    .unwrap_or(0);
-                if len > 0 {
-                    state.visible = chart_widget::fit_window(len);
-                    state.offset = 0;
-                    state.price_range = None;
-                }
-                drop(state);
+                chart_widget::fit(&state);
                 chart.queue_draw();
                 glib::Propagation::Stop
             }

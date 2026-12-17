@@ -35,6 +35,8 @@ mod layout_rows;
 mod login;
 mod logos;
 mod look_settings;
+mod motion;
+mod motion_settings;
 mod news;
 mod news_notify;
 mod news_reader;
@@ -174,6 +176,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     window.set_size_request(WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT);
     window.set_decorated(!borderless);
     window.add_css_class("app-window");
+    motion_settings::apply_hover(&window, ui_state.motion.hover);
 
     let initial_symbol = ui_state.selected.clone();
     let initial_timeframe = ui_state.timeframe;
@@ -261,6 +264,14 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         account_refresh_secs: ui_state.account_refresh_secs,
         quote_refresh_secs: ui_state.quote_refresh_secs,
         auto_scale: ui_state.chart_auto_scale,
+        log_scale: ui_state.chart_log_scale,
+        motion: ui_state.motion,
+        view_anim: None,
+        momentum: None,
+        range_blend: None,
+        series_fade: std::cell::RefCell::new(None),
+        last_auto_range: std::cell::Cell::new(None),
+        last_draw_key: std::cell::RefCell::new(None),
         chart_extended_hours: ui_state.chart_extended_hours,
         chart_style: ui_state.chart_style,
         chart_bars: HashMap::new(),

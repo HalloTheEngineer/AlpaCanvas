@@ -118,6 +118,33 @@ pub(crate) fn appearance(state: &Rc<RefCell<AppState>>, options: &ResolveOptions
         &grid,
     ));
 
+    // Logarithmic price axis
+    let log_scale = gtk4::Switch::new();
+    log_scale.set_valign(gtk4::Align::Center);
+    log_scale.set_active(state.borrow().log_scale);
+    {
+        let state = state.clone();
+        let options = options.clone();
+        log_scale.connect_active_notify(move |switch| {
+            let active = switch.is_active();
+            {
+                let mut state = state.borrow_mut();
+                if state.log_scale == active {
+                    return;
+                }
+                state.log_scale = active;
+            }
+            persist(&options, &state);
+            super::chart_widget::blend_auto_range(&state);
+            theme::queue_redraw();
+        });
+    }
+    body.append(&settings_row(
+        "Logarithmic price scale",
+        "Space prices by percentage change instead of dollars. Non-positive ranges fall back to linear.",
+        &log_scale,
+    ));
+
     // Volume
     let volume = gtk4::Switch::new();
     volume.set_valign(gtk4::Align::Center);

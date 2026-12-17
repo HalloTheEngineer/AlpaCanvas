@@ -563,6 +563,7 @@ pub(crate) fn open_settings(
     let (theme_section, refresh_theme) =
         theme_settings::appearance(parent, &dialog, state, options);
     body.append(&chart_settings::appearance(state, options));
+    body.append(&motion_settings::appearance(state, options, parent));
     body.append(&look_settings::appearance(state, options, refresh_theme));
     body.append(&theme_section);
 

@@ -263,15 +263,16 @@ fn ctrl_zoom_anchors_the_bar_and_price_under_the_pointer() {
     let after = (1_000 - offset - visible as i64) as f64 + 150.0 * 345.0 / 300.0;
     assert!((before - after).abs() < 1.0);
 
-    // Clamping at the newest edge never invents a negative offset.
+    // Anchoring at the right edge now reveals the small amount of future
+    // padding implied by the fractional cursor instead of silently sliding.
     let (visible, offset) = zoom_at(300, 0, 1_000, 1.15, 150.0);
     assert_eq!(visible, 345);
-    assert_eq!(offset, 0);
+    assert_eq!(offset, -23);
 
-    let range = zoom_price_range((100.0, 200.0), 150.0, 0.9).expect("range");
+    let range = zoom_price_range((100.0, 200.0), 150.0, 0.9, false).expect("range");
     assert!((range.0 - 105.0).abs() < 1e-6);
     assert!((range.1 - 195.0).abs() < 1e-6);
-    assert!(zoom_price_range((100.0, 200.0), 150.0, 0.0).is_none());
+    assert!(zoom_price_range((100.0, 200.0), 150.0, 0.0, false).is_none());
 }
 
 #[test]
@@ -305,8 +306,8 @@ fn ctrl_zoom_cycles_are_reversible_on_both_axes() {
     assert_eq!(visible, 345);
     assert_eq!(zoom_window(visible, zoom_out, 1_000), 300);
 
-    let range = zoom_price_range((100.0, 200.0), 150.0, 0.87).expect("range");
-    let back = zoom_price_range(range, 150.0, 1.0 / 0.87).expect("range");
+    let range = zoom_price_range((100.0, 200.0), 150.0, 0.87, false).expect("range");
+    let back = zoom_price_range(range, 150.0, 1.0 / 0.87, false).expect("range");
     assert!((back.0 - 100.0).abs() < 1e-9);
     assert!((back.1 - 200.0).abs() < 1e-9);
 }
@@ -334,29 +335,29 @@ fn axis_drag_scales_around_the_pointer_anchor() {
         hi: 200.0,
         anchor: 150.0,
     };
-    let (lo, hi) = axis_scale_range(active, -50.0, 400.0).expect("range");
+    let (lo, hi) = axis_scale_range(active, -50.0, 400.0, false).expect("range");
     assert!(lo < 150.0 && hi > 150.0);
     assert!(hi - lo < 100.0);
 
-    let (lo, hi) = axis_scale_range(active, 50.0, 400.0).expect("range");
+    let (lo, hi) = axis_scale_range(active, 50.0, 400.0, false).expect("range");
     assert!(hi - lo > 100.0);
 
-    assert!(axis_scale_range(active, f64::NAN, 400.0).is_none());
+    assert!(axis_scale_range(active, f64::NAN, 400.0, false).is_none());
 }
 
 #[test]
 fn vertical_drag_pans_the_manual_price_range() {
-    let (lo, hi) = pan_price_range((100.0, 200.0), 40.0, 400.0).expect("range");
+    let (lo, hi) = pan_price_range((100.0, 200.0), 40.0, 400.0, false).expect("range");
     assert!((lo - 110.0).abs() < 1e-9);
     assert!((hi - 210.0).abs() < 1e-9);
 
-    let (lo, hi) = pan_price_range((100.0, 200.0), -40.0, 400.0).expect("range");
+    let (lo, hi) = pan_price_range((100.0, 200.0), -40.0, 400.0, false).expect("range");
     assert!((lo - 90.0).abs() < 1e-9);
     assert!((hi - 190.0).abs() < 1e-9);
 
-    assert!(pan_price_range((100.0, 100.0), 10.0, 400.0).is_none());
-    assert!(pan_price_range((100.0, 200.0), f64::NAN, 400.0).is_none());
-    assert!(pan_price_range((100.0, 200.0), 10.0, 0.0).is_none());
+    assert!(pan_price_range((100.0, 100.0), 10.0, 400.0, false).is_none());
+    assert!(pan_price_range((100.0, 200.0), f64::NAN, 400.0, false).is_none());
+    assert!(pan_price_range((100.0, 200.0), 10.0, 0.0, false).is_none());
 }
 
 #[test]
@@ -412,10 +413,18 @@ fn zooming_a_padded_view_keeps_the_anchor() {
     assert!(visible < 50);
     assert!(offset < 0, "the future view survives zooming");
 
-    // Zooming at the newest edge does not invent future padding.
+    // Zooming out around a cursor in the middle keeps that bar fixed and
+    // reveals future padding instead of sliding the anchor left.
     let (visible, offset) = zoom_at(50, 0, 100, 1.2, 25.0);
     assert!(visible > 50);
-    assert_eq!(offset, 0);
+    assert!(offset < 0, "future padding appears");
+
+    // At the left edge the left border stays pinned while blank slots appear
+    // after the newest bar.
+    let (visible, offset) = zoom_at(50, 0, 100, 1.2, 0.0);
+    assert_eq!(visible, 60);
+    assert_eq!(offset, -10);
+    assert!(offset <= 0);
 }
 fn slot_bar(time: &str) -> alpa_domain::Bar {
     let time = chrono::DateTime::parse_from_rfc3339(time)
@@ -505,4 +514,25 @@ fn blank_slots_place_drawings_in_the_padding() {
     // A time past the loaded padding does not resolve to a visible slot.
     let far = slot_time(&bars, clock, 12).unwrap();
     assert_eq!(x_at_time(&bars, &layout, clock, far), None);
+}
+
+#[test]
+fn logarithmic_axis_gestures_are_multiplicative() {
+    let active = AxisDrag {
+        lo: 100.0,
+        hi: 200.0,
+        anchor: 150.0,
+    };
+    let (lo, hi) = axis_scale_range(active, -50.0, 400.0, true).expect("range");
+    let factor = (-50.0_f64 / 400.0 * 2.5).exp();
+    assert!(((150.0_f64 / lo).ln() - (150.0_f64 / 100.0).ln() * factor).abs() < 1e-9);
+    assert!(((hi / 150.0).ln() - (200.0_f64 / 150.0).ln() * factor).abs() < 1e-9);
+
+    let (lo, hi) = pan_price_range((100.0, 200.0), 40.0, 400.0, true).expect("range");
+    assert!(((lo / 100.0) - (hi / 200.0)).abs() < 1e-9);
+
+    let range = zoom_price_range((100.0, 200.0), 150.0, 0.9, true).expect("range");
+    let back = zoom_price_range(range, 150.0, 1.0 / 0.9, true).expect("range");
+    assert!((back.0 - 100.0).abs() < 1e-9);
+    assert!((back.1 - 200.0).abs() < 1e-9);
 }

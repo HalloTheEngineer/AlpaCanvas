@@ -35,7 +35,7 @@ pub(crate) fn draw_drawings(
     };
     let end = state
         .hover
-        .filter(|(x, y)| layout.plot.contains(*x, *y))
+        .filter(|(x, y)| drawing_bounds(layout).contains(*x, *y))
         .and_then(|(x, y)| {
             let index = layout.bar_index_at(x)?;
             let slot = layout.slot_at_x(x)?;
@@ -43,7 +43,7 @@ pub(crate) fn draw_drawings(
                 layout.slot_center_x(slot),
                 DrawingPoint {
                     time: slot_time(bars, clock, index)?,
-                    price: layout.y_to_price(y),
+                    price: layout.y_to_price_extended(y),
                 },
             ))
         });

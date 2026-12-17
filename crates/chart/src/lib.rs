@@ -9,7 +9,10 @@ mod calendar;
 pub mod equity;
 pub mod measure;
 pub mod panes;
+mod scale;
 pub mod session;
+
+pub use scale::PriceScale;
 
 pub use bars::{
     bucket_end, bucket_start, bucket_start_for, merge_live_bar, merge_trade, replace_live_bar,
@@ -109,6 +112,7 @@ pub struct ChartLayout {
     pub session_markers: Vec<SessionMarker>,
     pub lo: f64,
     pub hi: f64,
+    pub scale: PriceScale,
     pub slot: f64,
     pub candle_width: f64,
     /// Total slots in the view, including blank space before and after the
@@ -122,18 +126,20 @@ pub struct ChartLayout {
 
 impl ChartLayout {
     pub fn price_to_y(&self, price: f64) -> f64 {
-        if self.hi <= self.lo {
-            return self.plot.y + self.plot.h / 2.0;
-        }
-        self.plot.y + (self.hi - price) / (self.hi - self.lo) * self.plot.h
+        scale::price_to_y(price, self.lo, self.hi, &self.plot, self.scale)
     }
 
     pub fn y_to_price(&self, y: f64) -> f64 {
-        if self.plot.h <= 0.0 {
-            return self.lo;
-        }
-        let ratio = ((y - self.plot.y) / self.plot.h).clamp(0.0, 1.0);
-        self.hi - ratio * (self.hi - self.lo)
+        scale::y_to_price(y, self.lo, self.hi, &self.plot, self.scale, true)
+    }
+
+    /// Price at a y coordinate without clamping to the visible range.
+    ///
+    /// Drawings may extend below the price pane into the volume strip, where
+    /// the price is outside the plotted lo..hi window but must map back to a
+    /// stable screen coordinate.
+    pub fn y_to_price_extended(&self, y: f64) -> f64 {
+        scale::y_to_price(y, self.lo, self.hi, &self.plot, self.scale, false)
     }
 
     /// Index of the candle under the pointer, relative to the rendered slice.
@@ -290,6 +296,36 @@ pub fn layout_with_pads_volume(
     pad_end: usize,
     show_volume: bool,
 ) -> ChartLayout {
+    layout_with_pads_volume_scale(
+        bars,
+        width,
+        height,
+        timeframe,
+        price_range,
+        session_aware,
+        mark_price,
+        pad_start,
+        pad_end,
+        show_volume,
+        PriceScale::Linear,
+    )
+}
+
+/// Like layout_with_pads_volume, with an explicit price-axis mapping.
+#[allow(clippy::too_many_arguments)]
+pub fn layout_with_pads_volume_scale(
+    bars: &[Bar],
+    width: f64,
+    height: f64,
+    timeframe: Timeframe,
+    price_range: Option<(f64, f64)>,
+    session_aware: bool,
+    mark_price: Option<f64>,
+    pad_start: usize,
+    pad_end: usize,
+    show_volume: bool,
+    scale: PriceScale,
+) -> ChartLayout {
     let plot_width = (width - LEFT - RIGHT).max(10.0);
     let plot_height = (height - TOP - BOTTOM).max(10.0);
     let volume_height = if show_volume {
@@ -329,6 +365,7 @@ pub fn layout_with_pads_volume(
             session_markers: Vec::new(),
             lo: 0.0,
             hi: 1.0,
+            scale: PriceScale::Linear,
             slot: 0.0,
             candle_width: 0.0,
             bar_count: 0,
@@ -357,11 +394,17 @@ pub fn layout_with_pads_volume(
                 hi_raw = 1.0;
             }
 
-            let span = (hi_raw - lo_raw).abs();
-            let pad = (span * 0.04).max(hi_raw.abs() * 0.002).max(0.01);
-            (lo_raw - pad, hi_raw + pad)
+            if scale == PriceScale::Log && lo_raw > 0.0 && hi_raw > lo_raw {
+                let pad = ((hi_raw / lo_raw).ln() * 0.06).max(0.002);
+                (lo_raw * (-pad).exp(), hi_raw * pad.exp())
+            } else {
+                let span = (hi_raw - lo_raw).abs();
+                let pad = (span * 0.04).max(hi_raw.abs() * 0.002).max(0.01);
+                (lo_raw - pad, hi_raw + pad)
+            }
         }
     };
+    let scale = scale.effective(lo, hi);
     let bar_count = pad_start + bars.len() + pad_end;
     let slot = plot_width.max(1.0) / bar_count as f64;
     let candle_width = (slot * 0.62).clamp(1.0, 26.0);
@@ -377,8 +420,8 @@ pub fn layout_with_pads_volume(
         let high = to_f64(bar.high);
         let low = to_f64(bar.low);
 
-        let open_y = price_to_y(open, lo, hi, &plot);
-        let close_y = price_to_y(close, lo, hi, &plot);
+        let open_y = scale::price_to_y(open, lo, hi, &plot, scale);
+        let close_y = scale::price_to_y(close, lo, hi, &plot, scale);
         let body_top = open_y.min(close_y);
         let body_height = (open_y - close_y).abs().max(1.0);
 
@@ -391,8 +434,8 @@ pub fn layout_with_pads_volume(
                 w: candle_width,
                 h: body_height,
             },
-            wick_top: price_to_y(high, lo, hi, &plot),
-            wick_bottom: price_to_y(low, lo, hi, &plot),
+            wick_top: scale::price_to_y(high, lo, hi, &plot, scale),
+            wick_bottom: scale::price_to_y(low, lo, hi, &plot, scale),
             up: close >= open,
         });
 
@@ -438,44 +481,20 @@ pub fn layout_with_pads_volume(
         volume,
         candles,
         volume_bars,
-        price_ticks: price_ticks(lo, hi, &plot),
+        price_ticks: scale::price_ticks(lo, hi, &plot, scale),
         time_ticks,
         sessions,
         session_bands,
         session_markers,
         lo,
         hi,
+        scale,
         slot,
         candle_width,
         bar_count,
         pad_start,
         pad_end,
     }
-}
-
-fn price_to_y(price: f64, lo: f64, hi: f64, plot: &Rect) -> f64 {
-    if hi <= lo {
-        return plot.y + plot.h / 2.0;
-    }
-    plot.y + (hi - price) / (hi - lo) * plot.h
-}
-
-fn price_ticks(lo: f64, hi: f64, plot: &Rect) -> Vec<PriceTick> {
-    let span = hi - lo;
-    if !span.is_finite() || span <= 0.0 {
-        return Vec::new();
-    }
-    let step = nice_step(span / 5.0);
-    let mut ticks = Vec::new();
-    let mut price = (lo / step).ceil() * step;
-    while price < hi && ticks.len() < 9 {
-        ticks.push(PriceTick {
-            y: price_to_y(price, lo, hi, plot),
-            price,
-        });
-        price += step;
-    }
-    ticks
 }
 
 fn time_ticks(

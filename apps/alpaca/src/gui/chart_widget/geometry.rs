@@ -176,6 +176,21 @@ pub(crate) fn clamp_offset(offset: i64, len: usize, visible: usize) -> i64 {
     offset.clamp(-(visible as i64 - 1), len.saturating_sub(1) as i64)
 }
 
+/// Viewport the renderer and hit-testing should use.
+///
+/// While a zoom or fit animation is running this is the sampled window; the
+/// target lives in the application state so gestures and history paging see
+/// where the chart is heading.
+pub(crate) fn viewport(state: &AppState) -> (usize, i64) {
+    match state.view_anim {
+        Some(anim) => (
+            anim.visible.round().max(1.0) as usize,
+            anim.offset.round() as i64,
+        ),
+        None => (state.visible, state.offset),
+    }
+}
+
 /// Lay out the current view, including any blank padding.
 pub(crate) fn chart_view(
     state: &AppState,
@@ -186,22 +201,42 @@ pub(crate) fn chart_view(
     if all.is_empty() {
         return None;
     }
-    let visible = state.visible.max(10).min(all.len());
-    let view = view_slice(all.len(), visible, state.offset);
+    let (visible, offset) = viewport(state);
+    let visible = visible.max(10).min(all.len());
+    let view = view_slice(all.len(), visible, offset);
     let bars = &all[view.start..view.start + view.data_len];
     let layout = layout_for(state, bars, view.pad_start, view.pad_end, width, height);
     Some((view, layout))
 }
 
-pub(crate) fn axis_scale_range(active: AxisDrag, dy: f64, plot_height: f64) -> Option<(f64, f64)> {
+pub(crate) fn axis_scale_range(
+    active: AxisDrag,
+    dy: f64,
+    plot_height: f64,
+    log: bool,
+) -> Option<(f64, f64)> {
     let factor = (dy / plot_height.max(1.0) * 2.5).exp().clamp(0.05, 20.0);
+    if log && active.lo > 0.0 && active.anchor > 0.0 {
+        let lo = active.lo.ln();
+        let hi = active.hi.ln();
+        let anchor = active.anchor.ln();
+        let next_lo = (anchor - (anchor - lo) * factor).exp();
+        let next_hi = (anchor + (hi - anchor) * factor).exp();
+        return (next_lo.is_finite() && next_hi.is_finite() && next_hi > next_lo)
+            .then_some((next_lo, next_hi));
+    }
     let lo = active.anchor - (active.anchor - active.lo) * factor;
     let hi = active.anchor + (active.hi - active.anchor) * factor;
     (lo.is_finite() && hi.is_finite() && hi > lo).then_some((lo, hi))
 }
 
 /// Shift a manual price range vertically with the pointer.
-pub(crate) fn pan_price_range(range: (f64, f64), dy: f64, plot_height: f64) -> Option<(f64, f64)> {
+pub(crate) fn pan_price_range(
+    range: (f64, f64),
+    dy: f64,
+    plot_height: f64,
+    log: bool,
+) -> Option<(f64, f64)> {
     let (lo, hi) = range;
     if !(lo.is_finite()
         && hi.is_finite()
@@ -211,6 +246,13 @@ pub(crate) fn pan_price_range(range: (f64, f64), dy: f64, plot_height: f64) -> O
         && plot_height > 0.0)
     {
         return None;
+    }
+    if log && lo > 0.0 {
+        let shift = dy / plot_height * (hi / lo).ln();
+        let next_lo = lo * shift.exp();
+        let next_hi = hi * shift.exp();
+        return (next_lo.is_finite() && next_hi.is_finite() && next_hi > next_lo)
+            .then_some((next_lo, next_hi));
     }
     let shift = dy / plot_height * (hi - lo);
     Some((lo + shift, hi + shift))
@@ -237,18 +279,91 @@ pub(crate) fn layout_for(
     width: f64,
     height: f64,
 ) -> ChartLayout {
-    let range = if state.auto_scale {
-        None
-    } else {
-        state.price_range
+    let base = build_layout(
+        state,
+        bars,
+        pad_start,
+        pad_end,
+        width,
+        height,
+        if state.auto_scale {
+            None
+        } else {
+            state
+                .view_anim
+                .and_then(|anim| anim.range)
+                .or(state.price_range)
+        },
+    );
+    if !state.auto_scale {
+        state.last_auto_range.set(Some((base.lo, base.hi)));
+        return base;
+    }
+    let final_layout = match state.range_blend {
+        Some(blend) => {
+            let now = std::time::Instant::now();
+            let mixed = if state.log_scale {
+                blend.mix_log((base.lo, base.hi), now)
+            } else {
+                blend.mix((base.lo, base.hi), now)
+            };
+            mixed
+                .map(|range| {
+                    build_layout(state, bars, pad_start, pad_end, width, height, Some(range))
+                })
+                .unwrap_or(base)
+        }
+        None => base,
     };
+    state
+        .last_auto_range
+        .set(Some((final_layout.lo, final_layout.hi)));
+    final_layout
+}
+
+/// Automatic range target used to decide whether a blend is worthwhile.
+pub(crate) fn auto_range_target(state: &AppState) -> Option<(f64, f64)> {
+    if !state.auto_scale {
+        return None;
+    }
+    let key = (state.selected.clone(), state.timeframe);
+    let all = series(state, &key)?;
+    if all.is_empty() {
+        return None;
+    }
+    let (visible, offset) = viewport(state);
+    let visible = visible.max(10).min(all.len());
+    let view = view_slice(all.len(), visible, offset);
+    let bars = &all[view.start..view.start + view.data_len];
+    let layout = build_layout(
+        state,
+        bars,
+        view.pad_start,
+        view.pad_end,
+        800.0,
+        600.0,
+        None,
+    );
+    Some((layout.lo, layout.hi))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_layout(
+    state: &AppState,
+    bars: &[Bar],
+    pad_start: usize,
+    pad_end: usize,
+    width: f64,
+    height: f64,
+    range: Option<(f64, f64)>,
+) -> ChartLayout {
     let stack = pane_stack_for(state, width, height);
     let mark = if state.auto_scale {
         extended_live_price(state, bars)
     } else {
         None
     };
-    alpa_chart::layout_with_pads_volume(
+    alpa_chart::layout_with_pads_volume_scale(
         bars,
         width,
         stack.layout_height,
@@ -259,6 +374,11 @@ pub(crate) fn layout_for(
         pad_start,
         pad_end,
         state.chart_style.volume,
+        if state.log_scale {
+            alpa_chart::PriceScale::Log
+        } else {
+            alpa_chart::PriceScale::Linear
+        },
     )
 }
 
@@ -274,14 +394,12 @@ pub(crate) fn scroll_delta(dx: f64, dy: f64, shift: bool) -> f64 {
 
 /// Wheel direction: scrolling up zooms in, down zooms out.
 pub(crate) fn scroll_zoom_factor(dy: f64) -> f64 {
-    const STEP: f64 = 1.15;
-    if dy < 0.0 {
-        1.0 / STEP
-    } else {
-        STEP
-    }
+    // Per-event 15% steps matched a mouse wheel but made trackpads feel
+    // steppy. Scale with the actual delta and clamp pathological events.
+    (dy.clamp(-3.0, 3.0) * 0.14).exp()
 }
 
+#[cfg(test)]
 pub(crate) fn zoom_window(current: usize, factor: f64, len: usize) -> usize {
     if len == 0 {
         return current;
@@ -291,10 +409,22 @@ pub(crate) fn zoom_window(current: usize, factor: f64, len: usize) -> usize {
     ((current.min(max) as f64 * factor).round() as usize).clamp(min, max)
 }
 
+/// Fractional window for accumulating rapid wheel events without rounding
+/// on every step.
+pub(crate) fn zoom_window_f64(current: f64, factor: f64, len: usize) -> f64 {
+    if len == 0 {
+        return current;
+    }
+    let max = len.min(MAX_VISIBLE) as f64;
+    let min = MIN_VISIBLE.min(len).max(1) as f64;
+    (current * factor).clamp(min, max)
+}
+
 /// Zoom the visible window while keeping the bar under the cursor fixed.
 ///
 /// `cursor_local` is the fractional bar index inside the visible window.
 /// Returns the new visible count and the offset that preserves the anchor.
+#[cfg(test)]
 pub(crate) fn zoom_at(
     current: usize,
     offset: i64,
@@ -308,6 +438,27 @@ pub(crate) fn zoom_at(
     let current = current.min(len);
     let offset = clamp_offset(offset, len, current);
     let next = zoom_window(current, factor, len);
+    zoom_to_anchor(current, offset, len, next, cursor_local)
+}
+
+/// Zoom to an already computed window while keeping the bar under the cursor
+/// fixed.
+///
+/// Blank space after the newest bar is allowed: zooming out with the pointer
+/// near the left edge reveals future padding instead of sliding the anchor.
+pub(crate) fn zoom_to_anchor(
+    current: usize,
+    offset: i64,
+    len: usize,
+    next: usize,
+    cursor_local: f64,
+) -> (usize, i64) {
+    if len == 0 || current == 0 {
+        return (current, offset);
+    }
+    let current = current.min(len);
+    let offset = clamp_offset(offset, len, current);
+    let next = next.clamp(1, len.min(MAX_VISIBLE));
     if next == current {
         return (current, offset);
     }
@@ -315,12 +466,7 @@ pub(crate) fn zoom_at(
     let anchor = (len as i64 - offset - current as i64) as f64 + cursor;
     let next_cursor = cursor * next as f64 / current as f64;
     let start = (anchor - next_cursor).round() as i64;
-    let mut next_offset = len as i64 - next as i64 - start;
-    // Zooming at the newest edge keeps the last bar pinned; only a view that
-    // is already panned into the future may stay there.
-    if offset >= 0 {
-        next_offset = next_offset.max(0);
-    }
+    let next_offset = len as i64 - next as i64 - start;
     (next, clamp_offset(next_offset, len, next))
 }
 
@@ -328,7 +474,12 @@ pub(crate) fn zoom_at(
 ///
 /// `scale` multiplies the visible span: values below one zoom in and values
 /// above one zoom out, matching the visible-bar factor used on the time axis.
-pub(crate) fn zoom_price_range(range: (f64, f64), anchor: f64, scale: f64) -> Option<(f64, f64)> {
+pub(crate) fn zoom_price_range(
+    range: (f64, f64),
+    anchor: f64,
+    scale: f64,
+    log: bool,
+) -> Option<(f64, f64)> {
     let (lo, hi) = range;
     if !(lo.is_finite()
         && hi.is_finite()
@@ -338,6 +489,16 @@ pub(crate) fn zoom_price_range(range: (f64, f64), anchor: f64, scale: f64) -> Op
         && scale > 0.0)
     {
         return None;
+    }
+    if log && lo > 0.0 && anchor > 0.0 {
+        let lo = lo.ln();
+        let hi = hi.ln();
+        let anchor = anchor.ln().clamp(lo, hi);
+        let next = (
+            (anchor - (anchor - lo) * scale).exp(),
+            (anchor + (hi - anchor) * scale).exp(),
+        );
+        return (next.0.is_finite() && next.1.is_finite() && next.1 > next.0).then_some(next);
     }
     let anchor = anchor.clamp(lo, hi);
     let next = (
@@ -349,6 +510,32 @@ pub(crate) fn zoom_price_range(range: (f64, f64), anchor: f64, scale: f64) -> Op
 
 pub(crate) fn fit_window(len: usize) -> usize {
     len.clamp(MIN_VISIBLE, MAX_VISIBLE)
+}
+
+/// Pointer position resolved for a drawing tool, including the volume strip.
+pub(crate) fn drawing_point_at(
+    state: &AppState,
+    width: f64,
+    height: f64,
+    x: f64,
+    y: f64,
+) -> Option<MeasurePoint> {
+    let key = (state.selected.clone(), state.timeframe);
+    let all = series(state, &key)?;
+    if all.is_empty() {
+        return None;
+    }
+    let (view, layout) = chart_view(state, all, width, height)?;
+    if !drawing_bounds(&layout).contains(x, y) {
+        return None;
+    }
+    let index = layout.bar_index_at(x)?;
+    let bars = &all[view.start..view.start + view.data_len];
+    let time = slot_time(bars, SeriesClock::for_state(state), index)?;
+    Some(MeasurePoint {
+        time,
+        value: layout.y_to_price_extended(y),
+    })
 }
 
 pub(crate) fn measure_point_at(
@@ -453,7 +640,18 @@ pub(crate) fn drawing_xy(
 ) -> Option<(f64, f64)> {
     let x = x_at_time(bars, layout, clock, point.time)?;
     let y = layout.price_to_y(point.price);
-    layout.plot.contains(x, y).then_some((x, y))
+    drawing_bounds(layout).contains(x, y).then_some((x, y))
+}
+
+/// Region drawings may occupy: the price pane plus the volume strip below.
+pub(crate) fn drawing_bounds(layout: &ChartLayout) -> Rect {
+    let bottom = layout.volume.bottom().max(layout.plot.bottom());
+    Rect {
+        x: layout.plot.x,
+        y: layout.plot.y,
+        w: layout.plot.w,
+        h: (bottom - layout.plot.y).max(layout.plot.h),
+    }
 }
 
 /// Pointer position resolved to a chart slot.
@@ -513,7 +711,7 @@ pub(crate) fn drawing_geometry(
 ) -> Option<DrawingGeometry> {
     if drawing.kind == DrawingKind::Horizontal {
         let y = layout.price_to_y(drawing.start.price);
-        if y < layout.plot.y || y > layout.plot.bottom() {
+        if !drawing_bounds(layout).contains(layout.plot.x, y) {
             return None;
         }
         return Some(DrawingGeometry {
@@ -557,7 +755,7 @@ pub(crate) fn drawing_grab_at(
     }
     let (view, layout) = chart_view(state, all, width, height)?;
     let bars = &all[view.start..view.start + view.data_len];
-    if !layout.plot.contains(x, y) {
+    if !drawing_bounds(&layout).contains(x, y) {
         return None;
     }
     state

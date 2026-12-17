@@ -576,3 +576,47 @@ fn volume_formatting() {
     assert_eq!(format_volume(1500), "1.5K");
     assert_eq!(format_volume(2_400_000), "2.4M");
 }
+
+#[test]
+fn log_layout_uses_a_logarithmic_mapping_and_extended_prices() {
+    let bars = vec![bar(
+        "2025-05-01T13:30:00Z",
+        100.0,
+        1_000.0,
+        10.0,
+        100.0,
+        1_000,
+    )];
+    let log = layout_with_pads_volume_scale(
+        &bars,
+        800.0,
+        600.0,
+        Timeframe::Day1,
+        None,
+        false,
+        None,
+        0,
+        0,
+        false,
+        PriceScale::Log,
+    );
+    assert_eq!(log.scale, PriceScale::Log);
+    assert!(log.price_to_y(10.0) > log.price_to_y(100.0));
+    assert!(log.price_to_y(100.0) > log.price_to_y(1_000.0));
+    let below = log.y_to_price_extended(log.plot.bottom() + 40.0);
+    assert!(below < log.lo);
+
+    let linear = layout_with_pads_volume(
+        &bars,
+        800.0,
+        600.0,
+        Timeframe::Day1,
+        None,
+        false,
+        None,
+        0,
+        0,
+        false,
+    );
+    assert_eq!(linear.scale, PriceScale::Linear);
+}

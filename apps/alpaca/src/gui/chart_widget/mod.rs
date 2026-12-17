@@ -8,6 +8,7 @@ mod overlays;
 mod plot_paint;
 mod render;
 mod script_objects;
+mod viewport;
 
 use crate::gui::chart_series::series;
 use crate::gui::history;
@@ -20,6 +21,9 @@ pub(crate) use indicator_render::{
 pub(crate) use overlays::*;
 pub(crate) use plot_paint::*;
 pub(crate) use render::*;
+pub(crate) use viewport::{
+    blend_auto_range, cancel_motion, fit, request_frames, start_momentum, start_series_fade,
+};
 
 use super::drawings::{
     self, drawing_handles, fibonacci_y, hit_test, level_price, DragHandle, Drawing, DrawingDraft,
@@ -208,6 +212,7 @@ fn chart_cursor(state: &AppState, width: f64, height: f64, x: f64, y: f64) -> &'
 
 pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingArea {
     let area = DrawingArea::new();
+    viewport::register(&state, &area);
     area.set_hexpand(true);
     area.set_vexpand(true);
     area.set_height_request(240);
@@ -261,76 +266,8 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
         scroll.connect_scroll(move |controller, dx, dy| {
             let modifiers = controller.current_event_state();
             let shift = modifiers.contains(gtk4::gdk::ModifierType::SHIFT_MASK);
-            let delta = scroll_delta(dx, dy, shift);
-            if delta.abs() < f64::EPSILON {
-                return glib::Propagation::Proceed;
-            }
-            let mut state = state.borrow_mut();
-            let factor = scroll_zoom_factor(delta);
-            let key = (state.selected.clone(), state.timeframe);
-            let len = series(&state, &key).map(|bars| bars.len()).unwrap_or(0);
-            let free_zoom =
-                !state.auto_scale && modifiers.contains(gtk4::gdk::ModifierType::CONTROL_MASK);
-            // Shift+scroll only changes the time window around the pointer;
-            // Ctrl+Shift keeps the two-axis free zoom.
-            let anchor_x = shift && !free_zoom;
-            let mut anchored = None;
-            if free_zoom || anchor_x {
-                if let (Some((x, y)), Some(all)) = (state.hover, series(&state, &key)) {
-                    let visible = state.visible.max(10).min(all.len());
-                    if let Some((_, layout)) = chart_view(
-                        &state,
-                        all,
-                        area_scroll.width() as f64,
-                        area_scroll.height() as f64,
-                    ) {
-                        let stack = pane_stack_for(
-                            &state,
-                            area_scroll.width() as f64,
-                            area_scroll.height() as f64,
-                        );
-                        let over_chart = layout.plot.contains(x, y)
-                            || layout.volume.contains(x, y)
-                            || stack.panes.iter().any(|pane| pane.contains(x, y));
-                        if over_chart {
-                            let cursor = (x - layout.plot.x) / layout.slot.max(f64::EPSILON);
-                            let (next_visible, next_offset) =
-                                zoom_at(visible, state.offset, all.len(), factor, cursor);
-                            // Use the window's actual ratio, not the raw wheel
-                            // step, so the price axis and the time axis always
-                            // scale by the same amount even when visibility is
-                            // clamped to MIN_VISIBLE or MAX_VISIBLE.
-                            let scale = next_visible as f64 / visible as f64;
-                            let range = if free_zoom
-                                && layout.plot.contains(x, y)
-                                && (scale - 1.0).abs() > f64::EPSILON
-                            {
-                                zoom_price_range(
-                                    (layout.lo, layout.hi),
-                                    layout.y_to_price(y),
-                                    scale,
-                                )
-                            } else {
-                                None
-                            };
-                            anchored = Some((next_visible, next_offset, range));
-                        }
-                    }
-                }
-            }
-            if let Some((next_visible, next_offset, range)) = anchored {
-                state.visible = next_visible;
-                state.offset = next_offset;
-                if let Some(range) = range {
-                    state.price_range = Some(range);
-                }
-            } else {
-                state.visible = zoom_window(state.visible, factor, len);
-                state.offset = clamp_offset(state.offset, len, state.visible);
-            }
-            history::request_older(&mut state);
-            drop(state);
-            area_scroll.queue_draw();
+            let ctrl = modifiers.contains(gtk4::gdk::ModifierType::CONTROL_MASK);
+            viewport::wheel(&state, &area_scroll, dx, dy, shift, ctrl);
             glib::Propagation::Proceed
         });
         area.add_controller(scroll);
@@ -347,13 +284,18 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
             1.0_f64,
         )));
         let axis_drag = Rc::new(std::cell::Cell::new(None::<AxisDrag>));
+        let drag_sample = Rc::new(std::cell::Cell::new((0.0_f64, std::time::Instant::now())));
+        let pan_velocity = Rc::new(std::cell::Cell::new(0.0_f64));
         let drag = gtk4::GestureDrag::new();
+        let drag_sample_begin = drag_sample.clone();
+        let pan_velocity_begin = pan_velocity.clone();
         let origin_begin = origin.clone();
         let axis_begin = axis_drag.clone();
         let state_begin = state.clone();
         let area_begin = area_drag.clone();
         drag.connect_drag_begin(move |_, x, y| {
             let mut state = state_begin.borrow_mut();
+            cancel_motion(&mut state);
             let symbol = state.selected.clone();
             let timeframe = state.timeframe;
             if state.drawing_tool == DrawingTool::Cursor && state.measure.is_none() {
@@ -414,11 +356,15 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                 }
             }
             area_begin.set_cursor_from_name(Some("grabbing"));
+            pan_velocity_begin.set(0.0);
+            drag_sample_begin.set((0.0, std::time::Instant::now()));
             origin_begin.set((slot, state.offset, start_range, plot_height));
         });
         let state_update = state.clone();
         let area_update = area_drag.clone();
         let axis_update = axis_drag.clone();
+        let drag_sample_update = drag_sample.clone();
+        let pan_velocity_update = pan_velocity.clone();
         drag.connect_drag_update(move |_, dx, dy| {
             let mut state = state_update.borrow_mut();
             let symbol = state.selected.clone();
@@ -432,7 +378,9 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                         area_update.width() as f64,
                         area_update.height() as f64,
                     ) {
-                        if let Some(range) = axis_scale_range(active, dy, layout.plot.h.max(1.0)) {
+                        if let Some(range) =
+                            axis_scale_range(active, dy, layout.plot.h.max(1.0), state.log_scale)
+                        {
                             state.price_range = Some(range);
                         }
                     }
@@ -463,11 +411,12 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                         return;
                     };
                     let pointer_x = (active.start_x + dx).clamp(layout.plot.x, layout.plot.right());
-                    let pointer_y =
-                        (active.start_y + dy).clamp(layout.plot.y, layout.plot.bottom());
-                    let pointer_price = layout.y_to_price(pointer_y);
+                    let draw_bottom = drawing_bounds(&layout).bottom();
+                    let pointer_y = (active.start_y + dy).clamp(layout.plot.y, draw_bottom);
+                    let pointer_price = layout.y_to_price_extended(pointer_y);
                     let lo = layout.lo;
                     let hi = layout.hi;
+                    let floor = layout.y_to_price_extended(draw_bottom).min(lo);
                     let mut drawing = original.clone();
                     match active.handle {
                         DragHandle::Body => {
@@ -483,7 +432,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                             } else {
                                 let min_price = drawing.start.price.min(drawing.end.price);
                                 let max_price = drawing.start.price.max(drawing.end.price);
-                                price_delta = price_delta.clamp(lo - min_price, hi - max_price);
+                                price_delta = price_delta.clamp(floor - min_price, hi - max_price);
                                 let clock = SeriesClock::for_state(&state);
                                 let bound = layout.bar_count as isize;
                                 for point in [&mut drawing.start, &mut drawing.end] {
@@ -495,7 +444,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                                     if let Some(time) = slot_time(all, clock, next) {
                                         point.time = time;
                                     }
-                                    point.price = (point.price + price_delta).clamp(lo, hi);
+                                    point.price = (point.price + price_delta).clamp(floor, hi);
                                 }
                             }
                         }
@@ -516,7 +465,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                                 &mut drawing.end
                             };
                             point.time = time;
-                            point.price = pointer_price.clamp(lo, hi);
+                            point.price = pointer_price.clamp(floor, hi);
                         }
                         DragHandle::Corner(corner) => {
                             let Some(geometry) = drawing_geometry(
@@ -559,11 +508,11 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                             };
                             drawing.start = DrawingPoint {
                                 time: fixed_time,
-                                price: fixed_price.clamp(lo, hi),
+                                price: fixed_price.clamp(floor, hi),
                             };
                             drawing.end = DrawingPoint {
                                 time,
-                                price: pointer_price.clamp(lo, hi),
+                                price: pointer_price.clamp(floor, hi),
                             };
                         }
                     }
@@ -584,13 +533,21 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
             let key = (symbol, timeframe);
             let len = series(&state, &key).map(|bars| bars.len()).unwrap_or(0);
             let visible = state.visible.min(len).max(1);
+            let now = std::time::Instant::now();
+            let (previous_x, previous_at) = drag_sample_update.get();
+            let elapsed = now
+                .saturating_duration_since(previous_at)
+                .as_secs_f64()
+                .max(0.001);
+            pan_velocity_update.set(((dx - previous_x) / slot.max(1.0)) / elapsed);
+            drag_sample_update.set((dx, now));
             let delta = (dx / slot.max(1.0)).round() as i64;
             state.offset = clamp_offset(start_offset + delta, len, visible);
             history::request_older(&mut state);
             let mut auto_changed = false;
             if let Some(range) = start_range {
                 if dy.abs() > 0.5 {
-                    if let Some(next) = pan_price_range(range, dy, plot_height) {
+                    if let Some(next) = pan_price_range(range, dy, plot_height, state.log_scale) {
                         state.price_range = Some(next);
                         if state.auto_scale {
                             // Dragging vertically freezes the current range.
@@ -611,6 +568,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
         let state_end = state.clone();
         let area_end = area_drag.clone();
         let axis_end = axis_drag.clone();
+        let pan_velocity_end = pan_velocity.clone();
         drag.connect_drag_end(move |_, _, _| {
             area_end.set_cursor_from_name(Some("default"));
             if axis_end.take().is_some() {
@@ -626,10 +584,13 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                 persist(&options_drag, &state_end);
             }
             let mut borrowed = state_end.borrow_mut();
-            let state = &mut *borrowed;
-            let Some(active) = state.drawing_drag.take() else {
+            let Some(active) = borrowed.drawing_drag.take() else {
+                let velocity = pan_velocity_end.get();
+                drop(borrowed);
+                start_momentum(&state_end, velocity);
                 return;
             };
+            let state = &mut *borrowed;
             let symbol = state.selected.clone();
             let timeframe = state.timeframe;
             let current = state.drawings.get(&symbol, timeframe).to_vec();
@@ -662,16 +623,36 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                 .contains(gtk4::gdk::ModifierType::SHIFT_MASK);
             let (tool, point) = {
                 let state = state.borrow();
-                let Some(point) = measure_point_at(
+                let resolve = if state.drawing_tool.kind().is_some() {
+                    drawing_point_at
+                } else {
+                    measure_point_at
+                };
+                let point = resolve(
                     &state,
                     area_click.width() as f64,
                     area_click.height() as f64,
                     x,
                     y,
-                ) else {
-                    return;
-                };
+                );
                 (state.drawing_tool, point)
+            };
+            let Some(point) = point else {
+                // A cursor click in the volume strip can still select a
+                // drawing whose body extends down there.
+                let mut state = state.borrow_mut();
+                if !shift && tool == DrawingTool::Cursor && state.measure.is_none() {
+                    state.selected_drawing = drawing_hit_at(
+                        &state,
+                        area_click.width() as f64,
+                        area_click.height() as f64,
+                        x,
+                        y,
+                    );
+                    drop(state);
+                    area_click.queue_draw();
+                }
+                return;
             };
             let mut state = state.borrow_mut();
             if let Some(kind) = tool.kind() {

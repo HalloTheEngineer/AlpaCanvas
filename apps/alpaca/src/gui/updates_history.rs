@@ -60,6 +60,7 @@ pub(crate) fn bars_older(
         if chart_view {
             ui.status.set_text(&status_text);
         }
+        super::chart_widget::blend_auto_range(state);
         ui.chart.queue_draw();
     }
 }

@@ -1501,3 +1501,35 @@ button.launcher-chip:hover {
     background-color: alpha(@accent, 0.14);
     border-color: @accent;
 }
+
+/* Hover and selection transitions, grouped so the motion preference can
+   disable them from the root window in one place. */
+.news-row,
+.data-table row {
+    transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+
+button.overview-tab,
+.data-tab {
+    transition: background-color 140ms ease, color 140ms ease,
+        border-color 140ms ease, box-shadow 140ms ease;
+}
+
+button.peer-chip,
+button.launcher-chip,
+menubutton.overview-picker > button {
+    transition: background-color 140ms ease, border-color 140ms ease,
+        color 140ms ease;
+}
+
+.motion-hover-off button,
+.motion-hover-off menubutton > button,
+.motion-hover-off .news-row,
+.motion-hover-off .data-table row,
+.motion-hover-off .data-tab,
+.motion-hover-off button.overview-tab,
+.motion-hover-off button.peer-chip,
+.motion-hover-off button.launcher-chip,
+.motion-hover-off list.navigation-sidebar row.watch-row {
+    transition: none;
+}

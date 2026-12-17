@@ -379,6 +379,7 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
                 }
                 let view = state.borrow().view;
                 ui.chart_stack.set_visible_child_name(chart_page(view));
+                chart_widget::blend_auto_range(state);
                 ui.chart.queue_draw();
             }
             if let Some(price) = last_price {
@@ -487,6 +488,7 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
                 refresh_key(&mut state, &(symbol.clone(), Timeframe::Min1));
             }
             drop(state);
+            chart_widget::blend_auto_range(&state_rc);
             alerts_ui::check(ui, &state_rc, &symbol, alpa_chart::to_f64(price));
             ui.chart.queue_draw();
         }
@@ -508,6 +510,7 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
             }
             refresh_key(&mut state, &(symbol.clone(), timeframe));
             drop(state);
+            chart_widget::blend_auto_range(&state_rc);
             ui.chart.queue_draw();
         }
         Update::LiveBar { symbol, bar } => {
@@ -532,6 +535,7 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
                 refresh_key(&mut state, &(symbol.clone(), Timeframe::Min1));
             }
             drop(state);
+            chart_widget::blend_auto_range(&state_rc);
             ui.chart.queue_draw();
         }
         Update::SymbolNotFound { symbol, message } => {

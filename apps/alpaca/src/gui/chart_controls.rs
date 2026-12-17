@@ -595,6 +595,7 @@ pub(super) fn build_chart_controls(
                 chart_widget::current_price_range(&state)
             };
             drop(state);
+            chart_widget::blend_auto_range(&st);
             chart.queue_draw();
             persist(&options, &st);
         });
@@ -662,7 +663,7 @@ pub(super) fn build_chart_controls(
     let hint = Label::new(Some(if initial_view == ui_state::ChartView::Equity {
         "shift-click: measure   hover: inspect"
     } else {
-        "shift-click: measure · scroll: zoom · shift+scroll: X zoom · ctrl+scroll: free zoom · F: fit"
+        "shift-click: measure · scroll: zoom at pointer · shift+scroll: X zoom · ctrl+scroll: free zoom · F: fit"
     }));
     hint.add_css_class("caption");
     hint.add_css_class("dim-label");
@@ -708,7 +709,7 @@ pub(super) fn build_chart_controls(
             equity.set_visible(false);
             performance_for_view.panel.set_visible(false);
             hint_for_view.set_text(
-                "shift-click: measure · scroll: zoom · shift+scroll: X zoom · ctrl+scroll: free zoom · F: fit",
+                "shift-click: measure · scroll: zoom at pointer · shift+scroll: X zoom · ctrl+scroll: free zoom · F: fit",
             );
             chart_for_view.queue_draw();
             persist(&options, &st);

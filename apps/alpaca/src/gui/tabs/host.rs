@@ -206,13 +206,27 @@ impl TabHost {
     }
 
     fn apply_active(self: &Rc<Self>) {
-        let (kind, symbol, session, id) = {
+        let (fade, kind, symbol, session, id) = {
+            let state = self.ctx.state.borrow();
             let set = self.set.borrow();
             let Some(tab) = set.active() else {
                 return;
             };
-            (tab.kind, tab.symbol.clone(), tab.session.clone(), tab.id)
+            (
+                state.motion.page_fade,
+                tab.kind,
+                tab.symbol.clone(),
+                tab.session.clone(),
+                tab.id,
+            )
         };
+        self.stack.set_transition_type(if fade {
+            gtk4::StackTransitionType::Crossfade
+        } else {
+            gtk4::StackTransitionType::None
+        });
+        self.stack.set_transition_duration(140);
+        crate::gui::chart_widget::cancel_motion(&mut self.ctx.state.borrow_mut());
         if kind == TabKind::Chart {
             self.last_chart.set(Some(id));
         }
@@ -222,6 +236,7 @@ impl TabHost {
                 if let Some(session) = session {
                     self.apply_session(&session);
                 }
+                crate::gui::chart_widget::start_series_fade(&self.ctx.state);
             }
             TabKind::Account => {
                 self.stack.set_visible_child_name("workspace");

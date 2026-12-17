@@ -1,0 +1,301 @@
+//! Wheel zoom, fit, pan momentum, and the shared animation frame loop.
+
+use super::*;
+use crate::gui::history;
+use crate::gui::motion::{PanMomentum, RangeBlend, SeriesFade, ViewAnim};
+use std::cell::Cell;
+use std::time::{Duration, Instant};
+
+thread_local! {
+    static CHART: RefCell<Option<(Rc<RefCell<AppState>>, DrawingArea)>> = const { RefCell::new(None) };
+    static FRAMES: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Remember the chart surface so data updates can start an animation without
+/// threading the widget through every caller.
+pub(crate) fn register(state: &Rc<RefCell<AppState>>, area: &DrawingArea) {
+    CHART.with(|slot| {
+        *slot.borrow_mut() = Some((state.clone(), area.clone()));
+    });
+}
+
+/// Start the shared 60 Hz frame loop if one is not already running.
+pub(crate) fn request_frames() {
+    if FRAMES.get() {
+        return;
+    }
+    let chart = CHART.with(|slot| slot.borrow().clone());
+    if let Some((state, area)) = chart {
+        run_frames(state, area);
+    }
+}
+
+/// Fade the chart content in after a symbol or timeframe change.
+pub(crate) fn start_series_fade(state: &Rc<RefCell<AppState>>) {
+    let enabled = state.borrow().motion.series_fade;
+    if !enabled {
+        return;
+    }
+    *state.borrow().series_fade.borrow_mut() = Some(SeriesFade {
+        started: Instant::now(),
+    });
+    request_frames();
+}
+
+/// Begin blending the automatic price range from the last painted range.
+pub(crate) fn blend_auto_range(state: &Rc<RefCell<AppState>>) {
+    let (enabled, auto, from) = {
+        let st = state.borrow();
+        (
+            st.motion.auto_scale,
+            st.auto_scale,
+            st.last_auto_range.get(),
+        )
+    };
+    if !enabled || !auto {
+        return;
+    }
+    let Some(from) = from else {
+        return;
+    };
+    let active_blend = state.borrow().range_blend;
+    if let Some(blend) = active_blend {
+        if blend.progress(std::time::Instant::now()).is_some() {
+            return;
+        }
+        state.borrow_mut().range_blend = None;
+    }
+    let Some(target) = super::geometry::auto_range_target(&state.borrow()) else {
+        return;
+    };
+    let span = (target.1 - target.0).abs().max(1e-9);
+    if ((target.0 - from.0).abs() + (target.1 - from.1).abs()) / span < 0.002 {
+        return;
+    }
+    state.borrow_mut().range_blend = Some(RangeBlend {
+        from,
+        started: Instant::now(),
+    });
+    request_frames();
+}
+
+/// Cancel a view animation or momentum without touching the target viewport.
+pub(crate) fn cancel_motion(state: &mut AppState) {
+    state.view_anim = None;
+    state.momentum = None;
+}
+
+/// Handle a wheel event over the chart.
+pub(crate) fn wheel(
+    state: &Rc<RefCell<AppState>>,
+    area: &DrawingArea,
+    dx: f64,
+    dy: f64,
+    shift: bool,
+    ctrl: bool,
+) {
+    let delta = scroll_delta(dx, dy, shift);
+    if delta.abs() < f64::EPSILON {
+        return;
+    }
+    let width = f64::from(area.width());
+    let height = f64::from(area.height());
+    let mut st = state.borrow_mut();
+    st.momentum = None;
+    let key = (st.selected.clone(), st.timeframe);
+    let Some(all) = series(&st, &key) else {
+        return;
+    };
+    let len = all.len();
+    if len == 0 {
+        return;
+    }
+    let animated = st.motion.zoom;
+    let (sampled_visible, sampled_offset) = match st.view_anim {
+        Some(anim) => (anim.visible, anim.offset),
+        None => (st.visible as f64, st.offset as f64),
+    };
+    let (base_visible, base_offset) = match st.view_anim {
+        Some(anim) => (anim.target_visible, anim.target_offset),
+        None => (st.visible as f64, st.offset as f64),
+    };
+    let factor = scroll_zoom_factor(delta);
+    let next_visible_f = zoom_window_f64(base_visible, factor, len);
+    let next_visible = next_visible_f.round().max(1.0) as usize;
+
+    let mut cursor = None;
+    let mut over_plot = false;
+    let mut layout_range = st.price_range;
+    if let (Some((x, y)), Some((_, layout))) = (st.hover, chart_view(&st, all, width, height)) {
+        let stack = pane_stack_for(&st, width, height);
+        let over_chart = layout.plot.contains(x, y)
+            || layout.volume.contains(x, y)
+            || stack.panes.iter().any(|pane| pane.contains(x, y));
+        if over_chart {
+            cursor = Some((x - layout.plot.x) / layout.slot.max(f64::EPSILON));
+            over_plot = layout.plot.contains(x, y);
+            layout_range = Some((layout.lo, layout.hi));
+        }
+    }
+    let cursor = cursor.unwrap_or(base_visible);
+
+    let free_zoom = ctrl && !st.auto_scale;
+    let range = if free_zoom && over_plot {
+        let Some((lo, hi)) = layout_range else {
+            return;
+        };
+        let scale = next_visible_f / base_visible.max(1.0);
+        let anchor = st
+            .hover
+            .map(|(_, y)| {
+                chart_view(&st, all, width, height)
+                    .map(|(_, layout)| layout.y_to_price(y))
+                    .unwrap_or((lo + hi) / 2.0)
+            })
+            .unwrap_or((lo + hi) / 2.0);
+        zoom_price_range((lo, hi), anchor, scale, st.log_scale)
+    } else {
+        st.price_range
+    };
+
+    let (next_visible, next_offset) = zoom_to_anchor(
+        base_visible.round().max(1.0) as usize,
+        base_offset.round() as i64,
+        len,
+        next_visible,
+        cursor,
+    );
+    st.visible = next_visible;
+    st.offset = next_offset;
+    if free_zoom && range.is_some() {
+        st.price_range = range;
+    }
+    history::request_older(&mut st);
+
+    if animated {
+        let sampled_range = st
+            .view_anim
+            .and_then(|anim| anim.range)
+            .or(layout_range)
+            .or(st.price_range);
+        st.view_anim = Some(ViewAnim::new(
+            sampled_visible,
+            sampled_offset,
+            next_visible as f64,
+            next_offset as f64,
+            sampled_range,
+            range.or(st.price_range),
+        ));
+    } else {
+        st.view_anim = None;
+    }
+    drop(st);
+    request_frames();
+}
+
+/// Fit the loaded series into the window, optionally easing into it.
+pub(crate) fn fit(state: &Rc<RefCell<AppState>>) {
+    let (animated, sampled_visible, sampled_offset, target) = {
+        let mut st = state.borrow_mut();
+        let key = (st.selected.clone(), st.timeframe);
+        let Some(all) = series(&st, &key) else {
+            return;
+        };
+        if all.is_empty() {
+            return;
+        }
+        let (sampled_visible, sampled_offset) = match st.view_anim {
+            Some(anim) => (anim.visible, anim.offset),
+            None => (st.visible as f64, st.offset as f64),
+        };
+        let target = fit_window(all.len());
+        st.view_anim = None;
+        st.momentum = None;
+        st.visible = target;
+        st.offset = 0;
+        st.price_range = None;
+        (st.motion.fit, sampled_visible, sampled_offset, target)
+    };
+    if animated {
+        state.borrow_mut().view_anim = Some(ViewAnim::new(
+            sampled_visible,
+            sampled_offset,
+            target as f64,
+            0.0,
+            None,
+            None,
+        ));
+    }
+    request_frames();
+}
+
+/// Continue a released horizontal drag.
+pub(crate) fn start_momentum(state: &Rc<RefCell<AppState>>, velocity: f64) {
+    let enabled = state.borrow().motion.momentum;
+    if !enabled || !velocity.is_finite() || velocity.abs() < 0.08 {
+        return;
+    }
+    let offset = state.borrow().offset as f64;
+    state.borrow_mut().momentum = Some(PanMomentum {
+        offset,
+        velocity,
+        last: Instant::now(),
+    });
+    request_frames();
+}
+
+fn run_frames(state: Rc<RefCell<AppState>>, area: DrawingArea) {
+    FRAMES.set(true);
+    glib::timeout_add_local(Duration::from_millis(16), move || {
+        let active = {
+            let mut st = state.borrow_mut();
+            let now = Instant::now();
+            let mut active = false;
+            if let Some(mut anim) = st.view_anim.take() {
+                if anim.step(now) {
+                    st.view_anim = Some(anim);
+                    active = true;
+                }
+            }
+            if let Some(mut momentum) = st.momentum.take() {
+                let moving = momentum.step(now);
+                let key = (st.selected.clone(), st.timeframe);
+                let len = series(&st, &key).map(|bars| bars.len()).unwrap_or(0);
+                let visible = st.visible.max(1).min(len.max(1));
+                let raw = momentum.offset.round() as i64;
+                let next = clamp_offset(raw, len, visible);
+                st.offset = next;
+                momentum.offset = next as f64;
+                if moving && raw == next {
+                    st.momentum = Some(momentum);
+                    active = true;
+                }
+            }
+            if let Some(blend) = st.range_blend {
+                if blend.progress(now).is_some() {
+                    active = true;
+                } else {
+                    st.range_blend = None;
+                }
+            }
+            let fade_done = st
+                .series_fade
+                .borrow()
+                .as_ref()
+                .is_none_or(|fade| fade.progress(now).is_none());
+            if fade_done {
+                *st.series_fade.borrow_mut() = None;
+            } else {
+                active = true;
+            }
+            active
+        };
+        area.queue_draw();
+        if active {
+            glib::ControlFlow::Continue
+        } else {
+            FRAMES.set(false);
+            glib::ControlFlow::Break
+        }
+    });
+}

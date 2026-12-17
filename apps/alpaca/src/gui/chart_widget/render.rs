@@ -70,6 +70,21 @@ pub(crate) fn draw(
         return;
     }
 
+    {
+        let mut last = state.last_draw_key.borrow_mut();
+        let changed = last.as_ref() != Some(&key);
+        if changed {
+            *last = Some(key.clone());
+        }
+        drop(last);
+        if changed && state.motion.series_fade {
+            *state.series_fade.borrow_mut() = Some(crate::gui::motion::SeriesFade {
+                started: std::time::Instant::now(),
+            });
+            request_frames();
+        }
+    }
+
     let Some((view, layout)) = chart_view(state, all, width, height) else {
         return;
     };
@@ -92,6 +107,16 @@ pub(crate) fn draw(
         },
         state.chart_style.grid,
     );
+    let fade = state
+        .series_fade
+        .borrow()
+        .as_ref()
+        .map(|fade| fade.alpha(std::time::Instant::now()))
+        .unwrap_or(1.0);
+    let fading = fade < 0.999;
+    if fading {
+        cr.push_group();
+    }
     draw_candles(cr, &layout, state.chart_style);
     draw_indicator_series(
         Canvas {
@@ -113,6 +138,10 @@ pub(crate) fn draw(
     draw_position_levels(cr, &painter, &layout, state);
     draw_drawings(cr, &painter, &layout, bars, state);
     draw_drawing_badge(cr, &painter, &layout, state);
+    if fading {
+        let _ = cr.pop_group_to_source();
+        let _ = cr.paint_with_alpha(fade);
+    }
 
     if let Some((mouse_x, mouse_y)) = state.hover {
         if let Some(hover) = hover_slot(state, &layout, &stack, bars) {
