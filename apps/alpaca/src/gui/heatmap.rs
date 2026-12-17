@@ -715,13 +715,9 @@ fn portfolio_tiles(
                 .unwrap_or_default(),
             price,
             change,
-            change_week: None,
-            change_month: None,
-            change_ytd: None,
-            market_cap: None,
-            sector: String::new(),
             size,
             pnl_pct,
+            ..HeatmapTile::default()
         });
     }
     let total = tiles.len();

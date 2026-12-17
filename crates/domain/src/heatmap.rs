@@ -22,12 +22,32 @@ pub struct HeatmapTile {
     pub price: Option<f64>,
     /// Percent change over the last session: `-2.4` means down 2.4%.
     pub change: Option<f64>,
+    /// Percent change over the last hour.
+    pub change_hour: Option<f64>,
+    /// Percent change over the last four hours.
+    pub change_4h: Option<f64>,
     /// Percent change over the last week.
     pub change_week: Option<f64>,
     /// Percent change over the last month.
     pub change_month: Option<f64>,
+    /// Percent change over the last three months.
+    pub change_3m: Option<f64>,
+    /// Percent change over the last six months.
+    pub change_6m: Option<f64>,
     /// Percent change year to date.
     pub change_ytd: Option<f64>,
+    /// Percent change over the last year.
+    pub change_year: Option<f64>,
+    /// Percent change in the pre-market session.
+    pub premarket_change: Option<f64>,
+    /// Percent change in the post-market session.
+    pub postmarket_change: Option<f64>,
+    /// Volume relative to its 10-day average, as a plain ratio.
+    pub relative_volume: Option<f64>,
+    /// Daily volatility in percent.
+    pub volatility_day: Option<f64>,
+    /// Opening gap in percent.
+    pub gap: Option<f64>,
     pub market_cap: Option<f64>,
     pub sector: String,
     /// Relative area. Market cap for scans, absolute market value for
@@ -102,47 +122,108 @@ impl HeatmapData {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum HeatmapMetric {
+    /// One-hour change.
+    Hour,
+    /// Four-hour change.
+    FourHours,
     #[default]
     Day,
     Week,
     Month,
+    ThreeMonths,
+    SixMonths,
     YearToDate,
+    Year,
+    PreMarket,
+    PostMarket,
+    /// Volume relative to its 10-day average.
+    RelativeVolume,
+    /// Daily volatility.
+    Volatility,
+    /// Opening gap.
+    Gap,
     /// Unrealized P&L percent; only portfolio tiles carry it.
     OpenPnl,
 }
 
 impl HeatmapMetric {
-    /// Metrics offered for index and custom maps.
-    pub const SCAN: [Self; 4] = [Self::Day, Self::Week, Self::Month, Self::YearToDate];
+    /// Metrics offered for index and custom maps. The order is the order the
+    /// colour menu shows, grouped from the shortest to the longest horizon.
+    pub const SCAN: [Self; 14] = [
+        Self::Hour,
+        Self::FourHours,
+        Self::Day,
+        Self::Week,
+        Self::Month,
+        Self::ThreeMonths,
+        Self::SixMonths,
+        Self::YearToDate,
+        Self::Year,
+        Self::PreMarket,
+        Self::PostMarket,
+        Self::RelativeVolume,
+        Self::Volatility,
+        Self::Gap,
+    ];
     /// Metrics offered for the portfolio map.
     pub const PORTFOLIO: [Self; 2] = [Self::Day, Self::OpenPnl];
 
     pub const fn label(self) -> &'static str {
         match self {
-            Self::Day => "Day",
-            Self::Week => "1 week",
-            Self::Month => "1 month",
-            Self::YearToDate => "Year to date",
+            Self::Hour => "Change 1h, %",
+            Self::FourHours => "Change 4h, %",
+            Self::Day => "Change 1D, %",
+            Self::Week => "Performance 1W, %",
+            Self::Month => "Performance 1M, %",
+            Self::ThreeMonths => "Performance 3M, %",
+            Self::SixMonths => "Performance 6M, %",
+            Self::YearToDate => "Performance YTD, %",
+            Self::Year => "Performance 1Y, %",
+            Self::PreMarket => "Pre-market Change, %",
+            Self::PostMarket => "Post-market Change, %",
+            Self::RelativeVolume => "Relative Volume",
+            Self::Volatility => "Volatility 1D, %",
+            Self::Gap => "Gap, %",
             Self::OpenPnl => "Open P&L",
         }
     }
 
     pub const fn as_str(self) -> &'static str {
         match self {
+            Self::Hour => "hour",
+            Self::FourHours => "4h",
             Self::Day => "day",
             Self::Week => "week",
             Self::Month => "month",
+            Self::ThreeMonths => "3m",
+            Self::SixMonths => "6m",
             Self::YearToDate => "ytd",
+            Self::Year => "year",
+            Self::PreMarket => "premarket",
+            Self::PostMarket => "postmarket",
+            Self::RelativeVolume => "relative_volume",
+            Self::Volatility => "volatility",
+            Self::Gap => "gap",
             Self::OpenPnl => "open_pnl",
         }
     }
 
     pub fn parse(value: &str) -> Option<Self> {
         match value.trim().to_ascii_lowercase().as_str() {
+            "hour" | "1h" | "change_1h" => Some(Self::Hour),
+            "four_hours" | "4h" | "change_4h" => Some(Self::FourHours),
             "day" | "daily" | "1d" => Some(Self::Day),
             "week" | "weekly" | "1w" => Some(Self::Week),
             "month" | "monthly" | "1m" => Some(Self::Month),
+            "three_months" | "3m" => Some(Self::ThreeMonths),
+            "six_months" | "6m" => Some(Self::SixMonths),
             "ytd" | "year_to_date" | "year-to-date" => Some(Self::YearToDate),
+            "year" | "yearly" | "1y" => Some(Self::Year),
+            "premarket" | "pre-market" | "pre_market" => Some(Self::PreMarket),
+            "postmarket" | "post-market" | "post_market" => Some(Self::PostMarket),
+            "relative_volume" | "relative-volume" | "rvol" => Some(Self::RelativeVolume),
+            "volatility" | "volatility_1d" | "volatility.d" => Some(Self::Volatility),
+            "gap" => Some(Self::Gap),
             "open_pnl" | "open-pnl" | "pnl" | "unrealized" => Some(Self::OpenPnl),
             _ => None,
         }
@@ -150,20 +231,41 @@ impl HeatmapMetric {
 
     pub fn value(self, tile: &HeatmapTile) -> Option<f64> {
         match self {
+            Self::Hour => tile.change_hour,
+            Self::FourHours => tile.change_4h,
             Self::Day => tile.change,
             Self::Week => tile.change_week,
             Self::Month => tile.change_month,
+            Self::ThreeMonths => tile.change_3m,
+            Self::SixMonths => tile.change_6m,
             Self::YearToDate => tile.change_ytd,
+            Self::Year => tile.change_year,
+            Self::PreMarket => tile.premarket_change,
+            Self::PostMarket => tile.postmarket_change,
+            Self::RelativeVolume => tile.relative_volume,
+            Self::Volatility => tile.volatility_day,
+            Self::Gap => tile.gap,
             Self::OpenPnl => tile.pnl_pct,
         }
     }
 
     /// Whether the metric makes sense for a scan (index or custom list).
     pub const fn is_scan(self) -> bool {
-        matches!(
-            self,
-            Self::Day | Self::Week | Self::Month | Self::YearToDate
-        )
+        !matches!(self, Self::OpenPnl)
+    }
+
+    /// Relative volume is a plain ratio, every other metric is a percent.
+    pub const fn is_ratio(self) -> bool {
+        matches!(self, Self::RelativeVolume)
+    }
+
+    /// A tile or detail label for one of this metric's values.
+    pub fn format_value(self, value: f64) -> String {
+        if self.is_ratio() {
+            format!("{value:.2}x")
+        } else {
+            format!("{value:+.2}%")
+        }
     }
 }
 

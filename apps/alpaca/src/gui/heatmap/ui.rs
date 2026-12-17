@@ -364,7 +364,7 @@ pub(crate) fn update_detail(window: &HeatmapWindow) {
         state
             .metric
             .value(tile)
-            .map_or_else(|| "—".to_string(), |value| format!("{value:+.2}%"))
+            .map_or_else(|| "—".to_string(), |value| state.metric.format_value(value))
     ));
     if let Some(cap) = tile.market_cap {
         text.push_str(&format!("  ·  cap {}", format_amount(Some(cap))));

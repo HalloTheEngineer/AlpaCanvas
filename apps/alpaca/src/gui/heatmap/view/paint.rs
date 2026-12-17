@@ -201,7 +201,7 @@ pub(crate) fn draw_tile_labels(
     let value_size = (smallest * 0.13).clamp(11.0, 20.0);
     let value_text = metric
         .value(tile)
-        .map_or_else(|| "—".to_string(), |value| format!("{value:+.2}%"));
+        .map_or_else(|| "—".to_string(), |value| metric.format_value(value));
     let ticker_size = painter.fit(&tile.ticker, ticker_size, 8.5, true, inner_width);
     let value_size = painter.fit(&value_text, value_size, 8.5, false, inner_width);
     let show_value = rect.height >= 34.0;

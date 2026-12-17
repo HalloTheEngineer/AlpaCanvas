@@ -43,6 +43,13 @@ fn index_request_uses_symbolset_and_global_markets() {
         "market_cap_basic",
         "Perf.W",
         "Perf.YTD",
+        "change|60",
+        "Perf.3M",
+        "Perf.Y",
+        "premarket_change",
+        "relative_volume_10d_calc",
+        "Volatility.D",
+        "gap",
     ] {
         assert!(columns.contains(&json!(column)), "missing {column}");
     }
@@ -77,7 +84,8 @@ fn parses_rows_and_performance_columns() {
             {
                 "s": "NASDAQ:AAPL",
                 "d": ["AAPL", "Apple Inc.", 326.84, -0.25, 4749698141257.0,
-                      "Electronic Technology", "NASDAQ", -7.5, -8.6, 19.8]
+                      "Electronic Technology", "NASDAQ", -7.5, -8.6, 19.8, true,
+                      0.4, 1.1, 4.2, 9.3, 21.4, 0.15, -0.35, 1.62, 1.48, -0.12]
             },
             {
                 "s": "XETR:SAP",
@@ -94,9 +102,19 @@ fn parses_rows_and_performance_columns() {
     assert_eq!(aapl.name, "Apple Inc.");
     assert_eq!(aapl.exchange, "NASDAQ");
     assert_eq!(aapl.change, Some(-0.25));
+    assert_eq!(aapl.change_hour, Some(0.4));
+    assert_eq!(aapl.change_4h, Some(1.1));
     assert_eq!(aapl.change_week, Some(-7.5));
     assert_eq!(aapl.change_month, Some(-8.6));
+    assert_eq!(aapl.change_3m, Some(4.2));
+    assert_eq!(aapl.change_6m, Some(9.3));
     assert_eq!(aapl.change_ytd, Some(19.8));
+    assert_eq!(aapl.change_year, Some(21.4));
+    assert_eq!(aapl.premarket_change, Some(0.15));
+    assert_eq!(aapl.postmarket_change, Some(-0.35));
+    assert_eq!(aapl.relative_volume, Some(1.62));
+    assert_eq!(aapl.volatility_day, Some(1.48));
+    assert_eq!(aapl.gap, Some(-0.12));
     assert_eq!(aapl.size, 4_749_698_141_257.0);
     let sap = &data.tiles[1];
     assert_eq!(sap.ticker, "SAP");

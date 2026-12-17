@@ -103,10 +103,73 @@ fn metrics_read_the_matching_field() {
     assert_eq!(HeatmapMetric::Week.value(&tile), Some(2.0));
     assert_eq!(HeatmapMetric::Month.value(&tile), Some(3.0));
     assert_eq!(HeatmapMetric::YearToDate.value(&tile), Some(4.0));
+    assert_eq!(HeatmapMetric::Hour.value(&tile), None);
     assert_eq!(HeatmapMetric::OpenPnl.value(&tile), None);
     assert_eq!(HeatmapMetric::parse("1w"), Some(HeatmapMetric::Week));
     assert_eq!(HeatmapMetric::parse("YTD"), Some(HeatmapMetric::YearToDate));
     assert_eq!(HeatmapMetric::parse("nope"), None);
+}
+
+#[test]
+fn scan_metrics_read_every_extra_column() {
+    let tile = HeatmapTile {
+        change_hour: Some(0.5),
+        change_4h: Some(1.5),
+        change_3m: Some(7.0),
+        change_6m: Some(8.0),
+        change_year: Some(9.0),
+        premarket_change: Some(0.2),
+        postmarket_change: Some(-0.3),
+        relative_volume: Some(1.6),
+        volatility_day: Some(1.2),
+        gap: Some(-0.4),
+        ..HeatmapTile::default()
+    };
+    assert_eq!(HeatmapMetric::Hour.value(&tile), Some(0.5));
+    assert_eq!(HeatmapMetric::FourHours.value(&tile), Some(1.5));
+    assert_eq!(HeatmapMetric::ThreeMonths.value(&tile), Some(7.0));
+    assert_eq!(HeatmapMetric::SixMonths.value(&tile), Some(8.0));
+    assert_eq!(HeatmapMetric::Year.value(&tile), Some(9.0));
+    assert_eq!(HeatmapMetric::PreMarket.value(&tile), Some(0.2));
+    assert_eq!(HeatmapMetric::PostMarket.value(&tile), Some(-0.3));
+    assert_eq!(HeatmapMetric::RelativeVolume.value(&tile), Some(1.6));
+    assert_eq!(HeatmapMetric::Volatility.value(&tile), Some(1.2));
+    assert_eq!(HeatmapMetric::Gap.value(&tile), Some(-0.4));
+}
+
+#[test]
+fn every_metric_round_trips_through_its_key() {
+    for metric in HeatmapMetric::SCAN
+        .into_iter()
+        .chain(HeatmapMetric::PORTFOLIO)
+    {
+        assert_eq!(
+            HeatmapMetric::parse(metric.as_str()),
+            Some(metric),
+            "{metric:?}"
+        );
+    }
+    assert_eq!(
+        HeatmapMetric::parse("unrealized"),
+        Some(HeatmapMetric::OpenPnl)
+    );
+}
+
+#[test]
+fn only_relative_volume_reads_as_a_ratio() {
+    assert!(HeatmapMetric::RelativeVolume.is_ratio());
+    assert!(!HeatmapMetric::Day.is_ratio());
+    assert_eq!(HeatmapMetric::RelativeVolume.format_value(1.567), "1.57x");
+    assert_eq!(HeatmapMetric::Day.format_value(-1.234), "-1.23%");
+    assert_eq!(HeatmapMetric::Gap.format_value(0.4), "+0.40%");
+}
+
+#[test]
+fn scan_and_portfolio_metric_sets_are_disjoint_where_expected() {
+    assert_eq!(HeatmapMetric::SCAN.len(), 14);
+    assert!(HeatmapMetric::SCAN.iter().all(|metric| metric.is_scan()));
+    assert!(!HeatmapMetric::OpenPnl.is_scan());
+    assert!(HeatmapMetric::PORTFOLIO.contains(&HeatmapMetric::OpenPnl));
 }
 
 #[test]

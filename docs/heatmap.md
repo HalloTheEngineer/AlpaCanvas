@@ -28,11 +28,15 @@ Tiles are laid out as a squarified treemap. Area follows market capitalisation
 for index and custom maps, or position market value for the portfolio. **Size →
 Equal** gives every tile the same area.
 
-**Colour** picks the metric:
-
-- **Day**, **1 week**, **1 month**, and **Year to date** for index and custom
-  maps.
-- **Day** and **Open P&L** for the portfolio.
+**Colour** picks the metric. Index and custom maps read the full TradingView
+set, in this order: **Change 1h, %**, **Change 4h, %**, **Change 1D, %**,
+**Performance 1W, %**, **Performance 1M, %**, **Performance 3M, %**,
+**Performance 6M, %**, **Performance YTD, %**, **Performance 1Y, %**,
+**Pre-market Change, %**, **Post-market Change, %**, **Relative Volume**,
+**Volatility 1D, %**, and **Gap, %**. Relative volume is a plain ratio and
+reads as `1.62x`; every other metric is a signed percentage. The portfolio
+map offers **Change 1D, %** and **Open P&L**; a scan metric picked there falls
+back to the daily change.
 
 **Scale** controls the colour buckets. **Auto** derives seven buckets from the
 map's own moves, the way TradingView's stock heatmap does: the 95th percentile

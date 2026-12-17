@@ -29,8 +29,9 @@ pub const TICKERS_CHUNK: usize = 100;
 const MAX_HEATMAP_BYTES: usize = 4 * 1024 * 1024;
 const US_EXCHANGES: [&str; 6] = ["NASDAQ", "NYSE", "AMEX", "ARCA", "BATS", "CBOE"];
 
-/// Scanner columns, in response order.
-const COLUMNS: [&str; 11] = [
+/// Scanner columns, in response order. The first eleven keep their positions
+/// because the row parser indexes them directly; new metrics are appended.
+const COLUMNS: [&str; 21] = [
     "name",
     "description",
     "close",
@@ -42,6 +43,16 @@ const COLUMNS: [&str; 11] = [
     "Perf.1M",
     "Perf.YTD",
     "is_primary",
+    "change|60",
+    "change|240",
+    "Perf.3M",
+    "Perf.6M",
+    "Perf.Y",
+    "premarket_change",
+    "postmarket_change",
+    "relative_volume_10d_calc",
+    "Volatility.D",
+    "gap",
 ];
 
 /// A region in the heatmap sidebar.
