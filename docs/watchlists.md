@@ -77,9 +77,9 @@ chg = 46
 ext = 46
 ```
 
-These are the defaults. Missing values (including `symbol` from older
-releases), unknown fields, and out-of-range widths fall back to the clamped
-defaults on load.
+These are the defaults. Out-of-range widths are clamped on load, and a config
+with no `symbol` entry (written before 0.63.1) loads 64 px. Unknown fields are
+ignored.
 
 ## Live quotes
 
