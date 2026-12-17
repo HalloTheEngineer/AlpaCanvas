@@ -18,6 +18,7 @@ thread_local! {
     static SEARCH: RefCell<Option<gtk4::Entry>> = const { RefCell::new(None) };
     static SCREENER: RefCell<Option<SearchActivation>> = const { RefCell::new(None) };
     static HEATMAP: RefCell<Option<Rc<dyn Fn()>>> = const { RefCell::new(None) };
+    static WATCH_PICKER: RefCell<Option<gtk4::MenuButton>> = const { RefCell::new(None) };
 }
 
 struct Handles {
@@ -39,6 +40,15 @@ pub(crate) fn register_screener(activation: SearchActivation) {
 
 pub(crate) fn register_heatmap(open: Rc<dyn Fn()>) {
     HEATMAP.with(|slot| *slot.borrow_mut() = Some(open));
+}
+
+/// Keep the TradingView watchlist picker reachable so screenshots can open it
+/// without guessing at header coordinates.
+pub(crate) fn register_watch_picker(picker: &gtk4::MenuButton) {
+    if !enabled() {
+        return;
+    }
+    WATCH_PICKER.with(|slot| *slot.borrow_mut() = Some(picker.clone()));
 }
 
 pub(crate) fn enabled() -> bool {
@@ -229,6 +239,20 @@ pub(crate) fn install(
     string_action(app, "dev-heatmap-tile", heatmap::dev_activate);
     simple_action(app, "dev-heatmap-editor", heatmap::dev_open_editor);
     simple_action(app, "dev-close-heatmap", heatmap::dev_close);
+    simple_action(app, "dev-open-watch-picker", || {
+        WATCH_PICKER.with(|slot| {
+            if let Some(picker) = slot.borrow().as_ref() {
+                picker.popup();
+            }
+        });
+    });
+    simple_action(app, "dev-close-watch-picker", || {
+        WATCH_PICKER.with(|slot| {
+            if let Some(picker) = slot.borrow().as_ref() {
+                picker.popdown();
+            }
+        });
+    });
     simple_action(app, "dev-open-news-settings", || {
         with_handles(|handles| {
             news_settings::open(&handles.window, &handles.state, &handles.options)

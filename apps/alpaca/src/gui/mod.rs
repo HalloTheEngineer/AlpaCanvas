@@ -406,6 +406,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         watch_panel,
         watch_scroll,
     } = watch_panel::build_watch_panel(&state, next_watch_id);
+    dev_actions::register_watch_picker(&watch_selector);
     let chart_controls = chart_controls::build_chart_controls(
         state.clone(),
         chart.clone(),

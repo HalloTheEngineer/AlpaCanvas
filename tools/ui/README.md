@@ -10,6 +10,7 @@ tools/ui/start.sh --reset        # boot (reset wipes the harness config)
 tools/ui/action.sh dev-open-news
 tools/ui/shot.sh /tmp/news.png 1200x760+0+0
 tools/ui/click.sh 300 365
+tools/ui/hover.sh 300 365          # pointer only, for :hover screenshots
 tools/ui/scroll.sh 280 600 down 5
 tools/ui/type.sh "AAPL"
 tools/ui/status.sh               # dev-status JSON snapshot
@@ -27,3 +28,7 @@ override it with `UI_RUN_DIR` to keep multiple configurations around.
 On CI runners and other hosts where WebKit's bubblewrap sandbox cannot create
 a user namespace, export `WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1` before
 starting. The smoke test sets it itself because it only loads local fixtures.
+
+Xvfb has no compositing manager, so popovers and tooltips render their
+transparent corners as black. That band belongs to the harness, not the app;
+take popover screenshots on a desktop session when the corners matter.

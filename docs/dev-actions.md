@@ -40,6 +40,8 @@ method: org.gtk.Actions.Activate
 | `dev-news-scope` | `selected` or `watchlist` | Change the news scope and refetch |
 | `dev-news-provider` | `all`, `alpaca`, `tradingview`, or `rss` | Set the provider filter |
 | `dev-news-refresh` | none | Refetch headlines |
+| `dev-open-watch-picker` | none | Open the TradingView watchlist picker |
+| `dev-close-watch-picker` | none | Close the watchlist picker |
 | `dev-set-font` | preset id | Apply and persist an interface font |
 | `dev-set-numeric-font` | numeric font id | Apply and persist a numeric font |
 | `dev-status` | file path | Write a JSON snapshot of tabs, fonts, and the news reader |
