@@ -1,26 +1,32 @@
 # Watchlists
 
 Watchlists live in the right-hand pane. The pane starts collapsed; click a
-color-coded watchlist entry in the right rail to open it. The header reads
-`Watchlists - <name>` for the selected list, and the pane shows only that
-list's symbols. See [`docs/layout.md`](layout.md) for pane resizing and window
-chrome.
+color-coded watchlist entry in the right rail to open it. In the Classic look
+the header reads `Watchlists - <name>`; in the TradingView-style look it shows
+a `● <name> ▾` picker instead. The pane shows only the selected list's symbols.
+See [`docs/layout.md`](layout.md) for pane resizing and window chrome.
 
 ## Selecting and managing lists
 
-- Color-coded watchlist entries in the right rail select a list. Clicking an
-  entry opens the pane; clicking the selected entry again closes it.
-- Right-click a rail entry to **Rename** or **Delete** the list.
-- The **+** at the bottom of the right rail creates a new watchlist. Names must
-  be non-empty, at most 40 characters, and unique ignoring case.
+![The TradingView-style watchlist picker](watchlist-selector.png)
+
+- Color-coded watchlist entries select a list. In the Classic look they sit in
+  the right rail: clicking an entry opens the pane, and clicking the selected
+  entry again closes it. In the TradingView-style look the header picker opens a
+  menu with the same entries, the active list tinted in its own color and
+  marked with a check.
+- Right-click an entry to **Rename** or **Delete** the list.
+- The **+** at the bottom of the Classic rail, or the **New watchlist** row at
+  the bottom of the TradingView-style picker menu, creates a new watchlist.
+  Names must be non-empty, at most 40 characters, and unique ignoring case.
 - Deleting the last remaining list creates a fresh empty list named **Main**.
 
 ## Adding and removing symbols
 
 - Click a row to load that symbol on the chart.
-- Use the **+** in the `Watchlists - <name>` header to append the symbol
-  currently shown on the chart to the selected list. If the list already
-  contains it, the status bar says so and nothing changes.
+- Use the **+** in the pane header to append the symbol currently shown on the
+  chart to the selected list. If the list already contains it, the status bar
+  says so and nothing changes.
 - Drag rows within a list to reorder them.
 - Press **Delete** while a row is focused, or right-click a row and choose
   **Remove**, to remove it from that list only. A symbol can appear in several

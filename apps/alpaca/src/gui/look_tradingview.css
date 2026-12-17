@@ -253,63 +253,119 @@ tooltip {
     font-size: 14px;
 }
 
-.tv-watch-selector {
-    min-width: 24px;
+menubutton.tv-watch-picker > button {
     min-height: 24px;
-    padding: 1px;
+    padding: 1px 6px 1px 4px;
+    border: none;
+    border-radius: 6px;
     background-color: transparent;
     background-image: none;
-    border: none;
     box-shadow: none;
-}
-
-.tv-watch-selector:hover {
-    background-color: alpha(@text, 0.10);
-}
-
-.tv-watch-selector:checked,
-.tv-watch-selector:checked:hover {
-    background-color: alpha(@accent, 0.22);
     color: @text;
+}
+
+menubutton.tv-watch-picker > button:hover {
+    background-color: alpha(@text, 0.08);
+}
+
+menubutton.tv-watch-picker > button:checked,
+menubutton.tv-watch-picker > button:checked:hover {
+    background-color: alpha(@text, 0.10);
+    color: @text;
+}
+
+.watch-picker-name {
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.watch-picker-chevron {
+    color: @muted;
 }
 
 .tv-content {
     background-color: @bg;
 }
 
-.tv-account-popover .rail-button,
-.tv-account-popover .tv-new-list {
-    min-width: 190px;
-    padding: 6px 10px;
-    border-radius: 4px;
+.watch-selector-popover {
+    padding: 6px;
+    min-width: 200px;
+}
+
+.watch-selector-popover .watch-rail-button,
+.watch-selector-popover .tv-new-list {
+    min-width: 180px;
+    padding: 5px 8px;
+    border: none;
+    border-radius: 6px;
     background-color: transparent;
     background-image: none;
-    border: none;
     box-shadow: none;
 }
 
-.tv-account-popover .watch-rail-button:hover,
-.tv-account-popover .tv-new-list:hover {
-    background-color: alpha(@text, 0.10);
+.watch-selector-popover .watch-rail-button:hover {
+    background-color: alpha(@text, 0.07);
+}
+
+.watch-selector-popover .watch-rail-button:checked {
+    background-color: alpha(@text, 0.08);
     color: @text;
 }
 
-.tv-account-popover .watch-rail-button:checked {
-    background-color: alpha(@accent, 0.24);
-    color: @text;
+/* The active row takes its own watchlist color, matching the rail dot. */
+.watch-selector-popover .watch-rail-button.watch-color-0:checked {
+    background-color: alpha(@series_1, 0.20);
 }
 
-.tv-account-popover .watch-rail-button:checked:hover {
-    background-color: alpha(@accent, 0.30);
-    color: @text;
+.watch-selector-popover .watch-rail-button.watch-color-1:checked {
+    background-color: alpha(@series_2, 0.20);
 }
 
-.tv-account-popover .watch-rail-name {
+.watch-selector-popover .watch-rail-button.watch-color-2:checked {
+    background-color: alpha(@series_3, 0.20);
+}
+
+.watch-selector-popover .watch-rail-button.watch-color-3:checked {
+    background-color: alpha(@series_4, 0.20);
+}
+
+.watch-selector-popover .watch-rail-button.watch-color-4:checked {
+    background-color: alpha(@series_5, 0.20);
+}
+
+.watch-selector-popover .watch-rail-button.watch-color-5:checked {
+    background-color: alpha(@series_6, 0.20);
+}
+
+.watch-selector-popover .watch-rail-button.watch-color-6:checked {
+    background-color: alpha(@series_7, 0.20);
+}
+
+.watch-selector-popover .watch-rail-button.watch-color-7:checked {
+    background-color: alpha(@series_8, 0.20);
+}
+
+.watch-selector-popover .watch-rail-name {
     font-size: 13px;
     font-weight: 500;
 }
 
-.tv-account-popover .tv-new-list {
+.watch-rail-check {
+    color: @text;
+}
+
+.watch-selector-sep {
+    min-height: 1px;
+    margin: 5px 2px;
+    background-color: @border;
+}
+
+.watch-selector-popover .tv-new-list {
     color: @muted;
     font-size: 12px;
+}
+
+.watch-selector-popover .tv-new-list:hover {
+    background-color: alpha(@text, 0.07);
+    color: @text;
 }

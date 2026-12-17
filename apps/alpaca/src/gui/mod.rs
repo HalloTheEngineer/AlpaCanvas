@@ -129,6 +129,7 @@ struct WatchListUi {
     section: gtk4::Box,
     empty_label: Label,
     rail_button: ToggleButton,
+    check: Option<Image>,
 }
 
 pub fn run(options: GuiOptions) -> Result<(), Error> {
@@ -378,6 +379,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         status,
         watch_header_dot,
         watch_header_label,
+        watch_header_name,
         watch_selector,
         watch_selector_body,
         add_ticker,
@@ -443,6 +445,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         selected: selected_watch_id.clone(),
         header_dot: watch_header_dot.clone(),
         header_label: watch_header_label.clone(),
+        header_name: watch_header_name.clone(),
+        picker: watch_selector.clone(),
         add_ticker: add_ticker.clone(),
         column_header,
         symbol_label: symbol_label.clone(),

@@ -10,6 +10,7 @@ pub(crate) struct WatchPanelParts {
     pub(crate) status: Label,
     pub(crate) watch_header_dot: Label,
     pub(crate) watch_header_label: Label,
+    pub(crate) watch_header_name: Label,
     pub(crate) watch_selector: gtk4::MenuButton,
     pub(crate) watch_selector_body: gtk4::Box,
     pub(crate) add_ticker: Button,
@@ -44,6 +45,7 @@ pub(crate) fn build_watch_panel(
     status.set_margin_top(6);
     status.set_margin_bottom(6);
 
+    let tradingview = state.borrow().look == ui_state::Look::TradingView;
     let watch_header_dot = Label::new(None);
     watch_header_dot.add_css_class("watch-header-dot");
     watch_header_dot.set_xalign(0.0);
@@ -53,14 +55,28 @@ pub(crate) fn build_watch_panel(
     watch_header_label.set_xalign(0.0);
     watch_header_label.set_hexpand(true);
     watch_header_label.set_ellipsize(pango::EllipsizeMode::End);
+    let watch_header_name = Label::new(None);
+    watch_header_name.add_css_class("watch-picker-name");
+    watch_header_name.set_xalign(0.0);
+    watch_header_name.set_ellipsize(pango::EllipsizeMode::End);
+    watch_header_name.set_max_width_chars(18);
+    let picker_chevron = Image::from_icon_name("pan-down-symbolic");
+    picker_chevron.add_css_class("watch-picker-chevron");
+    let picker_row = gtk4::Box::new(Orientation::Horizontal, 6);
+    picker_row.set_valign(gtk4::Align::Center);
+    if tradingview {
+        picker_row.append(&watch_header_dot);
+        picker_row.append(&watch_header_name);
+        picker_row.append(&picker_chevron);
+    }
     let watch_selector = gtk4::MenuButton::new();
-    watch_selector.set_icon_name("view-list-symbolic");
     watch_selector.add_css_class("flat");
-    watch_selector.add_css_class("tv-watch-selector");
-    watch_selector.set_tooltip_text(Some("Watchlists"));
-    watch_selector.set_visible(false);
+    watch_selector.add_css_class("tv-watch-picker");
+    watch_selector.set_child(Some(&picker_row));
+    watch_selector.set_tooltip_text(Some("Switch watchlist"));
+    watch_selector.set_visible(tradingview);
     let watch_selector_body = gtk4::Box::new(Orientation::Vertical, 4);
-    watch_selector_body.add_css_class("tv-account-popover");
+    watch_selector_body.add_css_class("watch-selector-popover");
     let selector_popover = gtk4::Popover::new();
     selector_popover.set_child(Some(&watch_selector_body));
     watch_selector.set_popover(Some(&selector_popover));
@@ -75,9 +91,13 @@ pub(crate) fn build_watch_panel(
     watch_header.set_margin_bottom(6);
     watch_header.set_margin_start(12);
     watch_header.set_margin_end(8);
-    watch_header.append(&watch_header_dot);
-    watch_header.append(&watch_header_label);
-    watch_header.append(&watch_selector);
+    if tradingview {
+        watch_header.append(&watch_header_label);
+        watch_header.append(&watch_selector);
+    } else {
+        watch_header.append(&watch_header_dot);
+        watch_header.append(&watch_header_label);
+    }
     watch_header.append(&add_ticker);
 
     let (column_bar, column_header) = build_column_header(state.borrow().watch_columns);
@@ -135,6 +155,7 @@ pub(crate) fn build_watch_panel(
         status,
         watch_header_dot,
         watch_header_label,
+        watch_header_name,
         watch_selector,
         watch_selector_body,
         add_ticker,

@@ -579,21 +579,7 @@ pub(crate) fn build_layout(
         watch_selector_body.add_controller(gesture);
     }
 
-    let new_list = if tradingview {
-        Button::with_label("+  New watchlist")
-    } else {
-        Button::from_icon_name("list-add-symbolic")
-    };
-    new_list.add_css_class("flat");
-    new_list.add_css_class("rail-button");
-    if tradingview {
-        new_list.add_css_class("tv-new-list");
-    }
-    new_list.set_tooltip_text(Some("New watchlist"));
-    {
-        let ctx = watch_ctx.clone();
-        new_list.connect_clicked(move |_| ctx.create_list());
-    }
+    let new_list = watch_ctx.new_list_button(tradingview);
 
     let shell = gtk4::Box::new(Orientation::Horizontal, 0);
     shell.set_vexpand(true);
@@ -602,6 +588,9 @@ pub(crate) fn build_layout(
         draw_rail.set_width_request(36);
         watch_selector.set_visible(true);
         watch_selector_body.append(&watch_rail_entries);
+        let separator = gtk4::Separator::new(Orientation::Horizontal);
+        separator.add_css_class("watch-selector-sep");
+        watch_selector_body.append(&separator);
         watch_selector_body.append(&new_list);
         shell.append(&draw_rail);
         shell.append(&outer_paned);

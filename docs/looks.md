@@ -59,10 +59,11 @@ TradingView logos or assets. It is an unofficial, read-only interpretation.
 - **Left drawing rail:** cursor, trend line, horizontal line, rectangle, and
   Fibonacci tools. The rail stays visible and mirrors the drawing menu and
   keyboard selection.
-- **Right watchlist:** a flat list selector at the top of the pane shows each
-  list with its color dot and name; the selected list scrolls to its symbol.
-  The pane opens on a first launch and restores its saved state and width
-  afterwards; drag the divider to resize it. Rows are compact and
+- **Right watchlist:** the header shows a `● <name> ▾` picker; its menu lists
+  every list with its color dot, tints the active row in that list's color, and
+  marks it with a check. The selected list scrolls to its symbol. The pane opens
+  on a first launch and restores its saved state and width afterwards; drag the
+  divider to resize it. Rows are compact and
   single-line with a round logo, last price, daily change, and extended-hours
   change under a `Symbol / Last / Chg% / Ext` header. Drag the **Symbol**
   header to move the numeric block, or the numeric column edges to resize

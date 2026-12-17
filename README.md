@@ -154,9 +154,10 @@ On a headless machine, bare `alpa` prints the command list instead.
   `[layout]` table in `ui.toml` and restored on the next launch
 - Sign in from the title bar with API keys or browser OAuth
 - Multiple named watchlists in the right-hand pane. The header shows the
-  selected list as `Watchlists - <name>`; color-coded rail entries switch
-  lists, clicking the selected entry again closes the pane, and right-clicking
-  an entry renames or deletes it
+  selected list, as `Watchlists - <name>` in the Classic look or a
+  `● <name> ▾` picker in the TradingView-style look; color-coded entries switch
+  lists, clicking the selected Classic entry again closes the pane, and
+  right-clicking an entry renames or deletes it
 - The header **+** appends the current chart symbol to the selected list; the
   always-visible rail **+** creates a new watchlist
 - Compact, single-line watchlist rows in both looks: a round logo, symbol,

@@ -21,9 +21,10 @@ Clicking a color-coded watchlist entry selects that list and opens the right
 pane. Clicking the selected entry again closes the pane. Right-click a
 watchlist entry to rename or delete it.
 
-The right-pane header reads `Watchlists - <name>` for the selected list. Its
-**+** appends the current chart symbol to that list. The watchlist content
-shows only the selected list.
+In the Classic look the right-pane header reads `Watchlists - <name>` for the
+selected list; the TradingView-style look replaces that text with a
+`● <name> ▾` picker. Either header's **+** appends the current chart symbol to
+the selected list. The watchlist content shows only the selected list.
 
 The active pane toggle is highlighted while its pane is open, and the selected
 watchlist entry is highlighted in the rail. A first launch starts with both

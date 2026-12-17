@@ -4,6 +4,30 @@ use super::watchlist_dialogs::{confirm_delete_watchlist, prompt_watchlist_name};
 use super::watchlist_row::{add_watch_row, watchlist_color};
 use super::*;
 
+/// The eight series colors in the active theme, mirrored as CSS classes so a
+/// selected selector row can use its own watchlist color.
+const WATCH_COLOR_CLASSES: [&str; 8] = [
+    "watch-color-0",
+    "watch-color-1",
+    "watch-color-2",
+    "watch-color-3",
+    "watch-color-4",
+    "watch-color-5",
+    "watch-color-6",
+    "watch-color-7",
+];
+
+pub(crate) fn watch_color_class(id: u64) -> &'static str {
+    WATCH_COLOR_CLASSES[(id % WATCH_COLOR_CLASSES.len() as u64) as usize]
+}
+
+fn apply_watch_color<W: IsA<gtk4::Widget>>(widget: &W, id: u64) {
+    for class in WATCH_COLOR_CLASSES {
+        widget.remove_css_class(class);
+    }
+    widget.add_css_class(watch_color_class(id));
+}
+
 #[derive(Clone)]
 pub(crate) struct WatchCtx {
     pub(crate) state: Rc<RefCell<AppState>>,
@@ -19,6 +43,8 @@ pub(crate) struct WatchCtx {
     pub(crate) selected: Rc<StdCell<u64>>,
     pub(crate) header_dot: Label,
     pub(crate) header_label: Label,
+    pub(crate) header_name: Label,
+    pub(crate) picker: gtk4::MenuButton,
     pub(crate) add_ticker: Button,
     pub(crate) column_header: WatchColumnHeader,
     pub(crate) symbol_label: Label,
@@ -143,6 +169,13 @@ impl WatchCtx {
         let rail_button = ToggleButton::new();
         rail_button.add_css_class("rail-button");
         rail_button.add_css_class("watch-rail-button");
+        apply_watch_color(&rail_button, list.id);
+        let check = self.selector_mode.then(|| {
+            let check = Image::from_icon_name("object-select-symbolic");
+            check.add_css_class("watch-rail-check");
+            check.set_visible(list.id == selected);
+            check
+        });
         if self.selector_mode {
             let row = gtk4::Box::new(Orientation::Horizontal, 8);
             row.set_valign(gtk4::Align::Center);
@@ -152,6 +185,9 @@ impl WatchCtx {
             name.set_xalign(0.0);
             name.set_hexpand(true);
             row.append(&name);
+            if let Some(check) = check.as_ref() {
+                row.append(check);
+            }
             rail_button.set_child(Some(&row));
         } else {
             rail_button.set_child(Some(&dot));
@@ -224,6 +260,7 @@ impl WatchCtx {
                 section,
                 empty_label,
                 rail_button,
+                check,
             },
         );
 
@@ -338,13 +375,22 @@ impl WatchCtx {
         self.header_dot.set_markup(&format!(
             "<span foreground=\"{color}\" size=\"large\">●</span>"
         ));
-        self.header_label.set_text(&format!("Watchlists - {name}"));
+        if self.selector_mode {
+            self.header_name.set_text(&name);
+            self.picker
+                .set_tooltip_text(Some(&format!("Switch watchlist ({name})")));
+        } else {
+            self.header_label.set_text(&format!("Watchlists - {name}"));
+        }
         self.add_ticker
             .set_tooltip_text(Some(&format!("Add the current chart symbol to {name}")));
         for (watch_id, ui) in self.watches.borrow().iter() {
             let active = *watch_id == id;
             ui.section.set_visible(active);
             ui.rail_button.set_active(active);
+            if let Some(check) = ui.check.as_ref() {
+                check.set_visible(active);
+            }
         }
         if open {
             (self.open_right)();
@@ -457,6 +503,31 @@ impl WatchCtx {
             .watchlists
             .iter()
             .any(|list| Some(list.id) != except && list.name.eq_ignore_ascii_case(name))
+    }
+
+    /// The "New watchlist" button used by the side rail and the selector menu.
+    pub(crate) fn new_list_button(&self, selector: bool) -> Button {
+        let button = Button::new();
+        button.add_css_class("flat");
+        button.add_css_class("rail-button");
+        button.set_tooltip_text(Some("New watchlist"));
+        if selector {
+            button.add_css_class("tv-new-list");
+            let row = gtk4::Box::new(Orientation::Horizontal, 8);
+            row.set_valign(gtk4::Align::Center);
+            let icon = Image::from_icon_name("list-add-symbolic");
+            icon.add_css_class("watch-new-icon");
+            let label = Label::new(Some("New watchlist"));
+            label.set_xalign(0.0);
+            row.append(&icon);
+            row.append(&label);
+            button.set_child(Some(&row));
+        } else {
+            button.set_icon_name("list-add-symbolic");
+        }
+        let ctx = self.clone();
+        button.connect_clicked(move |_| ctx.create_list());
+        button
     }
 
     pub(crate) fn create_list(&self) {
