@@ -13,8 +13,8 @@ See [`docs/layout.md`](layout.md) for pane resizing and window chrome.
 - Color-coded watchlist entries select a list. In the Classic look they sit in
   the right rail: clicking an entry opens the pane, and clicking the selected
   entry again closes it. In the TradingView-style look the header picker opens a
-  menu with the same entries, the active list tinted in its own color and
-  marked with a check.
+  menu with the same entries, the active list on a neutral selection band
+  with a check.
 - Right-click an entry to **Rename** or **Delete** the list.
 - The **+** at the bottom of the Classic rail, or the **New watchlist** row at
   the bottom of the TradingView-style picker menu, creates a new watchlist.

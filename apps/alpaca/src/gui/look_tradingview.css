@@ -287,15 +287,24 @@ menubutton.tv-watch-picker > button:checked:hover {
     background-color: @bg;
 }
 
+/* Round the frame at least as much as its rows so no sharp corner shows. */
+popover.watch-selector > contents {
+    background-color: @panel2;
+    border: 1px solid @border;
+    border-radius: 8px;
+    padding: 4px;
+}
+
 .watch-selector-popover {
-    padding: 6px;
+    padding: 2px;
     min-width: 200px;
 }
 
 .watch-selector-popover .watch-rail-button,
 .watch-selector-popover .tv-new-list {
     min-width: 180px;
-    padding: 5px 8px;
+    min-height: 20px;
+    padding: 6px 8px;
     border: none;
     border-radius: 6px;
     background-color: transparent;
@@ -304,45 +313,13 @@ menubutton.tv-watch-picker > button:checked:hover {
 }
 
 .watch-selector-popover .watch-rail-button:hover {
-    background-color: alpha(@text, 0.07);
+    background-color: alpha(@text, 0.06);
 }
 
-.watch-selector-popover .watch-rail-button:checked {
-    background-color: alpha(@text, 0.08);
+.watch-selector-popover .watch-rail-button:checked,
+.watch-selector-popover .watch-rail-button:checked:hover {
+    background-color: @border;
     color: @text;
-}
-
-/* The active row takes its own watchlist color, matching the rail dot. */
-.watch-selector-popover .watch-rail-button.watch-color-0:checked {
-    background-color: alpha(@series_1, 0.20);
-}
-
-.watch-selector-popover .watch-rail-button.watch-color-1:checked {
-    background-color: alpha(@series_2, 0.20);
-}
-
-.watch-selector-popover .watch-rail-button.watch-color-2:checked {
-    background-color: alpha(@series_3, 0.20);
-}
-
-.watch-selector-popover .watch-rail-button.watch-color-3:checked {
-    background-color: alpha(@series_4, 0.20);
-}
-
-.watch-selector-popover .watch-rail-button.watch-color-4:checked {
-    background-color: alpha(@series_5, 0.20);
-}
-
-.watch-selector-popover .watch-rail-button.watch-color-5:checked {
-    background-color: alpha(@series_6, 0.20);
-}
-
-.watch-selector-popover .watch-rail-button.watch-color-6:checked {
-    background-color: alpha(@series_7, 0.20);
-}
-
-.watch-selector-popover .watch-rail-button.watch-color-7:checked {
-    background-color: alpha(@series_8, 0.20);
 }
 
 .watch-selector-popover .watch-rail-name {
@@ -356,7 +333,7 @@ menubutton.tv-watch-picker > button:checked:hover {
 
 .watch-selector-sep {
     min-height: 1px;
-    margin: 5px 2px;
+    margin: 4px 2px;
     background-color: @border;
 }
 
@@ -366,6 +343,6 @@ menubutton.tv-watch-picker > button:checked:hover {
 }
 
 .watch-selector-popover .tv-new-list:hover {
-    background-color: alpha(@text, 0.07);
+    background-color: alpha(@text, 0.06);
     color: @text;
 }

@@ -4,30 +4,6 @@ use super::watchlist_dialogs::{confirm_delete_watchlist, prompt_watchlist_name};
 use super::watchlist_row::{add_watch_row, watchlist_color};
 use super::*;
 
-/// The eight series colors in the active theme, mirrored as CSS classes so a
-/// selected selector row can use its own watchlist color.
-const WATCH_COLOR_CLASSES: [&str; 8] = [
-    "watch-color-0",
-    "watch-color-1",
-    "watch-color-2",
-    "watch-color-3",
-    "watch-color-4",
-    "watch-color-5",
-    "watch-color-6",
-    "watch-color-7",
-];
-
-pub(crate) fn watch_color_class(id: u64) -> &'static str {
-    WATCH_COLOR_CLASSES[(id % WATCH_COLOR_CLASSES.len() as u64) as usize]
-}
-
-fn apply_watch_color<W: IsA<gtk4::Widget>>(widget: &W, id: u64) {
-    for class in WATCH_COLOR_CLASSES {
-        widget.remove_css_class(class);
-    }
-    widget.add_css_class(watch_color_class(id));
-}
-
 #[derive(Clone)]
 pub(crate) struct WatchCtx {
     pub(crate) state: Rc<RefCell<AppState>>,
@@ -169,17 +145,20 @@ impl WatchCtx {
         let rail_button = ToggleButton::new();
         rail_button.add_css_class("rail-button");
         rail_button.add_css_class("watch-rail-button");
-        apply_watch_color(&rail_button, list.id);
         let check = self.selector_mode.then(|| {
             let check = Image::from_icon_name("object-select-symbolic");
             check.add_css_class("watch-rail-check");
-            check.set_visible(list.id == selected);
+            check.set_opacity(if list.id == selected { 1.0 } else { 0.0 });
             check
         });
         if self.selector_mode {
             let row = gtk4::Box::new(Orientation::Horizontal, 8);
             row.set_valign(gtk4::Align::Center);
-            row.append(&dot);
+            let dot_slot = gtk4::Box::new(Orientation::Horizontal, 0);
+            dot_slot.set_size_request(18, -1);
+            dot_slot.set_halign(gtk4::Align::Center);
+            dot_slot.append(&dot);
+            row.append(&dot_slot);
             let name = Label::new(Some(&list.name));
             name.add_css_class("watch-rail-name");
             name.set_xalign(0.0);
@@ -192,7 +171,9 @@ impl WatchCtx {
         } else {
             rail_button.set_child(Some(&dot));
         }
-        rail_button.set_tooltip_text(Some(&list.name));
+        if !self.selector_mode {
+            rail_button.set_tooltip_text(Some(&list.name));
+        }
         rail_button.set_active(list.id == selected);
         {
             let ctx = self.clone();
@@ -389,7 +370,7 @@ impl WatchCtx {
             ui.section.set_visible(active);
             ui.rail_button.set_active(active);
             if let Some(check) = ui.check.as_ref() {
-                check.set_visible(active);
+                check.set_opacity(if active { 1.0 } else { 0.0 });
             }
         }
         if open {
@@ -517,9 +498,14 @@ impl WatchCtx {
             row.set_valign(gtk4::Align::Center);
             let icon = Image::from_icon_name("list-add-symbolic");
             icon.add_css_class("watch-new-icon");
+            icon.set_pixel_size(14);
+            let icon_slot = gtk4::Box::new(Orientation::Horizontal, 0);
+            icon_slot.set_size_request(18, -1);
+            icon_slot.set_halign(gtk4::Align::Center);
+            icon_slot.append(&icon);
             let label = Label::new(Some("New watchlist"));
             label.set_xalign(0.0);
-            row.append(&icon);
+            row.append(&icon_slot);
             row.append(&label);
             button.set_child(Some(&row));
         } else {

@@ -78,6 +78,7 @@ pub(crate) fn build_watch_panel(
     let watch_selector_body = gtk4::Box::new(Orientation::Vertical, 4);
     watch_selector_body.add_css_class("watch-selector-popover");
     let selector_popover = gtk4::Popover::new();
+    selector_popover.add_css_class("watch-selector");
     selector_popover.set_child(Some(&watch_selector_body));
     watch_selector.set_popover(Some(&selector_popover));
 
@@ -102,7 +103,8 @@ pub(crate) fn build_watch_panel(
 
     let (column_bar, column_header) = build_column_header(state.borrow().watch_columns);
 
-    let watch_rail_entries = gtk4::Box::new(Orientation::Vertical, 6);
+    let rail_spacing = if tradingview { 2 } else { 6 };
+    let watch_rail_entries = gtk4::Box::new(Orientation::Vertical, rail_spacing);
     watch_rail_entries.add_css_class("watch-rail-entries");
     let selected_watch_id = {
         let state = state.borrow();
