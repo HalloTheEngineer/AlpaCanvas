@@ -92,15 +92,28 @@ impl TabPages {
         page
     }
 
-    pub(crate) fn overview_page(&self, id: u64, symbol: &str) -> GtkBox {
+    pub(crate) fn overview_page(
+        &self,
+        id: u64,
+        symbol: &str,
+        on_symbol: &Rc<dyn Fn(&str)>,
+    ) -> GtkBox {
         if let Some(page) = self.overviews.borrow().get(&id) {
             return page.clone();
         }
-        let page = overview::build_panel(&self.ctx, symbol);
+        let page = overview::build_panel(&self.ctx, symbol, on_symbol);
         let name = format!("overview:{id}");
         self.stack.add_named(&page, Some(&name));
         self.overviews.borrow_mut().insert(id, page.clone());
         page
+    }
+
+    /// Drop a cached overview page so the next activation rebuilds it for a
+    /// new symbol.
+    pub(crate) fn drop_overview(&self, id: u64) {
+        if let Some(page) = self.overviews.borrow_mut().remove(&id) {
+            self.stack.remove(&page);
+        }
     }
 
     pub(crate) fn remove(&self, tab: &Tab) {

@@ -2,9 +2,14 @@
 
 Right-click a symbol in any watchlist and choose **Overview**. The overview
 opens as a workspace tab, so it can stay open next to the chart while you work
-through the list. Each symbol gets its own tab; opening the same symbol again
-focuses the existing one. Close it with the tab's × or `Ctrl+W`. See
+through the list. Each symbol normally gets its own tab; opening the same symbol
+again focuses the existing one. Close it with the tab's × or `Ctrl+W`. See
 [Tab workspace](tabs.md).
+
+The ticker in the header is a **watchlist picker**. Choosing another symbol
+rebinds this tab to that stock, updates the tab title and saved workspace entry,
+and starts the new load from scratch; it does not open a second tab. The picker
+lists every watchlist symbol, grouped by watchlist, and filters as you type.
 
 ![The overview tab for AAPL](overview.png)
 
@@ -46,8 +51,9 @@ Computed from 260 daily Alpaca bars, using the same code as the local screener:
 ## Company
 
 Profile fields from Finnhub (exchange, industry, country, currency, IPO date,
-phone), the company website, peers, and the latest insider filings. Click a
-peer to open its own overview tab; insider rows show the transaction date,
+phone), the company website, peers, and the latest insider filings. Peers are
+compact logo-and-ticker chips; clicking one switches this overview to that
+company, the same as the header picker. Insider rows show the transaction date,
 insider, sale or other code, share change, and price.
 
 ## News

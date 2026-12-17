@@ -2,6 +2,21 @@
 
 use super::*;
 
+/// Centre `child` as a content-sized column. Labels wrap and ellipsize at
+/// their own limits, so the column keeps a readable width instead of stretching
+/// edge to edge on a wide window.
+pub(crate) fn centered(child: &impl IsA<gtk4::Widget>) -> gtk4::Box {
+    let outer = gtk4::Box::new(Orientation::Vertical, 0);
+    outer.set_hexpand(true);
+    outer.set_halign(gtk4::Align::Fill);
+    let inner = gtk4::Box::new(Orientation::Vertical, 0);
+    inner.set_halign(gtk4::Align::Center);
+    inner.set_hexpand(false);
+    inner.append(child);
+    outer.append(&inner);
+    outer
+}
+
 pub(crate) fn stat(label: &str) -> (gtk4::Box, Label) {
     let container = gtk4::Box::new(Orientation::Vertical, 1);
     container.add_css_class("stat");

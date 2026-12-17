@@ -1077,6 +1077,90 @@ window.settings-window {
     color: @text;
 }
 
+menubutton.overview-picker {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    padding: 0;
+    border-radius: 8px;
+}
+
+menubutton.overview-picker > button {
+    background: transparent;
+    background-image: none;
+    border: none;
+    box-shadow: none;
+    padding: 1px 7px 1px 1px;
+    border-radius: 8px;
+}
+
+menubutton.overview-picker > button:hover {
+    background-color: alpha(@text, 0.06);
+}
+
+.overview-picker-chevron {
+    color: @muted;
+    -gtk-icon-size: 12px;
+}
+
+popover.overview-picker-popover > contents {
+    background-color: @panel2;
+    border: 1px solid @border;
+    border-radius: 10px;
+    padding: 6px;
+}
+
+.overview-picker-shell {
+    padding: 2px;
+}
+
+list.overview-picker-list,
+list.overview-picker-list row {
+    background: transparent;
+    background-image: none;
+    box-shadow: none;
+}
+
+list.overview-picker-list row.overview-picker-row {
+    padding: 3px 6px;
+    border-radius: 6px;
+    min-height: 26px;
+}
+
+list.overview-picker-list row.overview-picker-row:hover {
+    background-color: alpha(@text, 0.07);
+}
+
+.overview-picker-group {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    color: @muted;
+    padding: 6px 6px 2px 6px;
+}
+
+button.peer-chip {
+    background-color: alpha(@text, 0.05);
+    background-image: none;
+    border: 1px solid alpha(@border, 0.7);
+    border-radius: 999px;
+    box-shadow: none;
+    padding: 3px 10px 3px 5px;
+    min-height: 22px;
+    color: @text;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+button.peer-chip:hover {
+    background-color: alpha(@accent, 0.14);
+    border-color: @accent;
+}
+
+button.peer-chip:active {
+    background-color: alpha(@accent, 0.2);
+}
+
 .overview-price {
     font-family: "DejaVu Sans Mono", monospace;
     font-size: 18px;
@@ -1114,14 +1198,25 @@ button.overview-tab:checked {
 .overview-news {
     background-color: @panel;
     border: 1px solid @border;
-    border-radius: 8px;
-    padding: 8px 10px;
+    border-radius: 9px;
+    padding: 10px 12px;
 }
 
 .overview-link {
     color: @accent;
     font-weight: 600;
+    font-size: 13px;
     padding: 0;
+}
+
+.overview-news-meta {
+    color: @muted;
+    font-size: 11px;
+}
+
+.overview-news-summary {
+    color: @muted;
+    font-size: 12px;
 }
 
 .error-text {

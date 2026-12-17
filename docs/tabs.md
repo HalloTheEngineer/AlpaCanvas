@@ -16,7 +16,7 @@ and custom-heatmap editors remain dialogs.
 | Heatmap | New tab → **Heatmap** | Keeps its source and display settings |
 | Screener | New tab → **Screener** | Row clicks switch to the chart tab and leave the screener open |
 | News | New tab → **News** | Headline list and embedded reader |
-| Overview | A watchlist row's **Overview** action | One tab per symbol |
+| Overview | A watchlist row's **Overview** action | One tab per symbol; the header picker rebinds the current tab to another watchlist symbol |
 
 Several Chart tabs and several per-symbol Overview tabs can be open at once.
 Account, Heatmap, Screener, News, and the new-tab launcher are singletons:

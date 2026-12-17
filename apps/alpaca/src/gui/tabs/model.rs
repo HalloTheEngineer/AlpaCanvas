@@ -154,6 +154,10 @@ impl TabSet {
         &self.tabs
     }
 
+    pub(crate) fn tabs_mut(&mut self) -> &mut [Tab] {
+        &mut self.tabs
+    }
+
     pub(crate) fn len(&self) -> usize {
         self.tabs.len()
     }

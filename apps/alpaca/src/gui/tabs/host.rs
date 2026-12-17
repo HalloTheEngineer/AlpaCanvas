@@ -243,7 +243,19 @@ impl TabHost {
                 self.stack.set_visible_child(&page);
             }
             TabKind::Overview => {
-                let page = self.pages.overview_page(id, &symbol);
+                let rebind: Rc<dyn Fn(&str)> = Rc::new({
+                    let weak = Rc::downgrade(self);
+                    move |symbol| {
+                        let symbol = symbol.to_string();
+                        let weak = weak.clone();
+                        glib::idle_add_local_once(move || {
+                            if let Some(host) = weak.upgrade() {
+                                host.rebind_overview(id, &symbol);
+                            }
+                        });
+                    }
+                });
+                let page = self.pages.overview_page(id, &symbol, &rebind);
                 self.stack.set_visible_child(&page);
             }
             TabKind::Launcher => {
@@ -253,6 +265,33 @@ impl TabHost {
             }
         }
         self.sync_title();
+    }
+
+    /// Point an existing overview tab at another symbol. The page is rebuilt
+    /// so no data or lazy-load flag from the previous stock leaks through.
+    fn rebind_overview(self: &Rc<Self>, id: u64, raw_symbol: &str) {
+        let Some(symbol) = ui_state::clean_symbol(raw_symbol) else {
+            return;
+        };
+        {
+            let mut set = self.set.borrow_mut();
+            let Some(tab) = set
+                .tabs_mut()
+                .iter_mut()
+                .find(|tab| tab.id == id && tab.kind == TabKind::Overview)
+            else {
+                return;
+            };
+            if tab.symbol.eq_ignore_ascii_case(&symbol) {
+                return;
+            }
+            tab.symbol = symbol;
+        }
+        self.pages.drop_overview(id);
+        if self.set.borrow().active().is_some_and(|tab| tab.id == id) {
+            self.apply_active();
+        }
+        self.save();
     }
 
     fn apply_session(&self, session: &ChartSession) {

@@ -5,6 +5,7 @@
 //! window; opening the same symbol again raises the existing one.
 
 mod fetch;
+mod picker;
 mod render;
 mod sparkline;
 
@@ -50,10 +51,9 @@ pub(crate) fn show_tab(name: &str) {
 
 #[derive(Clone)]
 pub(super) struct Ctx {
-    pub parent: ApplicationWindow,
-    pub state: Rc<RefCell<AppState>>,
-    pub options: ResolveOptions,
     pub symbol: String,
+    /// Rebind the tab to another symbol from the header picker or a peer chip.
+    pub on_symbol: Rc<dyn Fn(&str)>,
 }
 
 #[derive(Clone)]
@@ -73,17 +73,18 @@ struct Flags {
     earnings: bool,
 }
 
-pub(crate) fn build_panel(watch: &WatchCtx, raw_symbol: &str) -> gtk4::Box {
-    let parent = &watch.window;
+pub(crate) fn build_panel(
+    watch: &WatchCtx,
+    raw_symbol: &str,
+    on_symbol: &Rc<dyn Fn(&str)>,
+) -> gtk4::Box {
     let state = &watch.state;
     let options = &watch.options;
     let symbol = raw_symbol.trim().to_ascii_uppercase();
 
     let ctx = Ctx {
-        parent: parent.clone(),
-        state: state.clone(),
-        options: options.clone(),
         symbol: symbol.clone(),
+        on_symbol: on_symbol.clone(),
     };
     let feed = state.borrow().feed;
     let body = gtk4::Box::new(Orientation::Vertical, 10);
@@ -96,14 +97,13 @@ pub(crate) fn build_panel(watch: &WatchCtx, raw_symbol: &str) -> gtk4::Box {
     let header = gtk4::Box::new(Orientation::Horizontal, 12);
     let identity = gtk4::Box::new(Orientation::Vertical, 0);
     identity.set_hexpand(true);
-    let symbol_label = Label::new(Some(&symbol));
-    symbol_label.add_css_class("overview-symbol");
-    symbol_label.set_xalign(0.0);
+    let picker = picker::build(&symbol, state, &ctx.on_symbol);
+    picker.set_halign(gtk4::Align::Start);
     let name_label = Label::new(Some("Loading…"));
     name_label.add_css_class("settings-row-detail");
     name_label.set_xalign(0.0);
     name_label.set_ellipsize(pango::EllipsizeMode::End);
-    identity.append(&symbol_label);
+    identity.append(&picker);
     identity.append(&name_label);
     let quote_box = gtk4::Box::new(Orientation::Vertical, 0);
     quote_box.set_halign(gtk4::Align::End);
@@ -146,7 +146,7 @@ pub(crate) fn build_panel(watch: &WatchCtx, raw_symbol: &str) -> gtk4::Box {
     body.append(&stack);
 
     let footer = Label::new(Some(
-        "Alpaca bars and Finnhub fundamentals. Finnhub is the free plan and may be delayed; data is cached after the first load.",
+        "Alpaca bars and Finnhub fundamentals. Finnhub is the free plan and may be delayed; data is cached after the first load. Use the ticker above to switch this tab to another watchlist symbol.",
     ));
     footer.add_css_class("settings-row-detail");
     footer.set_xalign(0.0);
@@ -325,7 +325,7 @@ pub(crate) fn build_panel(watch: &WatchCtx, raw_symbol: &str) -> gtk4::Box {
             }
         },
     );
-    body
+    super::widgets::centered(&body)
 }
 
 /// Open an overview as a workspace tab.

@@ -2,6 +2,7 @@
 
 use super::fetch::{CompanyData, Core, EarningsData};
 use super::Ctx;
+use crate::gui::logos;
 use alpa_domain::{format_amount, format_number, format_percent, format_price};
 use alpa_finnhub::{EarningsCalendar, InsiderTransaction, NewsItem, Recommendation, Snapshot};
 use gtk4::prelude::*;
@@ -302,6 +303,7 @@ pub(super) fn company(ctx: &Ctx, container: &GtkBox, data: &CompanyData, core: &
     } else {
         let flow = gtk4::FlowBox::new();
         flow.set_selection_mode(gtk4::SelectionMode::None);
+        flow.set_halign(gtk4::Align::Start);
         flow.set_column_spacing(6);
         flow.set_row_spacing(6);
         flow.set_max_children_per_line(12);
@@ -310,12 +312,17 @@ pub(super) fn company(ctx: &Ctx, container: &GtkBox, data: &CompanyData, core: &
             if peer.eq_ignore_ascii_case(&own) {
                 continue;
             }
-            let button = gtk4::Button::with_label(peer);
-            button.add_css_class("flat");
-            let ctx = ctx.clone();
+            let button = gtk4::Button::new();
+            button.add_css_class("peer-chip");
+            button.set_tooltip_text(Some(&format!("Show {peer} in this overview")));
+            let content = GtkBox::new(Orientation::Horizontal, 6);
+            content.append(&logos::widget(peer, 16));
+            content.append(&Label::new(Some(peer)));
+            button.set_child(Some(&content));
+            let on_symbol = ctx.on_symbol.clone();
             let peer = peer.clone();
             button.connect_clicked(move |_| {
-                super::open(&ctx.parent, &ctx.state, &ctx.options, &peer);
+                on_symbol(&peer);
             });
             flow.insert(&button, -1);
         }
@@ -355,12 +362,12 @@ pub(super) fn news(container: &GtkBox, items: &[NewsItem]) {
             .map(|time| time.format("%Y-%m-%d %H:%M").to_string())
             .unwrap_or_else(|| "—".to_string());
         let meta = Label::new(Some(&format!("{when} · {}", item.source)));
-        meta.add_css_class("settings-row-detail");
+        meta.add_css_class("overview-news-meta");
         meta.set_xalign(0.0);
         card.append(&meta);
         if !item.summary.is_empty() {
             let summary = Label::new(Some(&item.summary));
-            summary.add_css_class("settings-row-detail");
+            summary.add_css_class("overview-news-summary");
             summary.set_xalign(0.0);
             summary.set_wrap(true);
             summary.set_max_width_chars(96);
