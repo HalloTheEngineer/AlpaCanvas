@@ -59,6 +59,11 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 url = "2"
 zeroize = "1"
 
+# Development builds keep line tables for useful backtraces without paying for
+# full debug info in every dependency.
+[profile.dev]
+debug = "line-tables-only"
+
 [profile.release]
 opt-level = 3
 lto = "thin"
