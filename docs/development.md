@@ -42,7 +42,10 @@ tools/ui/wait.sh 's["news"]["reader"]["mode"] == "native"' 20
 
 `tools/ui/smoke.sh` runs the offline end-to-end check: a local article renders
 natively, a too-short page falls back to WebKit, and both font settings persist.
-It is also a CI job on `main`.
+It is also a CI job on `main`. On machines where WebKit's bubblewrap sandbox
+cannot create a user namespace, set
+`WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1`; the smoke test sets it because it
+only loads local fixtures.
 
 Pointer and keyboard helpers (`click.sh`, `scroll.sh`, `type.sh`, `shot.sh`)
 are available for manual inspection and documentation screenshots. State lives

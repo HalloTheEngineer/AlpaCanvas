@@ -23,3 +23,7 @@ persist. It is safe to run without network access.
 
 State lives in `$UI_RUN_DIR` (default `/tmp/opencode/alpacanvas-ui`);
 override it with `UI_RUN_DIR` to keep multiple configurations around.
+
+On CI runners and other hosts where WebKit's bubblewrap sandbox cannot create
+a user namespace, export `WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1` before
+starting. The smoke test sets it itself because it only loads local fixtures.

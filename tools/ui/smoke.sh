@@ -7,6 +7,10 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$here/env.sh"
 
 export UI_NEWS_SOURCES=local
+# WebKit's bubblewrap sandbox cannot start on some CI runners. The smoke test
+# only loads local fixtures, so disabling it keeps the run deterministic.
+export WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1
+
 finish() {
   code=$?
   if [ "$code" -ne 0 ]; then
