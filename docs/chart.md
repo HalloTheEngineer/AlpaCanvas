@@ -6,11 +6,11 @@ panes are covered in [`indicators.md`](indicators.md).
 
 ## Zoom and pan
 
-- Scroll to zoom the price chart in or out.
-- Hold **Shift** while scrolling to zoom the time axis around the pointer: the
-  bar under the cursor stays put while candles compact or spread. The price
-  axis keeps its Auto fit or manual range, and the gesture works with **Auto**
-  on or off.
+- Scroll to zoom the price chart in or out. The bar under the pointer stays
+  fixed, and the view eases into the new window instead of jumping. Zooming out
+  may reveal blank space after the newest bar instead of sliding the anchor.
+- Hold **Shift** while scrolling to zoom the time axis around the pointer. This
+  also works with **Auto** on or off.
 - With **Auto** off, hold **Ctrl** while scrolling to zoom around the pointer:
   the bar under the cursor stays put, and the manual price range scales around
   the price under the cursor. Both axes use the same effective zoom factor, so
@@ -18,14 +18,20 @@ panes are covered in [`indicators.md`](indicators.md).
   of notches returns to the same window.
 - Drag to pan through the loaded bars in any direction. Dragging past the
   newest or oldest bar opens up to one screen of blank space, so the latest
-  candle no longer has to sit against the right edge.
-- Press `F` to fit the whole loaded series. This also returns the view to the
-  latest bars.
+  candle no longer has to sit against the right edge. A quick horizontal flick
+  coasts briefly after release.
+- Press `F` to fit the whole loaded series. This returns the view to the
+  latest bars and eases into the fit.
 - The zoom window is clamped to the data that is actually loaded. Zooming out
   never stores a window larger than the series, so zooming back in responds
   immediately. Blank padding is a view offset, not extra data.
-- Zoom and pan are session-only; the X window and manual Y range are not
-  written to `ui.toml`.
+- Zoom, pan, and the manual Y range are session-only and are not written to
+  `ui.toml`. Set the individual motion preferences in **Settings → Motion**:
+  smooth zoom, animated fit, pan momentum, auto-scale easing, page transitions,
+  hover transitions, and the series fade. Turning one off makes that action
+  immediate; the others keep working.
+
+![Motion settings](motion.png)
 
 ## History loading
 
@@ -54,6 +60,10 @@ charts, and 300 for intraday. Older bars are fetched while you browse.
 ## Price scaling
 
 - **Auto** is enabled by default. The Y axis fits the visible candles.
+- Turn on **Logarithmic price scale** in **Settings → Chart** to space prices
+  by percentage change instead of dollars. Ticks follow 1-2-5 decades, axis
+  drags and free zoom are geometric, and the setting is saved in `ui.toml`.
+  A range that touches zero or a negative price falls back to linear.
 - Click **Auto** to turn automatic Y scaling off.
 - Drag the chart in any direction: horizontal movement pans time (including
   past the data) and vertical movement pans the price range. A vertical drag
@@ -229,6 +239,8 @@ price toolbar, or use the keyboard:
 - With **Select** active, drag the body to move a drawing, or drag an
   endpoint/corner handle to resize it. Rectangles expose four corner handles;
   trendlines and Fibonacci drawings expose both endpoints.
+- Drawings may extend below the price pane into the volume strip, and their
+  handles can be grabbed there. This also works on a logarithmic price axis.
 - **Delete** removes the selected drawing.
 - **Ctrl+Z** undoes; **Ctrl+Shift+Z** or **Ctrl+Y** redoes.
 - **Clear all** in the Draw menu removes every drawing for the current chart.

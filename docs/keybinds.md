@@ -60,8 +60,9 @@ All bindings require a non-modifier key. Modifier-only presses are ignored.
 - `Esc` closes every dialog from the shared dialog helper. Sign-in, the
   keybind capture, and the theme editor keep their own Escape behavior.
 - Scroll-to-zoom remains a pointer gesture and is not remappable. Plain
-  scroll zooms at the right edge, **Shift+scroll** zooms the time axis around
-  the pointer, and **Ctrl+scroll** free-zooms both axes.
+  scroll zooms the time axis around the pointer, **Shift+scroll** does the same
+  (including horizontal trackpad swipes), and **Ctrl+scroll** free-zooms both
+  axes when **Auto** is off.
 
 ## Configuration
 
