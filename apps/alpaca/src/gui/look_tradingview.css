@@ -287,12 +287,23 @@ menubutton.tv-watch-picker > button:checked:hover {
     background-color: @bg;
 }
 
-/* Round the frame at least as much as its rows so no sharp corner shows. */
+/* The popover paints one tone across the frame and its arrow. The rail's own
+   list background would otherwise show through as a darker square with sharp
+   corners inside the rounded outline. */
 popover.watch-selector > contents {
     background-color: @panel2;
     border: 1px solid @border;
-    border-radius: 8px;
-    padding: 4px;
+    border-radius: 10px;
+    padding: 6px;
+}
+
+popover.watch-selector > arrow {
+    background-color: @panel2;
+    border-color: @border;
+}
+
+.watch-selector-popover .watch-rail-entries {
+    background-color: transparent;
 }
 
 .watch-selector-popover {
@@ -304,7 +315,7 @@ popover.watch-selector > contents {
 .watch-selector-popover .tv-new-list {
     min-width: 180px;
     min-height: 20px;
-    padding: 6px 8px;
+    padding: 6px 10px;
     border: none;
     border-radius: 6px;
     background-color: transparent;
