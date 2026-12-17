@@ -94,7 +94,7 @@ jobs:
         with:
           packages: python3-websockets
           version: 3.0
-      - uses: actions/download-artifact@v6
+      - uses: actions/download-artifact@v8
         with:
           name: alpa-headless
           path: target/debug
@@ -103,7 +103,7 @@ jobs:
           chmod +x target/debug/alpa
           python3 tools/mock_alpaca.py > /tmp/mock-alpaca.log 2>&1 &
           MOCK=$!
-          trap 'kill $MOCK' EXIT
+          trap 'kill "$MOCK" 2>/dev/null || true' EXIT
           for i in $(seq 1 30); do
             if curl -fsS "http://127.0.0.1:8765/oauth/authorize?redirect_uri=http://localhost:1/callback&state=x" >/dev/null 2>&1; then
               break
@@ -137,6 +137,7 @@ jobs:
             echo "expected --require-stream to fail for OAuth" >&2
             exit 1
           fi
+          exit 0
 
   ui-smoke:
     if: github.event_name != 'pull_request'
