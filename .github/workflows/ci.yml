@@ -17,33 +17,21 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  check:
+  metadata:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
-      - name: System dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libgtk-4-dev libwebkitgtk-6.0-dev desktop-file-utils appstream cmake ninja-build
+      - uses: awalsh128/cache-apt-pkgs-action@v2.0.4
+        with:
+          packages: desktop-file-utils appstream
+          version: 1.0
       - name: Rust
         uses: dtolnay/rust-toolchain@1.95.0
         with:
-          components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
+          components: rustfmt
       - name: Format
         run: cargo fmt --all -- --check
-      - name: Clippy
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - name: Headless Clippy
-        run: cargo clippy -p alpa --no-default-features --locked -- -D warnings
-      - name: Tests
-        run: cargo test --workspace --all-targets --locked
-      - name: Headless build
-        run: cargo check -p alpa --no-default-features --locked
-      - name: Documentation
-        run: RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
       - name: File sizes
         run: scripts/check-file-size.sh 800
       - name: Desktop metadata
@@ -51,16 +39,45 @@ jobs:
           desktop-file-validate packaging/markets.alphacanvas.AlpaCanvas.desktop
           appstreamcli validate --no-net packaging/markets.alphacanvas.AlpaCanvas.metainfo.xml
 
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: awalsh128/cache-apt-pkgs-action@v2.0.4
+        with:
+          packages: libgtk-4-dev libwebkitgtk-6.0-dev cmake ninja-build lld
+          version: 2.0
+      - name: Rust
+        uses: dtolnay/rust-toolchain@1.95.0
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Headless Clippy
+        run: cargo clippy -p alpa --no-default-features --locked -- -D warnings
+      - name: Tests
+        run: cargo test --workspace --all-targets --locked
+      - name: Headless build
+        run: cargo build -p alpa --no-default-features --locked
+      - name: Documentation
+        run: RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
+      - uses: actions/upload-artifact@v6
+        with:
+          name: alpa-headless
+          path: target/debug/alpa
+          if-no-files-found: error
+
   msrv:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
-      - name: System dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libgtk-4-dev libwebkitgtk-6.0-dev cmake ninja-build
+      - uses: awalsh128/cache-apt-pkgs-action@v2.0.4
+        with:
+          packages: libgtk-4-dev libwebkitgtk-6.0-dev cmake ninja-build lld
+          version: 2.0
       - name: Rust
         uses: dtolnay/rust-toolchain@1.89.0
       - uses: Swatinem/rust-cache@v2
@@ -73,18 +90,17 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
-      - name: System dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            python3-websockets pkg-config libssl-dev
-      - name: Rust
-        uses: dtolnay/rust-toolchain@1.95.0
-      - uses: Swatinem/rust-cache@v2
-      - name: Build headless CLI
-        run: cargo build --no-default-features --locked
+      - uses: awalsh128/cache-apt-pkgs-action@v2.0.4
+        with:
+          packages: python3-websockets
+          version: 3.0
+      - uses: actions/download-artifact@v6
+        with:
+          name: alpa-headless
+          path: target/debug
       - name: Mock end-to-end
         run: |
+          chmod +x target/debug/alpa
           python3 tools/mock_alpaca.py > /tmp/mock-alpaca.log 2>&1 &
           MOCK=$!
           trap 'kill $MOCK' EXIT
@@ -122,17 +138,35 @@ jobs:
             exit 1
           fi
 
+  ui-smoke:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: awalsh128/cache-apt-pkgs-action@v2.0.4
+        with:
+          packages: libgtk-4-dev libwebkitgtk-6.0-dev xvfb x11-utils dbus-x11 cmake ninja-build lld
+          version: 4.0
+      - name: Rust
+        uses: dtolnay/rust-toolchain@1.95.0
+      - uses: Swatinem/rust-cache@v2
+      - name: Build GUI
+        run: cargo build -p alpa --locked
+      - name: UI smoke test
+        run: tools/ui/smoke.sh
+
   package:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     needs: [check, integration]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
-      - name: System dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libgtk-4-dev libwebkitgtk-6.0-dev cmake ninja-build
+      - uses: awalsh128/cache-apt-pkgs-action@v2.0.4
+        with:
+          packages: libgtk-4-dev libwebkitgtk-6.0-dev cmake ninja-build lld
+          version: 5.0
       - name: Rust
         uses: dtolnay/rust-toolchain@1.95.0
       - uses: Swatinem/rust-cache@v2

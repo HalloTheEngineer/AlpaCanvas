@@ -5,35 +5,22 @@ a checked-in release-notes file under `docs/releases/<version>.md`.
 
 ## Checklist
 
-1. Bump the workspace version in `Cargo.toml`. Run a build so `Cargo.lock`
-   picks up the new version.
-2. Update `CHANGELOG.md`, the README status and install version, the AppStream
-   release entry, and any screenshots.
-3. Add `docs/releases/<version>.md` using
-   [`docs/releases/TEMPLATE.md`](releases/TEMPLATE.md).
-4. Verify locally:
-
-   ```bash
-   cargo fmt --all -- --check
-   cargo clippy --workspace --all-targets --locked -- -D warnings
-   cargo test --workspace --locked
-   cargo check -p alpa --no-default-features --locked
-   cargo build --release --locked
-   appstreamcli validate --no-net \
-     packaging/markets.alphacanvas.AlpaCanvas.metainfo.xml
-   desktop-file-validate \
-     packaging/markets.alphacanvas.AlpaCanvas.desktop
-   ```
-
-5. Commit and push `main`.
-6. Tag and push the tag:
+1. Run `scripts/bump-version.sh X.Y.Z`. It updates `Cargo.toml`,
+   `Cargo.lock`, `CHANGELOG.md`, the README status and install version, the
+   AppStream release entry, and `docs/releases/X.Y.Z.md` from the template.
+2. Fill in the generated changelog, release-notes, and AppStream TODOs, and
+   refresh any screenshots with `tools/ui/`.
+3. Verify locally with `scripts/check.sh`, `tools/ui/smoke.sh`, and
+   `cargo build --release --locked`.
+4. Commit and push `main`.
+5. Tag and push the tag:
 
    ```bash
    git tag -a v<version> -m "AlpaCanvas <version>"
    git push origin v<version>
    ```
 
-7. The release workflow checks that
+6. The release workflow checks that
    `docs/releases/<version>.md` exists and contains the Install section and
    CHANGELOG link. It then builds the tarball and publishes the release with:
 
@@ -41,8 +28,9 @@ a checked-in release-notes file under `docs/releases/<version>.md`.
    - the checked-in notes file as the body
    - the tarball and checksum assets
 
-8. Verify the release page, checksum, `alpa --version`, and a clean-prefix
-   install.
+7. Verify the release page and run
+   `scripts/verify-release.sh <version> --install`, which checks the checksum,
+   tests a clean prefix, installs to `~/.local`, and prints `alpa --version`.
 
 ## Release note structure
 
