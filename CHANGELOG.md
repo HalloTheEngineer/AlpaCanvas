@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.67.0 — 2026-12-17
+
+### Added
+
+- **Logarithmic price scale.** Settings → Chart now has a **Logarithmic price
+  scale** switch. Prices are spaced by percentage change, ticks follow 1-2-5
+  decades, and axis drags, vertical pans, and free zoom are geometric. The
+  choice is saved in `ui.toml`; ranges that touch zero fall back to linear.
+- **Per-motion settings.** Settings → Motion has individual switches for
+  smooth zoom, animated fit, pan momentum, auto-scale easing, page transitions,
+  hover transitions, and the series fade. Turning one off makes that action
+  immediate without disabling the others.
+
+### Improved
+
+- **Smooth chart zoom.** Wheel zoom now eases toward the pointer instead of
+  jumping one window at a time, and zooming out can reveal blank space after
+  the newest bar. The anchor no longer snaps back to the right edge.
+- **More animation.** `F`/fit eases into place, a quick horizontal drag coasts
+  briefly, automatic price range changes blend over 180 ms, tab pages
+  crossfade, and a fresh symbol or timeframe fades its candles in.
+- **Hover motion.** Tabs, peer chips, news rows, and table rows animate their
+  hover and selection colours, with a root-level switch to turn that off.
+
+### Fixed
+
+- **Zoom past the latest bar.** The newest-bar clamp in the anchored zoom path
+  forced the right edge to stay pinned and slid the cursor anchor left. The
+  clamp is gone, so zooming out from either edge behaves like panning past the
+  data.
+- **Drawings over volume.** Trendlines, horizontal lines, rectangles,
+  Fibonacci levels, and their handles can now extend into the volume strip and
+  stay visible and selectable there instead of disappearing at the price-pane
+  boundary.
+
 ## 0.66.0 — 2026-12-17
 
 ### Added

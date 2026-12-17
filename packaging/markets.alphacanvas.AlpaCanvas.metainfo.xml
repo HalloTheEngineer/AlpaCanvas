@@ -30,6 +30,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.67.0" date="2026-12-17">
+      <description>
+        <p>Chart zoom now eases toward the pointer, can reveal blank space past the newest bar, and no longer snaps at the right edge. Fit, pan momentum, automatic price scale changes, page switches, hover states, and fresh series each animate independently and can be turned off under Settings - Motion. A logarithmic price axis adds geometric gestures and 1-2-5 ticks, and drawings can extend into the volume strip.</p>
+      </description>
+    </release>
     <release version="0.66.0" date="2026-12-17">
       <description>
         <p>The stock overview header becomes a watchlist picker that rebinds the current tab to another symbol, with compact peer chips and centered content. Index heatmaps keep one primary share class per company, and deep zoom resolves tickers, logos, and sector headers up to 256x. News rows and the reader get roomier typography in a centered column.</p>
