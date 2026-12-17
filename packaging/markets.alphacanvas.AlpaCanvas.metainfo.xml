@@ -30,6 +30,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.66.0" date="2026-12-17">
+      <description>
+        <p>The stock overview header becomes a watchlist picker that rebinds the current tab to another symbol, with compact peer chips and centered content. Index heatmaps keep one primary share class per company, and deep zoom resolves tickers, logos, and sector headers up to 256x. News rows and the reader get roomier typography in a centered column.</p>
+      </description>
+    </release>
     <release version="0.65.0" date="2026-12-17">
       <description>
         <p>The heatmap adopts TradingView's seven flat colour buckets with an automatic scale derived from the map and an optional manual ±1–10% scale. The TradingView-style watchlist header becomes a colour-dotted picker with a tinted active row and a settled New watchlist action.</p>

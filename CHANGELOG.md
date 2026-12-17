@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.66.0 — 2026-12-17
+
+### Added
+
+- **Overview watchlist picker.** The ticker in the stock overview header is
+  now a flat picker. It lists every watchlist symbol grouped by watchlist,
+  filters as you type, shows each symbol's logo, and checks the current row.
+  Choosing a symbol rebinds the current tab instead of opening another one:
+  the page reloads from scratch, the tab title follows, and the workspace
+  saves the new symbol. The peer buttons in **Company** use the same path and
+  are now compact logo-and-ticker chips.
+- **Primary share classes only.** Index heatmaps ask TradingView for
+  `is_primary` and keep one row per company: GOOGL replaces GOOG, FOX replaces
+  FOXA, and NWS replaces NWSA. A non-primary listing without a sibling, such
+  as BRK.B, stays. Custom maps keep every ticker you enter, so both classes
+  remain available deliberately.
+- **Deep heatmap zoom.** Ctrl+scroll now reaches 256× instead of 3.5×. Tile
+  labels, logos, and sector headers are painted in screen space, so tiles that
+  were too small at 1× reveal their ticker and logo as they grow. Sizes scale
+  with the tile up to a readable ceiling, the inter-tile gap stays one screen
+  pixel, and off-screen labels are culled.
+
+### Changed
+
+- **Centered overview and news.** Both views now sit in a centered
+  content-sized column rather than stretching from the left edge, and the
+  overview footer follows the same width.
+- **Roomier news.** Headlines are 14 px with 10 px vertical and 12 px
+  horizontal padding, 4 px internal spacing, and a subtle accent bar on the
+  selected story. The list keeps a 400 px pane and the reader keeps a 480 px
+  pane, so its 17 px headline wraps instead of clipping. Overview news cards
+  get the same padding and type hierarchy.
+
 ## 0.65.0 — 2026-12-17
 
 ### Added
