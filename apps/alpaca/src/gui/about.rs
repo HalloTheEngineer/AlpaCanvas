@@ -60,7 +60,7 @@ pub fn open(parent: &ApplicationWindow) {
     ));
     credits.append(&credit_row(
         "Bundled fonts",
-        "Inter and JetBrains Mono (OFL)",
+        "Inter, IBM Plex, Source Sans 3, Geist, JetBrains Mono, Fira Code, Source Code Pro (OFL)",
         "https://openfontlicense.org",
     ));
     credits.append(&credit_row(

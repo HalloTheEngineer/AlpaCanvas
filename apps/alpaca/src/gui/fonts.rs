@@ -15,9 +15,25 @@ use std::{
 
 const INTER: &[u8] = include_bytes!("../../assets/fonts/InterVariable.ttf");
 const JETBRAINS_MONO: &[u8] = include_bytes!("../../assets/fonts/JetBrainsMonoVariable.ttf");
+const IBM_PLEX_SANS: &[u8] = include_bytes!("../../assets/fonts/IBMPlexSansVariable.ttf");
+const SOURCE_SANS_3: &[u8] = include_bytes!("../../assets/fonts/SourceSans3Variable.ttf");
+const GEIST: &[u8] = include_bytes!("../../assets/fonts/GeistVariable.ttf");
+const IBM_PLEX_MONO: &[u8] = include_bytes!("../../assets/fonts/IBMPlexMono-Regular.ttf");
+const IBM_PLEX_MONO_SEMIBOLD: &[u8] = include_bytes!("../../assets/fonts/IBMPlexMono-SemiBold.ttf");
+const FIRA_CODE: &[u8] = include_bytes!("../../assets/fonts/FiraCodeVariable.ttf");
+const SOURCE_CODE_PRO: &[u8] = include_bytes!("../../assets/fonts/SourceCodeProVariable.ttf");
+const GEIST_MONO: &[u8] = include_bytes!("../../assets/fonts/GeistMonoVariable.ttf");
 const FONTS: &[(&str, &[u8])] = &[
     ("InterVariable.ttf", INTER),
     ("JetBrainsMonoVariable.ttf", JETBRAINS_MONO),
+    ("IBMPlexSansVariable.ttf", IBM_PLEX_SANS),
+    ("SourceSans3Variable.ttf", SOURCE_SANS_3),
+    ("GeistVariable.ttf", GEIST),
+    ("IBMPlexMono-Regular.ttf", IBM_PLEX_MONO),
+    ("IBMPlexMono-SemiBold.ttf", IBM_PLEX_MONO_SEMIBOLD),
+    ("FiraCodeVariable.ttf", FIRA_CODE),
+    ("SourceCodeProVariable.ttf", SOURCE_CODE_PRO),
+    ("GeistMonoVariable.ttf", GEIST_MONO),
 ];
 
 thread_local! {
@@ -99,6 +115,10 @@ pub(crate) fn numeric_family() -> &'static str {
         NumericFont::MatchInterface => preset().ui_family().unwrap_or("sans-serif"),
         NumericFont::JetBrainsMono => "JetBrains Mono",
         NumericFont::SystemMono => "DejaVu Sans Mono",
+        NumericFont::IbmPlexMono => "IBM Plex Mono",
+        NumericFont::FiraCode => "Fira Code",
+        NumericFont::SourceCodePro => "Source Code Pro",
+        NumericFont::GeistMono => "Geist Mono",
     }
 }
 
@@ -120,6 +140,14 @@ pub(crate) fn css(preset: FontPreset, numeric: NumericFont) -> String {
             "\"JetBrains Mono\", \"DejaVu Sans Mono\", monospace".to_string()
         }
         NumericFont::SystemMono => "\"DejaVu Sans Mono\", monospace".to_string(),
+        NumericFont::IbmPlexMono => {
+            "\"IBM Plex Mono\", \"DejaVu Sans Mono\", monospace".to_string()
+        }
+        NumericFont::FiraCode => "\"Fira Code\", \"DejaVu Sans Mono\", monospace".to_string(),
+        NumericFont::SourceCodePro => {
+            "\"Source Code Pro\", \"DejaVu Sans Mono\", monospace".to_string()
+        }
+        NumericFont::GeistMono => "\"Geist Mono\", \"DejaVu Sans Mono\", monospace".to_string(),
     };
     css.push_str(&format!(
         ".monospace, .stat-value, .search-result, .watch-price, .watch-change, .watch-ext,\n\

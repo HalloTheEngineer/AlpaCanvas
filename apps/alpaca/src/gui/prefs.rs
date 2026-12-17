@@ -13,16 +13,32 @@ pub enum FontPreset {
     Inter,
     #[serde(rename = "jetbrainsmono", alias = "jetbrains")]
     JetBrainsMono,
+    #[serde(rename = "ibmplexsans", alias = "ibm plex sans")]
+    IbmPlexSans,
+    #[serde(rename = "sourcesans3", alias = "source sans 3")]
+    SourceSans3,
+    #[serde(rename = "geist", alias = "geist sans")]
+    GeistSans,
 }
 
 impl FontPreset {
-    pub const ALL: [Self; 3] = [Self::Inter, Self::System, Self::JetBrainsMono];
+    pub const ALL: [Self; 6] = [
+        Self::Inter,
+        Self::System,
+        Self::JetBrainsMono,
+        Self::IbmPlexSans,
+        Self::SourceSans3,
+        Self::GeistSans,
+    ];
 
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::System => "system",
             Self::Inter => "inter",
             Self::JetBrainsMono => "jetbrainsmono",
+            Self::IbmPlexSans => "ibmplexsans",
+            Self::SourceSans3 => "sourcesans3",
+            Self::GeistSans => "geist",
         }
     }
 
@@ -31,6 +47,9 @@ impl FontPreset {
             Self::System => "System",
             Self::Inter => "Inter",
             Self::JetBrainsMono => "JetBrains Mono",
+            Self::IbmPlexSans => "IBM Plex Sans",
+            Self::SourceSans3 => "Source Sans 3",
+            Self::GeistSans => "Geist Sans",
         }
     }
 
@@ -39,6 +58,11 @@ impl FontPreset {
             "system" | "default" => Some(Self::System),
             "inter" => Some(Self::Inter),
             "jetbrainsmono" | "jetbrains" | "jetbrains mono" => Some(Self::JetBrainsMono),
+            "ibmplexsans" | "ibm plex sans" | "plexsans" | "plex" => Some(Self::IbmPlexSans),
+            "sourcesans3" | "source sans 3" | "sourcesans" | "source sans" => {
+                Some(Self::SourceSans3)
+            }
+            "geist" | "geist sans" | "geistsans" => Some(Self::GeistSans),
             _ => None,
         }
     }
@@ -49,6 +73,9 @@ impl FontPreset {
             Self::System => None,
             Self::Inter => Some("Inter"),
             Self::JetBrainsMono => Some("JetBrains Mono"),
+            Self::IbmPlexSans => Some("IBM Plex Sans"),
+            Self::SourceSans3 => Some("Source Sans 3"),
+            Self::GeistSans => Some("Geist"),
         }
     }
 }
@@ -64,16 +91,36 @@ pub enum NumericFont {
     MatchInterface,
     #[serde(rename = "systemmono", alias = "system-mono")]
     SystemMono,
+    #[serde(rename = "ibmplexmono", alias = "ibm plex mono")]
+    IbmPlexMono,
+    #[serde(rename = "firacode", alias = "fira code")]
+    FiraCode,
+    #[serde(rename = "sourcecodepro", alias = "source code pro")]
+    SourceCodePro,
+    #[serde(rename = "geistmono", alias = "geist mono")]
+    GeistMono,
 }
 
 impl NumericFont {
-    pub const ALL: [Self; 3] = [Self::MatchInterface, Self::JetBrainsMono, Self::SystemMono];
+    pub const ALL: [Self; 7] = [
+        Self::MatchInterface,
+        Self::JetBrainsMono,
+        Self::SystemMono,
+        Self::IbmPlexMono,
+        Self::FiraCode,
+        Self::SourceCodePro,
+        Self::GeistMono,
+    ];
 
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::MatchInterface => "match",
             Self::JetBrainsMono => "jetbrainsmono",
             Self::SystemMono => "systemmono",
+            Self::IbmPlexMono => "ibmplexmono",
+            Self::FiraCode => "firacode",
+            Self::SourceCodePro => "sourcecodepro",
+            Self::GeistMono => "geistmono",
         }
     }
 
@@ -82,6 +129,10 @@ impl NumericFont {
             Self::MatchInterface => "Match interface",
             Self::JetBrainsMono => "JetBrains Mono",
             Self::SystemMono => "System mono",
+            Self::IbmPlexMono => "IBM Plex Mono",
+            Self::FiraCode => "Fira Code",
+            Self::SourceCodePro => "Source Code Pro",
+            Self::GeistMono => "Geist Mono",
         }
     }
 
@@ -92,6 +143,10 @@ impl NumericFont {
             "systemmono" | "system mono" | "system-mono" | "mono" | "system" => {
                 Some(Self::SystemMono)
             }
+            "ibmplexmono" | "ibm plex mono" | "plexmono" | "plex" => Some(Self::IbmPlexMono),
+            "firacode" | "fira code" | "fira" => Some(Self::FiraCode),
+            "sourcecodepro" | "source code pro" | "sourcecode" => Some(Self::SourceCodePro),
+            "geistmono" | "geist mono" => Some(Self::GeistMono),
             _ => None,
         }
     }

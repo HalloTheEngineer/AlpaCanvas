@@ -263,9 +263,9 @@ On a headless machine, bare `alpa` prints the command list instead.
 - Round ticker logos from Elbstream (default) or TradingView, with a
   provider-specific local disk cache and visible attribution (see
   [`docs/logos.md`](docs/logos.md))
-- Bundled Inter and JetBrains Mono fonts with System / Inter / JetBrains Mono
-  presets, plus a separate numeric font that can match the interface or stay
-  monospaced (see [`docs/fonts.md`](docs/fonts.md))
+- Bundled Inter, IBM Plex, Source Sans 3, Geist, JetBrains Mono, Fira Code,
+  and Source Code Pro families with six interface presets and seven numeric
+  options (see [`docs/fonts.md`](docs/fonts.md))
 - Adjustable text size in Settings (100–150%) applied immediately
 - Compact positions and orders tables in the left panel, with a button that
   opens the full column set in a larger window

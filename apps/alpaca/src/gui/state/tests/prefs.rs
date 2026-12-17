@@ -12,8 +12,17 @@ fn font_and_logo_preferences_parse_and_default() {
         Some(FontPreset::JetBrainsMono)
     );
     assert_eq!(FontPreset::parse("system"), Some(FontPreset::System));
+    assert_eq!(
+        FontPreset::parse("IBM Plex Sans"),
+        Some(FontPreset::IbmPlexSans)
+    );
+    assert_eq!(
+        FontPreset::parse("source sans"),
+        Some(FontPreset::SourceSans3)
+    );
+    assert_eq!(FontPreset::parse("geist sans"), Some(FontPreset::GeistSans));
     assert_eq!(FontPreset::parse("nope"), None);
-    assert_eq!(FontPreset::ALL.len(), 3);
+    assert_eq!(FontPreset::ALL.len(), 6);
     assert_eq!(FontPreset::Inter.ui_family(), Some("Inter"));
     assert_eq!(NumericFont::default(), NumericFont::JetBrainsMono);
     assert_eq!(
@@ -24,7 +33,20 @@ fn font_and_logo_preferences_parse_and_default() {
         NumericFont::parse("system-mono"),
         Some(NumericFont::SystemMono)
     );
-    assert_eq!(NumericFont::ALL.len(), 3);
+    assert_eq!(
+        NumericFont::parse("IBM Plex Mono"),
+        Some(NumericFont::IbmPlexMono)
+    );
+    assert_eq!(NumericFont::parse("fira code"), Some(NumericFont::FiraCode));
+    assert_eq!(
+        NumericFont::parse("Source Code Pro"),
+        Some(NumericFont::SourceCodePro)
+    );
+    assert_eq!(
+        NumericFont::parse("Geist Mono"),
+        Some(NumericFont::GeistMono)
+    );
+    assert_eq!(NumericFont::ALL.len(), 7);
     assert_eq!(LogoProvider::default(), LogoProvider::Elbstream);
     assert_eq!(LogoProvider::parse("tv"), Some(LogoProvider::TradingView));
     assert_eq!(

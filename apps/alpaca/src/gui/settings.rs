@@ -490,9 +490,15 @@ pub(crate) fn open_settings(
             .position(|preset| *preset == state.borrow().font)
             .unwrap_or(0) as u32,
     );
+    let family = state.borrow().font.ui_family();
+    let font_preview = font_settings::preview_label("Markets now · AlpaCanvas 123", family);
+    let font_field = gtk4::Box::new(Orientation::Vertical, 4);
+    font_field.append(&font_dd);
+    font_field.append(&font_preview);
     {
         let st = state.clone();
         let options = options.clone();
+        let preview = font_preview.clone();
         font_dd.connect_selected_notify(move |dropdown| {
             let Some(preset) = ui_state::FontPreset::ALL
                 .get(dropdown.selected() as usize)
@@ -510,6 +516,7 @@ pub(crate) fn open_settings(
                 state.font = preset;
             }
             fonts::set(preset);
+            font_settings::set_preview_family(&preview, preset.ui_family());
             theme::install(&theme::active(), scale, look);
             theme::queue_redraw();
             persist(&options, &st);
@@ -517,8 +524,8 @@ pub(crate) fn open_settings(
     }
     body.append(&settings_row(
         "Font",
-        "Bundled fonts apply immediately to interface text and symbols.",
-        &font_dd,
+        "Bundled fonts apply immediately to interface text and symbols. The sample updates with the chosen family.",
+        &font_field,
     ));
     body.append(&font_settings::numeric_row(state, options));
 
