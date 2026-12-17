@@ -193,6 +193,10 @@ fn percent_change(value: Decimal, base: Option<Decimal>) -> Option<Decimal> {
     (!base.is_zero()).then(|| (value - base) / base * Decimal::from(100))
 }
 
+pub(crate) const WINDOW_DEFAULT_WIDTH: i32 = 1200;
+pub(crate) const WINDOW_DEFAULT_HEIGHT: i32 = 760;
+pub(crate) const WINDOW_MIN_WIDTH: i32 = 600;
+pub(crate) const WINDOW_MIN_HEIGHT: i32 = 560;
 pub(crate) const LEFT_PANEL_DEFAULT: i32 = 348;
 pub(crate) const RIGHT_PANEL_DEFAULT: i32 = 300;
 pub(crate) const BOTTOM_PANEL_DEFAULT: i32 = 320;
@@ -277,6 +281,7 @@ pub struct AppState {
     pub logo_provider: ui_state::LogoProvider,
     pub watch_columns: ui_state::WatchColumns,
     pub watch_flash: bool,
+    pub layout: ui_state::LayoutPrefs,
     pub indicators: Vec<alpa_indicators::IndicatorConfig>,
     pub equity: Option<PortfolioHistory>,
     pub benchmark: Option<BenchmarkSeries>,

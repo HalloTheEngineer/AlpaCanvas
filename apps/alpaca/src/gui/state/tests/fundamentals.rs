@@ -41,6 +41,7 @@ fn local_fundamentals_default_to_off_and_round_trip() {
         ScreenProvider::default(),
         FundamentalsSource::TradingView,
         crate::gui::chart_style::ChartStyle::default(),
+        LayoutPrefs::default(),
     )
     .unwrap();
     let state = load(&options);

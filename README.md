@@ -145,10 +145,13 @@ On a headless machine, bare `alpa` prints the command list instead.
   with a compact top bar, left drawing rail, right watchlist, and bottom
   positions/orders panel (see [`docs/looks.md`](docs/looks.md))
 - Collapsible positions/orders and watchlist panes with fixed vertical rails.
-  Both start collapsed; click a rail icon to open a pane
+  Panes start collapsed on a first launch; click a rail icon to open a pane
 - Drag the pane divider to resize a side pane. The chart shrinks first and the
   panels keep their width instead of being clipped (see
   [`docs/layout.md`](docs/layout.md))
+- Window size, maximized state, pane visibility and size, the bottom-panel tab,
+  the selected watchlist, and the watchlist scroll offset are remembered in a
+  `[layout]` table in `ui.toml` and restored on the next launch
 - Sign in from the title bar with API keys or browser OAuth
 - Multiple named watchlists in the right-hand pane. The header shows the
   selected list as `Watchlists - <name>`; color-coded rail entries switch

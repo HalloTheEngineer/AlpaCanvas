@@ -38,7 +38,9 @@ The classic shell keeps the full-height side rails:
   draggable `Symbol / Last / Chg% / Ext` header as the TradingView-style look.
 - Equity, day P&L, buying power, and the market clock sit in a strip below the
   chart.
-- Both content panes start collapsed each launch.
+- Both content panes start collapsed on a first launch; later launches
+  restore whether each pane was open and its saved width (see
+  [`layout.md`](layout.md#persistence)).
 - Keyboard: `Ctrl+Shift+P` toggles positions/orders, `Ctrl+Shift+W` toggles the
   watchlist.
 
@@ -59,7 +61,8 @@ TradingView logos or assets. It is an unofficial, read-only interpretation.
   keyboard selection.
 - **Right watchlist:** a flat list selector at the top of the pane shows each
   list with its color dot and name; the selected list scrolls to its symbol.
-  The pane opens on launch and resizes with the divider. Rows are compact and
+  The pane opens on a first launch and restores its saved state and width
+  afterwards; drag the divider to resize it. Rows are compact and
   single-line with a round logo, last price, daily change, and extended-hours
   change under a `Symbol / Last / Chg% / Ext` header. Drag the **Symbol**
   header to move the numeric block, or the numeric column edges to resize
@@ -73,8 +76,9 @@ TradingView logos or assets. It is an unofficial, read-only interpretation.
 Settings keeps the same groups and controls, with roomier rows: labels,
 descriptions, and controls have comfortable vertical padding.
 
-The bottom panel starts open at a comfortable height. Click the active tab or
-its rail icon to collapse it; the header stays visible and clicking a tab or
+The bottom panel starts open at a comfortable height on a first launch and
+restores its saved height, tab, and open state afterwards. Click the active tab
+or its rail icon to collapse it; the header stays visible and clicking a tab or
 `Ctrl+Shift+P` brings the table back. `Ctrl+Shift+W` focuses and toggles the
 watchlist pane.
 

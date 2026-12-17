@@ -128,6 +128,7 @@ fn display_preferences_round_trip_and_unknown_values_fall_back() {
         ScreenProvider::default(),
         FundamentalsSource::default(),
         crate::gui::chart_style::ChartStyle::default(),
+        LayoutPrefs::default(),
     )
     .unwrap();
 

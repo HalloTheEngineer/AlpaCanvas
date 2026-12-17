@@ -56,8 +56,9 @@ The open tabs, their order, the active tab, chart sessions, heatmap source, and
 recent symbols are saved in `workspace.toml` under the configuration directory
 (`~/.config/alpa/workspace.toml` by default) when the window closes or a tab
 changes. On launch AlpaCanvas restores the workspace; a missing, empty, or
-malformed file falls back to one Chart tab. Watchlists, selection, and display
-preferences still live in `ui.toml`.
+malformed file falls back to one Chart tab. Watchlists, selection, display
+preferences, and the window and pane layout (`[layout]`) still live in
+`ui.toml`.
 
 Clicking a heatmap tile or a screener row, choosing a watchlist row, or using
 the symbol search targets a Chart tab and switches to it from other tab types,

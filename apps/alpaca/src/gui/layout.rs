@@ -16,6 +16,7 @@ pub(crate) struct LayoutParts {
     pub(crate) refresh_search: Rc<dyn Fn()>,
     pub(crate) toggle_table: Rc<dyn Fn() -> glib::Propagation>,
     pub(crate) toggle_watchlist: Rc<dyn Fn() -> glib::Propagation>,
+    pub(crate) restore_layout: Rc<dyn Fn()>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -31,6 +32,7 @@ pub(crate) fn build_layout(
     spacer: &gtk4::Box,
     hint: &Label,
     watch_panel: &gtk4::Box,
+    watch_scroll: &gtk4::ScrolledWindow,
     watch_rail_entries: &gtk4::Box,
     watch_selector: &gtk4::MenuButton,
     watch_selector_body: &gtk4::Box,
@@ -66,6 +68,7 @@ pub(crate) fn build_layout(
     let spacer = spacer.clone();
     let hint = hint.clone();
     let watch_panel = watch_panel.clone();
+    let watch_scroll = watch_scroll.clone();
     let watch_rail_entries = watch_rail_entries.clone();
     let watch_selector = watch_selector.clone();
     let watch_selector_body = watch_selector_body.clone();
@@ -83,6 +86,7 @@ pub(crate) fn build_layout(
     let settings_button = settings_button.clone();
     let devtools_button = devtools_button.clone();
     let tradingview = look == ui_state::Look::TradingView;
+    let layout = state.borrow().layout.clone();
 
     let toolbar = gtk4::Box::new(Orientation::Horizontal, 6);
     toolbar.set_margin_top(8);
@@ -116,16 +120,26 @@ pub(crate) fn build_layout(
         orders_content,
     } = table_pane::build(state, window, tradingview);
 
-    let table_tab = Rc::new(StdCell::new(TableTab::Positions));
+    let table_tab = Rc::new(StdCell::new(layout.table_tab));
+    table_stack.set_visible_child_name(layout.table_tab.page());
+    {
+        let state = state.borrow();
+        let count = match layout.table_tab {
+            TableTab::Positions => state.positions.len(),
+            TableTab::Orders => state.orders.len(),
+        };
+        table_title.set_text(&format!("{} ({count})", layout.table_tab.title()));
+    }
 
-    let left_width = Rc::new(StdCell::new(LEFT_PANEL_DEFAULT));
-    let right_width = Rc::new(StdCell::new(RIGHT_PANEL_DEFAULT));
-    let bottom_height = Rc::new(StdCell::new(BOTTOM_PANEL_DEFAULT));
+    let left_width = Rc::new(StdCell::new(layout.table_width));
+    let right_width = Rc::new(StdCell::new(layout.watch_width));
+    let bottom_height = Rc::new(StdCell::new(layout.table_height));
     let left_anim = Rc::new(StdCell::new(0u64));
     let right_anim = Rc::new(StdCell::new(0u64));
     let left_animating = Rc::new(StdCell::new(false));
     let right_animating = Rc::new(StdCell::new(false));
-    let left_open = Rc::new(StdCell::new(false));
+    let left_open = Rc::new(StdCell::new(layout.table_open));
+    let restored = Rc::new(StdCell::new(false));
 
     chart_panel.set_hexpand(true);
     chart_panel.set_size_request(CHART_MIN_WIDTH, -1);
@@ -157,7 +171,8 @@ pub(crate) fn build_layout(
         outer_paned.set_shrink_end_child(true);
         table_panel.add_css_class("tv-bottom-panel");
         table_panel.set_visible(true);
-        left_open.set(true);
+        table_stack.set_visible(layout.table_open);
+        detail_button.set_visible(layout.table_open);
     } else {
         outer_paned.set_start_child(Some(&table_panel));
         outer_paned.set_end_child(Some(&inner_paned));
@@ -166,14 +181,19 @@ pub(crate) fn build_layout(
         outer_paned.set_resize_end_child(true);
         outer_paned.set_shrink_start_child(false);
         outer_paned.set_shrink_end_child(false);
-        table_panel.set_visible(false);
-        outer_paned.add_css_class("left-collapsed");
+        table_panel.set_visible(layout.table_open);
+        if layout.table_open {
+            positions_content.set_width_request(left_width.get().max(1));
+            orders_content.set_width_request(left_width.get().max(1));
+        } else {
+            outer_paned.add_css_class("left-collapsed");
+        }
     }
     outer_paned.set_vexpand(true);
     outer_paned.set_hexpand(true);
 
-    watch_panel.set_visible(tradingview);
-    if tradingview {
+    watch_panel.set_visible(layout.watch_open);
+    if layout.watch_open {
         inner_paned.remove_css_class("right-collapsed");
     } else {
         inner_paned.add_css_class("right-collapsed");
@@ -204,8 +224,14 @@ pub(crate) fn build_layout(
         let height = bottom_height.clone();
         let positions = positions_content.clone();
         let orders = orders_content.clone();
+        let live = restored.clone();
+        let st = state.clone();
+        let opts = options.clone();
         outer_paned.connect_position_notify(move |paned| {
             if open.get() && !animating.get() && pane.is_visible() {
+                if !live.get() {
+                    return;
+                }
                 if tradingview {
                     let table = paned.height().saturating_sub(paned.position()).max(1);
                     height.set(table);
@@ -215,6 +241,15 @@ pub(crate) fn build_layout(
                     positions.set_width_request(value);
                     orders.set_width_request(value);
                 }
+                {
+                    let mut state = st.borrow_mut();
+                    if tradingview {
+                        state.layout.table_height = height.get();
+                    } else {
+                        state.layout.table_width = width.get();
+                    }
+                }
+                persist::schedule(&opts, &st);
             }
         });
     }
@@ -240,16 +275,24 @@ pub(crate) fn build_layout(
         let animating = right_animating.clone();
         let pane = watch_panel.clone();
         let width = right_width.clone();
+        let live = restored.clone();
+        let st = state.clone();
+        let opts = options.clone();
         inner_paned.connect_position_notify(move |paned| {
             if open.get() && !animating.get() && pane.is_visible() {
                 let _ = &paned;
                 let pane = pane.clone();
                 let width = width.clone();
+                let live = live.clone();
+                let st = st.clone();
+                let opts = opts.clone();
                 glib::idle_add_local_once(move || {
-                    if pane.is_visible() {
+                    if pane.is_visible() && live.get() {
                         let actual = pane.width();
                         if actual > 0 {
                             width.set(actual);
+                            st.borrow_mut().layout.watch_width = actual;
+                            persist::schedule(&opts, &st);
                         }
                     }
                 });
@@ -262,8 +305,13 @@ pub(crate) fn build_layout(
         let tab = table_tab.clone();
         let title = table_title.clone();
         let state = state.clone();
+        let options = options.clone();
         move |next| {
             tab.set(next);
+            {
+                state.borrow_mut().layout.table_tab = next;
+            }
+            persist::schedule(&options, &state);
             stack.set_visible_child_name(next.page());
             let count = {
                 let state = state.borrow();
@@ -287,11 +335,15 @@ pub(crate) fn build_layout(
         let stack = table_stack.clone();
         let detail = detail_button.clone();
         let header = table_header.clone();
+        let st = state.clone();
+        let opts = options.clone();
         move || {
             if !open.get() {
                 return;
             }
             open.set(false);
+            st.borrow_mut().layout.table_open = false;
+            persist::schedule(&opts, &st);
             positions.set_active(false);
             orders.set_active(false);
             if tradingview {
@@ -333,9 +385,13 @@ pub(crate) fn build_layout(
         let orders_content = orders_content.clone();
         let stack = table_stack.clone();
         let detail = detail_button.clone();
+        let st = state.clone();
+        let opts = options.clone();
         move |tab| {
             if !open.get() {
                 open.set(true);
+                st.borrow_mut().layout.table_open = true;
+                persist::schedule(&opts, &st);
                 if tradingview {
                     pane.set_visible(true);
                     stack.set_visible(true);
@@ -440,6 +496,8 @@ pub(crate) fn build_layout(
         let open = right_open.clone();
         let animating = right_animating.clone();
         let width = right_width.clone();
+        let st = state.clone();
+        let opts = options.clone();
         move || {
             if !open.get() {
                 return;
@@ -447,6 +505,8 @@ pub(crate) fn build_layout(
             let actual = pane.width().max(width.get()).max(1);
             width.set(actual);
             open.set(false);
+            st.borrow_mut().layout.watch_open = false;
+            persist::schedule(&opts, &st);
             animating.set(true);
             paned.remove_css_class("right-collapsed");
             paned.set_shrink_end_child(true);
@@ -470,6 +530,8 @@ pub(crate) fn build_layout(
         let open = right_open.clone();
         let animating = right_animating.clone();
         let width = right_width.clone();
+        let st = state.clone();
+        let opts = options.clone();
         move || {
             if open.get() {
                 let focus = focus_first_watch.clone();
@@ -477,6 +539,8 @@ pub(crate) fn build_layout(
                 return;
             }
             open.set(true);
+            st.borrow_mut().layout.watch_open = true;
+            persist::schedule(&opts, &st);
             animating.set(true);
             pane.set_visible(true);
             paned.remove_css_class("right-collapsed");
@@ -667,84 +731,54 @@ pub(crate) fn build_layout(
         });
     }
 
-    {
-        let commands = state.borrow().commands.clone();
-        let options = options.clone();
-        let st = state.clone();
-        window.connect_close_request(move |_| {
-            persist(&options, &st);
-            let _ = commands.try_send(Command::Stop);
-            glib::Propagation::Proceed
-        });
-    }
+    layout_actions::install_close_capture(window, state, options, &state.borrow().commands);
 
-    let toggle_table: Rc<dyn Fn() -> glib::Propagation> = {
-        let positions_list = positions_list.clone();
-        let orders_list = orders_list.clone();
-        let positions_tab = positions_tab.clone();
-        let orders_tab = orders_tab.clone();
-        let table_tab = table_tab.clone();
-        let open = open_left.clone();
-        let close = close_left.clone();
-        let is_open = left_open.clone();
-        let window = window.clone();
-        Rc::new(move || {
-            let focus = gtk4::prelude::GtkWindowExt::focus(&window);
-            let focused = positions_list.has_focus()
-                || orders_list.has_focus()
-                || focus.as_ref().is_some_and(|widget| {
-                    widget.is_ancestor(&positions_list) || widget.is_ancestor(&orders_list)
-                });
-            if is_open.get() && focused {
-                close();
-                match table_tab.get() {
-                    TableTab::Positions => positions_tab.grab_focus(),
-                    TableTab::Orders => orders_tab.grab_focus(),
-                };
-            } else {
-                let tab = table_tab.get();
-                open(tab);
-                let list = match tab {
-                    TableTab::Positions => positions_list.clone(),
-                    TableTab::Orders => orders_list.clone(),
-                };
-                glib::idle_add_local_once(move || {
-                    list.grab_focus();
-                });
-            }
-            glib::Propagation::Stop
-        })
-    };
-
-    let toggle_watchlist: Rc<dyn Fn() -> glib::Propagation> = {
-        let window = window.clone();
-        let watch_panel = watch_panel.clone();
-        let right_open = right_open.clone();
-        let open = open_right.clone();
-        let close = close_right.clone();
-        let watches = watches.clone();
-        let selected = selected_watch_id.clone();
-        Rc::new(move || {
-            let focused = watch_panel.has_focus()
-                || gtk4::prelude::GtkWindowExt::focus(&window)
-                    .is_some_and(|widget| widget.is_ancestor(&watch_panel));
-            if right_open.get() && focused {
-                close();
-                if let Some(ui) = watches.borrow().get(&selected.get()) {
-                    ui.rail_button.grab_focus();
-                }
-            } else {
-                open();
-            }
-            glib::Propagation::Stop
-        })
-    };
-
-    if tradingview {
-        positions_tab.set_active(true);
-        let open = open_right.clone();
-        glib::idle_add_local_once(move || open());
-    }
+    let toggle_table: Rc<dyn Fn() -> glib::Propagation> = layout_actions::build_toggle_table(
+        window,
+        &positions_list,
+        &orders_list,
+        &positions_tab,
+        &orders_tab,
+        &table_tab,
+        &left_open,
+        &open_left,
+        &close_left,
+    );
+    let toggle_watchlist: Rc<dyn Fn() -> glib::Propagation> =
+        layout_actions::build_toggle_watchlist(
+            window,
+            &watch_panel,
+            right_open,
+            &open_right,
+            &close_right,
+            watches,
+            selected_watch_id,
+        );
+    let restore_layout = layout_actions::build_restore(
+        tradingview,
+        &outer_paned,
+        &inner_paned,
+        &table_panel,
+        &table_stack,
+        &detail_button,
+        &table_header,
+        &table_tab,
+        &left_open,
+        right_open,
+        &left_width,
+        &right_width,
+        &bottom_height,
+        &positions_tab,
+        &orders_tab,
+        &positions_content,
+        &orders_content,
+        &watch_panel,
+        &watch_scroll,
+        watches,
+        selected_watch_id,
+        &restored,
+        layout.watch_scroll,
+    );
 
     LayoutParts {
         stack,
@@ -760,5 +794,6 @@ pub(crate) fn build_layout(
         refresh_search,
         toggle_table,
         toggle_watchlist,
+        restore_layout,
     }
 }

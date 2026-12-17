@@ -64,6 +64,7 @@ fn look_round_trips_through_ui_toml() {
         ScreenProvider::default(),
         FundamentalsSource::default(),
         crate::gui::chart_style::ChartStyle::default(),
+        LayoutPrefs::default(),
     )
     .unwrap();
 

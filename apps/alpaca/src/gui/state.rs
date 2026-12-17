@@ -146,7 +146,7 @@ impl Look {
 
 pub use alpa_domain::FundamentalsSource;
 
-pub use super::prefs::{FontPreset, LogoProvider, NumericFont, WatchColumns};
+pub use super::prefs::{FontPreset, LayoutPrefs, LogoProvider, NumericFont, WatchColumns};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct EquityViewPrefs {
@@ -184,6 +184,7 @@ pub struct UiState {
     pub logo_provider: LogoProvider,
     pub watch_columns: WatchColumns,
     pub watch_flash: bool,
+    pub layout: LayoutPrefs,
     pub indicators: Vec<IndicatorConfig>,
     pub news: NewsPrefs,
     pub screens: Vec<SavedScreen>,
@@ -222,6 +223,7 @@ impl Default for UiState {
             logo_provider: LogoProvider::default(),
             watch_columns: WatchColumns::default(),
             watch_flash: true,
+            layout: LayoutPrefs::default(),
             indicators: Vec::new(),
             news: NewsPrefs::default(),
             screens: Vec::new(),
@@ -294,6 +296,8 @@ struct UiFile {
     watch_columns: WatchColumns,
     #[serde(default)]
     watch_flash: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    layout: Option<LayoutPrefs>,
     #[serde(default)]
     indicators: Vec<IndicatorConfig>,
     #[serde(default)]
@@ -440,6 +444,10 @@ pub fn load(options: &ResolveOptions) -> UiState {
     if let Some(look) = file.look.as_deref().and_then(Look::parse) {
         state.look = look;
     }
+    state.layout = match file.layout {
+        Some(layout) => layout.sanitized(),
+        None => LayoutPrefs::first_run(state.look == Look::TradingView),
+    };
     state.font = file
         .font
         .as_deref()
@@ -516,6 +524,7 @@ pub fn save(
     screener_provider: ScreenProvider,
     local_fundamentals: FundamentalsSource,
     chart_style: super::chart_style::ChartStyle,
+    layout: LayoutPrefs,
 ) -> Result<(), String> {
     let paths = Paths::discover(options.config_dir.clone(), options.env.config_dir.clone());
     paths.ensure().map_err(|error| error.to_string())?;
@@ -598,6 +607,7 @@ pub fn save(
         logo_provider: Some(logo_provider.as_str().to_string()),
         watch_columns: watch_columns.sanitized(),
         watch_flash: Some(watch_flash),
+        layout: Some(layout.sanitized()),
         indicators: alpa_indicators::normalize(indicators.to_vec()).indicators,
         news: Some(news.clone().normalize()),
         screens: normalize_screens(screens.to_vec()),

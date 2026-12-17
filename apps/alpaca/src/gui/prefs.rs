@@ -1,6 +1,8 @@
-//! Display preferences: bundled fonts, logo providers, and watch columns.
+//! Display preferences: bundled fonts, logo providers, watch columns, and
+//! persisted window/pane layout.
 
-use serde::{Deserialize, Serialize};
+use super::table_tab::TableTab;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// Built-in interface font presets. Numeric fonts are selected separately.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -177,5 +179,117 @@ impl WatchColumns {
             chg: clamp(self.chg),
             ext: clamp(self.ext),
         }
+    }
+}
+
+/// Persisted window geometry and pane layout. Missing fields fall back to
+/// defaults, and values are clamped on load.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LayoutPrefs {
+    pub window_width: i32,
+    pub window_height: i32,
+    pub window_maximized: bool,
+    pub watch_open: bool,
+    pub watch_width: i32,
+    pub watch_scroll: i32,
+    pub table_open: bool,
+    pub table_height: i32,
+    pub table_width: i32,
+    #[serde(
+        default = "default_table_tab",
+        deserialize_with = "deserialize_table_tab",
+        serialize_with = "serialize_table_tab"
+    )]
+    pub table_tab: TableTab,
+    /// Name of the selected watchlist; empty means the first list.
+    pub selected_list: String,
+}
+
+fn default_table_tab() -> TableTab {
+    TableTab::Positions
+}
+
+fn deserialize_table_tab<'de, D>(deserializer: D) -> Result<TableTab, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = String::deserialize(deserializer)?;
+    Ok(TableTab::parse(&value).unwrap_or_default())
+}
+
+fn serialize_table_tab<S>(tab: &TableTab, serializer: S) -> Result<S::Ok, S::Error>
+where
+    S: Serializer,
+{
+    serializer.serialize_str(tab.as_str())
+}
+
+impl Default for LayoutPrefs {
+    fn default() -> Self {
+        Self {
+            window_width: super::app::WINDOW_DEFAULT_WIDTH,
+            window_height: super::app::WINDOW_DEFAULT_HEIGHT,
+            window_maximized: false,
+            watch_open: false,
+            watch_width: super::app::RIGHT_PANEL_DEFAULT,
+            watch_scroll: 0,
+            table_open: false,
+            table_height: super::app::BOTTOM_PANEL_DEFAULT,
+            table_width: super::app::LEFT_PANEL_DEFAULT,
+            table_tab: default_table_tab(),
+            selected_list: String::new(),
+        }
+    }
+}
+
+impl LayoutPrefs {
+    pub const WINDOW_MAX: i32 = 16_384;
+    pub const WATCH_MIN: i32 = 180;
+    pub const WATCH_MAX: i32 = 4_000;
+    pub const TABLE_MIN: i32 = 120;
+    pub const TABLE_MAX: i32 = 4_000;
+    pub const SCROLL_MAX: i32 = 1_000_000;
+    pub const WATCHLIST_NAME_MAX: usize = 40;
+
+    /// Defaults for a config with no `[layout]` table: preserve the look's
+    /// original start state, with expanded panes only in the TradingView shell.
+    pub fn first_run(tradingview: bool) -> Self {
+        Self {
+            watch_open: tradingview,
+            table_open: tradingview,
+            ..Self::default()
+        }
+    }
+
+    pub fn sanitized(mut self) -> Self {
+        self.window_width = self
+            .window_width
+            .clamp(super::app::WINDOW_MIN_WIDTH, Self::WINDOW_MAX);
+        self.window_height = self
+            .window_height
+            .clamp(super::app::WINDOW_MIN_HEIGHT, Self::WINDOW_MAX);
+        self.watch_width = self.watch_width.clamp(Self::WATCH_MIN, Self::WATCH_MAX);
+        self.watch_scroll = self.watch_scroll.clamp(0, Self::SCROLL_MAX);
+        self.table_height = self.table_height.clamp(Self::TABLE_MIN, Self::TABLE_MAX);
+        self.table_width = self.table_width.clamp(Self::TABLE_MIN, Self::TABLE_MAX);
+        self.selected_list = self
+            .selected_list
+            .trim()
+            .chars()
+            .take(Self::WATCHLIST_NAME_MAX)
+            .collect();
+        self
+    }
+
+    /// The saved watchlist name if it still exists in `lists`.
+    pub fn watchlist_name(&self, lists: &[super::state::Watchlist]) -> Option<String> {
+        if self.selected_list.is_empty() {
+            return None;
+        }
+        lists
+            .iter()
+            .find(|list| list.name.eq_ignore_ascii_case(&self.selected_list))
+            .map(|list| list.name.clone())
     }
 }

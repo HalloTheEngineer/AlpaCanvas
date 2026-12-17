@@ -22,6 +22,7 @@ pub(crate) struct WatchPanelParts {
     pub(crate) open_right_for_ctx: Rc<dyn Fn()>,
     pub(crate) close_right_for_ctx: Rc<dyn Fn()>,
     pub(crate) watch_panel: gtk4::Box,
+    pub(crate) watch_scroll: gtk4::ScrolledWindow,
 }
 
 pub(crate) fn build_watch_panel(
@@ -83,15 +84,19 @@ pub(crate) fn build_watch_panel(
 
     let watch_rail_entries = gtk4::Box::new(Orientation::Vertical, 6);
     watch_rail_entries.add_css_class("watch-rail-entries");
-    let selected_watch_id = Rc::new(StdCell::new(
+    let selected_watch_id = {
+        let state = state.borrow();
+        let saved = state.layout.watchlist_name(&state.watchlists);
         state
-            .borrow()
             .watchlists
-            .first()
+            .iter()
+            .find(|list| saved.as_deref() == Some(list.name.as_str()))
+            .or_else(|| state.watchlists.first())
             .map(|list| list.id)
-            .unwrap_or(0),
-    ));
-    let right_open = Rc::new(StdCell::new(false));
+            .unwrap_or(0)
+    };
+    let selected_watch_id = Rc::new(StdCell::new(selected_watch_id));
+    let right_open = Rc::new(StdCell::new(state.borrow().layout.watch_open));
     let open_right_slot: OpenRightSlot = Rc::new(RefCell::new(None));
     let open_right_for_ctx: Rc<dyn Fn()> = Rc::new({
         let slot = open_right_slot.clone();
@@ -142,6 +147,7 @@ pub(crate) fn build_watch_panel(
         open_right_for_ctx,
         close_right_for_ctx,
         watch_panel,
+        watch_scroll,
     }
 }
 

@@ -26,8 +26,9 @@ The right-pane header reads `Watchlists - <name>` for the selected list. Its
 shows only the selected list.
 
 The active pane toggle is highlighted while its pane is open, and the selected
-watchlist entry is highlighted in the rail. The panes are session-only: every
-launch starts with both collapsed, and pane widths reset to their defaults.
+watchlist entry is highlighted in the rail. A first launch starts with both
+panes collapsed; after that their state is restored (see
+[Persistence](#persistence)).
 
 ## Resizing
 
@@ -51,6 +52,51 @@ rather than clipping a pane.
 
 The chart toolbar uses compact timeframe labels and hides or ellipsizes long
 labels at narrow widths so the chart can shrink cleanly.
+
+## Persistence
+
+Window size, maximized state, and every pane choice survive a restart. They
+live in a `[layout]` table in `ui.toml`. AlpaCanvas writes them three
+quarters of a second after the last drag or resize and again when the window
+closes.
+
+| Key | Meaning |
+|---|---|
+| `window_width`, `window_height` | Last unmaximized window size |
+| `window_maximized` | Open maximized next launch |
+| `watch_open`, `watch_width` | Right watchlist pane visibility and width |
+| `watch_scroll` | Right pane vertical scroll offset |
+| `selected_list` | Active watchlist name |
+| `table_open` | Table pane visibility |
+| `table_width`, `table_height` | Classic left pane width / TradingView bottom pane height |
+| `table_tab` | `"positions"` or `"orders"` |
+
+The window position is not restored; the desktop decides where a new window
+appears.
+
+Without a `[layout]` table the look decides the start state: Classic opens no
+panes and TradingView opens the watchlist and the bottom table. Fields are read
+one by one, so a partial or malformed table keeps the rest of `ui.toml`;
+unknown keys are ignored and out-of-range values are clamped.
+
+```toml
+[layout]
+window_width = 1400
+window_height = 900
+window_maximized = false
+watch_open = true
+watch_width = 320
+watch_scroll = 0
+table_open = true
+table_height = 320
+table_width = 348
+table_tab = "positions"
+selected_list = "Main"
+```
+
+The window size is clamped to 600–16384 pixels, the watchlist pane to
+180–4000, and the table pane to 120–4000. Watchlist scroll offsets clamp to
+zero and above.
 
 ## Window chrome
 

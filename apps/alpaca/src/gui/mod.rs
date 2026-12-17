@@ -29,6 +29,7 @@ mod indicators_ui;
 mod keybind_editor;
 mod keybinds;
 mod layout;
+mod layout_actions;
 mod layout_chrome;
 mod layout_rows;
 mod login;
@@ -79,9 +80,8 @@ use self::alerts::AlertStore;
 use self::app::Ui;
 pub use self::app::{AppState, GuiOptions, MeasureState, QuotePhase, QuoteState};
 use self::app::{
-    MoveWatch, NameAccept, NameValidator, OpenRightSlot, RemoveWatch, WatchRows,
-    BOTTOM_PANEL_DEFAULT, CHART_MIN_WIDTH, LEFT_PANEL_DEFAULT, PANED_HANDLE_WIDTH, RAIL_WIDTH,
-    RIGHT_PANEL_DEFAULT,
+    MoveWatch, NameAccept, NameValidator, OpenRightSlot, RemoveWatch, WatchRows, CHART_MIN_WIDTH,
+    PANED_HANDLE_WIDTH, RAIL_WIDTH, WINDOW_MIN_HEIGHT, WINDOW_MIN_WIDTH,
 };
 use self::chart_controls::ChartControls;
 use self::custom_range::*;
@@ -163,13 +163,14 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     theme::install(&initial_theme, ui_state.text_scale, ui_state.look);
 
     let borderless = chrome::borderless();
+    let start_maximized = ui_state.layout.window_maximized;
     let window = ApplicationWindow::builder()
         .application(app)
         .title("AlpaCanvas")
-        .default_width(1200)
-        .default_height(760)
+        .default_width(ui_state.layout.window_width)
+        .default_height(ui_state.layout.window_height)
         .build();
-    window.set_size_request(600, 560);
+    window.set_size_request(WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT);
     window.set_decorated(!borderless);
     window.add_css_class("app-window");
 
@@ -281,6 +282,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         logo_provider: ui_state.logo_provider,
         watch_columns: ui_state.watch_columns,
         watch_flash: ui_state.watch_flash,
+        layout: ui_state.layout.clone(),
         indicators: ui_state.indicators.clone(),
         equity: None,
         benchmark: None,
@@ -388,6 +390,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         open_right_for_ctx,
         close_right_for_ctx,
         watch_panel,
+        watch_scroll,
     } = watch_panel::build_watch_panel(&state, next_watch_id);
     let chart_controls = chart_controls::build_chart_controls(
         state.clone(),
@@ -478,6 +481,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         refresh_search,
         toggle_table,
         toggle_watchlist,
+        restore_layout,
         ..
     } = layout::build_layout(
         &state,
@@ -491,6 +495,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         &spacer,
         &hint,
         &watch_panel,
+        &watch_scroll,
         &watch_rail_entries,
         &watch_selector,
         &watch_selector_body,
@@ -597,7 +602,52 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         timeframe_buttons: tf_buttons.clone(),
     });
 
+    {
+        let st = state.clone();
+        let opts = login_options.clone();
+        window.connect_maximized_notify(move |window| {
+            st.borrow_mut().layout.window_maximized = window.is_maximized();
+            persist::schedule(&opts, &st);
+        });
+    }
+    {
+        let st = state.clone();
+        let opts = login_options.clone();
+        window.connect_realize(move |window| {
+            let Some(surface) = window.surface() else {
+                return;
+            };
+            let width_window = window.clone();
+            let width_state = st.clone();
+            let width_options = opts.clone();
+            surface.connect_width_notify(move |surface| {
+                if width_window.is_maximized() || width_window.is_fullscreen() {
+                    return;
+                }
+                width_state.borrow_mut().layout.window_width = surface.width();
+                persist::schedule(&width_options, &width_state);
+            });
+            let height_window = window.clone();
+            let height_state = st.clone();
+            let height_options = opts.clone();
+            surface.connect_height_notify(move |surface| {
+                if height_window.is_maximized() || height_window.is_fullscreen() {
+                    return;
+                }
+                height_state.borrow_mut().layout.window_height = surface.height();
+                persist::schedule(&height_options, &height_state);
+            });
+        });
+    }
+
     window.present();
+    let restore = restore_layout.clone();
+    if start_maximized {
+        window.maximize();
+        glib::timeout_add_local_once(std::time::Duration::from_millis(200), move || restore());
+    } else {
+        glib::idle_add_local_once(move || restore());
+    }
     developer::maybe_open_on_startup(&window, &state);
     {
         let focus_watch = focus_watch.clone();

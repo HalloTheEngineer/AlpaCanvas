@@ -53,6 +53,7 @@ fn round_trips_saved_screens() {
         ScreenProvider::default(),
         FundamentalsSource::default(),
         crate::gui::chart_style::ChartStyle::default(),
+        LayoutPrefs::default(),
     )
     .unwrap();
     let state = load(&options);
@@ -107,6 +108,7 @@ fn saved_screens_are_capped_and_deduplicated() {
         ScreenProvider::default(),
         FundamentalsSource::default(),
         crate::gui::chart_style::ChartStyle::default(),
+        LayoutPrefs::default(),
     )
     .unwrap();
     let state = load(&options);

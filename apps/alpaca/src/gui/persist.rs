@@ -51,7 +51,35 @@ pub(crate) fn persist(options: &ResolveOptions, state: &Rc<RefCell<AppState>>) {
         state.screener.provider,
         state.local_fundamentals,
         state.chart_style,
+        state.layout.clone(),
     ) {
         tracing::warn!(%error, "saving desktop state failed");
     }
+}
+
+thread_local! {
+    static SAVE_TOKEN: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// Save shortly after the last layout change. Rapid drags and resizes only
+/// write once they settle.
+pub(crate) fn schedule(options: &ResolveOptions, state: &Rc<RefCell<AppState>>) {
+    let token = SAVE_TOKEN.with(|slot| {
+        let next = slot.get().wrapping_add(1);
+        slot.set(next);
+        next
+    });
+    let options = options.clone();
+    let state = state.clone();
+    glib::timeout_add_local_once(std::time::Duration::from_millis(750), move || {
+        if SAVE_TOKEN.with(|slot| slot.get()) != token {
+            return;
+        }
+        persist(&options, &state);
+    });
+}
+
+/// Drop a pending scheduled save so the close handler can write immediately.
+pub(crate) fn cancel_scheduled() {
+    SAVE_TOKEN.with(|slot| slot.set(slot.get().wrapping_add(1)));
 }

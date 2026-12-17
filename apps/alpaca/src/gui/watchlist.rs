@@ -332,6 +332,8 @@ impl WatchCtx {
             return;
         };
         self.selected.set(id);
+        self.state.borrow_mut().layout.selected_list = name.clone();
+        persist::schedule(&self.options, &self.state);
         let color = watchlist_color(id);
         self.header_dot.set_markup(&format!(
             "<span foreground=\"{color}\" size=\"large\">●</span>"
