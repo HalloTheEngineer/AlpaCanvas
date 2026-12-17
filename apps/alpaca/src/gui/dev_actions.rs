@@ -117,6 +117,86 @@ pub(crate) fn install(
     simple_action(app, "dev-open-news", || {
         with_handles(|handles| news_ui::open(&handles.window, &handles.state, &handles.options));
     });
+    string_action(app, "dev-select-news", |value| {
+        if !news_ui::dev_select(value) {
+            tracing::warn!(%value, "dev-select-news found no matching story");
+        }
+    });
+    string_action(app, "dev-news-filter", news_ui::dev_filter);
+    string_action(app, "dev-news-scope", news_ui::dev_scope);
+    string_action(app, "dev-news-provider", news_ui::dev_provider);
+    simple_action(app, "dev-news-refresh", news_ui::dev_refresh);
+    string_action(app, "dev-set-font", |value| {
+        let Some(preset) = ui_state::FontPreset::parse(value) else {
+            tracing::warn!(%value, "unknown font preset");
+            return;
+        };
+        with_handles(|handles| {
+            {
+                let mut state = handles.state.borrow_mut();
+                if state.font == preset {
+                    return;
+                }
+                state.font = preset;
+            }
+            fonts::set(preset);
+            let scale = handles.state.borrow().text_scale;
+            let look = handles.state.borrow().look;
+            theme::install(&theme::active(), scale, look);
+            theme::queue_redraw();
+            persist(&handles.options, &handles.state);
+            refresh_settings();
+        });
+    });
+    string_action(app, "dev-set-numeric-font", |value| {
+        let Some(numeric) = ui_state::NumericFont::parse(value) else {
+            tracing::warn!(%value, "unknown numeric font");
+            return;
+        };
+        with_handles(|handles| {
+            {
+                let mut state = handles.state.borrow_mut();
+                if state.numeric_font == numeric {
+                    return;
+                }
+                state.numeric_font = numeric;
+            }
+            fonts::set_numeric(numeric);
+            let scale = handles.state.borrow().text_scale;
+            let look = handles.state.borrow().look;
+            theme::install(&theme::active(), scale, look);
+            theme::queue_redraw();
+            persist(&handles.options, &handles.state);
+            refresh_settings();
+        });
+    });
+    string_action(app, "dev-status", |value| {
+        with_handles(|handles| {
+            let (font, numeric_font, scale) = {
+                let state = handles.state.borrow();
+                (
+                    state.font.as_str(),
+                    state.numeric_font.as_str(),
+                    state.text_scale,
+                )
+            };
+            let mut status = tabs::tab_status();
+            if let Some(map) = status.as_object_mut() {
+                map.insert("font".to_string(), serde_json::json!(font));
+                map.insert("numeric_font".to_string(), serde_json::json!(numeric_font));
+                map.insert("text_scale".to_string(), serde_json::json!(scale));
+                map.insert("news".to_string(), news_ui::dev_status());
+            }
+            match serde_json::to_string_pretty(&status) {
+                Ok(body) => {
+                    if let Err(error) = std::fs::write(value, body) {
+                        tracing::warn!(%error, path = %value, "dev-status write failed");
+                    }
+                }
+                Err(error) => tracing::warn!(%error, "dev-status encode failed"),
+            }
+        });
+    });
     string_action(app, "dev-open-overview", |value| {
         with_handles(|handles| {
             overview::open(&handles.window, &handles.state, &handles.options, value)

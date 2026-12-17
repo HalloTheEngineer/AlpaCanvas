@@ -7,6 +7,17 @@ use std::collections::HashMap;
 
 thread_local! {
     static REFRESH: RefCell<Option<Rc<dyn Fn()>>> = const { RefCell::new(None) };
+    static DEV: RefCell<Option<DevNews>> = const { RefCell::new(None) };
+}
+
+/// Handles the developer D-Bus actions use to inspect and drive the panel.
+struct DevNews {
+    select: Rc<dyn Fn(&str) -> bool>,
+    filter: Rc<dyn Fn(&str)>,
+    scope: Rc<dyn Fn(&str)>,
+    provider: Rc<dyn Fn(&str)>,
+    refresh: Rc<dyn Fn()>,
+    status: Rc<dyn Fn() -> serde_json::Value>,
 }
 
 /// Re-render the open news dialog after an engine update.
@@ -399,13 +410,220 @@ pub(crate) fn build_panel(ctx: &WatchCtx) -> gtk4::Box {
         });
     }
 
+    install_dev(
+        &list,
+        &articles,
+        &selected_id,
+        &scope,
+        &provider,
+        &keyword,
+        &fetch,
+        &reader,
+        state,
+    );
     render();
     fetch();
     super::widgets::centered(&body)
 }
 
+#[allow(clippy::too_many_arguments)]
+fn install_dev(
+    list: &ListBox,
+    articles: &Rc<RefCell<HashMap<String, alpa_domain::NewsArticle>>>,
+    selected_id: &Rc<RefCell<Option<String>>>,
+    scope: &DropDown,
+    provider: &DropDown,
+    keyword: &Entry,
+    fetch: &Rc<dyn Fn()>,
+    reader: &Rc<super::news_reader::NewsReader>,
+    state: &Rc<RefCell<AppState>>,
+) {
+    let select = {
+        let list = list.clone();
+        let articles = articles.clone();
+        Rc::new(move |query: &str| {
+            let query = query.trim();
+            if query.is_empty() {
+                return false;
+            }
+            let needle = query.to_lowercase();
+            let target = articles.borrow().iter().find_map(|(id, article)| {
+                (id == query || article.headline.to_lowercase().contains(&needle))
+                    .then(|| id.clone())
+            });
+            let Some(id) = target else {
+                return false;
+            };
+            let mut child = list.first_child();
+            while let Some(widget) = child {
+                if let Some(row) = widget.downcast_ref::<ListBoxRow>() {
+                    if row.widget_name() == id {
+                        list.select_row(Some(row));
+                        row.grab_focus();
+                        return true;
+                    }
+                }
+                child = widget.next_sibling();
+            }
+            false
+        })
+    };
+    let filter = {
+        let keyword = keyword.clone();
+        Rc::new(move |value: &str| keyword.set_text(value))
+    };
+    let set_scope = {
+        let scope = scope.clone();
+        Rc::new(move |value: &str| match value.trim() {
+            "selected" => scope.set_selected(0),
+            "watchlist" => scope.set_selected(1),
+            other => tracing::warn!(%other, "dev-news-scope expects selected or watchlist"),
+        })
+    };
+    let set_provider = {
+        let provider = provider.clone();
+        Rc::new(move |value: &str| {
+            let index = match value.trim() {
+                "all" => 0,
+                "alpaca" => 1,
+                "tradingview" | "tv" => 2,
+                "rss" => 3,
+                other => {
+                    tracing::warn!(%other, "dev-news-provider expects all, alpaca, tradingview, or rss");
+                    return;
+                }
+            };
+            provider.set_selected(index);
+        })
+    };
+    let refresh = fetch.clone();
+    let status = {
+        let articles = articles.clone();
+        let selected_id = selected_id.clone();
+        let scope = scope.clone();
+        let provider = provider.clone();
+        let keyword = keyword.clone();
+        let reader = reader.clone();
+        let state = state.clone();
+        Rc::new(move || {
+            let scope_label = if scope.selected() == 1 {
+                "watchlist"
+            } else {
+                "selected"
+            };
+            let provider_label = match provider.selected() {
+                1 => "alpaca",
+                2 => "tradingview",
+                3 => "rss",
+                _ => "all",
+            };
+            let rows = articles
+                .borrow()
+                .values()
+                .map(|article| {
+                    serde_json::json!({
+                        "id": article.id,
+                        "headline": article.headline,
+                        "publisher": article.publisher,
+                        "source": article.source.label(),
+                        "url": article.url,
+                        "reader_url": article.reader_url,
+                    })
+                })
+                .collect::<Vec<_>>();
+            let selected = selected_id
+                .borrow()
+                .clone()
+                .and_then(|id| articles.borrow().get(&id).cloned())
+                .map(|article| {
+                    serde_json::json!({
+                        "id": article.id,
+                        "headline": article.headline,
+                        "publisher": article.publisher,
+                        "source": article.source.label(),
+                        "url": article.url,
+                        "reader_url": article.reader_url,
+                    })
+                });
+            let (mode, status, url) = reader.dev_status();
+            serde_json::json!({
+                "present": true,
+                "scope": scope_label,
+                "provider": provider_label,
+                "filter": keyword.text().to_string(),
+                "loading": state.borrow().news_loading,
+                "count": rows.len(),
+                "rows": rows,
+                "selected": selected,
+                "reader": { "mode": mode, "status": status, "url": url },
+            })
+        })
+    };
+    DEV.with(|slot| {
+        *slot.borrow_mut() = Some(DevNews {
+            select,
+            filter,
+            scope: set_scope,
+            provider: set_provider,
+            refresh,
+            status,
+        });
+    });
+}
+
+pub(crate) fn dev_select(query: &str) -> bool {
+    DEV.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .map(|dev| (dev.select)(query))
+            .unwrap_or(false)
+    })
+}
+
+pub(crate) fn dev_filter(value: &str) {
+    DEV.with(|slot| {
+        if let Some(dev) = slot.borrow().as_ref() {
+            (dev.filter)(value);
+        }
+    });
+}
+
+pub(crate) fn dev_scope(value: &str) {
+    DEV.with(|slot| {
+        if let Some(dev) = slot.borrow().as_ref() {
+            (dev.scope)(value);
+        }
+    });
+}
+
+pub(crate) fn dev_provider(value: &str) {
+    DEV.with(|slot| {
+        if let Some(dev) = slot.borrow().as_ref() {
+            (dev.provider)(value);
+        }
+    });
+}
+
+pub(crate) fn dev_refresh() {
+    DEV.with(|slot| {
+        if let Some(dev) = slot.borrow().as_ref() {
+            (dev.refresh)();
+        }
+    });
+}
+
+pub(crate) fn dev_status() -> serde_json::Value {
+    DEV.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .map(|dev| (dev.status)())
+            .unwrap_or_else(|| serde_json::json!({ "present": false }))
+    })
+}
+
 pub(crate) fn close_panel() {
     REFRESH.with(|slot| *slot.borrow_mut() = None);
+    DEV.with(|slot| *slot.borrow_mut() = None);
 }
 
 /// Open news as a workspace tab.

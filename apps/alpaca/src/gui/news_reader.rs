@@ -366,6 +366,21 @@ impl NewsReader {
         &self.root
     }
 
+    /// Development-only snapshot of the visible reader state.
+    pub(crate) fn dev_status(&self) -> (&'static str, String, Option<String>) {
+        let mode = match self.stack.visible_child_name().as_deref() {
+            Some(READER_NATIVE) => "native",
+            Some(READER_WEB) => "webview",
+            Some(READER_LOADING) => "loading",
+            _ => "empty",
+        };
+        (
+            mode,
+            self.status.text().to_string(),
+            self.current_url.borrow().clone(),
+        )
+    }
+
     pub(crate) fn show_empty(&self) {
         self.generation.set(self.generation.get().wrapping_add(1));
         self.headline.set_text("Select a story");

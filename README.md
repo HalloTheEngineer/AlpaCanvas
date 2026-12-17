@@ -49,8 +49,12 @@ cargo test
 ```
 
 The GUI build needs GTK 4 and WebKitGTK 6.0 development files. On
-Debian/Ubuntu install `libgtk-4-dev` and `libwebkitgtk-6.0-dev`; on Arch
-install `gtk4` and `webkitgtk-6.0`.
+Debian/Ubuntu install `libgtk-4-dev`, `libwebkitgtk-6.0-dev`, and `lld`;
+on Arch install `gtk4`, `webkitgtk-6.0`, and `lld`.
+
+For the day-to-day loop, run `scripts/check-fast.sh`; the full release gate is
+`scripts/check.sh`. See [`docs/development.md`](docs/development.md) for the UI
+harness, developer actions, and test shortcuts.
 
 ## Download
 
@@ -355,6 +359,10 @@ alpa gui
 
 The mock now rejects the wrong key pair on both HTTP and WebSocket, so it also
 exercises authentication failures.
+
+For repeatable UI checks, `tools/ui/start.sh --reset` boots the display, mock,
+and fixtures in one step, and `tools/ui/smoke.sh` verifies the news reader and
+fonts offline. See [`docs/development.md`](docs/development.md).
 
 ## Storage
 

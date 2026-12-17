@@ -34,7 +34,15 @@ method: org.gtk.Actions.Activate
 | `dev-toggle-account` | none | Switch between the active Chart tab and Account |
 | `dev-activate-tab` | tab title or index | Activate a tab by title fragment or zero-based index |
 | `dev-open-tab` | `chart:SYMBOL`, `overview:SYMBOL`, `heatmap`, `screener`, `news`, `account`, or `launcher` | Open or focus a tab |
-| `dev-open-news` | none | Open the News tab with its embedded reader |
+| `dev-open-news` | none | Open the News tab with its reader |
+| `dev-select-news` | headline fragment or id | Select a story in the open news tab |
+| `dev-news-filter` | text | Set the news keyword filter |
+| `dev-news-scope` | `selected` or `watchlist` | Change the news scope and refetch |
+| `dev-news-provider` | `all`, `alpaca`, `tradingview`, or `rss` | Set the provider filter |
+| `dev-news-refresh` | none | Refetch headlines |
+| `dev-set-font` | preset id | Apply and persist an interface font |
+| `dev-set-numeric-font` | numeric font id | Apply and persist a numeric font |
+| `dev-status` | file path | Write a JSON snapshot of tabs, fonts, and the news reader |
 | `dev-open-news-settings` | none | Open the news feed and notification settings |
 | `dev-close-settings` | none | Close the Settings dialog |
 | `dev-open-theme-editor` | `new` or a theme ID | Open the color editor |

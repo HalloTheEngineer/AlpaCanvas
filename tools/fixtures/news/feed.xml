@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+<channel>
+<title>AlpaCanvas UI fixtures</title>
+<link>http://127.0.0.1:8899/</link>
+<description>Local stories for the UI harness</description>
+<item>
+<title>Local article renders natively</title>
+<link>http://127.0.0.1:8899/article.html</link>
+<description>Local native-reader fixture</description>
+<pubDate>Thu, 17 Dec 2026 18:00:00 GMT</pubDate>
+</item>
+<item>
+<title>Fallback page uses the browser</title>
+<link>http://127.0.0.1:8899/fallback.html</link>
+<description>Local WebKit fallback fixture</description>
+<pubDate>Thu, 17 Dec 2026 17:00:00 GMT</pubDate>
+</item>
+</channel>
+</rss>

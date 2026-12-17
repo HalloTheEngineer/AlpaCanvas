@@ -625,6 +625,26 @@ pub(crate) fn open_news() {
     with_host(|host| host.open_singleton(TabKind::News));
 }
 
+/// Development-only snapshot of the tab strip.
+pub(crate) fn tab_status() -> serde_json::Value {
+    HOST.with(|slot| {
+        let host = slot.borrow().clone();
+        let Some(host) = host else {
+            return serde_json::json!({
+                "active_index": 0,
+                "active_title": "",
+                "tabs": [],
+            });
+        };
+        let set = host.set.borrow();
+        serde_json::json!({
+            "active_index": set.active_index(),
+            "active_title": set.active().map(|tab| tab.title()).unwrap_or_default(),
+            "tabs": set.tabs().iter().map(|tab| tab.title()).collect::<Vec<_>>(),
+        })
+    })
+}
+
 pub(crate) fn open_overview(symbol: &str) {
     with_host(|host| host.open_overview(symbol));
 }

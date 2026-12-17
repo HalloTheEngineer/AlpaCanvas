@@ -1,0 +1,75 @@
+# Development
+
+## Fast loop
+
+```bash
+scripts/check-fast.sh
+scripts/test.sh -p alpa-domain news
+cargo build -p alpa
+```
+
+`check-fast` runs formatting, `cargo check` for the workspace and the headless
+feature set, the test suite, and the 800-line file-size gate. The full release
+gate is `scripts/check.sh` (Clippy, rustdoc, AppStream, desktop validation).
+
+Development builds use `lld` and line-only debug info (see `.cargo/config.toml`
+and the `[profile.dev]` table). If linking fails, install `lld`.
+
+`scripts/prune-target.sh` reports the target size; pass `--apply` to run
+`cargo clean` when old dependency artifacts have piled up.
+
+## UI harness
+
+The harness boots a private display, session bus, mock Alpaca server, and the
+local RSS fixtures, then runs `alpa gui` with an isolated config:
+
+```bash
+cargo build -p alpa
+tools/ui/start.sh --reset
+tools/ui/action.sh dev-open-news
+tools/ui/status.sh
+tools/ui/stop.sh
+```
+
+`tools/ui/status.sh` returns a JSON snapshot with the active tab, tab titles,
+font settings, visible news rows, the selected story, and the reader mode
+(`empty`, `loading`, `native`, or `webview`). `tools/ui/wait.sh` polls that
+snapshot, so checks do not depend on pixel coordinates:
+
+```bash
+tools/ui/wait.sh 's["news"]["reader"]["mode"] == "native"' 20
+```
+
+`tools/ui/smoke.sh` runs the offline end-to-end check: a local article renders
+natively, a too-short page falls back to WebKit, and both font settings persist.
+It is also a CI job on `main`.
+
+Pointer and keyboard helpers (`click.sh`, `scroll.sh`, `type.sh`, `shot.sh`)
+are available for manual inspection and documentation screenshots. State lives
+under `$UI_RUN_DIR` (default `/tmp/opencode/alpacanvas-ui`).
+
+## Developer actions
+
+`ALPA_DEV_ACTIONS=1 alpa gui` registers the actions listed in
+[`dev-actions.md`](dev-actions.md). News and font workflows can be driven
+without synthetic input:
+
+| Action | Parameter | Effect |
+|---|---|---|
+| `dev-status` | file path | Write the JSON snapshot |
+| `dev-open-news` | none | Open or focus the News tab |
+| `dev-select-news` | headline fragment or id | Select that story |
+| `dev-news-filter` | text | Set the keyword filter |
+| `dev-news-scope` | `selected` or `watchlist` | Change scope and refetch |
+| `dev-news-provider` | `all`, `alpaca`, `tradingview`, `rss` | Set the provider filter |
+| `dev-news-refresh` | none | Refetch headlines |
+| `dev-set-font` | preset id | Apply and persist an interface font |
+| `dev-set-numeric-font` | numeric id | Apply and persist a numeric font |
+
+## Releases
+
+Follow [`releasing.md`](releasing.md). `scripts/bump-version.sh X.Y.Z`
+updates the version, lockfile, changelog scaffold, AppStream entry, release
+notes template, and README version strings. `scripts/verify-release.sh X.Y.Z`
+downloads the published assets, checks the checksum, tests a clean install, and
+optionally installs to `~/.local` with `--install`.
