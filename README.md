@@ -1,8 +1,8 @@
 # AlpaCanvas
 
 A native Alpaca trading dashboard built as a headless core plus thin shells.
-Linux-first, Rust, GTK4. The market UI is native; news stories render in an
-embedded WebKit reader.
+Linux-first, Rust, GTK4. The market UI is native; news stories render natively,
+with an embedded WebKit fallback for pages that cannot be extracted.
 
 **Status: v0.67.0.** Read-only by construction — there is no order-submission code
 in this workspace. Authentication (API keys or paper OAuth), REST reads,
@@ -16,8 +16,9 @@ explicit pane toggles and remappable watchlist deletion. An optional, unofficial
 can stream chart bars and watchlist quotes, with an optional signed-in account
 session for plan entitlements; Alpaca account data stays on Alpaca. A
 read-only News view merges Alpaca and TradingView headlines with filters,
-persisted read state, and an embedded WebKit article reader. A market heatmap
-adds curated index, custom-list, and live portfolio maps with chart drill-down.
+persisted read state, and a native article reader with a WebKit fallback. A
+market heatmap adds curated index, custom-list, and live portfolio maps with
+chart drill-down.
 A tab workspace keeps multiple charts, the account curve, the heatmap, the
 screener, news, and per-symbol overviews together in one window, and restores
 them on launch. See [`docs/tabs.md`](docs/tabs.md).

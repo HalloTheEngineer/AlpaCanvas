@@ -9,6 +9,7 @@ pub mod heatmap;
 pub mod market;
 pub mod models;
 pub mod news;
+pub mod news_body;
 pub mod portfolio;
 pub mod screen;
 
@@ -20,6 +21,7 @@ pub use models::{
     Position, Side, Symbol,
 };
 pub use news::{merge_news, NewsArticle, NewsSource};
+pub use news_body::{NewsBlock, NewsBody, NewsSpan, NewsTable};
 pub use portfolio::{
     BenchmarkSeries, DailyReturn, Drawdown, EquityPoint, EquityRange, IntradayReporting,
     MonthlyReturn, PortfolioHistory, PortfolioHistoryResponse, PortfolioPerformance,

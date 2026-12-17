@@ -1072,6 +1072,75 @@ window.settings-window {
     font-size: 14px;
 }
 
+.news-reader-native {
+    background-color: @panel;
+}
+
+.news-reader-body {
+    color: @text;
+}
+
+.news-reader-paragraph {
+    font-size: 13px;
+    color: @text;
+}
+
+.news-reader-heading {
+    font-size: 15px;
+    color: @text;
+    margin-top: 6px;
+}
+
+.news-reader-heading-small {
+    font-size: 13px;
+}
+
+.news-reader-list-item {
+    font-size: 13px;
+    color: @text;
+    margin-left: 6px;
+}
+
+.news-reader-quote {
+    font-size: 13px;
+    font-style: italic;
+    color: @muted;
+    border-left: 3px solid alpha(@accent, 0.65);
+    padding-left: 10px;
+}
+
+.news-reader-disclaimer {
+    font-size: 11px;
+    font-style: italic;
+    color: @muted;
+}
+
+.news-reader-table {
+    margin-top: 4px;
+    margin-bottom: 6px;
+}
+
+.news-reader-table-header {
+    font-size: 11px;
+    font-weight: 700;
+    color: @text;
+}
+
+.news-reader-table-cell {
+    font-size: 11px;
+    color: @muted;
+}
+
+.news-reader-image {
+    border-radius: 6px;
+    margin-bottom: 4px;
+}
+
+.news-reader-image-caption {
+    font-size: 11px;
+    color: @muted;
+}
+
 .overview-symbol {
     font-size: 22px;
     font-weight: 700;

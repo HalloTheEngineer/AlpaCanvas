@@ -1,17 +1,26 @@
-//! Embedded article reader for the news dialog.
+//! Native article reader with an embedded-browser fallback.
 
 use super::*;
+use alpa_domain::{NewsArticle, NewsBlock, NewsBody, NewsSpan, NewsTable};
+use gtk4::gdk;
 use gtk4::gio;
+use gtk4::prelude::*;
+use gtk4::ScrolledWindow;
 use webkit6::prelude::*;
 use webkit6::{NetworkSession, PolicyDecisionType, WebView};
 
 const READER_PLACEHOLDER: &str = "reader-placeholder";
+const READER_NATIVE: &str = "reader-native";
+const READER_WEB: &str = "reader-web";
+const READER_LOADING: &str = "reader-loading";
 
-/// One WebKit view reused for every story in the open news dialog.
+/// One WebKit view reused for the browser fallback, plus the native body view.
 pub(crate) struct NewsReader {
     root: gtk4::Box,
     stack: gtk4::Stack,
     web: WebView,
+    native_scroll: ScrolledWindow,
+    native_body: gtk4::Box,
     _session: NetworkSession,
     headline: Label,
     meta: Label,
@@ -27,6 +36,7 @@ pub(crate) struct NewsReader {
     open: Button,
     copy: Button,
     current_url: Rc<RefCell<Option<String>>>,
+    generation: Rc<StdCell<u64>>,
 }
 
 impl NewsReader {
@@ -50,7 +60,7 @@ impl NewsReader {
         web.set_settings(&settings);
         web.set_hexpand(true);
         web.set_vexpand(true);
-        if let Ok(color) = gtk4::gdk::RGBA::parse(theme::hex(alpa_theme::Token::Bg)) {
+        if let Ok(color) = gdk::RGBA::parse(theme::hex(alpa_theme::Token::Bg)) {
             web.set_background_color(&color);
         }
 
@@ -84,10 +94,35 @@ impl NewsReader {
         placeholder.set_margin_start(24);
         placeholder.set_margin_end(24);
 
+        let native_body = gtk4::Box::new(Orientation::Vertical, 12);
+        native_body.add_css_class("news-reader-body");
+        native_body.set_margin_top(12);
+        native_body.set_margin_bottom(18);
+        native_body.set_margin_start(16);
+        native_body.set_margin_end(16);
+        let native_scroll = ScrolledWindow::new();
+        native_scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
+        native_scroll.set_child(Some(&native_body));
+        native_scroll.set_vexpand(true);
+        native_scroll.add_css_class("news-reader-native");
+
+        let loading_spinner = gtk4::Spinner::new();
+        loading_spinner.set_spinning(true);
+        loading_spinner.set_size_request(28, 28);
+        let loading_label = Label::new(Some("Loading article…"));
+        loading_label.add_css_class("news-meta");
+        let loading = gtk4::Box::new(Orientation::Vertical, 10);
+        loading.set_valign(gtk4::Align::Center);
+        loading.set_halign(gtk4::Align::Center);
+        loading.append(&loading_spinner);
+        loading.append(&loading_label);
+
         let stack = gtk4::Stack::new();
         stack.set_vexpand(true);
         stack.set_transition_type(gtk4::StackTransitionType::Crossfade);
-        stack.add_named(&web, Some("web"));
+        stack.add_named(&web, Some(READER_WEB));
+        stack.add_named(&native_scroll, Some(READER_NATIVE));
+        stack.add_named(&loading, Some(READER_LOADING));
         stack.add_named(&placeholder, Some(READER_PLACEHOLDER));
         stack.set_visible_child_name(READER_PLACEHOLDER);
 
@@ -95,7 +130,7 @@ impl NewsReader {
         let forward = reader_button("go-next-symbolic", "Forward");
         let reload = reader_button("view-refresh-symbolic", "Reload");
         let stop = reader_button("process-stop-symbolic", "Stop loading");
-        let open = Button::with_label("Open in browser");
+        let open = Button::with_label("Open original");
         open.add_css_class("flat");
         open.add_css_class("news-reader-action");
         let copy = Button::with_label("Copy link");
@@ -134,6 +169,7 @@ impl NewsReader {
         root.append(&stack);
 
         let current_url = Rc::new(RefCell::new(None::<String>));
+        let generation = Rc::new(StdCell::new(0_u64));
         {
             let web = web.clone();
             let back = back.clone();
@@ -152,7 +188,11 @@ impl NewsReader {
                 if loading {
                     status.set_text("Loading article…");
                 } else if matches!(event, webkit6::LoadEvent::Finished) {
-                    status.set_text(&web.uri().map(|uri| host_label(&uri)).unwrap_or_default());
+                    status.set_text(
+                        &web.uri()
+                            .map(|uri| host_label(uri.as_str()))
+                            .unwrap_or_default(),
+                    );
                 }
                 back.set_sensitive(web.can_go_back());
                 forward.set_sensitive(web.can_go_forward());
@@ -180,7 +220,7 @@ impl NewsReader {
             web.connect_load_failed(move |_, _, uri, error| {
                 summary_box.set_visible(true);
                 placeholder.set_text(&format!(
-                    "Could not load this article.\n\n{error}\n\n{uri}\n\nUse Open in browser or try another headline."
+                    "Could not load this article.\n\n{error}\n\n{uri}\n\nUse Open original or try another headline."
                 ));
                 stack.set_visible_child_name(READER_PLACEHOLDER);
                 spinner.set_visible(false);
@@ -299,6 +339,8 @@ impl NewsReader {
             root,
             stack,
             web,
+            native_scroll,
+            native_body,
             _session: session,
             headline,
             meta,
@@ -314,6 +356,7 @@ impl NewsReader {
             open,
             copy,
             current_url,
+            generation,
         };
         reader.show_empty();
         reader
@@ -324,6 +367,7 @@ impl NewsReader {
     }
 
     pub(crate) fn show_empty(&self) {
+        self.generation.set(self.generation.get().wrapping_add(1));
         self.headline.set_text("Select a story");
         self.meta
             .set_text("Choose a headline on the left to read the article here.");
@@ -341,7 +385,7 @@ impl NewsReader {
         self.copy.set_sensitive(false);
     }
 
-    pub(crate) fn show_article(&self, article: &alpa_domain::NewsArticle) {
+    pub(crate) fn show_article(&self, article: &NewsArticle) {
         self.headline.set_text(&article.headline);
         let mut meta = format!(
             "{} · {} · {}",
@@ -360,8 +404,20 @@ impl NewsReader {
         self.summary.set_text(article.summary.trim());
         self.summary_box
             .set_visible(!article.summary.trim().is_empty());
-        self.current_url.replace(None);
-        let Some(url) = article.url.as_deref().filter(|url| is_web_url(url)) else {
+
+        let link = article
+            .url
+            .clone()
+            .or_else(|| article.reader_url.clone())
+            .filter(|url| is_web_url(url));
+        self.current_url.replace(link.clone());
+        self.open.set_sensitive(link.is_some());
+        self.copy.set_sensitive(link.is_some());
+        for button in [&self.back, &self.forward, &self.reload, &self.stop] {
+            button.set_sensitive(false);
+        }
+
+        if article.url.is_none() && article.summary.trim().is_empty() {
             self.stack.set_visible_child_name(READER_PLACEHOLDER);
             self.placeholder.set_text(
                 "This provider supplies only a headline and summary, without an article link.",
@@ -369,17 +425,299 @@ impl NewsReader {
             self.status.set_text("No article link");
             self.spinner.set_visible(false);
             self.spinner.set_spinning(false);
-            self.open.set_sensitive(false);
-            self.copy.set_sensitive(false);
             return;
-        };
-        self.current_url.replace(Some(url.to_string()));
-        self.open.set_sensitive(true);
-        self.copy.set_sensitive(true);
+        }
+
+        if link.is_none() && !article.summary.trim().is_empty() {
+            self.render(
+                &LoadedArticle {
+                    body: NewsBody::from_text(article.summary.trim()),
+                    image: None,
+                    origin: "Summary".to_string(),
+                },
+                "Summary only",
+            );
+            return;
+        }
+
+        let generation = self.generation.get().wrapping_add(1);
+        self.generation.set(generation);
         self.status.set_text("Loading article…");
-        self.stack.set_visible_child_name("web");
-        self.web.load_uri(url);
+        self.stack.set_visible_child_name(READER_LOADING);
+        self.spinner.set_visible(true);
+        self.spinner.set_spinning(true);
+
+        let article = article.clone();
+        let native_body = self.native_body.clone();
+        let native_scroll = self.native_scroll.clone();
+        let stack = self.stack.clone();
+        let status = self.status.clone();
+        let spinner = self.spinner.clone();
+        let web = self.web.clone();
+        let current_url = self.current_url.clone();
+        let placeholder = self.placeholder.clone();
+        let generation_slot = self.generation.clone();
+        spawn(
+            move || load_article(&article),
+            move |result| {
+                if generation_slot.get() != generation {
+                    return;
+                }
+                spinner.set_visible(false);
+                spinner.set_spinning(false);
+                match result {
+                    Ok(loaded) => {
+                        let origin = loaded.origin.clone();
+                        render_body(&native_body, &native_scroll, &loaded);
+                        stack.set_visible_child_name(READER_NATIVE);
+                        status.set_text(&origin);
+                    }
+                    Err(error) => {
+                        let Some(url) = current_url.borrow().clone() else {
+                            placeholder.set_text(&format!(
+                                "Could not read this article.\n\n{error}\n\nUse Open original or try another headline."
+                            ));
+                            stack.set_visible_child_name(READER_PLACEHOLDER);
+                            status.set_text("Article unavailable");
+                            return;
+                        };
+                        status.set_text("Native reader unavailable · showing publisher page");
+                        stack.set_visible_child_name(READER_WEB);
+                        web.load_uri(&url);
+                    }
+                }
+            },
+        );
     }
+
+    fn render(&self, loaded: &LoadedArticle, status: &str) {
+        self.generation.set(self.generation.get().wrapping_add(1));
+        render_body(&self.native_body, &self.native_scroll, loaded);
+        self.stack.set_visible_child_name(READER_NATIVE);
+        self.status.set_text(status);
+        self.spinner.set_visible(false);
+        self.spinner.set_spinning(false);
+    }
+}
+
+/// A body ready to render with its optional lead image.
+pub(crate) struct LoadedArticle {
+    pub body: NewsBody,
+    pub image: Option<Vec<u8>>,
+    pub origin: String,
+}
+
+fn load_article(article: &NewsArticle) -> Result<LoadedArticle, String> {
+    let tv_url = article
+        .reader_url
+        .as_deref()
+        .filter(|url| is_web_url(url) && is_tradingview_url(url));
+    let original = article
+        .url
+        .as_deref()
+        .filter(|url| is_web_url(url) && !is_tradingview_url(url));
+    let mut errors = Vec::new();
+
+    if let Some(url) = tv_url {
+        match tradingview_story(url) {
+            Ok(story) => {
+                let image_url = story.image_url.or_else(|| article.image_url.clone());
+                return Ok(LoadedArticle {
+                    body: story.body,
+                    image: image_url.as_deref().and_then(fetch_image),
+                    origin: "Native · TradingView".to_string(),
+                });
+            }
+            Err(error) => errors.push(format!("TradingView: {error}")),
+        }
+    }
+
+    if let Some(url) = original {
+        match news_extract::fetch(url) {
+            Ok(extracted) => {
+                let image_url = extracted.image_url.or_else(|| article.image_url.clone());
+                return Ok(LoadedArticle {
+                    body: extracted.body,
+                    image: image_url.as_deref().and_then(fetch_image),
+                    origin: "Native · publisher".to_string(),
+                });
+            }
+            Err(error) => errors.push(format!("publisher: {error}")),
+        }
+    }
+
+    Err(errors.join("; "))
+}
+
+fn tradingview_story(url: &str) -> Result<alpa_tradingview::NewsStory, String> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|error| format!("article runtime: {error}"))?;
+    runtime
+        .block_on(alpa_tradingview::story(url))
+        .map_err(|error| error.to_string())
+}
+
+fn fetch_image(url: &str) -> Option<Vec<u8>> {
+    const IMAGE_LIMIT: usize = 4 * 1024 * 1024;
+    let client = reqwest::blocking::Client::builder()
+        .timeout(std::time::Duration::from_secs(10))
+        .build()
+        .ok()?;
+    let response = client.get(url).send().ok()?;
+    if !response.status().is_success() {
+        return None;
+    }
+    if response
+        .content_length()
+        .is_some_and(|size| size > IMAGE_LIMIT as u64)
+    {
+        return None;
+    }
+    let bytes = response.bytes().ok()?;
+    (bytes.len() <= IMAGE_LIMIT).then_some(bytes.to_vec())
+}
+
+fn render_body(container: &gtk4::Box, scroll: &ScrolledWindow, loaded: &LoadedArticle) {
+    while let Some(child) = container.first_child() {
+        container.remove(&child);
+    }
+    if let Some(bytes) = &loaded.image {
+        let bytes = glib::Bytes::from(bytes.as_slice());
+        if let Ok(texture) = gdk::Texture::from_bytes(&bytes) {
+            let picture = gtk4::Picture::for_paintable(&texture);
+            picture.set_can_shrink(true);
+            picture.set_halign(gtk4::Align::Center);
+            picture.set_size_request(-1, 220);
+            picture.add_css_class("news-reader-image");
+            container.append(&picture);
+        }
+    }
+    for block in &loaded.body.blocks {
+        match block {
+            NewsBlock::Paragraph { spans } => {
+                if let Some(label) = span_label(spans, "news-reader-paragraph") {
+                    container.append(&label);
+                }
+            }
+            NewsBlock::Heading { level, spans } => {
+                if let Some(label) = span_label(spans, "news-reader-heading") {
+                    label.set_markup(&format!("<b>{}</b>", markup(spans)));
+                    if *level >= 2 {
+                        label.add_css_class("news-reader-heading-small");
+                    }
+                    container.append(&label);
+                }
+            }
+            NewsBlock::List { ordered, items } => {
+                for (index, item) in items.iter().enumerate() {
+                    if let Some(label) = span_label(item, "news-reader-list-item") {
+                        let prefix = if *ordered {
+                            format!("{}. ", index + 1)
+                        } else {
+                            "• ".to_string()
+                        };
+                        label.set_markup(&format!("{prefix}{}", markup(item)));
+                        container.append(&label);
+                    }
+                }
+            }
+            NewsBlock::Quote { spans } => {
+                if let Some(label) = span_label(spans, "news-reader-quote") {
+                    container.append(&label);
+                }
+            }
+            NewsBlock::Table { table } => {
+                container.append(&table_widget(table));
+            }
+            NewsBlock::Disclaimer { spans } => {
+                if let Some(label) = span_label(spans, "news-reader-disclaimer") {
+                    container.append(&label);
+                }
+            }
+            NewsBlock::Image { url, caption } => {
+                let label = Label::new(Some(caption.as_deref().unwrap_or("Article image")));
+                label.add_css_class("news-reader-image-caption");
+                label.set_xalign(0.0);
+                label.set_wrap(true);
+                label.set_tooltip_text(Some(url));
+                container.append(&label);
+            }
+        }
+    }
+    scroll.vadjustment().set_value(0.0);
+}
+
+fn span_label(spans: &[NewsSpan], class: &str) -> Option<Label> {
+    if spans.is_empty() {
+        return None;
+    }
+    let label = Label::new(None);
+    label.add_css_class(class);
+    label.set_markup(&markup(spans));
+    label.set_wrap(true);
+    label.set_wrap_mode(pango::WrapMode::WordChar);
+    label.set_xalign(0.0);
+    label.set_selectable(true);
+    label.set_hexpand(true);
+    label.connect_activate_link(|_, url| {
+        if is_web_url(url) {
+            let _ = gio::AppInfo::launch_default_for_uri(url, None::<&gio::AppLaunchContext>);
+        }
+        glib::Propagation::Stop
+    });
+    Some(label)
+}
+
+fn table_widget(table: &NewsTable) -> gtk4::Grid {
+    let grid = gtk4::Grid::new();
+    grid.add_css_class("news-reader-table");
+    grid.set_column_spacing(18);
+    grid.set_row_spacing(6);
+    for (row_index, row) in table.rows.iter().enumerate() {
+        for (column_index, cell) in row.iter().enumerate() {
+            let label = Label::new(None);
+            label.set_markup(&markup(cell));
+            label.set_wrap(true);
+            label.set_wrap_mode(pango::WrapMode::WordChar);
+            label.set_xalign(0.0);
+            label.set_selectable(true);
+            label.set_hexpand(true);
+            if table.header && row_index == 0 {
+                label.add_css_class("news-reader-table-header");
+            } else {
+                label.add_css_class("news-reader-table-cell");
+            }
+            grid.attach(&label, column_index as i32, row_index as i32, 1, 1);
+        }
+    }
+    grid
+}
+
+fn markup(spans: &[NewsSpan]) -> String {
+    let mut out = String::new();
+    for span in spans {
+        let text = glib::markup_escape_text(&span.text).to_string();
+        if text.is_empty() {
+            continue;
+        }
+        let mut piece = text;
+        if span.symbol {
+            piece = format!("<span size=\"small\" weight=\"bold\">{piece}</span>");
+        }
+        if span.italic {
+            piece = format!("<i>{piece}</i>");
+        }
+        if span.bold {
+            piece = format!("<b>{piece}</b>");
+        }
+        if let Some(url) = span.url.as_deref() {
+            piece = format!("<a href=\"{}\">{piece}</a>", glib::markup_escape_text(url));
+        }
+        out.push_str(&piece);
+    }
+    out
 }
 
 fn reader_button(icon: &str, tooltip: &str) -> Button {
@@ -396,9 +734,35 @@ fn is_web_url(url: &str) -> bool {
         .unwrap_or(false)
 }
 
+fn is_tradingview_url(url: &str) -> bool {
+    url::Url::parse(url)
+        .ok()
+        .and_then(|url| url.host_str().map(str::to_owned))
+        .is_some_and(|host| host == "tradingview.com" || host.ends_with(".tradingview.com"))
+}
+
 fn host_label(url: &str) -> String {
     url::Url::parse(url)
         .ok()
         .and_then(|url| url.host_str().map(str::to_string))
         .unwrap_or_else(|| "Article loaded".to_string())
+}
+
+/// Run blocking work on a worker thread and deliver the result on the main
+/// loop. This mirrors the overview and screener helpers.
+fn spawn<T, F, D>(work: F, done: D)
+where
+    T: Send + 'static,
+    F: FnOnce() -> T + Send + 'static,
+    D: FnOnce(T) + 'static,
+{
+    let (tx, rx) = async_channel::bounded(1);
+    std::thread::spawn(move || {
+        let _ = tx.send_blocking(work());
+    });
+    glib::spawn_future_local(async move {
+        if let Ok(value) = rx.recv().await {
+            done(value);
+        }
+    });
 }

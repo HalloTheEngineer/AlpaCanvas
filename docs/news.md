@@ -1,13 +1,13 @@
 # News
 
 AlpaCanvas has a read-only news view that merges headlines from Alpaca,
-public TradingView, and your own RSS/Atom feeds. Stories open in an embedded
-WebKit reader beside the list. The list and reader sit in a centered column,
-with roomier rows, larger headlines, and a reader pane wide enough to wrap a
-headline instead of clipping it. Nothing here submits orders or changes account
-data.
+public TradingView, and your own RSS/Atom feeds. Stories open in a native reader
+beside the list, with an embedded WebKit page as a fallback when an article
+cannot be extracted. The list and reader sit in a centered column, with roomier
+rows, larger headlines, and a reader pane wide enough to wrap a headline
+instead of clipping it. Nothing here submits orders or changes account data.
 
-![News tab with the headline list and embedded reader](news.png)
+![News tab with the headline list and native reader](news.png)
 
 ## Open the news view
 
@@ -25,37 +25,43 @@ Controls:
 - **Filter**: case-insensitive keyword over headlines, summaries, and symbols.
 - **Refresh** and **Mark all read**.
 
-Click a story to mark it read and load it in the embedded reader on the
-right. Read ids are stored in `news-read.json` under the config directory and
-capped at 1,000 entries. Provider filters are local to the open tab and are
-not persisted. Refreshing keeps stories from providers that returned no new
-items.
+Click a story to mark it read and load it in the reader on the right. Read ids
+are stored in `news-read.json` under the config directory and capped at 1,000
+entries. Provider filters are local to the open tab and are not persisted.
+Refreshing keeps stories from providers that returned no new items.
 
-## Embedded reader
+## Reader
 
-The news tab is split into a headline list and a WebKitGTK article reader.
-Selecting a story loads the publisher page inside AlpaCanvas, so headlines
-from TradingView, Dow Jones, GuruFocus, and other providers can be read
-without leaving the app. The reader keeps its own toolbar with back, forward,
-reload, stop, **Open in browser**, and **Copy link**; the selected story's
-headline, provider, time, symbols, and summary stay pinned above the page.
+The news tab is split into a headline list and an article pane. Selecting a
+story first tries to render the article natively:
 
-The reader is deliberately limited:
+- TradingView story pages embed a typed article document with paragraphs,
+  emphasis, links, symbol chips, tables, and disclaimers. AlpaCanvas renders
+  those blocks with GTK widgets, including the lead image when one is
+  available.
+- Alpaca, RSS, and other publisher links are fetched and extracted with a Rust
+  port of Mozilla Readability. The extracted paragraphs and lead image are
+  rendered the same way.
+- If extraction fails, the story is too short, or the publisher blocks the
+  request, the pane falls back to the embedded WebKit page automatically.
+- A provider that has no article URL renders its summary only. **Open
+  original** and **Copy link** stay available above the article.
+
+The embedded fallback is deliberately limited:
 
 - A fresh ephemeral network session is used for each tab, and cookies and
   site data are not persisted between runs.
 - Only `http` and `https` navigation is allowed. Downloads, popups, file
   access, media capture, and permission prompts are blocked.
 - JavaScript is enabled for publisher compatibility; some sites still refuse
-  to render in an embedded view. If a page fails, use **Open in browser**.
-- Alpaca and TradingView supply headlines and summaries, not the full article
-  body. A provider that has no article URL shows its summary only. Stories
-  marked `PRO` or `permission: headline` can still be paywalled or truncated
-  by the publisher.
+  to render in an embedded view. If a page fails, use **Open original**.
+- Stories marked `PRO` or `permission: headline` can still be paywalled or
+  truncated by the publisher. The native reader never tries to bypass a
+  paywall.
 
-WebKitGTK is a system dependency of the GUI build. Install
-`libwebkitgtk-6.0-dev` on Debian/Ubuntu or `webkitgtk-6.0` on Arch/Fedora.
-The headless `--no-default-features` build does not need it.
+WebKitGTK is still a system dependency of the GUI build because of the
+fallback. Install `libwebkitgtk-6.0-dev` on Debian/Ubuntu or `webkitgtk-6.0`
+on Arch/Fedora. The headless `--no-default-features` build does not need it.
 
 ## Providers
 
@@ -75,8 +81,10 @@ The headless `--no-default-features` build does not need it.
   stories per feed are kept. Embedded credentials and non-http schemes are
   rejected. Responses are capped at 2 MiB and 15 seconds.
 
-Stories are deduplicated by provider id or canonical URL, with related symbols
-merged onto the surviving story. Provider failures are reported in the tab
+Stories are deduplicated by provider id, canonical URL, or a matching
+headline and publisher within 15 minutes, with related symbols merged onto the
+surviving story. The original publisher link wins over a TradingView story
+page. Provider failures are reported in the tab
 status line and never discard results from another provider. TradingView and
 feed traffic appear in the developer network panel as **TradingView HTTP** and
 **Feed HTTP**.
@@ -113,7 +121,7 @@ alpa news --source rss                      # configured feeds
 alpa news --source rss --limit 5            # global feed headlines
 ```
 
-ga`--source` accepts `all`, `alpaca`, `tradingview` (also `tv`), and
+`--source` accepts `all`, `alpaca`, `tradingview` (also `tv`), and
 `rss`. Repeatable `--feed URL` overrides configured feeds for one probe.
 JSON output is an array of normalized story objects, so it composes with the
 other `alpa` probes. Without a symbol, Alpaca returns market-wide news and
@@ -123,6 +131,7 @@ TradingView returns global headlines.
 
 - TradingView's endpoint has no pagination and returns at most 200 recent
   headlines per request.
-- Story bodies are not exposed as JSON. The view links out to the publisher or
-  the TradingView story page.
+- Story bodies are rendered in the GUI reader only; the CLI prints headline
+  metadata and links. Native extraction can fail on JavaScript-heavy or
+  paywalled pages, in which case the tab uses the embedded browser.
 - Private TradingView account news is not included; it depends on entitlements.

@@ -38,6 +38,7 @@ alpa-screener = { path = "crates/screener" }
 alpa-pine = { path = "crates/pine" }
 clap = { version = "4", features = ["derive", "env"] }
 dirs = "6"
+dom_smoothie = "0.20"
 feed-rs = "3.1"
 futures-util = "0.3"
 getrandom = "0.3"

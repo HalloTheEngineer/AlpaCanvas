@@ -99,6 +99,7 @@ impl AlpacaNews {
             headline: self.headline.trim().to_string(),
             summary: self.summary.trim().to_string(),
             url: self.url,
+            reader_url: None,
             symbols: self.symbols,
             published_at,
             image_url,

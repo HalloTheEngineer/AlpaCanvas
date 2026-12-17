@@ -38,6 +38,7 @@ mod look_settings;
 mod motion;
 mod motion_settings;
 mod news;
+mod news_extract;
 mod news_notify;
 mod news_reader;
 mod news_settings;

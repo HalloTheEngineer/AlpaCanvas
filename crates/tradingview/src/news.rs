@@ -120,17 +120,17 @@ fn parse_item(value: &Value) -> Option<NewsArticle> {
         .and_then(Value::as_str)
         .filter(|source| !source.is_empty())
         .unwrap_or(provider);
+    let reader_url = value
+        .get("storyPath")
+        .and_then(Value::as_str)
+        .filter(|path| !path.is_empty())
+        .map(|path| format!("https://www.tradingview.com{path}"));
     let url = value
         .get("link")
         .and_then(Value::as_str)
         .filter(|link| !link.is_empty())
         .map(str::to_string)
-        .or_else(|| {
-            value
-                .get("storyPath")
-                .and_then(Value::as_str)
-                .map(|path| format!("https://www.tradingview.com{path}"))
-        });
+        .or_else(|| reader_url.clone());
     let symbols = value
         .get("relatedSymbols")
         .and_then(Value::as_array)
@@ -156,6 +156,7 @@ fn parse_item(value: &Value) -> Option<NewsArticle> {
         headline: headline.to_string(),
         summary: String::new(),
         url,
+        reader_url,
         symbols,
         published_at,
         image_url: None,

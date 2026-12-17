@@ -16,6 +16,7 @@ mod market;
 mod news;
 mod scanner;
 mod screen;
+mod story;
 mod stream;
 mod transport;
 mod types;
@@ -32,6 +33,7 @@ pub use screen::{
     fundamentals_for, fundamentals_request, parse_fundamentals, scan, scanner_request,
     ScanResponse, FUNDAMENTALS_CHUNK, FUNDAMENTALS_MAX_SYMBOLS, SCANNER_URL,
 };
+pub use story::{parse_story, story, NewsStory};
 pub use stream::{TvStream, TvStreamEvent, DATA_URL};
 pub use types::{
     decimal_value, normalize_resolution, resolution_for, strip_highlights, Quote, SearchHit,

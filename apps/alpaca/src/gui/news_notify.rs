@@ -168,6 +168,7 @@ mod tests {
             headline: headline.to_string(),
             summary: String::new(),
             url: None,
+            reader_url: None,
             symbols: vec!["AAPL".to_string()],
             published_at: chrono::Utc.timestamp_opt(0, 0).unwrap(),
             image_url: None,

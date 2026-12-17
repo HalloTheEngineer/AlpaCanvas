@@ -34,7 +34,7 @@ pub(crate) fn build_panel(ctx: &WatchCtx) -> gtk4::Box {
     body.append(&title);
 
     let detail = Label::new(Some(
-        "Headlines from Alpaca, TradingView, and your RSS feeds. TradingView news is unofficial and may be delayed; Alpaca news depends on the account plan.",
+        "Headlines from Alpaca, TradingView, and your RSS feeds. Articles open in a native reader; pages that cannot be extracted fall back to the embedded browser. TradingView is unofficial and may be delayed.",
     ));
     detail.add_css_class("settings-row-detail");
     detail.set_xalign(0.0);

@@ -41,6 +41,12 @@ pub struct NewsArticle {
     pub summary: String,
     #[serde(default)]
     pub url: Option<String>,
+    /// Provider-hosted story page used to load a native article body.
+    ///
+    /// For TradingView this is the story path even when `url` points at the
+    /// original publisher. Other providers leave it unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reader_url: Option<String>,
     /// Provider symbols related to the story, in the provider's own form.
     #[serde(default)]
     pub symbols: Vec<String>,
@@ -70,8 +76,14 @@ impl NewsArticle {
         if self.summary.len() < other.summary.len() {
             self.summary = other.summary.clone();
         }
-        if self.url.is_none() {
+        if self.url.is_none()
+            || (is_tradingview_url(self.url.as_deref())
+                && !is_tradingview_url(other.url.as_deref()))
+        {
             self.url = other.url.clone();
+        }
+        if self.reader_url.is_none() {
+            self.reader_url = other.reader_url.clone();
         }
         if self.image_url.is_none() {
             self.image_url = other.image_url.clone();
@@ -119,9 +131,46 @@ fn same_story(left: &NewsArticle, right: &NewsArticle) -> bool {
         return true;
     }
     match (&left.url, &right.url) {
-        (Some(left), Some(right)) => normalize_url(left) == normalize_url(right),
-        _ => false,
+        (Some(left), Some(right)) if normalize_url(left) == normalize_url(right) => return true,
+        _ => {}
     }
+    // The same wire story is republished under different URLs by Alpaca,
+    // TradingView, and RSS. Match it by headline and publisher within a short
+    // publication window so the original link survives.
+    let left_headline = normalize_headline(&left.headline);
+    let same_headline =
+        !left_headline.is_empty() && left_headline == normalize_headline(&right.headline);
+    let same_publisher = left.publisher.eq_ignore_ascii_case(&right.publisher);
+    let close_in_time = (left.published_at - right.published_at).num_minutes().abs() <= 15;
+    same_headline && same_publisher && close_in_time
+}
+
+fn normalize_headline(headline: &str) -> String {
+    headline
+        .chars()
+        .filter(|character| character.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+fn is_tradingview_url(url: Option<&str>) -> bool {
+    url.is_some_and(|url| {
+        let host = url
+            .split_once("://")
+            .map(|(_, rest)| rest)
+            .unwrap_or(url)
+            .split(['/', '?', '#'])
+            .next()
+            .unwrap_or_default()
+            .split('@')
+            .next_back()
+            .unwrap_or_default()
+            .split(':')
+            .next()
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        host == "tradingview.com" || host.ends_with(".tradingview.com")
+    })
 }
 
 fn normalize_url(url: &str) -> String {
@@ -155,6 +204,7 @@ mod tests {
             headline: format!("Story {id}"),
             summary: String::new(),
             url: Some(url.to_string()),
+            reader_url: None,
             symbols: symbols.iter().map(|symbol| symbol.to_string()).collect(),
             published_at: Utc.timestamp_opt(published, 0).unwrap(),
             image_url: None,
@@ -202,6 +252,32 @@ mod tests {
         );
         assert_eq!(articles[0].id, "new");
         assert_eq!(articles[1].id, "old");
+    }
+
+    #[test]
+    fn merges_matching_headlines_and_prefers_the_original_url() {
+        let mut articles = vec![story(
+            "tv",
+            "https://www.tradingview.com/news/DJN:0/",
+            &["NASDAQ:AAPL"],
+            10,
+        )];
+        articles[0].publisher = "Dow Jones".to_string();
+        let mut original = story("alpaca", "https://example.com/original", &["AAPL"], 12);
+        original.source = NewsSource::Alpaca;
+        original.publisher = "Dow Jones".to_string();
+        original.headline = articles[0].headline.clone();
+        original.reader_url = Some("https://www.tradingview.com/news/DJN:0/".to_string());
+        merge_news(&mut articles, [original]);
+        assert_eq!(articles.len(), 1);
+        assert_eq!(
+            articles[0].url.as_deref(),
+            Some("https://example.com/original")
+        );
+        assert_eq!(
+            articles[0].reader_url.as_deref(),
+            Some("https://www.tradingview.com/news/DJN:0/")
+        );
     }
 
     #[test]

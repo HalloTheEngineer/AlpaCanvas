@@ -300,6 +300,7 @@ fn normalize_entry(
         headline: truncate(&headline, 200),
         summary: truncate(&summary, 280),
         url,
+        reader_url: None,
         symbols,
         published_at,
         image_url: None,

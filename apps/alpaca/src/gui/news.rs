@@ -422,6 +422,7 @@ mod tests {
             headline: headline.to_string(),
             summary: "summary".to_string(),
             url: None,
+            reader_url: None,
             symbols: symbols.iter().map(|symbol| symbol.to_string()).collect(),
             published_at: chrono::Utc::now(),
             image_url: None,
