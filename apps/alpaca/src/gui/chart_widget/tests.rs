@@ -1,4 +1,4 @@
-use super::viewport::{keep_future_padding, price_at_fraction, sample_window, zoom_to_anchor_f64};
+use super::viewport::{price_at_fraction, sample_window, zoom_to_anchor_f64};
 use super::*;
 use chrono::{TimeZone, Utc};
 use rust_decimal::Decimal;
@@ -551,17 +551,14 @@ fn animated_zoom_slides_the_bars_instead_of_jumping_a_slot() {
 }
 
 #[test]
-fn zooming_out_at_the_live_edge_keeps_the_data_full_width() {
+fn zooming_out_at_the_live_edge_may_open_future_padding() {
     let len = 2_000;
     let next = zoom_window_f64(140.0, 1.15, len);
     let (_, offset) = zoom_to_anchor_f64(140.0, 0.0, len, next, 0.3);
-    // Anchoring at a pointer left of centre would leave the newest bars well
-    // short of the right edge.
+    // Anchoring at a pointer left of centre reveals blank space after the
+    // newest bar instead of sliding the data away from the pointer.
     assert!(offset < 0.0, "offset {offset}");
-    assert_eq!(keep_future_padding(offset, 0.0), 0.0);
-    // A view that already panned past the newest bar keeps that padding.
-    assert_eq!(keep_future_padding(-500.0, -200.0), -200.0);
-    assert_eq!(keep_future_padding(-50.0, -200.0), -50.0);
+    assert!(offset > -(next - 1.0));
 }
 
 #[test]

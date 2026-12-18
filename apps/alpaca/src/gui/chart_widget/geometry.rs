@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::gui::chart_series::series;
+pub(crate) use alpa_chart::zoom_price_range;
 use alpa_domain::Market;
 use chrono::{DateTime, Datelike, Duration, Months, Utc};
 
@@ -355,7 +356,7 @@ fn build_layout(
 ) -> ChartLayout {
     let stack = pane_stack_for(state, width, height);
     let mark = if state.auto_scale {
-        extended_live_price(state, bars)
+        bars.last().and_then(|bar| extended_live_price(state, bar))
     } else {
         None
     };
@@ -466,44 +467,6 @@ pub(crate) fn zoom_to_anchor(
     let start = (anchor - next_cursor).round() as i64;
     let next_offset = len as i64 - next as i64 - start;
     (next, clamp_offset(next_offset, len, next))
-}
-
-/// Scale a manual price range around an anchor price.
-///
-/// `scale` multiplies the visible span: values below one zoom in and values
-/// above one zoom out, matching the visible-bar factor used on the time axis.
-pub(crate) fn zoom_price_range(
-    range: (f64, f64),
-    anchor: f64,
-    scale: f64,
-    log: bool,
-) -> Option<(f64, f64)> {
-    let (lo, hi) = range;
-    if !(lo.is_finite()
-        && hi.is_finite()
-        && hi > lo
-        && anchor.is_finite()
-        && scale.is_finite()
-        && scale > 0.0)
-    {
-        return None;
-    }
-    if log && lo > 0.0 && anchor > 0.0 {
-        let lo = lo.ln();
-        let hi = hi.ln();
-        let anchor = anchor.ln().clamp(lo, hi);
-        let next = (
-            (anchor - (anchor - lo) * scale).exp(),
-            (anchor + (hi - anchor) * scale).exp(),
-        );
-        return (next.0.is_finite() && next.1.is_finite() && next.1 > next.0).then_some(next);
-    }
-    let anchor = anchor.clamp(lo, hi);
-    let next = (
-        anchor - (anchor - lo) * scale,
-        anchor + (hi - anchor) * scale,
-    );
-    (next.0.is_finite() && next.1.is_finite() && next.1 > next.0).then_some(next)
 }
 
 pub(crate) fn fit_window(len: usize) -> usize {

@@ -218,6 +218,12 @@ pub(crate) fn install(
                         "animated": state.view_anim.is_some(),
                         "target_visible": state.view_anim.map(|anim| anim.target_visible),
                         "target_offset": state.view_anim.map(|anim| anim.target_offset),
+                        "view": state.view_anim.map(|anim| serde_json::json!({
+                            "visible": anim.visible,
+                            "offset": anim.offset,
+                            "lo": anim.range.map(|range| range.0),
+                            "hi": anim.range.map(|range| range.1),
+                        })),
                         "bars": bars,
                         "last_volume": last_volume,
                         "max_volume": max_volume,

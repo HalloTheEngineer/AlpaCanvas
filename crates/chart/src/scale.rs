@@ -21,6 +21,46 @@ impl PriceScale {
     }
 }
 
+/// Scale a price range around an anchor by `scale`.
+///
+/// The anchor keeps the same fraction of the range, so a wheel zoom can hold
+/// the price under the pointer still while the range grows or shrinks. A log
+/// range scales geometrically; a range touching zero or a negative price falls
+/// back to linear.
+pub fn zoom_price_range(
+    range: (f64, f64),
+    anchor: f64,
+    scale: f64,
+    log: bool,
+) -> Option<(f64, f64)> {
+    let (lo, hi) = range;
+    if !(lo.is_finite()
+        && hi.is_finite()
+        && hi > lo
+        && anchor.is_finite()
+        && scale.is_finite()
+        && scale > 0.0)
+    {
+        return None;
+    }
+    if log && lo > 0.0 && anchor > 0.0 {
+        let lo = lo.ln();
+        let hi = hi.ln();
+        let anchor = anchor.ln().clamp(lo, hi);
+        let next = (
+            (anchor - (anchor - lo) * scale).exp(),
+            (anchor + (hi - anchor) * scale).exp(),
+        );
+        return (next.0.is_finite() && next.1.is_finite() && next.1 > next.0).then_some(next);
+    }
+    let anchor = anchor.clamp(lo, hi);
+    let next = (
+        anchor - (anchor - lo) * scale,
+        anchor + (hi - anchor) * scale,
+    );
+    (next.0.is_finite() && next.1.is_finite() && next.1 > next.0).then_some(next)
+}
+
 pub(crate) fn price_to_y(price: f64, lo: f64, hi: f64, plot: &Rect, scale: PriceScale) -> f64 {
     if hi <= lo {
         return plot.y + plot.h / 2.0;

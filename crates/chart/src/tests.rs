@@ -700,3 +700,27 @@ fn log_layout_uses_a_logarithmic_mapping_and_extended_prices() {
     );
     assert_eq!(linear.scale, PriceScale::Linear);
 }
+
+#[test]
+fn zoom_price_range_keeps_the_anchor_fraction() {
+    let range = (100.0, 200.0);
+    let anchor = 140.0;
+    let fraction = (range.1 - anchor) / (range.1 - range.0);
+    for scale in [0.5, 0.87, 1.0, 1.15, 2.0] {
+        let (lo, hi) = zoom_price_range(range, anchor, scale, false).expect("range");
+        assert!(((hi - lo) - (range.1 - range.0) * scale).abs() < 1e-9);
+        assert!(((hi - anchor) / (hi - lo) - fraction).abs() < 1e-9);
+    }
+    assert_eq!(zoom_price_range(range, anchor, 0.0, false), None);
+    assert_eq!(zoom_price_range((200.0, 100.0), anchor, 1.0, false), None);
+}
+
+#[test]
+fn log_zoom_price_range_scales_geometrically() {
+    let range: (f64, f64) = (10.0, 1_000.0);
+    let anchor: f64 = 100.0;
+    let fraction = (range.1.ln() - anchor.ln()) / (range.1.ln() - range.0.ln());
+    let (lo, hi) = zoom_price_range(range, anchor, 2.0, true).expect("range");
+    assert!((hi / lo - 10_000.0).abs() < 1e-6);
+    assert!(((hi.ln() - anchor.ln()) / (hi.ln() - lo.ln()) - fraction).abs() < 1e-9);
+}

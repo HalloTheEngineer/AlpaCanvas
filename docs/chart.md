@@ -8,8 +8,7 @@ panes are covered in [`indicators.md`](indicators.md).
 
 - Scroll to zoom the price chart in or out. The bar under the pointer stays
   fixed, and the view eases into the new window instead of jumping. Zooming out
-  at the live edge keeps the newest bar at the right edge instead of opening
-  blank space; panning there still works and keeps its padding.
+  may reveal blank space after the newest bar instead of sliding the anchor.
 - Hold **Shift** while scrolling to zoom the time axis around the pointer. This
   also works with **Auto** on or off.
 - With **Auto** off, hold **Ctrl** while scrolling to zoom around the pointer:
@@ -112,11 +111,14 @@ when no trade arrives.
   a dashed line marks the live quote price using the session color, so the
   current pre/post price is still visible when those bars are hidden. The
   session comes from the exchange calendar, so the line also appears when
-  quotes come from TradingView, which does not report a last-close date.
-- A second muted **CLOSE** line marks the last chart-bar close. It stays fixed
-  while the live extended line moves and remains visible after the extended
-  session ends, when the extended line freezes at its final price. When both
-  prices are equal only one line is drawn.
+  quotes come from TradingView, which does not report a last-close date. The
+  line belongs to the newest bar of the series, not the right edge of the
+  window, so scrolling back over older candles does not move it to their close.
+- A second muted **CLOSE** line marks the newest chart bar's close, even when
+  that bar is outside the visible window. It stays fixed while the live
+  extended line moves and remains visible after the extended session ends, when
+  the extended line freezes at its final price. When both prices are equal only
+  one line is drawn.
 - With TradingView quotes the line, its tag, and the watchlist row use the
   extended last trade (`rtc`) rather than the regular-session close, and the
   after-hours bracket is measured from the regular close.

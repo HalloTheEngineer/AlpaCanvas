@@ -134,7 +134,7 @@ pub(crate) fn draw(
         state,
         hover_index(state, &layout, &stack, bars),
     );
-    draw_last_price(cr, &painter, &layout, bars, state);
+    draw_last_price(cr, &painter, &layout, all, state);
     draw_position_levels(cr, &painter, &layout, state);
     draw_drawings(cr, &painter, &layout, bars, state);
     draw_drawing_badge(cr, &painter, &layout, state);
@@ -395,13 +395,15 @@ pub(crate) fn draw_last_price(
     bars: &[alpa_domain::Bar],
     state: &AppState,
 ) {
+    // The newest bar, not the right edge of the view: scrolling back must not
+    // turn an old candle's close into the live-price line.
     let Some(last) = bars.last() else {
         return;
     };
     let close = alpa_chart::to_f64(last.close);
     let phase = current_phase(state);
     let session = market_session(phase);
-    let extended_price = extended_live_price(state, bars);
+    let extended_price = extended_live_price(state, last);
     let extended_line = extended_price.is_some();
     let price = extended_price.unwrap_or(close);
     let y = layout.price_to_y(price);
@@ -506,8 +508,8 @@ fn market_session(phase: crate::gui::QuotePhase) -> alpa_chart::MarketSession {
 }
 
 /// Live extended-hours price that should be visible on the chart, if any.
-pub(super) fn extended_live_price(state: &AppState, bars: &[alpa_domain::Bar]) -> Option<f64> {
-    let close = bars.last().map(|bar| alpa_chart::to_f64(bar.close))?;
+pub(super) fn extended_live_price(state: &AppState, latest: &alpa_domain::Bar) -> Option<f64> {
+    let close = alpa_chart::to_f64(latest.close);
     let phase = current_phase(state);
     if !matches!(
         phase,

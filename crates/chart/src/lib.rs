@@ -12,7 +12,7 @@ pub mod panes;
 mod scale;
 pub mod session;
 
-pub use scale::PriceScale;
+pub use scale::{zoom_price_range, PriceScale};
 
 pub use bars::{
     bucket_end, bucket_start, bucket_start_for, merge_live_bar, merge_trade, replace_live_bar,

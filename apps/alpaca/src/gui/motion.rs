@@ -61,6 +61,19 @@ pub(crate) fn approach(current: f64, target: f64, dt: f64, tau: f64) -> f64 {
     current + (target - current) * (1.0 - (-dt / tau).exp())
 }
 
+/// Price mapping of a free zoom, carried while the window eases.
+///
+/// The range is derived from the animated visible count instead of easing its
+/// endpoints on their own, so both axes scale by the same factor on every
+/// frame and the pointer's price does not drift.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RangeZoom {
+    pub base: (f64, f64),
+    pub anchor: f64,
+    pub base_visible: f64,
+    pub log: bool,
+}
+
 /// Animated viewport state. The sampled values are what the renderer and hit
 /// testing see; the target values live in AppState.
 #[derive(Clone, Copy, Debug)]
@@ -71,6 +84,7 @@ pub(crate) struct ViewAnim {
     pub target_offset: f64,
     pub range: Option<(f64, f64)>,
     pub target_range: Option<(f64, f64)>,
+    pub range_zoom: Option<RangeZoom>,
     pub last: Instant,
 }
 
@@ -90,6 +104,7 @@ impl ViewAnim {
             target_offset,
             range,
             target_range,
+            range_zoom: None,
             last: Instant::now(),
         }
     }
@@ -105,23 +120,37 @@ impl ViewAnim {
         self.last = now;
         self.visible = approach(self.visible, self.target_visible, dt, TAU);
         self.offset = approach(self.offset, self.target_offset, dt, TAU);
-        match (self.range, self.target_range) {
-            (Some((lo, hi)), Some((target_lo, target_hi))) => {
-                self.range = Some((
-                    approach(lo, target_lo, dt, RANGE_TAU),
-                    approach(hi, target_hi, dt, RANGE_TAU),
-                ));
+        if let Some(zoom) = self.range_zoom {
+            // Free zoom: the price axis follows the same curve as the time
+            // axis, so the factor is identical on both at every frame.
+            let factor = self.visible / zoom.base_visible.max(1.0);
+            self.range = alpa_chart::zoom_price_range(zoom.base, zoom.anchor, factor, zoom.log);
+        } else {
+            match (self.range, self.target_range) {
+                (Some((lo, hi)), Some((target_lo, target_hi))) => {
+                    self.range = Some((
+                        approach(lo, target_lo, dt, RANGE_TAU),
+                        approach(hi, target_hi, dt, RANGE_TAU),
+                    ));
+                }
+                (_, target) => self.range = target,
             }
-            (_, target) => self.range = target,
         }
-        let settled = (self.visible - self.target_visible).abs() < 0.02
-            && (self.offset - self.target_offset).abs() < 0.02
-            && match (self.range, self.target_range) {
+        let range_settled = if self.range_zoom.is_some() {
+            // The range is derived from the visible count, so it lands on the
+            // target with it instead of needing its own comparison.
+            true
+        } else {
+            match (self.range, self.target_range) {
                 (Some((lo, hi)), Some((target_lo, target_hi))) => {
                     (lo - target_lo).abs() < 1e-6 && (hi - target_hi).abs() < 1e-6
                 }
                 (left, right) => left == right,
-            };
+            }
+        };
+        let settled = (self.visible - self.target_visible).abs() < 0.02
+            && (self.offset - self.target_offset).abs() < 0.02
+            && range_settled;
         if settled {
             self.visible = self.target_visible;
             self.offset = self.target_offset;
@@ -258,6 +287,41 @@ mod tests {
         assert!(guard < 60);
         assert_eq!(anim.visible, 120.0);
         assert_eq!(anim.offset, -4.0);
+    }
+
+    #[test]
+    fn free_zoom_animates_both_axes_with_one_factor() {
+        let now = Instant::now();
+        let base = (100.0, 200.0);
+        let anchor = 140.0;
+        let base_visible = 300.0;
+        let target = alpa_chart::zoom_price_range(base, anchor, 2.0, false).expect("target");
+        let mut anim = ViewAnim::new(300.0, 0.0, 600.0, -100.0, Some(base), Some(target));
+        anim.range_zoom = Some(RangeZoom {
+            base,
+            anchor,
+            base_visible,
+            log: false,
+        });
+        anim.last = now - Duration::from_millis(16);
+        let base_fraction = (base.1 - anchor) / (base.1 - base.0);
+        let mut guard = 0;
+        while anim.step(now) && guard < 60 {
+            let (lo, hi) = anim.range.expect("range");
+            let ratio = (hi - lo) / (base.1 - base.0);
+            assert!(
+                (ratio - anim.visible / base_visible).abs() < 1e-9,
+                "{ratio} vs {}",
+                anim.visible / base_visible
+            );
+            let fraction = (hi - anchor) / (hi - lo);
+            assert!((fraction - base_fraction).abs() < 1e-9);
+            anim.last = now - Duration::from_millis(16);
+            guard += 1;
+        }
+        assert!(guard < 60);
+        let (lo, hi) = anim.range.expect("range");
+        assert!((lo - target.0).abs() < 1e-9 && (hi - target.1).abs() < 1e-9);
     }
 
     #[test]

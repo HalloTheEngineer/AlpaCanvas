@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::gui::history;
-use crate::gui::motion::{PanMomentum, RangeBlend, SeriesFade, ViewAnim};
+use crate::gui::motion::{PanMomentum, RangeBlend, RangeZoom, SeriesFade, ViewAnim};
 use std::cell::Cell;
 use std::time::{Duration, Instant};
 
@@ -239,6 +239,7 @@ pub(crate) fn wheel(
     let fraction = fraction.unwrap_or(1.0);
 
     let free_zoom = ctrl && !st.auto_scale;
+    let mut range_zoom = None;
     let range = if free_zoom && over_plot {
         let Some((lo, hi)) = layout_range else {
             return;
@@ -261,16 +262,22 @@ pub(crate) fn wheel(
                     .unwrap_or((base.0 + base.1) / 2.0)
             })
             .unwrap_or((base.0 + base.1) / 2.0);
-        zoom_price_range(base, anchor, scale, st.log_scale)
+        let next = zoom_price_range(base, anchor, scale, st.log_scale);
+        if next.is_some() {
+            range_zoom = Some(RangeZoom {
+                base,
+                anchor,
+                base_visible,
+                log: st.log_scale,
+            });
+        }
+        next
     } else {
         st.price_range
     };
 
-    let (target_visible, mut target_offset) =
+    let (target_visible, target_offset) =
         zoom_to_anchor_f64(base_visible, base_offset, len, next_visible_f, fraction);
-    if factor > 1.0 {
-        target_offset = keep_future_padding(target_offset, base_offset);
-    }
     // The state keeps integers, but store the same rounded window the last
     // animation frame draws so the chart does not jump when the easing ends.
     let (next_visible, next_offset) = sample_window(len, target_visible, target_offset);
@@ -293,14 +300,16 @@ pub(crate) fn wheel(
         // Ease onto the same whole-bar window the state keeps: a fractional
         // target would leave the last frame half a slot off and snap when the
         // animation hands over to the state.
-        st.view_anim = Some(ViewAnim::new(
+        let mut anim = ViewAnim::new(
             sampled_visible,
             sampled_offset,
             next_visible as f64,
             next_offset as f64,
             sampled_range,
             range.or(st.price_range),
-        ));
+        );
+        anim.range_zoom = range_zoom;
+        st.view_anim = Some(anim);
     } else {
         st.view_anim = None;
     }
@@ -352,16 +361,6 @@ pub(crate) fn zoom_to_anchor_f64(
     let start = anchor - cursor * next / current;
     let next_offset = (len as f64 - next - start).clamp(-(next - 1.0), (len as f64 - 1.0).max(0.0));
     (next, next_offset)
-}
-
-/// Keep a zoom-out from opening more blank space past the newest bar.
-///
-/// Anchoring at the pointer grows the window on both sides, so at the live edge
-/// a deep zoom-out would put the data in the left third and leave the rest
-/// empty. Panning into the future is explicit and keeps its padding, but a
-/// wheel zoom-out adds none: the right edge stays where the gesture found it.
-pub(crate) fn keep_future_padding(next_offset: f64, base_offset: f64) -> f64 {
-    next_offset.max(base_offset.min(0.0))
 }
 
 /// Fit the loaded series into the window, optionally easing into it.
