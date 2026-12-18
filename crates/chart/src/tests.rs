@@ -598,6 +598,7 @@ fn overlay_bounds_join_the_automatic_range() {
         0.0,
         true,
         PriceScale::Linear,
+        true,
     );
     // The cloud reaching below the lowest low and above the highest high is
     // padded with the bars instead of being clipped at the pane edge.
@@ -634,6 +635,7 @@ fn manual_range_is_a_minimum_window() {
         0.0,
         true,
         PriceScale::Linear,
+        true,
     );
     assert!(narrow.lo < 90.0, "narrow lo {}", narrow.lo);
     assert!(narrow.hi > 120.0, "narrow hi {}", narrow.hi);
@@ -651,9 +653,59 @@ fn manual_range_is_a_minimum_window() {
         0.0,
         true,
         PriceScale::Linear,
+        true,
     );
     assert!((wide.lo - 10.0).abs() < 1e-9);
     assert!((wide.hi - 1_000.0).abs() < 1e-9);
+}
+
+#[test]
+fn a_direct_price_drag_keeps_its_exact_range() {
+    let bars = vec![bar(
+        "2025-05-01T13:30:00Z",
+        100.0,
+        120.0,
+        90.0,
+        110.0,
+        1_000,
+    )];
+    let cropped = layout_with_pads_volume_scale(
+        &bars,
+        800.0,
+        600.0,
+        Timeframe::Min1,
+        Some((400.0, 500.0)),
+        false,
+        None,
+        None,
+        0.0,
+        0.0,
+        true,
+        PriceScale::Linear,
+        false,
+    );
+    // The drag moved the range above the data; nothing pulls it back.
+    assert_eq!((cropped.lo, cropped.hi), (400.0, 500.0));
+    assert!(cropped.price_to_y(110.0) > cropped.plot.bottom());
+    assert!(cropped.price_to_y(90.0) > cropped.plot.bottom());
+
+    let below = layout_with_pads_volume_scale(
+        &bars,
+        800.0,
+        600.0,
+        Timeframe::Min1,
+        Some((10.0, 40.0)),
+        false,
+        None,
+        None,
+        0.0,
+        0.0,
+        true,
+        PriceScale::Linear,
+        false,
+    );
+    assert_eq!((below.lo, below.hi), (10.0, 40.0));
+    assert!(below.price_to_y(120.0) < below.plot.y);
 }
 
 #[test]
@@ -679,6 +731,7 @@ fn log_layout_uses_a_logarithmic_mapping_and_extended_prices() {
         0.0,
         false,
         PriceScale::Log,
+        true,
     );
     assert_eq!(log.scale, PriceScale::Log);
     assert!(log.price_to_y(10.0) > log.price_to_y(100.0));

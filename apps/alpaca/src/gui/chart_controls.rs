@@ -77,6 +77,7 @@ pub(super) fn build_chart_controls(
             state.timeframe = timeframe;
             state.offset = 0;
             state.price_range = None;
+            state.price_crop = false;
             state.measure = None;
             state.drawing_draft = None;
             state.selected_drawing = None;
@@ -594,6 +595,7 @@ pub(super) fn build_chart_controls(
             } else {
                 chart_widget::current_price_range(&state)
             };
+            state.price_crop = false;
             drop(state);
             chart_widget::blend_auto_range(&st);
             chart.queue_draw();

@@ -383,6 +383,9 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                             axis_scale_range(active, dy, layout.plot.h.max(1.0), state.log_scale)
                         {
                             state.price_range = Some(range);
+                            // A direct price-axis drag keeps the range exactly
+                            // as moved, even when the series leaves the pane.
+                            state.price_crop = true;
                         }
                     }
                 }
@@ -550,6 +553,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                 if dy.abs() > 0.5 {
                     if let Some(next) = pan_price_range(range, dy, plot_height, state.log_scale) {
                         state.price_range = Some(next);
+                        state.price_crop = true;
                         if state.auto_scale {
                             // Dragging vertically freezes the current range.
                             state.auto_scale = false;

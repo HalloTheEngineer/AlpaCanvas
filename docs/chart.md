@@ -80,6 +80,11 @@ charts, and 300 for intraday. Older bars are fetched while you browse.
   compress the Y scale around the dragged price. A manual range is a minimum
   window: it can be wider than the visible data, but it grows automatically
   when candles or indicator values would otherwise leave the pane.
+- A vertical drag directly on the price scale suspends that rule, so the drag
+  moves the series exactly with the pointer and it may leave the pane, without
+  any distance limit. The same applies to the right-axis stretch and to Ctrl
+  zoom afterwards. Turn Auto back on, press `F`, or change symbol or timeframe
+  to restore the no-clip range. The cropped range is saved with the chart tab.
 - Scroll and drag still control X zoom and pan.
 - Hovering the empty space before the first bar or past the newest one still
   snaps a crosshair to that slot and labels its extrapolated time. The OHLC
@@ -87,7 +92,7 @@ charts, and 300 for intraday. Older bars are fetched while you browse.
 - `F` fits the loaded series and resets the manual Y range to automatic.
 - Changing symbol or timeframe resets the manual Y range.
 - The Auto preference is stored in `ui.toml`; the manual range itself is
-  session-only.
+  saved with the chart tab in the workspace file, not in `ui.toml`.
 
 ## Candle rollover
 

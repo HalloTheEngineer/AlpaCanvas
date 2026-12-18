@@ -384,6 +384,7 @@ pub(crate) fn fit(state: &Rc<RefCell<AppState>>) {
         st.visible = target;
         st.offset = 0;
         st.price_range = None;
+        st.price_crop = false;
         (st.motion.fit, sampled_visible, sampled_offset, target)
     };
     if animated {

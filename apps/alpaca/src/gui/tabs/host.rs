@@ -167,6 +167,7 @@ impl TabHost {
             offset: state.offset,
             visible: state.visible,
             price_range: state.price_range,
+            price_crop: state.price_crop,
         }
     }
 
@@ -342,6 +343,7 @@ impl TabHost {
             state.offset = session.offset;
             state.visible = session.visible.max(1);
             state.price_range = session.price_range;
+            state.price_crop = session.price_crop;
         }
         ctx.chart.queue_draw();
     }
@@ -473,7 +475,7 @@ impl TabHost {
         };
         let title = match kind {
             TabKind::Chart => {
-                let (symbol, timeframe, view, offset, visible, price_range) = {
+                let (symbol, timeframe, view, offset, visible, price_range, price_crop) = {
                     let state = self.ctx.state.borrow();
                     (
                         state.selected.clone(),
@@ -482,6 +484,7 @@ impl TabHost {
                         state.offset,
                         state.visible,
                         state.price_range,
+                        state.price_crop,
                     )
                 };
                 if let Some(tab) = self.set.borrow_mut().active_mut() {
@@ -493,6 +496,7 @@ impl TabHost {
                         offset,
                         visible,
                         price_range,
+                        price_crop,
                     });
                 }
                 let _ = view;

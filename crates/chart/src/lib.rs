@@ -319,6 +319,7 @@ pub fn layout_with_pads_volume(
         pad_end as f64,
         show_volume,
         PriceScale::Linear,
+        true,
     )
 }
 
@@ -326,7 +327,9 @@ pub fn layout_with_pads_volume(
 ///
 /// The padding may be fractional. A zoom animation passes the sub-bar part of
 /// its window here, which keeps every bar at its continuous x position instead
-/// of snapping to whole slots.
+/// of snapping to whole slots. `expand_to_data` widens a manual range so the
+/// plotted series stays inside; a direct price drag passes `false` to keep the
+/// range exactly as the user moved it.
 #[allow(clippy::too_many_arguments)]
 pub fn layout_with_pads_volume_scale(
     bars: &[Bar],
@@ -341,6 +344,7 @@ pub fn layout_with_pads_volume_scale(
     pad_end: f64,
     show_volume: bool,
     scale: PriceScale,
+    expand_to_data: bool,
 ) -> ChartLayout {
     let plot_width = (width - LEFT - RIGHT).max(10.0);
     let plot_height = (height - TOP - BOTTOM).max(10.0);
@@ -420,10 +424,15 @@ pub fn layout_with_pads_volume_scale(
         (lo_raw - pad, hi_raw + pad)
     };
     // A manual range is a minimum window: it may be wider than the data, but
-    // never so narrow that the plotted series leaves the pane.
+    // never so narrow that the plotted series leaves the pane. A direct price
+    // drag suspends that rule so the user can move the series out of view.
     let (lo, hi) = match price_range {
         Some((lo, hi)) if lo.is_finite() && hi.is_finite() && hi > lo => {
-            (lo.min(data.0), hi.max(data.1))
+            if expand_to_data {
+                (lo.min(data.0), hi.max(data.1))
+            } else {
+                (lo, hi)
+            }
         }
         _ => data,
     };

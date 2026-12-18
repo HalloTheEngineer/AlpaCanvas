@@ -277,6 +277,9 @@ pub struct AppState {
     pub chart_style: crate::gui::chart_style::ChartStyle,
     pub chart_bars: std::collections::HashMap<(String, Timeframe), Vec<Bar>>,
     pub price_range: Option<(f64, f64)>,
+    /// A direct price drag moved the range; keep it exact instead of widening
+    /// it to contain the visible series.
+    pub price_crop: bool,
     pub equity_stream: StreamState,
     pub crypto_stream: StreamState,
     pub view: ui_state::ChartView,

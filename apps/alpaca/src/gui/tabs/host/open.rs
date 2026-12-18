@@ -105,6 +105,7 @@ impl TabHost {
                 session.symbol = symbol.clone();
                 session.offset = 0;
                 session.price_range = None;
+                session.price_crop = false;
                 session.view = ChartView::Chart;
                 tab.kind = TabKind::Chart;
                 tab.symbol = symbol.clone();
@@ -130,6 +131,7 @@ impl TabHost {
         session.offset = 0;
         session.visible = 140;
         session.price_range = None;
+        session.price_crop = false;
         session.view = ChartView::Chart;
         tab.symbol = symbol.clone();
         tab.session = Some(session);

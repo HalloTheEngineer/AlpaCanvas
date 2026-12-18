@@ -32,6 +32,8 @@ pub(crate) struct SavedTab {
     pub price_low: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub price_high: Option<f64>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub price_crop: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
 }
@@ -135,6 +137,7 @@ pub(crate) fn saved_tab(tab: &Tab) -> SavedTab {
             saved.price_low = Some(low);
             saved.price_high = Some(high);
         }
+        saved.price_crop = session.price_crop;
     }
     saved
 }
@@ -163,6 +166,7 @@ pub(crate) fn session_from_saved(saved: &SavedTab, ctx: &WatchCtx) -> ChartSessi
             .price_low
             .zip(saved.price_high)
             .filter(|(low, high)| low.is_finite() && high.is_finite() && low < high),
+        price_crop: saved.price_crop,
     }
 }
 

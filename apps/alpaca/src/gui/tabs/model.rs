@@ -88,6 +88,7 @@ pub(crate) struct ChartSession {
     pub offset: i64,
     pub visible: usize,
     pub price_range: Option<(f64, f64)>,
+    pub price_crop: bool,
 }
 
 impl ChartSession {
@@ -272,6 +273,7 @@ mod tests {
             offset: 0,
             visible: 140,
             price_range: None,
+            price_crop: false,
         }
     }
 

@@ -377,6 +377,7 @@ fn build_layout(
         } else {
             alpa_chart::PriceScale::Linear
         },
+        !state.price_crop,
     )
 }
 

@@ -362,6 +362,11 @@ fn vertical_drag_pans_the_manual_price_range() {
     assert!(pan_price_range((100.0, 100.0), 10.0, 400.0, false).is_none());
     assert!(pan_price_range((100.0, 200.0), f64::NAN, 400.0, false).is_none());
     assert!(pan_price_range((100.0, 200.0), 10.0, 0.0, false).is_none());
+
+    // A long drag is not clamped: the series can leave the pane entirely.
+    let (lo, hi) = pan_price_range((100.0, 200.0), 4_000.0, 400.0, false).expect("range");
+    assert!((lo - 1_100.0).abs() < 1e-9);
+    assert!((hi - 1_200.0).abs() < 1e-9);
 }
 
 #[test]
@@ -539,6 +544,7 @@ fn animated_zoom_slides_the_bars_instead_of_jumping_a_slot() {
             (first + visible) - end as f64,
             true,
             alpa_chart::PriceScale::Linear,
+            true,
         );
         seen.push(layout.candles[watched - start].center_x);
         // The anchored bar keeps its place to within the half slot its own
