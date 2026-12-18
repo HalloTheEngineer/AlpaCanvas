@@ -307,15 +307,16 @@ fn draw_pane(
     );
 }
 
-fn pane_range(
+/// Raw range of one indicator's visible values, ignoring hidden plots.
+///
+/// Overlay indicators feed this into the price range so a cloud or a band that
+/// reaches past the candles is not clipped at the pane edge.
+pub(crate) fn visible_bounds(
     output: &Output,
+    config: &IndicatorConfig,
     start: usize,
     visible: usize,
-    config: &IndicatorConfig,
-) -> (f64, f64) {
-    if let Some((lo, hi)) = output.range {
-        return (lo, hi);
-    }
+) -> Option<(f64, f64)> {
     let length = output
         .lines
         .iter()
@@ -333,6 +334,11 @@ fn pane_range(
     let mut hi = f64::NEG_INFINITY;
     let plots = plot_indices(output);
     for (position, line) in output.lines.iter().enumerate() {
+        // Marker shapes carry a signal (1.0) rather than a price; they are
+        // anchored at the bar's high or low and must not set the range.
+        if matches!(line.style, LineStyle::Shape(_)) {
+            continue;
+        }
         if let Some(plot) = plots[position] {
             if config.plots.get(plot).and_then(|style| style.visible) == Some(false) {
                 continue;
@@ -359,12 +365,24 @@ fn pane_range(
         lo = lo.min(point.1);
         hi = hi.max(point.1);
     }
+    (lo.is_finite() && hi.is_finite()).then_some((lo, hi))
+}
+
+fn pane_range(
+    output: &Output,
+    start: usize,
+    visible: usize,
+    config: &IndicatorConfig,
+) -> (f64, f64) {
+    if let Some((lo, hi)) = output.range {
+        return (lo, hi);
+    }
+    let Some((mut lo, mut hi)) = visible_bounds(output, config, start, visible) else {
+        return (0.0, 1.0);
+    };
     if config.params.kind() == alpa_indicators::IndicatorKind::Macd {
         lo = lo.min(0.0);
         hi = hi.max(0.0);
-    }
-    if !lo.is_finite() || !hi.is_finite() {
-        return (0.0, 1.0);
     }
     let span = (hi - lo).abs().max(hi.abs() * 0.0001).max(0.0001);
     (lo - span * 0.08, hi + span * 0.08)

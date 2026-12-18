@@ -8,7 +8,8 @@ panes are covered in [`indicators.md`](indicators.md).
 
 - Scroll to zoom the price chart in or out. The bar under the pointer stays
   fixed, and the view eases into the new window instead of jumping. Zooming out
-  may reveal blank space after the newest bar instead of sliding the anchor.
+  at the live edge keeps the newest bar at the right edge instead of opening
+  blank space; panning there still works and keeps its padding.
 - Hold **Shift** while scrolling to zoom the time axis around the pointer. This
   also works with **Auto** on or off.
 - With **Auto** off, hold **Ctrl** while scrolling to zoom around the pointer:
@@ -22,9 +23,11 @@ panes are covered in [`indicators.md`](indicators.md).
   coasts briefly after release.
 - Press `F` to fit the whole loaded series. This returns the view to the
   latest bars and eases into the fit.
-- The zoom window is clamped to the data that is actually loaded. Zooming out
-  never stores a window larger than the series, so zooming back in responds
-  immediately. Blank padding is a view offset, not extra data.
+- The zoom window is clamped to 2,000 bars or the data that is actually
+  loaded, whichever is smaller, and never stores a window larger than the
+  series. When a zoom-out asks for more bars than are loaded, the next history
+  page is requested so the window keeps growing as pages arrive. Blank padding
+  is a view offset, not extra data.
 - Zoom, pan, and the manual Y range are session-only and are not written to
   `ui.toml`. Set the individual motion preferences in **Settings → Motion**:
   smooth zoom, animated fit, pan momentum, auto-scale easing, page transitions,
@@ -41,7 +44,8 @@ charts, and 300 for intraday. Older bars are fetched while you browse.
 - Panning or zooming within about half a screen of the oldest loaded bar
   requests one more page, sized to twice the visible window (240 to 1,000
   bars). The request fires before the oldest bar reaches the left edge, so
-  dragging feels continuous.
+  dragging feels continuous. A zoom-out that asks for the whole loaded series
+  also requests a page immediately, which keeps a continued zoom growing.
 - A page is prepended to the series. Because the view is measured back from the
   newest bar, the candles on screen stay exactly where they were and the newly
   loaded bars appear as you keep panning.
@@ -59,7 +63,9 @@ charts, and 300 for intraday. Older bars are fetched while you browse.
 
 ## Price scaling
 
-- **Auto** is enabled by default. The Y axis fits the visible candles.
+- **Auto** is enabled by default. The Y axis fits the visible candles,
+  including overlay indicators such as Ichimoku clouds and bands, so a series
+  that reaches past the candles is never cut off at the pane edge.
 - Turn on **Logarithmic price scale** in **Settings → Chart** to space prices
   by percentage change instead of dollars. Ticks follow 1-2-5 decades, axis
   drags and free zoom are geometric, and the setting is saved in `ui.toml`.
@@ -72,7 +78,9 @@ charts, and 300 for intraday. Older bars are fetched while you browse.
   horizontal resize cursor only over the price axis and a move cursor over a
   drawing handle.
 - With Auto off, drag the right-hand price axis vertically to stretch or
-  compress the Y scale around the dragged price.
+  compress the Y scale around the dragged price. A manual range is a minimum
+  window: it can be wider than the visible data, but it grows automatically
+  when candles or indicator values would otherwise leave the pane.
 - Scroll and drag still control X zoom and pan.
 - Hovering the empty space before the first bar or past the newest one still
   snaps a crosshair to that slot and labels its extrapolated time. The OHLC

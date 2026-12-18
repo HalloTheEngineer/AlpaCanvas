@@ -85,6 +85,34 @@ pub(crate) fn cancel_motion(state: &mut AppState) {
     state.momentum = None;
 }
 
+/// Resolve the visible window, including blank padding around the data.
+///
+/// `offset` counts back from the newest bar. A negative value shows blank
+/// space after the newest bar; a value past `len - visible` shows blank space
+/// before the oldest. Each side is capped at one screen of padding.
+pub(crate) fn view_slice(len: usize, visible: usize, offset: i64) -> View {
+    let visible = visible.max(1);
+    let max_back = len.saturating_sub(1) as i64;
+    let max_forward = -(visible as i64 - 1);
+    let offset = offset.clamp(max_forward, max_back.max(0));
+    let start = len as i64 - offset - visible as i64;
+    let data_start = start.clamp(0, len as i64) as usize;
+    let data_end = (start + visible as i64).clamp(0, len as i64) as usize;
+    View {
+        start: data_start,
+        data_len: data_end.saturating_sub(data_start),
+        pad_start: (0 - start).max(0) as usize,
+        pad_end: (start + visible as i64 - len as i64).max(0) as usize,
+        visible,
+    }
+}
+
+/// Clamp a stored offset after a resize or symbol change.
+pub(crate) fn clamp_offset(offset: i64, len: usize, visible: usize) -> i64 {
+    let visible = visible.max(1);
+    offset.clamp(-(visible as i64 - 1), len.saturating_sub(1) as i64)
+}
+
 /// Continuous window used for drawing: fractional left edge and width.
 ///
 /// The integer sample below still drives history paging and hit-testing, but
@@ -215,22 +243,34 @@ pub(crate) fn wheel(
         let Some((lo, hi)) = layout_range else {
             return;
         };
+        // Scale the range the gesture has accumulated instead of the sampled
+        // one: mid-animation the sample lags the target, which made the price
+        // axis fall behind the time axis on a burst of notches.
+        let base = st.price_range.unwrap_or((lo, hi));
         let scale = next_visible_f / base_visible.max(1.0);
+        // The price under the cursor comes from what is actually drawn: the
+        // layout can be wider than the manual range when the data needs room.
         let anchor = st
             .hover
             .map(|(_, y)| {
                 chart_view(&st, all, width, height)
-                    .map(|(_, layout)| layout.y_to_price(y))
-                    .unwrap_or((lo + hi) / 2.0)
+                    .map(|(_, layout)| {
+                        let t = ((y - layout.plot.y) / layout.plot.h.max(1.0)).clamp(0.0, 1.0);
+                        price_at_fraction((lo, hi), t, st.log_scale)
+                    })
+                    .unwrap_or((base.0 + base.1) / 2.0)
             })
-            .unwrap_or((lo + hi) / 2.0);
-        zoom_price_range((lo, hi), anchor, scale, st.log_scale)
+            .unwrap_or((base.0 + base.1) / 2.0);
+        zoom_price_range(base, anchor, scale, st.log_scale)
     } else {
         st.price_range
     };
 
-    let (target_visible, target_offset) =
+    let (target_visible, mut target_offset) =
         zoom_to_anchor_f64(base_visible, base_offset, len, next_visible_f, fraction);
+    if factor > 1.0 {
+        target_offset = keep_future_padding(target_offset, base_offset);
+    }
     // The state keeps integers, but store the same rounded window the last
     // animation frame draws so the chart does not jump when the easing ends.
     let (next_visible, next_offset) = sample_window(len, target_visible, target_offset);
@@ -238,6 +278,9 @@ pub(crate) fn wheel(
     st.offset = next_offset;
     if free_zoom && range.is_some() {
         st.price_range = range;
+    }
+    if factor > 1.0 {
+        history::request_for_zoom(&mut st, next_visible_f);
     }
     history::request_older(&mut st);
 
@@ -263,6 +306,19 @@ pub(crate) fn wheel(
     }
     drop(st);
     request_frames();
+}
+
+/// Price at a screen height for a given range.
+///
+/// The zoom gesture converts the pointer's y with the range it scales, so the
+/// price under the cursor stays put even while the drawn frame lags behind.
+pub(crate) fn price_at_fraction(range: (f64, f64), t: f64, log: bool) -> f64 {
+    let t = t.clamp(0.0, 1.0);
+    if log && range.0 > 0.0 && range.1 > range.0 {
+        (range.1.ln() - t * (range.1.ln() - range.0.ln())).exp()
+    } else {
+        range.1 - t * (range.1 - range.0)
+    }
 }
 
 /// Zoom to a fractional window while keeping the bar under the pointer fixed.
@@ -296,6 +352,16 @@ pub(crate) fn zoom_to_anchor_f64(
     let start = anchor - cursor * next / current;
     let next_offset = (len as f64 - next - start).clamp(-(next - 1.0), (len as f64 - 1.0).max(0.0));
     (next, next_offset)
+}
+
+/// Keep a zoom-out from opening more blank space past the newest bar.
+///
+/// Anchoring at the pointer grows the window on both sides, so at the live edge
+/// a deep zoom-out would put the data in the left third and leave the rest
+/// empty. Panning into the future is explicit and keeps its padding, but a
+/// wheel zoom-out adds none: the right edge stays where the gesture found it.
+pub(crate) fn keep_future_padding(next_offset: f64, base_offset: f64) -> f64 {
+    next_offset.max(base_offset.min(0.0))
 }
 
 /// Fit the loaded series into the window, optionally easing into it.

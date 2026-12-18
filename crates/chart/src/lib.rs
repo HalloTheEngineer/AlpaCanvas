@@ -314,6 +314,7 @@ pub fn layout_with_pads_volume(
         price_range,
         session_aware,
         mark_price,
+        None,
         pad_start as f64,
         pad_end as f64,
         show_volume,
@@ -335,6 +336,7 @@ pub fn layout_with_pads_volume_scale(
     price_range: Option<(f64, f64)>,
     session_aware: bool,
     mark_price: Option<f64>,
+    extra: Option<(f64, f64)>,
     pad_start: f64,
     pad_end: f64,
     show_volume: bool,
@@ -388,35 +390,42 @@ pub fn layout_with_pads_volume_scale(
         };
     }
 
+    let mut lo_raw = f64::INFINITY;
+    let mut hi_raw = f64::NEG_INFINITY;
+    for bar in bars {
+        lo_raw = lo_raw.min(to_f64(bar.low));
+        hi_raw = hi_raw.max(to_f64(bar.high));
+    }
+    // Overlay indicators (clouds, bands, levels) may reach past the candles;
+    // they are part of the plotted series and must not be clipped at the pane
+    // edge.
+    if let Some((lo, hi)) = extra.filter(|(lo, hi)| lo.is_finite() && hi.is_finite()) {
+        lo_raw = lo_raw.min(lo);
+        hi_raw = hi_raw.max(hi);
+    }
+    if let Some(mark) = mark_price.filter(|price| price.is_finite()) {
+        lo_raw = lo_raw.min(mark);
+        hi_raw = hi_raw.max(mark);
+    }
+    if !lo_raw.is_finite() || !hi_raw.is_finite() {
+        lo_raw = 0.0;
+        hi_raw = 1.0;
+    }
+    let data = if scale == PriceScale::Log && lo_raw > 0.0 && hi_raw > lo_raw {
+        let pad = ((hi_raw / lo_raw).ln() * 0.06).max(0.002);
+        (lo_raw * (-pad).exp(), hi_raw * pad.exp())
+    } else {
+        let span = (hi_raw - lo_raw).abs();
+        let pad = (span * 0.04).max(hi_raw.abs() * 0.002).max(0.01);
+        (lo_raw - pad, hi_raw + pad)
+    };
+    // A manual range is a minimum window: it may be wider than the data, but
+    // never so narrow that the plotted series leaves the pane.
     let (lo, hi) = match price_range {
-        Some((lo, hi)) if lo.is_finite() && hi.is_finite() && hi > lo => (lo, hi),
-        _ => {
-            let mut lo_raw = f64::INFINITY;
-            let mut hi_raw = f64::NEG_INFINITY;
-            for bar in bars {
-                let low = to_f64(bar.low);
-                let high = to_f64(bar.high);
-                lo_raw = lo_raw.min(low);
-                hi_raw = hi_raw.max(high);
-            }
-            if let Some(mark) = mark_price.filter(|price| price.is_finite()) {
-                lo_raw = lo_raw.min(mark);
-                hi_raw = hi_raw.max(mark);
-            }
-            if !lo_raw.is_finite() || !hi_raw.is_finite() {
-                lo_raw = 0.0;
-                hi_raw = 1.0;
-            }
-
-            if scale == PriceScale::Log && lo_raw > 0.0 && hi_raw > lo_raw {
-                let pad = ((hi_raw / lo_raw).ln() * 0.06).max(0.002);
-                (lo_raw * (-pad).exp(), hi_raw * pad.exp())
-            } else {
-                let span = (hi_raw - lo_raw).abs();
-                let pad = (span * 0.04).max(hi_raw.abs() * 0.002).max(0.01);
-                (lo_raw - pad, hi_raw + pad)
-            }
+        Some((lo, hi)) if lo.is_finite() && hi.is_finite() && hi > lo => {
+            (lo.min(data.0), hi.max(data.1))
         }
+        _ => data,
     };
     let scale = scale.effective(lo, hi);
     let visible = (pad_start + bars.len() as f64 + pad_end).max(1.0);

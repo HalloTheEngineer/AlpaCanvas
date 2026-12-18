@@ -148,34 +148,6 @@ pub(crate) fn current_price_range(state: &AppState) -> Option<(f64, f64)> {
     chart_view(state, all, 800.0, 600.0).map(|(_, layout)| (layout.lo, layout.hi))
 }
 
-/// Resolve the visible window, including blank padding around the data.
-///
-/// `offset` counts back from the newest bar. A negative value shows blank
-/// space after the newest bar; a value past `len - visible` shows blank space
-/// before the oldest. Each side is capped at one screen of padding.
-pub(crate) fn view_slice(len: usize, visible: usize, offset: i64) -> View {
-    let visible = visible.max(1);
-    let max_back = len.saturating_sub(1) as i64;
-    let max_forward = -(visible as i64 - 1);
-    let offset = offset.clamp(max_forward, max_back.max(0));
-    let start = len as i64 - offset - visible as i64;
-    let data_start = start.clamp(0, len as i64) as usize;
-    let data_end = (start + visible as i64).clamp(0, len as i64) as usize;
-    View {
-        start: data_start,
-        data_len: data_end.saturating_sub(data_start),
-        pad_start: (0 - start).max(0) as usize,
-        pad_end: (start + visible as i64 - len as i64).max(0) as usize,
-        visible,
-    }
-}
-
-/// Clamp a stored offset after a resize or symbol change.
-pub(crate) fn clamp_offset(offset: i64, len: usize, visible: usize) -> i64 {
-    let visible = visible.max(1);
-    offset.clamp(-(visible as i64 - 1), len.saturating_sub(1) as i64)
-}
-
 /// Viewport the renderer and hit-testing should use.
 ///
 /// While a zoom or fit animation is running this is the sampled window; the
@@ -208,7 +180,16 @@ pub(crate) fn chart_view(
     view.start = slice.start;
     view.data_len = slice.data_len;
     let bars = &all[view.start..view.start + view.data_len];
-    let layout = layout_for(state, bars, slice.pad_start, slice.pad_end, width, height);
+    let extra = super::indicator_cache::overlay_bounds(state, all, view.start, view.data_len);
+    let layout = layout_for(
+        state,
+        bars,
+        extra,
+        slice.pad_start,
+        slice.pad_end,
+        width,
+        height,
+    );
     Some((view, layout))
 }
 
@@ -277,6 +258,7 @@ pub(crate) fn pane_stack_for(state: &AppState, width: f64, height: f64) -> alpa_
 pub(crate) fn layout_for(
     state: &AppState,
     bars: &[Bar],
+    extra: Option<(f64, f64)>,
     pad_start: f64,
     pad_end: f64,
     width: f64,
@@ -285,6 +267,7 @@ pub(crate) fn layout_for(
     let base = build_layout(
         state,
         bars,
+        extra,
         pad_start,
         pad_end,
         width,
@@ -312,7 +295,16 @@ pub(crate) fn layout_for(
             };
             mixed
                 .map(|range| {
-                    build_layout(state, bars, pad_start, pad_end, width, height, Some(range))
+                    build_layout(
+                        state,
+                        bars,
+                        extra,
+                        pad_start,
+                        pad_end,
+                        width,
+                        height,
+                        Some(range),
+                    )
                 })
                 .unwrap_or(base)
         }
@@ -336,9 +328,11 @@ pub(crate) fn auto_range_target(state: &AppState) -> Option<(f64, f64)> {
     }
     let slice = super::viewport::window_slice(state, all.len());
     let bars = &all[slice.start..slice.start + slice.data_len];
+    let extra = super::indicator_cache::overlay_bounds(state, all, slice.start, slice.data_len);
     let layout = build_layout(
         state,
         bars,
+        extra,
         slice.pad_start,
         slice.pad_end,
         800.0,
@@ -352,6 +346,7 @@ pub(crate) fn auto_range_target(state: &AppState) -> Option<(f64, f64)> {
 fn build_layout(
     state: &AppState,
     bars: &[Bar],
+    extra: Option<(f64, f64)>,
     pad_start: f64,
     pad_end: f64,
     width: f64,
@@ -372,6 +367,7 @@ fn build_layout(
         range,
         !Market::from_symbol(&state.selected).is_crypto(),
         mark,
+        extra,
         pad_start,
         pad_end,
         state.chart_style.volume,

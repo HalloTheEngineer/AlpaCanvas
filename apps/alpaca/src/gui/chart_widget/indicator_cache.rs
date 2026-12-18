@@ -44,6 +44,33 @@ thread_local! {
     static CACHE: RefCell<Cache> = RefCell::new(Cache::default());
 }
 
+/// Range covered by the visible overlay indicators.
+///
+/// The price axis grows to include these values, so a cloud, band or level that
+/// reaches past the candles stays inside the pane instead of being cut at its
+/// bottom edge.
+pub(crate) fn overlay_bounds(
+    state: &AppState,
+    bars: &[Bar],
+    start: usize,
+    visible: usize,
+) -> Option<(f64, f64)> {
+    if visible == 0 || !state.indicators.iter().any(|config| config.visible) {
+        return None;
+    }
+    with_outputs(state, bars, |outputs| {
+        state
+            .indicators
+            .iter()
+            .zip(outputs)
+            .filter(|(config, _)| config.visible && config.pane() == alpa_indicators::Pane::Overlay)
+            .filter_map(|(config, output)| {
+                super::indicator_render::visible_bounds(output, config, start, visible)
+            })
+            .reduce(|left, right| (left.0.min(right.0), left.1.max(right.1)))
+    })
+}
+
 pub(crate) fn with_outputs<R>(
     state: &AppState,
     bars: &[Bar],

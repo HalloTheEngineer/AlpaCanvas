@@ -8,6 +8,8 @@ use super::app::AppState;
 use super::chart_series::series;
 use super::chart_widget::view_slice;
 use super::engine::Command;
+use alpa_domain::Timeframe;
+use chrono::{DateTime, Utc};
 
 /// Hard ceiling per symbol and timeframe, matching TradingView's history
 /// request clamp. Older bars are dropped once the cap is reached.
@@ -53,36 +55,71 @@ pub(crate) fn older_request(
     (count > 0).then_some(count)
 }
 
-/// Send one backfill request when the viewport reaches the oldest bar.
-pub(crate) fn request_older(state: &mut AppState) {
+/// Page to load when a zoom-out asks for more bars than are loaded.
+///
+/// A zoomed-out window can extend past the newest bar, which moves the drawn
+/// start away from the oldest one and never trips the usual prefetch. The
+/// gesture is the signal here: once it wants at least the whole loaded series,
+/// load another page so a continued zoom keeps growing the window.
+pub(crate) fn zoom_page(len: usize, target_visible: f64, load: HistoryLoad) -> Option<usize> {
+    if len == 0 || len >= MAX_LOADED_BARS || load.loading || load.exhausted {
+        return None;
+    }
+    if !target_visible.is_finite() || target_visible < len as f64 {
+        return None;
+    }
+    let count = page_size(target_visible.round() as usize, len);
+    (count > 0).then_some(count)
+}
+
+/// Look up the loaded series and its oldest bar for a backfill request.
+fn series_bounds(state: &AppState) -> Option<((String, Timeframe), usize, DateTime<Utc>)> {
     let key = (state.selected.clone(), state.timeframe);
-    let (len, oldest) = {
-        let Some(all) = series(state, &key) else {
-            return;
-        };
-        let Some(first) = all.first() else {
-            return;
-        };
-        (all.len(), first.time)
-    };
-    let load = state.history.get(&key).copied().unwrap_or_default();
-    let Some(count) = older_request(len, state.visible, state.offset, load) else {
-        return;
-    };
+    let all = series(state, &key)?;
+    let first = all.first()?;
+    Some((key, all.len(), first.time))
+}
+
+/// Queue one page of older bars and mark the load as in flight.
+fn send_page(state: &mut AppState, key: (String, Timeframe), oldest: DateTime<Utc>, count: usize) {
     let symbol = key.0.clone();
     let timeframe = key.1;
     state.history.entry(key.clone()).or_default().loading = true;
+    tracing::debug!(count, "history: requesting older page");
     let command = Command::LoadOlder {
         symbol,
         timeframe,
         before: oldest,
         count: count as u32,
     };
-    tracing::debug!(%len, count, "history: requesting older page");
     if state.commands.try_send(command).is_err() {
         if let Some(entry) = state.history.get_mut(&key) {
             entry.loading = false;
         }
+    }
+}
+
+/// Send one backfill request when the viewport reaches the oldest bar.
+pub(crate) fn request_older(state: &mut AppState) {
+    let Some((key, len, oldest)) = series_bounds(state) else {
+        return;
+    };
+    let load = state.history.get(&key).copied().unwrap_or_default();
+    if let Some(count) = older_request(len, state.visible, state.offset, load) {
+        send_page(state, key, oldest, count);
+    }
+}
+
+/// Send a backfill request when a wheel zoom-out wants more than the loaded
+/// series. Called before the pointer-anchored window is stored, so a gesture
+/// that continues after the page lands can keep growing the view.
+pub(crate) fn request_for_zoom(state: &mut AppState, target_visible: f64) {
+    let Some((key, len, oldest)) = series_bounds(state) else {
+        return;
+    };
+    let load = state.history.get(&key).copied().unwrap_or_default();
+    if let Some(count) = zoom_page(len, target_visible, load) {
+        send_page(state, key, oldest, count);
     }
 }
 
@@ -138,6 +175,36 @@ mod tests {
                 load
             ),
             Some(10)
+        );
+    }
+
+    #[test]
+    fn a_zoom_out_asks_for_the_next_page() {
+        let load = HistoryLoad::default();
+        // The gesture wants the whole loaded series (or more): another page is
+        // needed even though the drawn window may start far from the oldest
+        // bar because it extends past the newest one.
+        assert_eq!(zoom_page(260, 260.0, load), Some(520));
+        assert_eq!(zoom_page(260, 900.0, load), Some(1_000));
+        // An ordinary zoom inside the loaded series is left to the prefetch.
+        assert_eq!(zoom_page(260, 200.0, load), None);
+    }
+
+    #[test]
+    fn a_zoom_page_stops_at_the_cap_and_while_loading() {
+        let loading = HistoryLoad {
+            loading: true,
+            exhausted: false,
+        };
+        let exhausted = HistoryLoad {
+            loading: false,
+            exhausted: true,
+        };
+        assert_eq!(zoom_page(260, 300.0, loading), None);
+        assert_eq!(zoom_page(260, 300.0, exhausted), None);
+        assert_eq!(
+            zoom_page(MAX_LOADED_BARS, 4_000.0, HistoryLoad::default()),
+            None
         );
     }
 

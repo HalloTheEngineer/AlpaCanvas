@@ -1,4 +1,4 @@
-use super::viewport::{sample_window, zoom_to_anchor_f64};
+use super::viewport::{keep_future_padding, price_at_fraction, sample_window, zoom_to_anchor_f64};
 use super::*;
 use chrono::{TimeZone, Utc};
 use rust_decimal::Decimal;
@@ -326,7 +326,10 @@ fn ctrl_zoom_scales_price_by_the_actual_window_ratio() {
 fn zoom_keeps_the_normal_floor_and_ceiling() {
     assert_eq!(zoom_window(20, 0.87, 1_000), 20);
     assert_eq!(zoom_window(20, 1.15, 1_000), 23);
-    assert_eq!(zoom_window(590, 1.15, 5_000), MAX_VISIBLE);
+    assert_eq!(zoom_window(1_900, 1.15, 5_000), MAX_VISIBLE);
+    // The cap is wide enough to show a couple of years of daily bars.
+    let cap = MAX_VISIBLE;
+    assert!(cap >= 2_000);
 }
 
 #[test]
@@ -531,6 +534,7 @@ fn animated_zoom_slides_the_bars_instead_of_jumping_a_slot() {
             None,
             false,
             None,
+            None,
             start as f64 - first,
             (first + visible) - end as f64,
             true,
@@ -544,6 +548,41 @@ fn animated_zoom_slides_the_bars_instead_of_jumping_a_slot() {
         assert!((anchored - first_x).abs() < 3.0, "{anchored}");
     }
     assert!(seen.windows(2).all(|pair| pair[1] >= pair[0]), "{seen:?}");
+}
+
+#[test]
+fn zooming_out_at_the_live_edge_keeps_the_data_full_width() {
+    let len = 2_000;
+    let next = zoom_window_f64(140.0, 1.15, len);
+    let (_, offset) = zoom_to_anchor_f64(140.0, 0.0, len, next, 0.3);
+    // Anchoring at a pointer left of centre would leave the newest bars well
+    // short of the right edge.
+    assert!(offset < 0.0, "offset {offset}");
+    assert_eq!(keep_future_padding(offset, 0.0), 0.0);
+    // A view that already panned past the newest bar keeps that padding.
+    assert_eq!(keep_future_padding(-500.0, -200.0), -200.0);
+    assert_eq!(keep_future_padding(-50.0, -200.0), -50.0);
+}
+
+#[test]
+fn ctrl_zoom_burst_keeps_both_axes_in_lockstep() {
+    // Ctrl free zoom scales the manual range by the same factor as the bar
+    // window. Scaling the sampled range instead made the price axis fall
+    // behind when several notches arrived during one animation.
+    let mut visible = 300.0;
+    let mut range = (100.0, 200.0);
+    let t = 0.4;
+    let anchor = price_at_fraction(range, t, false);
+    for _ in 0..5 {
+        let next = zoom_window_f64(visible, 1.15, 5_000);
+        let scale = next / visible;
+        range = zoom_price_range(range, anchor, scale, false).expect("range");
+        visible = next;
+        let span = range.1 - range.0;
+        assert!((span / 100.0 - visible / 300.0).abs() < 1e-9, "{range:?}");
+        assert!((price_at_fraction(range, t, false) - anchor).abs() < 1e-9);
+    }
+    assert!(visible > 500.0);
 }
 
 #[test]
@@ -564,7 +603,7 @@ fn a_burst_of_notches_keeps_the_pointer_bar() {
     let len = 2_000;
     let (mut visible, mut offset) = (300.0, 0.0);
     let before = len as f64 - offset - visible + 0.3 * visible;
-    for _ in 0..5 {
+    for _ in 0..15 {
         let next = zoom_window_f64(visible, 1.15, len);
         let (next_visible, next_offset) = zoom_to_anchor_f64(visible, offset, len, next, 0.3);
         visible = next_visible;

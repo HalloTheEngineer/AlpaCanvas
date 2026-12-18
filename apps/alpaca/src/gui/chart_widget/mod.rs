@@ -22,7 +22,8 @@ pub(crate) use overlays::*;
 pub(crate) use plot_paint::*;
 pub(crate) use render::*;
 pub(crate) use viewport::{
-    blend_auto_range, cancel_motion, fit, request_frames, start_momentum, start_series_fade,
+    blend_auto_range, cancel_motion, clamp_offset, fit, request_frames, start_momentum,
+    start_series_fade, view_slice,
 };
 
 use super::drawings::{
@@ -95,7 +96,7 @@ pub(crate) fn cross() -> (f64, f64, f64) {
     theme::rgb(Token::Crosshair)
 }
 pub(crate) const MIN_VISIBLE: usize = 20;
-pub(crate) const MAX_VISIBLE: usize = 600;
+pub(crate) const MAX_VISIBLE: usize = 2_000;
 
 pub(crate) fn draw_horizontal() -> (f64, f64, f64) {
     theme::rgb(Token::DrawingHorizontal)

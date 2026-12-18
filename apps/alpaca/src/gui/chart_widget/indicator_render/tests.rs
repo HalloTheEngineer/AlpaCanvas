@@ -55,6 +55,26 @@ fn hiding_a_plot_skips_only_that_line() {
 }
 
 #[test]
+fn marker_shapes_do_not_stretch_the_price_range() {
+    let config = IndicatorKind::Ultimate.default_config();
+    let mut marker = LineValues::new(LineRole::Shape(0), vec![Some(1.0)]);
+    marker.style = LineStyle::Shape(ShapeStyle::Square);
+    let output = Output {
+        pane: Pane::Overlay,
+        range: None,
+        lines: vec![
+            LineValues::new(LineRole::Plot(0), vec![Some(700.0)]),
+            marker,
+        ],
+        fills: Vec::new(),
+        objects: alpa_indicators::ScriptObjects::default(),
+    };
+    let (lo, hi) = visible_bounds(&output, &config, 0, 1).expect("bounds");
+    assert!(lo > 100.0, "the marker's 1.0 signal set lo to {lo}");
+    assert!((hi - 700.0).abs() < 1e-9);
+}
+
+#[test]
 fn hidden_plots_do_not_stretch_the_pane() {
     let mut config = IndicatorKind::Macd.default_config();
     let output = Output {
