@@ -281,8 +281,9 @@ pub(crate) fn layout_for(
                 .and_then(|anim| anim.range)
                 .or(state.price_range)
         },
+        state.auto_scale || !state.price_crop,
     );
-    if !state.auto_scale {
+    if !state.auto_scale && state.price_crop {
         state.last_auto_range.set(Some((base.lo, base.hi)));
         return base;
     }
@@ -305,6 +306,9 @@ pub(crate) fn layout_for(
                         width,
                         height,
                         Some(range),
+                        // Blend the painted range itself. Applying the
+                        // no-clip union here would jump straight to the target.
+                        false,
                     )
                 })
                 .unwrap_or(base)
@@ -317,9 +321,9 @@ pub(crate) fn layout_for(
     final_layout
 }
 
-/// Automatic range target used to decide whether a blend is worthwhile.
-pub(crate) fn auto_range_target(state: &AppState) -> Option<(f64, f64)> {
-    if !state.auto_scale {
+/// Price-range target used to decide whether a blend is worthwhile.
+pub(crate) fn price_range_target(state: &AppState) -> Option<(f64, f64)> {
+    if !state.auto_scale && state.price_crop {
         return None;
     }
     let key = (state.selected.clone(), state.timeframe);
@@ -330,6 +334,11 @@ pub(crate) fn auto_range_target(state: &AppState) -> Option<(f64, f64)> {
     let slice = super::viewport::window_slice(state, all.len());
     let bars = &all[slice.start..slice.start + slice.data_len];
     let extra = super::indicator_cache::overlay_bounds(state, all, slice.start, slice.data_len);
+    let range = if state.auto_scale {
+        None
+    } else {
+        state.price_range
+    };
     let layout = build_layout(
         state,
         bars,
@@ -338,7 +347,8 @@ pub(crate) fn auto_range_target(state: &AppState) -> Option<(f64, f64)> {
         slice.pad_end,
         800.0,
         600.0,
-        None,
+        range,
+        state.auto_scale || !state.price_crop,
     );
     Some((layout.lo, layout.hi))
 }
@@ -353,6 +363,7 @@ fn build_layout(
     width: f64,
     height: f64,
     range: Option<(f64, f64)>,
+    expand_to_data: bool,
 ) -> ChartLayout {
     let stack = pane_stack_for(state, width, height);
     let mark = if state.auto_scale {
@@ -377,18 +388,8 @@ fn build_layout(
         } else {
             alpa_chart::PriceScale::Linear
         },
-        !state.price_crop,
+        expand_to_data,
     )
-}
-
-/// Wheel delta for zooming. Shift+wheel may arrive as horizontal scrolling
-/// on some backends, so the gesture uses whichever axis moved the most.
-pub(crate) fn scroll_delta(dx: f64, dy: f64, shift: bool) -> f64 {
-    if shift && dx.abs() > dy.abs() {
-        dx
-    } else {
-        dy
-    }
 }
 
 /// Wheel direction: scrolling up zooms in, down zooms out.

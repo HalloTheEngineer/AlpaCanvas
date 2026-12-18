@@ -1,7 +1,10 @@
 //! Cairo candlestick renderer and pointer interaction.
 
+mod auto_scale;
 mod candles;
+mod feedback;
 mod geometry;
+mod gestures;
 mod indicator_cache;
 mod indicator_render;
 mod overlays;
@@ -13,8 +16,11 @@ mod viewport;
 use crate::gui::chart_series::series;
 use crate::gui::history;
 use crate::gui::persist::persist;
+pub(crate) use auto_scale::*;
 pub(crate) use candles::*;
+pub(crate) use feedback::*;
 pub(crate) use geometry::*;
+pub(crate) use gestures::*;
 pub(crate) use indicator_render::{
     draw_backgrounds, draw_indicator_series, overlay_legend_height, Canvas, SeriesView,
 };
@@ -44,24 +50,6 @@ use gtk4::prelude::*;
 use gtk4::{glib, pango, DrawingArea};
 use std::cell::RefCell;
 use std::rc::Rc;
-
-thread_local! {
-    static AUTO_SCALE_TOGGLE: RefCell<Option<gtk4::ToggleButton>> = const { RefCell::new(None) };
-}
-
-/// Register the chart toolbar's Auto toggle so a vertical drag can turn it off.
-pub(crate) fn register_auto_scale(button: &gtk4::ToggleButton) {
-    AUTO_SCALE_TOGGLE.with(|slot| *slot.borrow_mut() = Some(button.clone()));
-}
-
-/// Keep the toolbar's Auto toggle in sync without re-entering its handler.
-pub(crate) fn sync_auto_scale(active: bool) {
-    AUTO_SCALE_TOGGLE.with(|slot| {
-        if let Some(button) = slot.borrow().as_ref() {
-            button.set_active(active);
-        }
-    });
-}
 
 pub(crate) fn bg() -> (f64, f64, f64) {
     theme::rgb(Token::ChartBg)
@@ -178,6 +166,9 @@ fn chart_cursor(state: &AppState, width: f64, height: f64, x: f64, y: f64) -> &'
     if state.drawing_tool != DrawingTool::Cursor || state.measure.is_some() {
         return "crosshair";
     }
+    if reset_view_hit(state, width, height, x, y) {
+        return "pointer";
+    }
     let key = (state.selected.clone(), state.timeframe);
     let Some(all) = series(state, &key) else {
         return "default";
@@ -188,13 +179,12 @@ fn chart_cursor(state: &AppState, width: f64, height: f64, x: f64, y: f64) -> &'
     let Some((_, layout)) = chart_view(state, all, width, height) else {
         return "default";
     };
-    if x >= layout.plot.right() {
-        let over_axis = y >= layout.plot.y && y <= layout.volume.bottom();
-        return if over_axis && !state.auto_scale {
-            "ns-resize"
-        } else {
-            "default"
-        };
+    if x >= layout.plot.right()
+        && x <= layout.plot.right() + alpa_chart::PRICE_AXIS_WIDTH
+        && y >= layout.plot.y
+        && y <= layout.plot.bottom()
+    {
+        return "ns-resize";
     }
     let stack = pane_stack_for(state, width, height);
     let over_chart = layout.plot.contains(x, y)
@@ -260,15 +250,34 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
     {
         let state = state.clone();
         let area_scroll = area.clone();
+        let options_scroll = options.clone();
         let scroll = gtk4::EventControllerScroll::new(
             gtk4::EventControllerScrollFlags::VERTICAL
                 | gtk4::EventControllerScrollFlags::HORIZONTAL,
         );
         scroll.connect_scroll(move |controller, dx, dy| {
+            let position = controller
+                .current_event()
+                .and_then(|event| event.position());
+            if let Some(position) = position {
+                state.borrow_mut().hover = Some(position);
+            }
             let modifiers = controller.current_event_state();
-            let shift = modifiers.contains(gtk4::gdk::ModifierType::SHIFT_MASK);
-            let ctrl = modifiers.contains(gtk4::gdk::ModifierType::CONTROL_MASK);
-            viewport::wheel(&state, &area_scroll, dx, dy, shift, ctrl);
+            let wheel_modifiers = WheelModifiers {
+                shift: modifiers.contains(gtk4::gdk::ModifierType::SHIFT_MASK),
+                uniform: modifiers.contains(gtk4::gdk::ModifierType::CONTROL_MASK)
+                    || modifiers.contains(gtk4::gdk::ModifierType::META_MASK)
+                    || modifiers.contains(gtk4::gdk::ModifierType::SUPER_MASK),
+                alternate: modifiers.contains(gtk4::gdk::ModifierType::ALT_MASK),
+            };
+            viewport::wheel(
+                &state,
+                &area_scroll,
+                &options_scroll,
+                dx,
+                dy,
+                wheel_modifiers,
+            );
             glib::Propagation::Proceed
         });
         area.add_controller(scroll);
@@ -294,8 +303,24 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
         let axis_begin = axis_drag.clone();
         let state_begin = state.clone();
         let area_begin = area_drag.clone();
-        drag.connect_drag_begin(move |_, x, y| {
+        drag.connect_drag_begin(move |gesture, x, y| {
             let mut state = state_begin.borrow_mut();
+            if state.drawing_tool == DrawingTool::Cursor
+                && state.measure.is_none()
+                && reset_view_hit(
+                    &state,
+                    area_begin.width() as f64,
+                    area_begin.height() as f64,
+                    x,
+                    y,
+                )
+            {
+                gesture.set_state(gtk4::EventSequenceState::Claimed);
+                drop(state);
+                fit(&state_begin);
+                area_begin.queue_draw();
+                return;
+            }
             cancel_motion(&mut state);
             let symbol = state.selected.clone();
             let timeframe = state.timeframe;
@@ -546,6 +571,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
             pan_velocity_update.set(((dx - previous_x) / slot.max(1.0)) / elapsed);
             drag_sample_update.set((dx, now));
             let delta = (dx / slot.max(1.0)).round() as i64;
+            let previous_offset = state.offset;
             state.offset = clamp_offset(start_offset + delta, len, visible);
             history::request_older(&mut state);
             let mut auto_changed = false;
@@ -562,7 +588,12 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                     }
                 }
             }
+            let blend_range =
+                state.offset != previous_offset && dy.abs() <= 0.5 && !state.price_crop;
             drop(state);
+            if blend_range {
+                blend_auto_range(&state_update);
+            }
             if auto_changed {
                 // Update the toolbar after releasing the state borrow: the
                 // toggle's handler borrows the same state.

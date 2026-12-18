@@ -59,10 +59,12 @@ All bindings require a non-modifier key. Modifier-only presses are ignored.
   remappable and can share a key.
 - `Esc` closes every dialog from the shared dialog helper. Sign-in, the
   keybind capture, and the theme editor keep their own Escape behavior.
-- Scroll-to-zoom remains a pointer gesture and is not remappable. Plain
-  scroll zooms the time axis around the pointer, **Shift+scroll** does the same
-  (including horizontal trackpad swipes), and **Ctrl+scroll** free-zooms both
-  axes when **Auto** is off.
+- Wheel gestures remain pointer input and are not remappable. Plain scroll
+  zooms the time axis, **Shift+scroll** pans horizontally (including trackpad
+  swipes), **Ctrl+scroll** free-zooms both axes, and **Alt+scroll** zooms only
+  the price axis. Scrolling over the right price axis also zooms Y only. Cmd is
+  accepted alongside Ctrl on macOS. XY or Y-only gestures visibly turn Auto off
+  when necessary.
 
 ## Configuration
 

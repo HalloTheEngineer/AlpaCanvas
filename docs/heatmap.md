@@ -68,13 +68,14 @@ companies and the header switches to an **← Sector** button that returns to th
 whole map. **Esc** does the same. A focused map keeps the same area weighting,
 so the largest companies stay the largest tiles.
 
-Hold **Ctrl** and scroll over the map to zoom between 1× and 256×. The point
-under the pointer stays fixed. As tiles grow, the ticker, percentage, and logo
-appear and scale up to a readable ceiling instead of turning into oversized
-text; even a tile that is too small at 1× eventually shows its identity. The
-tile gap stays one screen pixel at every zoom level. While zoomed, hold
-**Ctrl** and drag to pan. **Esc** or the **All sectors** button resets both zoom
-and focus.
+Scroll over the map to zoom between 1× and 256×; **Ctrl+scroll** remains an
+alias. The point under the pointer stays fixed. As tiles grow, the ticker,
+percentage, and logo appear and scale up to a readable ceiling instead of
+turning into oversized text; even a tile that is too small at 1× eventually
+shows its identity. The tile gap stays one screen pixel at every zoom level.
+Drag to pan while zoomed; **Ctrl+drag** remains an alias. A drag beyond the
+click threshold does not activate a tile. **Esc** or the **All sectors** button
+resets both zoom and focus.
 
 Hover a tile to see its ticker, name, price, the selected metric, market cap or
 position value, and open P&L. Click a tile to load that symbol on the main

@@ -138,20 +138,41 @@ pub(super) fn wire(window: &Rc<HeatmapWindow>) {
         });
         window.drawing.add_controller(motion);
     }
+    let press_point = Rc::new(std::cell::Cell::new((0.0_f64, 0.0_f64)));
+    let press_valid = Rc::new(std::cell::Cell::new(false));
+    let dragged = Rc::new(std::cell::Cell::new(false));
     {
         let click = gtk4::GestureClick::new();
         click.set_button(1);
+        let press_point_press = press_point.clone();
+        let press_valid_press = press_valid.clone();
+        let dragged_press = dragged.clone();
+        click.connect_pressed(move |gesture, _, x, y| {
+            press_point_press.set((x, y));
+            dragged_press.set(false);
+            press_valid_press.set(
+                !gesture
+                    .current_event_state()
+                    .contains(gtk4::gdk::ModifierType::CONTROL_MASK),
+            );
+        });
         let weak = Rc::downgrade(window);
-        click.connect_pressed(move |gesture, presses, x, y| {
-            let Some(window) = weak.upgrade() else {
-                return;
-            };
-            if gesture
-                .current_event_state()
-                .contains(gtk4::gdk::ModifierType::CONTROL_MASK)
+        let press_point_release = press_point.clone();
+        let press_valid_release = press_valid.clone();
+        let dragged_release = dragged.clone();
+        click.connect_released(move |gesture, presses, _, _| {
+            if !press_valid_release.get()
+                || dragged_release.get()
+                || gesture
+                    .current_event_state()
+                    .contains(gtk4::gdk::ModifierType::CONTROL_MASK)
             {
                 return;
             }
+            let Some(window) = weak.upgrade() else {
+                return;
+            };
+            let (x, y) = press_point_release.get();
             if let Some(sector) = view::header_at(&window, x, y) {
                 let focused = window.state.borrow().focus.clone();
                 let next = if focused.as_deref() == Some(sector.as_str()) {
@@ -174,15 +195,15 @@ pub(super) fn wire(window: &Rc<HeatmapWindow>) {
         let scroll = gtk4::EventControllerScroll::new(gtk4::EventControllerScrollFlags::VERTICAL);
         let weak = Rc::downgrade(window);
         scroll.connect_scroll(move |controller, _dx, dy| {
-            if !controller
-                .current_event_state()
-                .contains(gtk4::gdk::ModifierType::CONTROL_MASK)
-            {
-                return gtk4::glib::Propagation::Proceed;
-            }
             let Some(window) = weak.upgrade() else {
                 return gtk4::glib::Propagation::Proceed;
             };
+            if let Some(position) = controller
+                .current_event()
+                .and_then(|event| event.position())
+            {
+                window.pointer.set(position);
+            }
             let (x, y) = window.pointer.get();
             let factor = if dy < 0.0 { 1.15 } else { 1.0 / 1.15 };
             if view::zoom_at(&window, x, y, factor) {
@@ -202,20 +223,22 @@ pub(super) fn wire(window: &Rc<HeatmapWindow>) {
         {
             let panning = panning.clone();
             let last = last.clone();
-            drag.connect_drag_begin(move |gesture, _, _| {
-                panning.set(
-                    gesture
-                        .current_event_state()
-                        .contains(gtk4::gdk::ModifierType::CONTROL_MASK),
-                );
+            let dragged = dragged.clone();
+            drag.connect_drag_begin(move |_, _, _| {
+                panning.set(true);
+                dragged.set(false);
                 last.set((0.0, 0.0));
             });
         }
         {
             let panning = panning.clone();
             let last = last.clone();
+            let dragged = dragged.clone();
             let weak = Rc::downgrade(window);
             drag.connect_drag_update(move |_, offset_x, offset_y| {
+                if offset_x.abs() + offset_y.abs() > 4.0 {
+                    dragged.set(true);
+                }
                 if !panning.get() {
                     return;
                 }

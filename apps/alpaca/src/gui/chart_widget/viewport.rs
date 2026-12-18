@@ -3,6 +3,8 @@
 use super::*;
 use crate::gui::history;
 use crate::gui::motion::{PanMomentum, RangeBlend, RangeZoom, SeriesFade, ViewAnim};
+use crate::gui::persist::persist;
+use alpa_client::ResolveOptions;
 use std::cell::Cell;
 use std::time::{Duration, Instant};
 
@@ -42,17 +44,19 @@ pub(crate) fn start_series_fade(state: &Rc<RefCell<AppState>>) {
     request_frames();
 }
 
-/// Begin blending the automatic price range from the last painted range.
+/// Begin blending an automatic or manual no-clip price range from the last
+/// painted range. Directly cropped ranges never blend.
 pub(crate) fn blend_auto_range(state: &Rc<RefCell<AppState>>) {
-    let (enabled, auto, from) = {
+    let (enabled, auto, cropped, from) = {
         let st = state.borrow();
         (
             st.motion.auto_scale,
             st.auto_scale,
+            st.price_crop,
             st.last_auto_range.get(),
         )
     };
-    if !enabled || !auto {
+    if !enabled || (!auto && cropped) {
         return;
     }
     let Some(from) = from else {
@@ -65,7 +69,7 @@ pub(crate) fn blend_auto_range(state: &Rc<RefCell<AppState>>) {
         }
         state.borrow_mut().range_blend = None;
     }
-    let Some(target) = super::geometry::auto_range_target(&state.borrow()) else {
+    let Some(target) = super::geometry::price_range_target(&state.borrow()) else {
         return;
     };
     let span = (target.1 - target.0).abs().max(1e-9);
@@ -179,19 +183,58 @@ pub(crate) fn sample_window(len: usize, visible: f64, offset: f64) -> (usize, i6
     (rounded, len as i64 - rounded as i64 - start)
 }
 
+fn wheel_region(
+    layout: &ChartLayout,
+    stack: &alpa_chart::PaneStack,
+    x: f64,
+    y: f64,
+) -> WheelRegion {
+    if layout.plot.contains(x, y) {
+        return WheelRegion::Plot;
+    }
+    if x >= layout.plot.right()
+        && x <= layout.plot.right() + alpa_chart::PRICE_AXIS_WIDTH
+        && y >= layout.plot.y
+        && y <= layout.plot.bottom()
+    {
+        return WheelRegion::PriceAxis;
+    }
+    if layout.volume.contains(x, y) || stack.panes.iter().any(|pane| pane.contains(x, y)) {
+        return WheelRegion::OtherChart;
+    }
+    WheelRegion::Outside
+}
+
+/// Hand a wheel gesture a manual range when Auto would otherwise ignore its
+/// Y-axis intent. The caller synchronizes and persists after releasing the
+/// state borrow.
+fn handoff_manual(st: &mut AppState, range: (f64, f64)) -> bool {
+    if !st.auto_scale {
+        return false;
+    }
+    st.auto_scale = false;
+    st.price_range = Some(range);
+    st.price_crop = false;
+    true
+}
+
+fn finish_wheel(state: &Rc<RefCell<AppState>>, options: &ResolveOptions, auto_changed: bool) {
+    if auto_changed {
+        sync_auto_scale(false);
+        persist(options, state);
+    }
+    request_frames();
+}
+
 /// Handle a wheel event over the chart.
 pub(crate) fn wheel(
     state: &Rc<RefCell<AppState>>,
     area: &DrawingArea,
+    options: &ResolveOptions,
     dx: f64,
     dy: f64,
-    shift: bool,
-    ctrl: bool,
+    modifiers: WheelModifiers,
 ) {
-    let delta = scroll_delta(dx, dy, shift);
-    if delta.abs() < f64::EPSILON {
-        return;
-    }
     let width = f64::from(area.width());
     let height = f64::from(area.height());
     let mut st = state.borrow_mut();
@@ -213,34 +256,119 @@ pub(crate) fn wheel(
         Some(anim) => (anim.target_visible, anim.target_offset),
         None => (st.visible as f64, st.offset as f64),
     };
-    let factor = scroll_zoom_factor(delta);
-    let next_visible_f = zoom_window_f64(base_visible, factor, len);
-
     // The pointer is measured as a fraction of the plot, not as a bar index in
     // the window currently on screen: while an animation is still catching up
     // those are different windows, and anchoring the target to the lagging one
     // slides the view away from the bar under the pointer.
+    let layout = chart_view(&st, all, width, height).map(|(_, layout)| layout);
+    let stack = pane_stack_for(&st, width, height);
+    let mut region = WheelRegion::Outside;
     let mut fraction = None;
-    let mut over_plot = false;
-    let mut layout_range = st.price_range;
-    if let (Some((x, y)), Some((_, layout))) = (st.hover, chart_view(&st, all, width, height)) {
-        let stack = pane_stack_for(&st, width, height);
-        let over_chart = layout.plot.contains(x, y)
-            || layout.volume.contains(x, y)
-            || stack.panes.iter().any(|pane| pane.contains(x, y));
-        if over_chart {
+    let mut pointer_y = None;
+    if let (Some((x, y)), Some(layout)) = (st.hover, layout.as_ref()) {
+        region = wheel_region(layout, &stack, x, y);
+        if region != WheelRegion::Outside {
             fraction =
                 Some(((x - layout.plot.x) / layout.plot.w.max(f64::EPSILON)).clamp(0.0, 1.0));
-            over_plot = layout.plot.contains(x, y);
-            layout_range = Some((layout.lo, layout.hi));
+        }
+        if matches!(region, WheelRegion::Plot | WheelRegion::PriceAxis) {
+            pointer_y = Some(y);
         }
     }
+    let layout_range = if region == WheelRegion::Outside {
+        st.price_range
+    } else {
+        layout
+            .as_ref()
+            .map(|layout| (layout.lo, layout.hi))
+            .or(st.price_range)
+    };
+    let action = action(modifiers, region);
+    let delta = match action {
+        WheelAction::PanX => pan_delta(dx, dy),
+        _ => zoom_delta(dx, dy, modifiers.shift),
+    };
+    if delta.abs() < f64::EPSILON {
+        return;
+    }
+    let factor = scroll_zoom_factor(delta);
+    let next_visible_f = zoom_window_f64(base_visible, factor, len);
+
     // Without a pointer, zoom around the right edge where new bars arrive.
     let fraction = fraction.unwrap_or(1.0);
 
-    let free_zoom = ctrl && !st.auto_scale;
+    let mut auto_changed = false;
+    if action == WheelAction::ZoomXy {
+        if let Some(range) = layout_range {
+            auto_changed = handoff_manual(&mut st, range);
+        }
+    }
+    let free_zoom = action == WheelAction::ZoomXy && !st.auto_scale;
+
+    if action == WheelAction::PanX {
+        let target_offset = pan_offset(base_visible, base_offset, len, delta);
+        let (next_visible, next_offset) = sample_window(len, base_visible, target_offset);
+        st.visible = next_visible;
+        st.offset = next_offset;
+        history::request_older(&mut st);
+        if animated {
+            let sampled_range = st
+                .view_anim
+                .and_then(|anim| anim.range)
+                .or(layout_range)
+                .or(st.price_range);
+            st.view_anim = Some(ViewAnim::new(
+                sampled_visible,
+                sampled_offset,
+                next_visible as f64,
+                next_offset as f64,
+                sampled_range,
+                st.price_range,
+            ));
+        } else {
+            st.view_anim = None;
+        }
+        drop(st);
+        blend_auto_range(state);
+        request_frames();
+        return;
+    }
+
+    if action == WheelAction::ZoomY {
+        let Some((lo, hi)) = layout_range else {
+            drop(st);
+            return;
+        };
+        let base = st.price_range.unwrap_or((lo, hi));
+        let anchor = pointer_y
+            .map(|y| {
+                let t = layout
+                    .as_ref()
+                    .map(|layout| (y - layout.plot.y) / layout.plot.h.max(1.0))
+                    .unwrap_or(0.5)
+                    .clamp(0.0, 1.0);
+                price_at_fraction((lo, hi), t, st.log_scale)
+            })
+            .unwrap_or((base.0 + base.1) / 2.0);
+        if let Some(next) = zoom_price_range(base, anchor, factor, st.log_scale) {
+            auto_changed = handoff_manual(&mut st, (lo, hi));
+            st.price_range = Some(next);
+            // Y-only wheel scaling is a direct price-scale gesture, just like
+            // dragging the axis: keep the requested range exact.
+            st.price_crop = true;
+            if let Some(anim) = st.view_anim.as_mut() {
+                anim.range = Some(next);
+                anim.target_range = Some(next);
+                anim.range_zoom = None;
+            }
+        }
+        drop(st);
+        finish_wheel(state, options, auto_changed);
+        return;
+    }
+
     let mut range_zoom = None;
-    let range = if free_zoom && over_plot {
+    let range = if free_zoom {
         let Some((lo, hi)) = layout_range else {
             return;
         };
@@ -251,15 +379,14 @@ pub(crate) fn wheel(
         let scale = next_visible_f / base_visible.max(1.0);
         // The price under the cursor comes from what is actually drawn: the
         // layout can be wider than the manual range when the data needs room.
-        let anchor = st
-            .hover
-            .map(|(_, y)| {
-                chart_view(&st, all, width, height)
-                    .map(|(_, layout)| {
-                        let t = ((y - layout.plot.y) / layout.plot.h.max(1.0)).clamp(0.0, 1.0);
-                        price_at_fraction((lo, hi), t, st.log_scale)
-                    })
-                    .unwrap_or((base.0 + base.1) / 2.0)
+        let anchor = pointer_y
+            .map(|y| {
+                let t = layout
+                    .as_ref()
+                    .map(|layout| (y - layout.plot.y) / layout.plot.h.max(1.0))
+                    .unwrap_or(0.5)
+                    .clamp(0.0, 1.0);
+                price_at_fraction((lo, hi), t, st.log_scale)
             })
             .unwrap_or((base.0 + base.1) / 2.0);
         let next = zoom_price_range(base, anchor, scale, st.log_scale);
@@ -314,7 +441,7 @@ pub(crate) fn wheel(
         st.view_anim = None;
     }
     drop(st);
-    request_frames();
+    finish_wheel(state, options, auto_changed);
 }
 
 /// Price at a screen height for a given range.
@@ -459,7 +586,9 @@ fn run_frames(state: Rc<RefCell<AppState>>, area: DrawingArea) {
             } else {
                 active = true;
             }
-            active
+            let key = (st.selected.clone(), st.timeframe);
+            let history_loading = st.history.get(&key).is_some_and(|load| load.loading);
+            active || history_loading
         };
         area.queue_draw();
         if active {

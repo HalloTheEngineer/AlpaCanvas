@@ -96,6 +96,8 @@ fn send_page(state: &mut AppState, key: (String, Timeframe), oldest: DateTime<Ut
         if let Some(entry) = state.history.get_mut(&key) {
             entry.loading = false;
         }
+    } else {
+        super::chart_widget::request_frames();
     }
 }
 

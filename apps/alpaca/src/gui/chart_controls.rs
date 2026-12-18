@@ -577,7 +577,7 @@ pub(super) fn build_chart_controls(
     auto_scale.add_css_class("tf");
     super::chart_widget::register_auto_scale(&auto_scale);
     auto_scale.set_tooltip_text(Some(
-        "Auto-scale the price axis. A vertical drag freezes the current range and turns Auto off; horizontal drag pans past the data. Drag the price axis to stretch or compress it.",
+        "Auto-scale the price axis. A vertical drag or Ctrl+scroll free zoom turns Auto off; horizontal drag pans. Scroll the price axis for Y-only zoom.",
     ));
     auto_scale.set_active(state.borrow().auto_scale);
     {
@@ -665,7 +665,7 @@ pub(super) fn build_chart_controls(
     let hint = Label::new(Some(if initial_view == ui_state::ChartView::Equity {
         "shift-click: measure   hover: inspect"
     } else {
-        "shift-click: measure · scroll: zoom at pointer · shift+scroll: X zoom · ctrl+scroll: free zoom · F: fit"
+        "shift-click: measure · scroll: X zoom · shift+scroll: pan · ctrl+scroll: XY zoom · alt+scroll: Y zoom · F: fit"
     }));
     hint.add_css_class("caption");
     hint.add_css_class("dim-label");
@@ -711,7 +711,7 @@ pub(super) fn build_chart_controls(
             equity.set_visible(false);
             performance_for_view.panel.set_visible(false);
             hint_for_view.set_text(
-                "shift-click: measure · scroll: zoom at pointer · shift+scroll: X zoom · ctrl+scroll: free zoom · F: fit",
+                "shift-click: measure · scroll: X zoom · shift+scroll: pan · ctrl+scroll: XY zoom · alt+scroll: Y zoom · F: fit",
             );
             chart_for_view.queue_draw();
             persist(&options, &st);

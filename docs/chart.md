@@ -6,28 +6,36 @@ panes are covered in [`indicators.md`](indicators.md).
 
 ## Zoom and pan
 
-- Scroll to zoom the price chart in or out. The bar under the pointer stays
+- Scroll to zoom the time/X axis in or out. The bar under the pointer stays
   fixed, and the view eases into the new window instead of jumping. Zooming out
   may reveal blank space after the newest bar instead of sliding the anchor.
-- Hold **Shift** while scrolling to zoom the time axis around the pointer. This
-  also works with **Auto** on or off.
-- With **Auto** off, hold **Ctrl** while scrolling to zoom around the pointer:
-  the bar under the cursor stays put, and the manual price range scales around
-  the price under the cursor. Both axes use the same effective zoom factor, so
-  a fixed pointer does not drift, and scrolling in and out by the same number
-  of notches returns to the same window.
+- Hold **Shift** while scrolling to pan horizontally along the time axis.
+  Vertical wheel notches and horizontal trackpad swipes both work, and the
+  visible bar count does not change.
+- Hold **Ctrl** while scrolling over the chart for uniform XY zoom. The
+  bar and price under the pointer are the anchors, and both gesture targets use
+  the same effective factor. On macOS, **Cmd** is accepted alongside Ctrl. If
+  **Auto** is on, the gesture visibly turns it off and updates the Auto toggle
+  instead of silently ignoring the Y-axis intent.
+- Hold **Alt** (**Option** on macOS) while scrolling for Y-only zoom, or scroll
+  directly over the right-hand price axis. The visible bar count and offset do
+  not change, so candle spacing stays fixed while candle heights scale. These
+  direct price gestures also turn Auto off visibly when necessary.
 - Drag to pan through the loaded bars in any direction. Dragging past the
   newest or oldest bar opens up to one screen of blank space, so the latest
   candle no longer has to sit against the right edge. A quick horizontal flick
   coasts briefly after release.
-- Press `F` to fit the whole loaded series. This returns the view to the
-  latest bars and eases into the fit.
-- The zoom window is clamped to 2,000 bars or the data that is actually
-  loaded, whichever is smaller, and never stores a window larger than the
-  series. When a zoom-out asks for more bars than are loaded, the next history
-  page is requested so the window keeps growing as pages arrive. Blank padding
-  is a view offset, not extra data.
-- Zoom, pan, and the manual Y range are session-only and are not written to
+- Press `F` to fit the loaded series within the 20–2,000-bar window limits.
+  This returns the view to the latest bars, clears the manual range and crop
+  state, and eases into the fit when animated fit is enabled. It does not start
+  history paging.
+- Wheel zoom is clamped to 20 bars or the loaded count for short series, and
+  to 2,000 bars or the loaded count at the upper end. It never stores a window
+  larger than the series. When a zoom-out asks for more bars than are loaded,
+  the next history page is requested so the window keeps growing as pages
+  arrive. Blank padding is a view offset, not extra data.
+- Viewport (zoom offset, bar count, manual range, crop state) persists per tab
+  in the workspace file; global chart defaults (Auto, Log scale) persist in
   `ui.toml`. Set the individual motion preferences in **Settings → Motion**:
   smooth zoom, animated fit, pan momentum, auto-scale easing, page transitions,
   hover transitions, and the series fade. Turning one off makes that action
@@ -55,10 +63,11 @@ charts, and 300 for intraday. Older bars are fetched while you browse.
   data left, the series is marked exhausted and no further requests are made.
 - Only pan and zoom request history. Pressing `F` to fit stays on the loaded
   series and does not start a chain of background fetches.
+- While a page is in flight, a small **Loading older bars** indicator and
+  spinner appear at the left edge of the price plot. The chart is not blanked;
+  the status line reports "history extended" when the page arrives.
 - A periodic refresh merges the newest bars into the loaded series, so extended
   history survives the five-minute refresh and restarts from the disk cache.
-  While a page is loading the chart is not blanked; the status line reports
-  "history extended" when it arrives.
 
 ## Price scaling
 
@@ -77,22 +86,25 @@ charts, and 300 for intraday. Older bars are fetched while you browse.
   horizontal resize cursor only over the price axis and a move cursor over a
   drawing handle.
 - With Auto off, drag the right-hand price axis vertically to stretch or
-  compress the Y scale around the dragged price. A manual range is a minimum
-  window: it can be wider than the visible data, but it grows automatically
-  when candles or indicator values would otherwise leave the pane.
+  compress the Y scale around the dragged price. Scrolling over that axis zooms
+  Y only. A manual range is a minimum window: it can be wider than the visible
+  data, but it grows automatically when candles or indicator values would
+  otherwise leave the pane. Expansion caused by horizontal panning eases with
+  the **Auto-scale easing** motion preference instead of snapping.
 - A vertical drag directly on the price scale suspends that rule, so the drag
   moves the series exactly with the pointer and it may leave the pane, without
-  any distance limit. The same applies to the right-axis stretch and to Ctrl
-  zoom afterwards. Turn Auto back on, press `F`, or change symbol or timeframe
-  to restore the no-clip range. The cropped range is saved with the chart tab.
+  any distance limit. The same applies to the right-axis stretch, Y-only wheel
+  zoom, and Ctrl zoom afterwards. If the series leaves the pane completely, a
+  floating **Reset view (F)** button appears. Turn Auto back on, press `F` or
+  the button, or change symbol or timeframe to restore the no-clip range.
 - Scroll and drag still control X zoom and pan.
 - Hovering the empty space before the first bar or past the newest one still
   snaps a crosshair to that slot and labels its extrapolated time. The OHLC
   readout appears once a bar exists in that slot.
-- `F` fits the loaded series and resets the manual Y range to automatic.
+- `F` fits the loaded series and clears the manual Y range and crop state.
 - Changing symbol or timeframe resets the manual Y range.
-- The Auto preference is stored in `ui.toml`; the manual range itself is
-  saved with the chart tab in the workspace file, not in `ui.toml`.
+- Auto and Log scale are stored in `ui.toml`; viewport state is saved with the
+  chart tab in the workspace file.
 
 ## Candle rollover
 

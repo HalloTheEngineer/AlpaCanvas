@@ -44,7 +44,7 @@ method: org.gtk.Actions.Activate
 | `dev-close-watch-picker` | none | Close the watchlist picker |
 | `dev-set-font` | preset id | Apply and persist an interface font |
 | `dev-set-numeric-font` | numeric font id | Apply and persist a numeric font |
-| `dev-status` | file path | Write a JSON snapshot of tabs, fonts, the news reader, and the chart viewport (symbol, timeframe, visible bars, offset, animation targets, the eased frame and its price range, bar and volume counts) |
+| `dev-status` | file path | Write a JSON snapshot of tabs, fonts, news, chart viewport and price state (visible bars, offset, animation targets and eased range, Auto, manual range, crop state, history loading, bar/volume counts), plus heatmap zoom and pan when open |
 | `dev-open-news-settings` | none | Open the news feed and notification settings |
 | `dev-close-settings` | none | Close the Settings dialog |
 | `dev-open-theme-editor` | `new` or a theme ID | Open the color editor |

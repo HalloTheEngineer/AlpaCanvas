@@ -277,17 +277,6 @@ fn ctrl_zoom_anchors_the_bar_and_price_under_the_pointer() {
 }
 
 #[test]
-fn shift_wheel_reads_the_horizontal_axis_when_it_is_larger() {
-    assert_eq!(scroll_delta(0.0, -1.0, false), -1.0);
-    // Without Shift, horizontal trackpad swipes never zoom.
-    assert_eq!(scroll_delta(1.0, 0.0, false), 0.0);
-    // Ties prefer the vertical axis, matching a physical mouse wheel.
-    assert_eq!(scroll_delta(1.0, -1.0, true), -1.0);
-    assert_eq!(scroll_delta(0.5, -1.0, true), -1.0);
-    assert_eq!(scroll_delta(-0.5, 1.0, true), 1.0);
-}
-
-#[test]
 fn wheel_up_zooms_in_and_wheel_down_zooms_out() {
     let zoom_in = scroll_zoom_factor(-1.0);
     let zoom_out = scroll_zoom_factor(1.0);

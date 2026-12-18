@@ -196,6 +196,15 @@ pub(crate) fn install(
                 map.insert("numeric_font".to_string(), serde_json::json!(numeric_font));
                 map.insert("text_scale".to_string(), serde_json::json!(scale));
                 map.insert("news".to_string(), news_ui::dev_status());
+                if let Some(window) = tabs::heatmap_view() {
+                    map.insert(
+                        "heatmap".to_string(),
+                        serde_json::json!({
+                            "zoom": window.zoom.get(),
+                            "pan": window.pan.get(),
+                        }),
+                    );
+                }
                 let state = handles.state.borrow();
                 let key = (state.selected.clone(), state.timeframe);
                 let (bars, last_volume, max_volume) =
@@ -227,6 +236,11 @@ pub(crate) fn install(
                         "bars": bars,
                         "last_volume": last_volume,
                         "max_volume": max_volume,
+                        "auto_scale": state.auto_scale,
+                        "price_range": state.price_range,
+                        "price_crop": state.price_crop,
+                        "range": crate::gui::chart_widget::current_price_range(&state),
+                        "history_loading": state.history.get(&key).is_some_and(|load| load.loading),
                     }),
                 );
             }

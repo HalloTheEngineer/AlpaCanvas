@@ -23,9 +23,9 @@ Account, Heatmap, Screener, News, and the new-tab launcher are singletons:
 opening one focuses its existing tab instead of creating a duplicate.
 
 Each Chart tab remembers its symbol, timeframe, zoom offset, visible bar count,
-and manual price range. Drawings, indicators, themes, and data-source settings
-are global. Switching tabs restores the saved chart session into the single
-live chart engine.
+manual price range, and crop state. Drawings, indicators, themes, and
+data-source settings are global. Switching tabs restores the saved chart
+session into the single live chart engine.
 
 Chart tabs are price-only. Account owns the equity curve and performance view;
 `Ctrl+E` switches from the active Chart tab to Account and back to the last

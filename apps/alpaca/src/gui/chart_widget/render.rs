@@ -161,6 +161,7 @@ pub(crate) fn draw(
     }
 
     draw_measure(cr, &painter, &layout, bars, state);
+    draw_feedback(cr, &painter, &layout, state, all, &view);
 }
 
 pub(crate) fn draw_session_bands(cr: &cairo::Context, layout: &ChartLayout, bottom: f64) {
