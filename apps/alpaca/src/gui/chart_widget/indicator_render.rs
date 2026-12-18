@@ -19,13 +19,13 @@ pub(crate) struct SeriesView<'a> {
     pub(crate) layout: &'a ChartLayout,
     pub(crate) start: usize,
     pub(crate) data_len: usize,
-    pub(crate) pad_start: usize,
+    pub(crate) pad_start: f64,
 }
 
 impl SeriesView<'_> {
     fn x(&self, local: usize) -> f64 {
         self.layout.plot.x
-            + (self.pad_start + local) as f64 * self.layout.slot
+            + (self.pad_start + local as f64) * self.layout.slot
             + self.layout.slot / 2.0
     }
 
@@ -37,9 +37,7 @@ impl SeriesView<'_> {
     }
 
     fn x_at(&self, local: f64) -> f64 {
-        self.layout.plot.x
-            + (self.pad_start as f64 + local) * self.layout.slot
-            + self.layout.slot / 2.0
+        self.layout.plot.x + (self.pad_start + local) * self.layout.slot + self.layout.slot / 2.0
     }
 }
 

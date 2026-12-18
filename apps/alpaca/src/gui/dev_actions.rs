@@ -196,6 +196,33 @@ pub(crate) fn install(
                 map.insert("numeric_font".to_string(), serde_json::json!(numeric_font));
                 map.insert("text_scale".to_string(), serde_json::json!(scale));
                 map.insert("news".to_string(), news_ui::dev_status());
+                let state = handles.state.borrow();
+                let key = (state.selected.clone(), state.timeframe);
+                let (bars, last_volume, max_volume) =
+                    crate::gui::chart_series::series(&state, &key)
+                        .map(|bars| {
+                            (
+                                bars.len(),
+                                bars.last().map(|bar| bar.volume),
+                                bars.iter().map(|bar| bar.volume).max(),
+                            )
+                        })
+                        .unwrap_or((0, None, None));
+                map.insert(
+                    "chart".to_string(),
+                    serde_json::json!({
+                        "symbol": state.selected,
+                        "timeframe": state.timeframe.as_api(),
+                        "visible": state.visible,
+                        "offset": state.offset,
+                        "animated": state.view_anim.is_some(),
+                        "target_visible": state.view_anim.map(|anim| anim.target_visible),
+                        "target_offset": state.view_anim.map(|anim| anim.target_offset),
+                        "bars": bars,
+                        "last_volume": last_volume,
+                        "max_volume": max_volume,
+                    }),
+                );
             }
             match serde_json::to_string_pretty(&status) {
                 Ok(body) => {

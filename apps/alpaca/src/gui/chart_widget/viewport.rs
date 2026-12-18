@@ -85,6 +85,56 @@ pub(crate) fn cancel_motion(state: &mut AppState) {
     state.momentum = None;
 }
 
+/// Continuous window used for drawing: fractional left edge and width.
+///
+/// The integer sample below still drives history paging and hit-testing, but
+/// the renderer uses this so an easing zoom slides the bars across the plot
+/// instead of stepping them a whole slot at a time, which reads as a shudder
+/// once the visible window is small enough for a slot to be tens of pixels.
+pub(crate) fn window_f64(state: &AppState, len: usize) -> (f64, f64) {
+    let (visible, offset) = match state.view_anim {
+        Some(anim) => (anim.visible, anim.offset),
+        None => (state.visible as f64, state.offset as f64),
+    };
+    let visible = visible.max(1.0);
+    if len == 0 {
+        return (0.0, visible);
+    }
+    let offset = offset.clamp(-(visible - 1.0), (len as f64 - 1.0).max(0.0));
+    (len as f64 - offset - visible, visible)
+}
+
+/// Bars to draw for the continuous window, with fractional padding.
+pub(crate) struct WindowSlice {
+    pub start: usize,
+    pub data_len: usize,
+    pub pad_start: f64,
+    pub pad_end: f64,
+}
+
+pub(crate) fn window_slice(state: &AppState, len: usize) -> WindowSlice {
+    let (first, visible) = window_f64(state, len);
+    if len == 0 {
+        return WindowSlice {
+            start: 0,
+            data_len: 0,
+            pad_start: 0.0,
+            pad_end: visible,
+        };
+    }
+    let start = first.floor().clamp(0.0, len as f64) as usize;
+    // The right edge usually falls between two bars, so include the one that
+    // is still partly visible and let the plot clip it.
+    let end = ((first + visible).ceil() as i64).clamp(0, len as i64) as usize;
+    let end = end.max(start);
+    WindowSlice {
+        start,
+        data_len: end - start,
+        pad_start: start as f64 - first,
+        pad_end: (first + visible) - end as f64,
+    }
+}
+
 /// Round an animated window for drawing.
 ///
 /// The plotted left edge is `len - offset - visible`. Rounding `visible` and
@@ -197,13 +247,14 @@ pub(crate) fn wheel(
             .and_then(|anim| anim.range)
             .or(layout_range)
             .or(st.price_range);
-        // Keep the fractional target so a burst of notches accumulates on the
-        // true window instead of on a rounded one.
+        // Ease onto the same whole-bar window the state keeps: a fractional
+        // target would leave the last frame half a slot off and snap when the
+        // animation hands over to the state.
         st.view_anim = Some(ViewAnim::new(
             sampled_visible,
             sampled_offset,
-            target_visible,
-            target_offset,
+            next_visible as f64,
+            next_offset as f64,
             sampled_range,
             range.or(st.price_range),
         ));

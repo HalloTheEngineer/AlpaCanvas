@@ -119,9 +119,14 @@ pub struct ChartLayout {
     /// loaded bars.
     pub bar_count: usize,
     /// Blank slots before the first loaded bar.
-    pub pad_start: usize,
-    /// Blank slots after the last loaded bar.
-    pub pad_end: usize,
+    ///
+    /// Fractional while a zoom animation eases: the window slides by less
+    /// than a whole bar, and the bars keep their continuous positions instead
+    /// of jumping one slot at a time.
+    pub pad_start: f64,
+    /// Blank slots after the last loaded bar. Negative when the rightmost bar
+    /// is only partly visible.
+    pub pad_end: f64,
 }
 
 impl ChartLayout {
@@ -179,12 +184,17 @@ impl ChartLayout {
     /// `candles.len()` fall after the last one.
     pub fn bar_index_at(&self, x: f64) -> Option<isize> {
         let slot = self.slot_at_x(x)?;
-        Some(slot as isize - self.pad_start as isize)
+        Some((slot as f64 - self.pad_start).round() as isize)
+    }
+
+    /// Center x of a fractional slot, including the blank padding.
+    pub fn slot_center_x_f(&self, slot: f64) -> f64 {
+        self.plot.x + slot * self.slot + self.slot / 2.0
     }
 
     /// Center x of any slot, including the blank padding.
     pub fn slot_center_x(&self, slot: usize) -> f64 {
-        self.plot.x + slot as f64 * self.slot + self.slot / 2.0
+        self.slot_center_x_f(slot as f64)
     }
 }
 
@@ -304,14 +314,18 @@ pub fn layout_with_pads_volume(
         price_range,
         session_aware,
         mark_price,
-        pad_start,
-        pad_end,
+        pad_start as f64,
+        pad_end as f64,
         show_volume,
         PriceScale::Linear,
     )
 }
 
 /// Like layout_with_pads_volume, with an explicit price-axis mapping.
+///
+/// The padding may be fractional. A zoom animation passes the sub-bar part of
+/// its window here, which keeps every bar at its continuous x position instead
+/// of snapping to whole slots.
 #[allow(clippy::too_many_arguments)]
 pub fn layout_with_pads_volume_scale(
     bars: &[Bar],
@@ -321,8 +335,8 @@ pub fn layout_with_pads_volume_scale(
     price_range: Option<(f64, f64)>,
     session_aware: bool,
     mark_price: Option<f64>,
-    pad_start: usize,
-    pad_end: usize,
+    pad_start: f64,
+    pad_end: f64,
     show_volume: bool,
     scale: PriceScale,
 ) -> ChartLayout {
@@ -369,8 +383,8 @@ pub fn layout_with_pads_volume_scale(
             slot: 0.0,
             candle_width: 0.0,
             bar_count: 0,
-            pad_start: 0,
-            pad_end: 0,
+            pad_start: 0.0,
+            pad_end: 0.0,
         };
     }
 
@@ -405,8 +419,9 @@ pub fn layout_with_pads_volume_scale(
         }
     };
     let scale = scale.effective(lo, hi);
-    let bar_count = pad_start + bars.len() + pad_end;
-    let slot = plot_width.max(1.0) / bar_count as f64;
+    let visible = (pad_start + bars.len() as f64 + pad_end).max(1.0);
+    let bar_count = visible.round().max(1.0) as usize;
+    let slot = plot_width.max(1.0) / visible;
     let candle_width = (slot * 0.62).clamp(1.0, 26.0);
 
     let mut candles = Vec::with_capacity(bars.len());
@@ -414,7 +429,7 @@ pub fn layout_with_pads_volume_scale(
     let max_volume = bars.iter().map(|bar| bar.volume).max().unwrap_or(1).max(1);
 
     for (index, bar) in bars.iter().enumerate() {
-        let center_x = plot.x + (pad_start + index) as f64 * slot + slot / 2.0;
+        let center_x = plot.x + (pad_start + index as f64) * slot + slot / 2.0;
         let open = to_f64(bar.open);
         let close = to_f64(bar.close);
         let high = to_f64(bar.high);
@@ -459,7 +474,7 @@ pub fn layout_with_pads_volume_scale(
             let sessions = session::sessions_for(bars);
             let (mut bands, mut markers) =
                 session::bands_for(bars, plot.x, slot, plot.y, volume.bottom());
-            let shift = pad_start as f64 * slot;
+            let shift = pad_start * slot;
             for band in &mut bands {
                 band.rect.x += shift;
             }
@@ -471,7 +486,7 @@ pub fn layout_with_pads_volume_scale(
             (Vec::new(), Vec::new(), Vec::new())
         };
     let mut time_ticks = time_ticks(bars, plot_width, slot, &plot, timeframe);
-    let shift = pad_start as f64 * slot;
+    let shift = pad_start * slot;
     for tick in &mut time_ticks {
         tick.x += shift;
     }

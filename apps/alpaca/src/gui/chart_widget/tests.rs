@@ -493,6 +493,60 @@ fn animated_zoom_samples_one_monotone_left_edge() {
 }
 
 #[test]
+fn animated_zoom_slides_the_bars_instead_of_jumping_a_slot() {
+    // Drawing the rounded window makes every bar step a whole slot whenever
+    // the left edge crosses a bar; at a 50-bar zoom that is tens of pixels and
+    // reads as a shudder. The layout takes the fractional window instead, so
+    // the bars slide.
+    let len = 300;
+    let bars = (0..len)
+        .map(|index| {
+            let minutes = index;
+            slot_bar(&format!(
+                "2026-12-01T{:02}:{:02}:00Z",
+                13 + minutes / 60,
+                minutes % 60
+            ))
+        })
+        .collect::<Vec<_>>();
+    let (from_visible, from_offset) = (50.0, 0.0);
+    let (to_visible, to_offset) = zoom_to_anchor_f64(from_visible, from_offset, len, 43.0, 0.3);
+    let anchor = len as f64 - from_offset - from_visible + 0.3 * from_visible;
+    let watched = anchor.round() as usize + 10;
+
+    let mut seen = Vec::new();
+    let mut anchor_x = None;
+    for step in 0..=40 {
+        let k = step as f64 / 40.0;
+        let visible = from_visible + (to_visible - from_visible) * k;
+        let offset = from_offset + (to_offset - from_offset) * k;
+        let first = len as f64 - offset - visible;
+        let start = first.floor().clamp(0.0, len as f64) as usize;
+        let end = ((first + visible).ceil() as i64).clamp(0, len as i64) as usize;
+        let layout = alpa_chart::layout_with_pads_volume_scale(
+            &bars[start..end],
+            1_200.0,
+            760.0,
+            Timeframe::Min5,
+            None,
+            false,
+            None,
+            start as f64 - first,
+            (first + visible) - end as f64,
+            true,
+            alpa_chart::PriceScale::Linear,
+        );
+        seen.push(layout.candles[watched - start].center_x);
+        // The anchored bar keeps its place to within the half slot its own
+        // centre sits inside the window.
+        let anchored = layout.candles[anchor.round() as usize - start].center_x;
+        let first_x = *anchor_x.get_or_insert(anchored);
+        assert!((anchored - first_x).abs() < 3.0, "{anchored}");
+    }
+    assert!(seen.windows(2).all(|pair| pair[1] >= pair[0]), "{seen:?}");
+}
+
+#[test]
 fn zoom_target_ignores_the_lagging_frame() {
     // The target window is 100 bars with three blank slots after the newest
     // one, but the frame on screen still shows something else. The pointer

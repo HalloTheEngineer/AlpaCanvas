@@ -40,8 +40,8 @@ fn padded_layout_maps_bars_to_their_slots_and_ignores_blank_space() {
         3,
     );
     assert_eq!(layout.bar_count, 8);
-    assert_eq!(layout.pad_start, 2);
-    assert_eq!(layout.pad_end, 3);
+    assert_eq!(layout.pad_start, 2.0);
+    assert_eq!(layout.pad_end, 3.0);
     let slot = layout.slot;
     assert!((layout.candles[0].center_x - (layout.plot.x + 2.5 * slot)).abs() < 1e-9);
     assert_eq!(
@@ -595,8 +595,8 @@ fn log_layout_uses_a_logarithmic_mapping_and_extended_prices() {
         None,
         false,
         None,
-        0,
-        0,
+        0.0,
+        0.0,
         false,
         PriceScale::Log,
     );

@@ -200,9 +200,15 @@ pub(crate) fn chart_view(
     }
     let (visible, offset) = viewport(state, all.len());
     let visible = visible.max(10).min(all.len());
-    let view = view_slice(all.len(), visible, offset);
+    let mut view = view_slice(all.len(), visible, offset);
+    // Draw the continuous window: while a zoom eases the bars move by less
+    // than a slot per frame, and the fractional padding carries the sub-bar
+    // part of the position.
+    let slice = super::viewport::window_slice(state, all.len());
+    view.start = slice.start;
+    view.data_len = slice.data_len;
     let bars = &all[view.start..view.start + view.data_len];
-    let layout = layout_for(state, bars, view.pad_start, view.pad_end, width, height);
+    let layout = layout_for(state, bars, slice.pad_start, slice.pad_end, width, height);
     Some((view, layout))
 }
 
@@ -271,8 +277,8 @@ pub(crate) fn pane_stack_for(state: &AppState, width: f64, height: f64) -> alpa_
 pub(crate) fn layout_for(
     state: &AppState,
     bars: &[Bar],
-    pad_start: usize,
-    pad_end: usize,
+    pad_start: f64,
+    pad_end: f64,
     width: f64,
     height: f64,
 ) -> ChartLayout {
@@ -328,15 +334,13 @@ pub(crate) fn auto_range_target(state: &AppState) -> Option<(f64, f64)> {
     if all.is_empty() {
         return None;
     }
-    let (visible, offset) = viewport(state, all.len());
-    let visible = visible.max(10).min(all.len());
-    let view = view_slice(all.len(), visible, offset);
-    let bars = &all[view.start..view.start + view.data_len];
+    let slice = super::viewport::window_slice(state, all.len());
+    let bars = &all[slice.start..slice.start + slice.data_len];
     let layout = build_layout(
         state,
         bars,
-        view.pad_start,
-        view.pad_end,
+        slice.pad_start,
+        slice.pad_end,
         800.0,
         600.0,
         None,
@@ -348,8 +352,8 @@ pub(crate) fn auto_range_target(state: &AppState) -> Option<(f64, f64)> {
 fn build_layout(
     state: &AppState,
     bars: &[Bar],
-    pad_start: usize,
-    pad_end: usize,
+    pad_start: f64,
+    pad_end: f64,
     width: f64,
     height: f64,
     range: Option<(f64, f64)>,
@@ -678,7 +682,7 @@ pub(crate) fn hover_slot(
         return None;
     }
     let slot = layout.slot_at_x(x)?;
-    let index = slot as isize - layout.pad_start as isize;
+    let index = (slot as f64 - layout.pad_start).round() as isize;
     Some(HoverSlot {
         x: layout.slot_center_x(slot),
         time: slot_time(bars, SeriesClock::for_state(state), index)?,
@@ -696,9 +700,8 @@ pub(crate) fn x_at_time(
     time: DateTime<Utc>,
 ) -> Option<f64> {
     let index = slot_of_time(bars, clock, time)?;
-    let slot = layout.pad_start as isize + index;
-    let slot = usize::try_from(slot).ok()?;
-    (slot < layout.bar_count).then(|| layout.slot_center_x(slot))
+    let slot = layout.pad_start + index as f64;
+    (slot >= 0.0 && slot < layout.bar_count as f64).then(|| layout.slot_center_x_f(slot))
 }
 
 pub(crate) fn drawing_geometry(
