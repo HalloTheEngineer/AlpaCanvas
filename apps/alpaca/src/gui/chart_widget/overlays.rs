@@ -305,7 +305,7 @@ pub(crate) fn draw_measure(
         let Some((mouse_x, mouse_y)) = state.hover else {
             return;
         };
-        if !layout.plot.contains(mouse_x, mouse_y) {
+        if !price_point_contains(layout, mouse_x, mouse_y) {
             return;
         }
         let Some(index) = layout.bar_index_at(mouse_x) else {
@@ -323,7 +323,7 @@ pub(crate) fn draw_measure(
     let start_value = measure.start.value;
     let y1 = layout.price_to_y(start_value);
     let y2 = layout.price_to_y(end_value);
-    if !layout.plot.contains(x1, y1) || !layout.plot.contains(x2, y2) {
+    if !price_point_contains(layout, x1, y1) || !price_point_contains(layout, x2, y2) {
         return;
     }
 
@@ -456,7 +456,7 @@ pub(crate) fn draw_crosshair(
     let bar = hover.bar.and_then(|index| bars.get(index));
     cr.set_dash(&[3.0, 4.0], 0.0);
     line(cr, hover.x, layout.plot.y, hover.x, bottom, cross(), 1.0);
-    if layout.plot.contains(mouse_x, mouse_y) {
+    if price_point_contains(layout, mouse_x, mouse_y) {
         line(
             cr,
             layout.plot.x,
@@ -469,7 +469,7 @@ pub(crate) fn draw_crosshair(
     }
     cr.set_dash(&[], 0.0);
 
-    if layout.plot.contains(mouse_x, mouse_y) {
+    if price_point_contains(layout, mouse_x, mouse_y) {
         tag(
             cr,
             painter,

@@ -180,11 +180,13 @@ option is persisted in `ui.toml` under `[chart_style]`.
 - **Wick width** — 1, 2, or 3 px, also used for OHLC bars.
 - **Grid** — **Solid**, **Dashed**, or **Dotted** price and time lines. Session
   and day separators stay solid.
-- **Volume** — the strip below the price pane. Turning it off gives the price
-  pane the full height. Colors still come from the theme's volume tokens.
-- **Volume opacity** — 25, 50, 75, or 100% of the theme's volume alpha, so the
-  theme owns the color and this only scales it. Extended-hours volume keeps its
-  stronger dimming.
+- **Volume** — a translucent overlay anchored to the bottom of the full-height
+  price canvas. Candles, indicators, and drawings continue behind it. Turning
+  it off hides the overlay without changing the price scale. Colors still come
+  from the theme's volume tokens.
+- **Volume opacity** — 25, 50, 75, or 100% scaling for the volume bars and
+  translucent backdrop. The backdrop remains translucent even at 100%.
+  Extended-hours volume keeps its stronger dimming.
 - **Extended-hours dimming** — 15, 30, 45, or 55% opacity for pre- and
   post-market candles when **Ext** is on. The default 45% matches earlier
   releases.
@@ -266,8 +268,8 @@ price toolbar, or use the keyboard:
 - With **Select** active, drag the body to move a drawing, or drag an
   endpoint/corner handle to resize it. Rectangles expose four corner handles;
   trendlines and Fibonacci drawings expose both endpoints.
-- Drawings may extend below the price pane into the volume strip, and their
-  handles can be grabbed there. This also works on a logarithmic price axis.
+- Drawings may extend into the volume overlay, and their handles can be
+  grabbed there. This also works on a logarithmic price axis.
 - **Delete** removes the selected drawing.
 - **Ctrl+Z** undoes; **Ctrl+Shift+Z** or **Ctrl+Y** redoes.
 - **Clear all** in the Draw menu removes every drawing for the current chart.

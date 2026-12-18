@@ -189,14 +189,10 @@ fn wheel_region(
     x: f64,
     y: f64,
 ) -> WheelRegion {
-    if layout.plot.contains(x, y) {
+    if price_point_contains(layout, x, y) {
         return WheelRegion::Plot;
     }
-    if x >= layout.plot.right()
-        && x <= layout.plot.right() + alpa_chart::PRICE_AXIS_WIDTH
-        && y >= layout.plot.y
-        && y <= layout.plot.bottom()
-    {
+    if price_axis_contains(layout, x, y) {
         return WheelRegion::PriceAxis;
     }
     if layout.volume.contains(x, y) || stack.panes.iter().any(|pane| pane.contains(x, y)) {

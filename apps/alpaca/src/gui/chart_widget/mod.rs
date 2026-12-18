@@ -179,11 +179,7 @@ fn chart_cursor(state: &AppState, width: f64, height: f64, x: f64, y: f64) -> &'
     let Some((_, layout)) = chart_view(state, all, width, height) else {
         return "default";
     };
-    if x >= layout.plot.right()
-        && x <= layout.plot.right() + alpa_chart::PRICE_AXIS_WIDTH
-        && y >= layout.plot.y
-        && y <= layout.plot.bottom()
-    {
+    if price_axis_contains(&layout, x, y) {
         return "ns-resize";
     }
     let stack = pane_stack_for(state, width, height);
@@ -364,11 +360,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                     // Capture the effective range even in Auto so a vertical
                     // drag can hand off to a manual range.
                     start_range = Some((layout.lo, layout.hi));
-                    if !state.auto_scale
-                        && x >= layout.plot.right()
-                        && y >= layout.plot.y
-                        && y <= layout.plot.bottom()
-                    {
+                    if !state.auto_scale && price_axis_contains(&layout, x, y) {
                         axis_begin.set(Some(AxisDrag {
                             lo: layout.lo,
                             hi: layout.hi,

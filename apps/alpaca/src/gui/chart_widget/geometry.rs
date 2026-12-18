@@ -149,6 +149,25 @@ pub(crate) fn current_price_range(state: &AppState) -> Option<(f64, f64)> {
     chart_view(state, all, 800.0, 600.0).map(|(_, layout)| (layout.lo, layout.hi))
 }
 
+/// Vertical price-canvas hit testing, excluding the overlaid volume strip.
+/// The strip remains a distinct pointer region even though it is inside
+/// `plot`, preserving the existing crosshair, measure, and gesture behavior.
+pub(crate) fn price_y_contains(layout: &ChartLayout, y: f64) -> bool {
+    let in_plot = y >= layout.plot.y && y <= layout.plot.bottom();
+    let in_volume = layout.volume.h > 0.0 && y >= layout.volume.y && y <= layout.volume.bottom();
+    in_plot && !in_volume
+}
+
+pub(crate) fn price_point_contains(layout: &ChartLayout, x: f64, y: f64) -> bool {
+    layout.plot.contains(x, y) && price_y_contains(layout, y)
+}
+
+pub(crate) fn price_axis_contains(layout: &ChartLayout, x: f64, y: f64) -> bool {
+    x >= layout.plot.right()
+        && x <= layout.plot.right() + alpa_chart::PRICE_AXIS_WIDTH
+        && price_y_contains(layout, y)
+}
+
 /// Viewport the renderer and hit-testing should use.
 ///
 /// While a zoom or fit animation is running this is the sampled window; the
@@ -514,7 +533,7 @@ pub(crate) fn measure_point_at(
         return None;
     }
     let (view, layout) = chart_view(state, all, width, height)?;
-    if !layout.plot.contains(x, y) {
+    if !price_point_contains(&layout, x, y) {
         return None;
     }
     let index = layout.bar_index_at(x)?;
@@ -606,7 +625,7 @@ pub(crate) fn drawing_xy(
     drawing_bounds(layout).contains(x, y).then_some((x, y))
 }
 
-/// Region drawings may occupy: the price pane plus the volume strip below.
+/// Region drawings may occupy: the full price canvas, including its volume overlay.
 pub(crate) fn drawing_bounds(layout: &ChartLayout) -> Rect {
     let bottom = layout.volume.bottom().max(layout.plot.bottom());
     Rect {

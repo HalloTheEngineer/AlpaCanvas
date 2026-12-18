@@ -418,7 +418,7 @@ fn live_mark_extends_the_automatic_price_range() {
 }
 
 #[test]
-fn hiding_volume_gives_the_price_pane_the_full_height() {
+fn hiding_volume_preserves_the_full_height_price_canvas() {
     let bars = sample();
     let wide = layout_with_pads_volume(
         &bars,
@@ -446,8 +446,21 @@ fn hiding_volume_gives_the_price_pane_the_full_height() {
     );
     assert_eq!(tall.volume.h, 0.0);
     assert!(tall.volume_bars.is_empty());
-    assert!(tall.plot.h > wide.plot.h);
-    assert!(tall.plot.bottom() <= tall.volume.y + 0.001);
+    assert_eq!(tall.plot, wide.plot);
+    assert_eq!(tall.plot.bottom(), tall.volume.y);
+}
+
+#[test]
+fn volume_overlays_the_full_height_price_canvas() {
+    let bars = sample();
+    let layout = layout(&bars, 800.0, 600.0, Timeframe::Min1);
+    let full_height = 600.0 - TOP - BOTTOM;
+    assert_eq!(layout.plot.h, full_height);
+    assert_eq!(layout.plot.bottom(), layout.volume.bottom());
+    assert_eq!(layout.volume.y, layout.plot.bottom() - layout.volume.h);
+    assert!(layout
+        .plot
+        .contains(layout.volume.x + 1.0, layout.volume.y + 1.0));
 }
 
 #[test]

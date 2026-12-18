@@ -138,6 +138,9 @@ pub(crate) fn draw(
     draw_position_levels(cr, &painter, &layout, state);
     draw_drawings(cr, &painter, &layout, bars, state);
     draw_drawing_badge(cr, &painter, &layout, state);
+    // Volume is an overlay above the full-height price layers. Crosshair,
+    // measure, and feedback are painted afterwards so they stay readable.
+    draw_volume(cr, &layout, state.chart_style);
     if fading {
         let _ = cr.pop_group_to_source();
         let _ = cr.paint_with_alpha(fade);
@@ -354,17 +357,6 @@ pub(crate) fn draw_grid(
     }
 
     clear_dash(cr);
-    if layout.volume.h > 0.0 {
-        line(
-            cr,
-            layout.plot.x,
-            layout.volume.y - 5.0,
-            layout.plot.right(),
-            layout.volume.y - 5.0,
-            grid(),
-            1.0,
-        );
-    }
 }
 
 /// Whether a time tick sits on the same bar boundary as a session or day

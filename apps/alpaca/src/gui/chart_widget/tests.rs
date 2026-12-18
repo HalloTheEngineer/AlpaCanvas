@@ -631,6 +631,49 @@ fn fractional_anchor_matches_the_integer_helper() {
     }
 }
 
+#[test]
+fn volume_overlay_preserves_price_only_hit_regions() {
+    let bars = vec![slot_bar("2026-12-01T14:30:00Z")];
+    let layout_for = |show_volume| {
+        alpa_chart::layout_with_pads_volume_scale(
+            &bars,
+            800.0,
+            600.0,
+            Timeframe::Day1,
+            None,
+            false,
+            None,
+            None,
+            0.0,
+            0.0,
+            show_volume,
+            alpa_chart::PriceScale::Linear,
+            true,
+        )
+    };
+    let layout = layout_for(true);
+    let x = layout.plot.x + 20.0;
+    let price_y = (layout.plot.y + layout.volume.y) / 2.0;
+    let volume_y = layout.volume.y + layout.volume.h / 2.0;
+    assert_eq!(layout.plot.bottom(), layout.volume.bottom());
+    assert!(layout.plot.contains(x, volume_y));
+    assert!(price_point_contains(&layout, x, price_y));
+    assert!(!price_point_contains(&layout, x, volume_y));
+    assert!(price_axis_contains(
+        &layout,
+        layout.plot.right() + 2.0,
+        price_y
+    ));
+    assert!(!price_axis_contains(
+        &layout,
+        layout.plot.right() + 2.0,
+        volume_y
+    ));
+
+    let hidden = layout_for(false);
+    assert!(price_point_contains(&hidden, x, hidden.plot.bottom()));
+}
+
 fn slot_bar(time: &str) -> alpa_domain::Bar {
     let time = chrono::DateTime::parse_from_rfc3339(time)
         .unwrap()

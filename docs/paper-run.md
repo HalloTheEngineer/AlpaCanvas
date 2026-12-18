@@ -81,7 +81,7 @@ Confirm:
 
 - Header shows **PAPER** and `profile "paper" (API keys)`.
 - Equity, day P&L, buying power, and market clock populate.
-- The chart draws candles for SPY (or your symbol) and the volume panel fills.
+- The chart draws candles for SPY (or your symbol) and the volume overlay fills.
 - The connection indicator reaches **● live** during market hours.
 - Positions and open orders match the Alpaca web dashboard.
 - Crosshair, zoom, and pan work; switching timeframes reloads the chart.

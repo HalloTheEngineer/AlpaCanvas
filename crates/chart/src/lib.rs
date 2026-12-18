@@ -42,8 +42,7 @@ const TOP: f64 = 26.0;
 const BOTTOM: f64 = 26.0;
 /// Vertical padding subtracted inside the price/volume layout.
 pub const VERTICAL_PADDING: f64 = TOP + BOTTOM;
-const VOLUME_GAP: f64 = 10.0;
-/// Blank space kept after the newest bar so it does not touch the price axis.
+/// Share of the full price canvas covered by the bottom volume overlay.
 const VOLUME_FRACTION: f64 = 0.18;
 const VOLUME_MIN: f64 = 36.0;
 const VOLUME_MAX: f64 = 110.0;
@@ -101,7 +100,9 @@ pub struct TimeTick {
 
 #[derive(Debug, Clone)]
 pub struct ChartLayout {
+    /// Full price canvas, including the area behind the volume overlay.
     pub plot: Rect,
+    /// Bottom-aligned volume overlay inside the price canvas.
     pub volume: Rect,
     pub candles: Vec<Candle>,
     pub volume_bars: Vec<VolumeBar>,
@@ -140,9 +141,9 @@ impl ChartLayout {
 
     /// Price at a y coordinate without clamping to the visible range.
     ///
-    /// Drawings may extend below the price pane into the volume strip, where
-    /// the price is outside the plotted lo..hi window but must map back to a
-    /// stable screen coordinate.
+    /// Drawing hit-testing shares the full canvas, including the volume
+    /// overlay. The unclamped mapping keeps direct manipulation stable at the
+    /// canvas edges and for prices outside the visible lo..hi window.
     pub fn y_to_price_extended(&self, y: f64) -> f64 {
         scale::y_to_price(y, self.lo, self.hi, &self.plot, self.scale, false)
     }
@@ -291,8 +292,8 @@ pub fn layout_with_pads(
     )
 }
 
-/// Like layout_with_pads, but can drop the volume strip so the price pane
-/// uses the full height.
+/// Like layout_with_pads, but can hide the volume overlay without changing
+/// the full-height price canvas.
 #[allow(clippy::too_many_arguments)]
 pub fn layout_with_pads_volume(
     bars: &[Bar],
@@ -353,21 +354,18 @@ pub fn layout_with_pads_volume_scale(
     } else {
         0.0
     };
-    let price_height = if show_volume {
-        (plot_height - volume_height - VOLUME_GAP).max(10.0)
-    } else {
-        plot_height
-    };
-
     let plot = Rect {
         x: LEFT,
         y: TOP,
         w: plot_width,
-        h: price_height,
+        h: plot_height,
     };
+    // Keep the volume strip at the bottom of the same canvas. Price candles
+    // and overlays use the full height behind it instead of stopping above a
+    // separate volume pane.
     let volume = Rect {
         x: LEFT,
-        y: plot.y + price_height + if show_volume { VOLUME_GAP } else { 0.0 },
+        y: plot.bottom() - volume_height,
         w: plot_width,
         h: volume_height,
     };
