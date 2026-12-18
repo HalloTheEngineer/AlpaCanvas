@@ -19,3 +19,8 @@ pub(crate) fn sync_auto_scale(active: bool) {
         }
     });
 }
+
+/// Current toolbar state for developer diagnostics.
+pub(crate) fn auto_scale_toggle_active() -> Option<bool> {
+    AUTO_SCALE_TOGGLE.with(|slot| slot.borrow().as_ref().map(|button| button.is_active()))
+}

@@ -1,4 +1,4 @@
-//! Transient chart feedback: recover from a cropped view and show history
+//! Transient chart feedback: recover from an off-screen view and show history
 //! backfill progress without covering the series.
 
 use super::*;
@@ -19,7 +19,7 @@ fn outside_range(lo: f64, hi: f64, range: (f64, f64)) -> bool {
 }
 
 fn reset_visible(state: &AppState, all: &[Bar], view: &View, layout: &ChartLayout) -> bool {
-    if !state.price_crop || view.data_len == 0 {
+    if state.auto_scale || view.data_len == 0 {
         return false;
     }
     let bars = &all[view.start..view.start + view.data_len];

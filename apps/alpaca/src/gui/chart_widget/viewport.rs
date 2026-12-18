@@ -44,19 +44,17 @@ pub(crate) fn start_series_fade(state: &Rc<RefCell<AppState>>) {
     request_frames();
 }
 
-/// Begin blending an automatic or manual no-clip price range from the last
-/// painted range. Directly cropped ranges never blend.
+/// Begin blending the automatic price range from the last painted range.
 pub(crate) fn blend_auto_range(state: &Rc<RefCell<AppState>>) {
-    let (enabled, auto, cropped, from) = {
+    let (enabled, auto, from) = {
         let st = state.borrow();
         (
             st.motion.auto_scale,
             st.auto_scale,
-            st.price_crop,
             st.last_auto_range.get(),
         )
     };
-    if !enabled || (!auto && cropped) {
+    if !enabled || !auto {
         return;
     }
     let Some(from) = from else {
@@ -210,7 +208,7 @@ fn handoff_manual(st: &mut AppState, range: (f64, f64)) -> bool {
     }
     st.auto_scale = false;
     st.price_range = Some(range);
-    st.price_crop = false;
+    st.range_blend = None;
     true
 }
 
@@ -349,9 +347,8 @@ pub(crate) fn wheel(
         if let Some(next) = zoom_price_range(base, anchor, factor, st.log_scale) {
             auto_changed = handoff_manual(&mut st, (lo, hi));
             st.price_range = Some(next);
-            // Y-only wheel scaling is a direct price-scale gesture, just like
-            // dragging the axis: keep the requested range exact.
-            st.price_crop = true;
+            // Manual ranges always stay exact, including during later X zoom
+            // and pan gestures.
             if let Some(anim) = st.view_anim.as_mut() {
                 anim.range = Some(next);
                 anim.target_range = Some(next);
@@ -373,8 +370,8 @@ pub(crate) fn wheel(
         // axis fall behind the time axis on a burst of notches.
         let base = st.price_range.unwrap_or((lo, hi));
         let scale = next_visible_f / base_visible.max(1.0);
-        // The price under the cursor comes from what is actually drawn: the
-        // layout can be wider than the manual range when the data needs room.
+        // The price under the cursor comes from what is actually drawn,
+        // including the current frame of an in-flight range animation.
         let anchor = pointer_y
             .map(|y| {
                 let t = layout
@@ -488,7 +485,7 @@ pub(crate) fn zoom_to_anchor_f64(
 
 /// Fit the loaded series into the window, optionally easing into it.
 pub(crate) fn fit(state: &Rc<RefCell<AppState>>) {
-    let (animated, sampled_visible, sampled_offset, target) = {
+    let (animated, sampled_visible, sampled_offset, sampled_range, target, target_range) = {
         let mut st = state.borrow_mut();
         let key = (st.selected.clone(), st.timeframe);
         let Some(all) = series(&st, &key) else {
@@ -497,6 +494,7 @@ pub(crate) fn fit(state: &Rc<RefCell<AppState>>) {
         if all.is_empty() {
             return;
         }
+        let sampled_range = current_price_range(&st);
         let (sampled_visible, sampled_offset) = match st.view_anim {
             Some(anim) => (anim.visible, anim.offset),
             None => (st.visible as f64, st.offset as f64),
@@ -507,8 +505,18 @@ pub(crate) fn fit(state: &Rc<RefCell<AppState>>) {
         st.visible = target;
         st.offset = 0;
         st.price_range = None;
-        st.price_crop = false;
-        (st.motion.fit, sampled_visible, sampled_offset, target)
+        // Auto fits continuously. Manual mode captures this fit once and then
+        // keeps the resulting range exact during later zoom and pan gestures.
+        ensure_manual_range(&mut st);
+        let target_range = st.price_range;
+        (
+            st.motion.fit,
+            sampled_visible,
+            sampled_offset,
+            sampled_range,
+            target,
+            target_range,
+        )
     };
     if animated {
         state.borrow_mut().view_anim = Some(ViewAnim::new(
@@ -516,8 +524,8 @@ pub(crate) fn fit(state: &Rc<RefCell<AppState>>) {
             sampled_offset,
             target as f64,
             0.0,
-            None,
-            None,
+            sampled_range,
+            target_range,
         ));
     }
     request_frames();

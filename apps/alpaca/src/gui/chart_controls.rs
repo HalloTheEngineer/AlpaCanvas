@@ -76,8 +76,8 @@ pub(super) fn build_chart_controls(
             }
             state.timeframe = timeframe;
             state.offset = 0;
+            chart_widget::cancel_motion(&mut state);
             state.price_range = None;
-            state.price_crop = false;
             state.measure = None;
             state.drawing_draft = None;
             state.selected_drawing = None;
@@ -577,7 +577,7 @@ pub(super) fn build_chart_controls(
     auto_scale.add_css_class("tf");
     super::chart_widget::register_auto_scale(&auto_scale);
     auto_scale.set_tooltip_text(Some(
-        "Auto-scale the price axis. A vertical drag or Ctrl+scroll free zoom turns Auto off; horizontal drag pans. Scroll the price axis for Y-only zoom.",
+        "Auto fits the Y axis to visible data. Auto off preserves an exact manual range during X zoom and pan. Ctrl/Cmd or Y gestures turn Auto off; F refits.",
     ));
     auto_scale.set_active(state.borrow().auto_scale);
     {
@@ -589,13 +589,24 @@ pub(super) fn build_chart_controls(
             if state.auto_scale == button.is_active() {
                 return;
             }
-            state.auto_scale = button.is_active();
-            state.price_range = if state.auto_scale {
+            let active = button.is_active();
+            // Capture the currently painted range before leaving Auto mode so
+            // an in-flight automatic blend cannot change the manual handoff.
+            let price_range = if active {
                 None
             } else {
                 chart_widget::current_price_range(&state)
             };
-            state.price_crop = false;
+            state.auto_scale = active;
+            state.price_range = price_range;
+            state.range_blend = None;
+            if !active {
+                if let (Some(anim), Some(range)) = (state.view_anim.as_mut(), price_range) {
+                    anim.range = Some(range);
+                    anim.target_range = Some(range);
+                    anim.range_zoom = None;
+                }
+            }
             drop(state);
             chart_widget::blend_auto_range(&st);
             chart.queue_draw();

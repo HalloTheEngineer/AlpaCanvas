@@ -241,7 +241,7 @@ pub fn layout_with_range_sessions(
 }
 
 /// Like [`layout_with_range_sessions`], but keeps `mark_price` inside the
-/// automatic price range. Manual ranges are left untouched.
+/// automatic price range. Explicit manual ranges are left untouched.
 pub fn layout_with_range_sessions_and_mark(
     bars: &[Bar],
     width: f64,
@@ -320,7 +320,6 @@ pub fn layout_with_pads_volume(
         pad_end as f64,
         show_volume,
         PriceScale::Linear,
-        true,
     )
 }
 
@@ -328,9 +327,8 @@ pub fn layout_with_pads_volume(
 ///
 /// The padding may be fractional. A zoom animation passes the sub-bar part of
 /// its window here, which keeps every bar at its continuous x position instead
-/// of snapping to whole slots. `expand_to_data` widens a manual range so the
-/// plotted series stays inside; a direct price drag passes `false` to keep the
-/// range exactly as the user moved it.
+/// of snapping to whole slots. An explicit price range is always exact; pass
+/// `None` to fit the supplied bars, overlays, and live mark automatically.
 #[allow(clippy::too_many_arguments)]
 pub fn layout_with_pads_volume_scale(
     bars: &[Bar],
@@ -345,7 +343,6 @@ pub fn layout_with_pads_volume_scale(
     pad_end: f64,
     show_volume: bool,
     scale: PriceScale,
-    expand_to_data: bool,
 ) -> ChartLayout {
     let plot_width = (width - LEFT - RIGHT).max(10.0);
     let plot_height = (height - TOP - BOTTOM).max(10.0);
@@ -421,17 +418,10 @@ pub fn layout_with_pads_volume_scale(
         let pad = (span * 0.04).max(hi_raw.abs() * 0.002).max(0.01);
         (lo_raw - pad, hi_raw + pad)
     };
-    // A manual range is a minimum window: it may be wider than the data, but
-    // never so narrow that the plotted series leaves the pane. A direct price
-    // drag suspends that rule so the user can move the series out of view.
+    // Manual ranges never grow to contain the data. Automatic mode passes
+    // `None`, so only that mode derives a fresh range from the visible window.
     let (lo, hi) = match price_range {
-        Some((lo, hi)) if lo.is_finite() && hi.is_finite() && hi > lo => {
-            if expand_to_data {
-                (lo.min(data.0), hi.max(data.1))
-            } else {
-                (lo, hi)
-            }
-        }
+        Some((lo, hi)) if lo.is_finite() && hi.is_finite() && hi > lo => (lo, hi),
         _ => data,
     };
     let scale = scale.effective(lo, hi);

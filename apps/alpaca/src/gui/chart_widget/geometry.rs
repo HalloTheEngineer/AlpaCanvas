@@ -149,6 +149,29 @@ pub(crate) fn current_price_range(state: &AppState) -> Option<(f64, f64)> {
     chart_view(state, all, 800.0, 600.0).map(|(_, layout)| (layout.lo, layout.hi))
 }
 
+/// Capture an exact manual range after a reset or when a new series arrives.
+/// The target window is measured without the sampled animation, then the
+/// animation is restored with that same exact range on both ends.
+pub(crate) fn ensure_manual_range(state: &mut AppState) {
+    if state.auto_scale || state.price_range.is_some() {
+        return;
+    }
+    let anim = state.view_anim.take();
+    let range = current_price_range(state);
+    state.price_range = range;
+    if let Some(range) = range {
+        state.range_blend = None;
+        if let Some(mut anim) = anim {
+            anim.range = Some(range);
+            anim.target_range = Some(range);
+            anim.range_zoom = None;
+            state.view_anim = Some(anim);
+        }
+    } else {
+        state.view_anim = anim;
+    }
+}
+
 /// Vertical price-canvas hit testing, excluding the overlaid volume strip.
 /// The strip remains a distinct pointer region even though it is inside
 /// `plot`, preserving the existing crosshair, measure, and gesture behavior.
@@ -300,9 +323,8 @@ pub(crate) fn layout_for(
                 .and_then(|anim| anim.range)
                 .or(state.price_range)
         },
-        state.auto_scale || !state.price_crop,
     );
-    if !state.auto_scale && state.price_crop {
+    if !state.auto_scale {
         state.last_auto_range.set(Some((base.lo, base.hi)));
         return base;
     }
@@ -325,9 +347,6 @@ pub(crate) fn layout_for(
                         width,
                         height,
                         Some(range),
-                        // Blend the painted range itself. Applying the
-                        // no-clip union here would jump straight to the target.
-                        false,
                     )
                 })
                 .unwrap_or(base)
@@ -342,7 +361,7 @@ pub(crate) fn layout_for(
 
 /// Price-range target used to decide whether a blend is worthwhile.
 pub(crate) fn price_range_target(state: &AppState) -> Option<(f64, f64)> {
-    if !state.auto_scale && state.price_crop {
+    if !state.auto_scale {
         return None;
     }
     let key = (state.selected.clone(), state.timeframe);
@@ -353,11 +372,6 @@ pub(crate) fn price_range_target(state: &AppState) -> Option<(f64, f64)> {
     let slice = super::viewport::window_slice(state, all.len());
     let bars = &all[slice.start..slice.start + slice.data_len];
     let extra = super::indicator_cache::overlay_bounds(state, all, slice.start, slice.data_len);
-    let range = if state.auto_scale {
-        None
-    } else {
-        state.price_range
-    };
     let layout = build_layout(
         state,
         bars,
@@ -366,8 +380,7 @@ pub(crate) fn price_range_target(state: &AppState) -> Option<(f64, f64)> {
         slice.pad_end,
         800.0,
         600.0,
-        range,
-        state.auto_scale || !state.price_crop,
+        None,
     );
     Some((layout.lo, layout.hi))
 }
@@ -382,7 +395,6 @@ fn build_layout(
     width: f64,
     height: f64,
     range: Option<(f64, f64)>,
-    expand_to_data: bool,
 ) -> ChartLayout {
     let stack = pane_stack_for(state, width, height);
     let mark = if state.auto_scale {
@@ -407,7 +419,6 @@ fn build_layout(
         } else {
             alpa_chart::PriceScale::Linear
         },
-        expand_to_data,
     )
 }
 

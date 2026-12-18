@@ -32,8 +32,6 @@ pub(crate) struct SavedTab {
     pub price_low: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub price_high: Option<f64>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub price_crop: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
 }
@@ -137,7 +135,6 @@ pub(crate) fn saved_tab(tab: &Tab) -> SavedTab {
             saved.price_low = Some(low);
             saved.price_high = Some(high);
         }
-        saved.price_crop = session.price_crop;
     }
     saved
 }
@@ -166,7 +163,6 @@ pub(crate) fn session_from_saved(saved: &SavedTab, ctx: &WatchCtx) -> ChartSessi
             .price_low
             .zip(saved.price_high)
             .filter(|(low, high)| low.is_finite() && high.is_finite() && low < high),
-        price_crop: saved.price_crop,
     }
 }
 
@@ -215,6 +211,33 @@ mod tests {
         assert_eq!(loaded.tabs[0].symbol, "AAPL");
         assert_eq!(loaded.tabs[0].offset, Some(3));
         assert_eq!(loaded.recent_symbols, vec!["AAPL", "MSFT"]);
+    }
+
+    #[test]
+    fn legacy_crop_flag_is_ignored_without_losing_the_manual_range() {
+        let dir = tempfile::tempdir().unwrap();
+        let options = options(dir.path());
+        fs::write(
+            dir.path().join("workspace.toml"),
+            r#"
+active = 0
+recent_symbols = []
+
+[[tabs]]
+kind = "chart"
+symbol = "AAPL"
+price_low = 10.0
+price_high = 20.0
+price_crop = true
+"#,
+        )
+        .unwrap();
+
+        let loaded = WorkspaceFile::load(&options);
+        assert_eq!(loaded.tabs[0].price_low, Some(10.0));
+        assert_eq!(loaded.tabs[0].price_high, Some(20.0));
+        let saved = toml::to_string(&loaded).unwrap();
+        assert!(!saved.contains("price_crop"));
     }
 
     #[test]

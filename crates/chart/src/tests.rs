@@ -1,4 +1,6 @@
 use super::*;
+
+mod price_range;
 use chrono::{TimeDelta, TimeZone};
 use rust_decimal::Decimal;
 use std::str::FromStr;
@@ -402,8 +404,8 @@ fn live_mark_extends_the_automatic_price_range() {
     assert!(layout.hi > 120.0);
     assert!(layout.price_to_y(120.0) < layout.plot.bottom());
 
-    // A manual range is a minimum window: it keeps the user's spread but
-    // grows so the mark and the bars stay inside the pane.
+    // An explicit manual range stays exact even when the mark and bars leave
+    // the pane; only an automatic (`None`) range fits them.
     let manual = layout_with_range_sessions_and_mark(
         &sample(),
         800.0,
@@ -413,8 +415,8 @@ fn live_mark_extends_the_automatic_price_range() {
         true,
         Some(120.0),
     );
-    assert!(manual.lo <= 90.0, "lo {}", manual.lo);
-    assert!(manual.hi > 120.0, "hi {}", manual.hi);
+    assert_eq!((manual.lo, manual.hi), (90.0, 110.0));
+    assert!(manual.price_to_y(120.0) < manual.plot.y);
 }
 
 #[test]
@@ -611,7 +613,6 @@ fn overlay_bounds_join_the_automatic_range() {
         0.0,
         true,
         PriceScale::Linear,
-        true,
     );
     // The cloud reaching below the lowest low and above the highest high is
     // padded with the bars instead of being clipped at the pane edge.
@@ -623,148 +624,6 @@ fn overlay_bounds_join_the_automatic_range() {
         layout.lo,
         layout.hi
     );
-}
-
-#[test]
-fn manual_range_is_a_minimum_window() {
-    let bars = vec![bar(
-        "2025-05-01T13:30:00Z",
-        100.0,
-        120.0,
-        90.0,
-        110.0,
-        1_000,
-    )];
-    let narrow = layout_with_pads_volume_scale(
-        &bars,
-        800.0,
-        600.0,
-        Timeframe::Min1,
-        Some((100.0, 110.0)),
-        false,
-        None,
-        None,
-        0.0,
-        0.0,
-        true,
-        PriceScale::Linear,
-        true,
-    );
-    assert!(narrow.lo < 90.0, "narrow lo {}", narrow.lo);
-    assert!(narrow.hi > 120.0, "narrow hi {}", narrow.hi);
-
-    let wide = layout_with_pads_volume_scale(
-        &bars,
-        800.0,
-        600.0,
-        Timeframe::Min1,
-        Some((10.0, 1_000.0)),
-        false,
-        None,
-        None,
-        0.0,
-        0.0,
-        true,
-        PriceScale::Linear,
-        true,
-    );
-    assert!((wide.lo - 10.0).abs() < 1e-9);
-    assert!((wide.hi - 1_000.0).abs() < 1e-9);
-}
-
-#[test]
-fn a_direct_price_drag_keeps_its_exact_range() {
-    let bars = vec![bar(
-        "2025-05-01T13:30:00Z",
-        100.0,
-        120.0,
-        90.0,
-        110.0,
-        1_000,
-    )];
-    let cropped = layout_with_pads_volume_scale(
-        &bars,
-        800.0,
-        600.0,
-        Timeframe::Min1,
-        Some((400.0, 500.0)),
-        false,
-        None,
-        None,
-        0.0,
-        0.0,
-        true,
-        PriceScale::Linear,
-        false,
-    );
-    // The drag moved the range above the data; nothing pulls it back.
-    assert_eq!((cropped.lo, cropped.hi), (400.0, 500.0));
-    assert!(cropped.price_to_y(110.0) > cropped.plot.bottom());
-    assert!(cropped.price_to_y(90.0) > cropped.plot.bottom());
-
-    let below = layout_with_pads_volume_scale(
-        &bars,
-        800.0,
-        600.0,
-        Timeframe::Min1,
-        Some((10.0, 40.0)),
-        false,
-        None,
-        None,
-        0.0,
-        0.0,
-        true,
-        PriceScale::Linear,
-        false,
-    );
-    assert_eq!((below.lo, below.hi), (10.0, 40.0));
-    assert!(below.price_to_y(120.0) < below.plot.y);
-}
-
-#[test]
-fn log_layout_uses_a_logarithmic_mapping_and_extended_prices() {
-    let bars = vec![bar(
-        "2025-05-01T13:30:00Z",
-        100.0,
-        1_000.0,
-        10.0,
-        100.0,
-        1_000,
-    )];
-    let log = layout_with_pads_volume_scale(
-        &bars,
-        800.0,
-        600.0,
-        Timeframe::Day1,
-        None,
-        false,
-        None,
-        None,
-        0.0,
-        0.0,
-        false,
-        PriceScale::Log,
-        true,
-    );
-    assert_eq!(log.scale, PriceScale::Log);
-    assert!(log.price_to_y(10.0) > log.price_to_y(100.0));
-    assert!(log.price_to_y(100.0) > log.price_to_y(1_000.0));
-    let below = log.y_to_price_extended(log.plot.bottom() + 40.0);
-    assert!(below < log.lo);
-
-    let linear = layout_with_pads_volume(
-        &bars,
-        800.0,
-        600.0,
-        Timeframe::Day1,
-        None,
-        false,
-        None,
-        0,
-        0,
-        false,
-    );
-    assert_eq!(linear.scale, PriceScale::Linear);
 }
 
 #[test]

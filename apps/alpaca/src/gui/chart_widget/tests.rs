@@ -533,7 +533,6 @@ fn animated_zoom_slides_the_bars_instead_of_jumping_a_slot() {
             (first + visible) - end as f64,
             true,
             alpa_chart::PriceScale::Linear,
-            true,
         );
         seen.push(layout.candles[watched - start].center_x);
         // The anchored bar keeps its place to within the half slot its own
@@ -648,7 +647,6 @@ fn volume_overlay_preserves_price_only_hit_regions() {
             0.0,
             show_volume,
             alpa_chart::PriceScale::Linear,
-            true,
         )
     };
     let layout = layout_for(true);

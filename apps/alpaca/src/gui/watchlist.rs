@@ -739,8 +739,8 @@ pub(crate) fn apply_symbol(
     }
     st.selected = symbol.clone();
     st.offset = 0;
+    crate::gui::chart_widget::cancel_motion(&mut st);
     st.price_range = None;
-    st.price_crop = false;
     st.measure = None;
     st.drawing_draft = None;
     st.selected_drawing = None;

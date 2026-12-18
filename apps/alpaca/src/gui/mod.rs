@@ -277,7 +277,6 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         chart_style: ui_state.chart_style,
         chart_bars: HashMap::new(),
         price_range: None,
-        price_crop: false,
         equity_stream: StreamState::Connecting,
         crypto_stream: StreamState::Connecting,
         view: initial_view,
