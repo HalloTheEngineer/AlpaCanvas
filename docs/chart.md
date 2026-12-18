@@ -180,12 +180,11 @@ option is persisted in `ui.toml` under `[chart_style]`.
 - **Wick width** — 1, 2, or 3 px, also used for OHLC bars.
 - **Grid** — **Solid**, **Dashed**, or **Dotted** price and time lines. Session
   and day separators stay solid.
-- **Volume** — a translucent overlay anchored to the bottom of the full-height
-  price canvas. Candles, indicators, and drawings continue behind it. Turning
-  it off hides the overlay without changing the price scale. Colors still come
-  from the theme's volume tokens.
-- **Volume opacity** — 25, 50, 75, or 100% scaling for the volume bars and
-  translucent backdrop. The backdrop remains translucent even at 100%.
+- **Volume** — bars anchored to the bottom of the full-height price canvas,
+  with no pane background or separator. Candles, indicators, and drawings
+  remain fully visible behind them. Turning volume off hides the bars without
+  changing the price scale. Colors come from the theme's volume tokens.
+- **Volume opacity** — 25, 50, 75, or 100% scaling for the volume bars.
   Extended-hours volume keeps its stronger dimming.
 - **Extended-hours dimming** — 15, 30, 45, or 55% opacity for pre- and
   post-market candles when **Ext** is on. The default 45% matches earlier

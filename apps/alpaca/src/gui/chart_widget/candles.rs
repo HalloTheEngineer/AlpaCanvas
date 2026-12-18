@@ -1,9 +1,8 @@
 //! Candles and volume, including per-direction body, border, and wick colors.
 
-use super::{fill_alpha, grid, panel};
 use crate::gui::chart_style::{CandleStyle, ChartStyle, GridStyle};
 use crate::gui::theme;
-use alpa_chart::{ChartLayout, Rect};
+use alpa_chart::ChartLayout;
 use alpa_theme::Token;
 use gtk4::cairo;
 
@@ -141,30 +140,11 @@ pub(crate) fn draw_candles(cr: &cairo::Context, layout: &ChartLayout, style: Cha
     let _ = cr.restore();
 }
 
-fn volume_backdrop_alpha(style: ChartStyle) -> f64 {
-    // Always translucent, including at 100%, so the full-height price canvas
-    // remains visible behind the overlay. The existing preference scales it.
-    style.volume_alpha(0.72, false)
-}
-
-/// Paint the bottom volume overlay above the full-height price layers.
+/// Paint only the volume bars above the full-height price layers.
 pub(crate) fn draw_volume(cr: &cairo::Context, layout: &ChartLayout, style: ChartStyle) {
     if !style.volume || layout.volume.h <= 0.0 {
         return;
     }
-
-    fill_alpha(cr, layout.volume, panel(), volume_backdrop_alpha(style));
-    fill_alpha(
-        cr,
-        Rect {
-            x: layout.volume.x,
-            y: layout.volume.y,
-            w: layout.volume.w,
-            h: 1.0,
-        },
-        grid(),
-        style.volume_alpha(0.55, false),
-    );
 
     let _ = cr.save();
     cr.rectangle(
@@ -244,18 +224,6 @@ mod tests {
         assert_eq!(body_shape(CandleStyle::Hollow, 10.0), BodyShape::Hollow);
         assert_eq!(body_shape(CandleStyle::Hollow, 1.9), BodyShape::Fill);
         assert_eq!(body_shape(CandleStyle::Bars, 10.0), BodyShape::Bars);
-    }
-
-    #[test]
-    fn volume_backdrop_is_translucent_and_follows_opacity() {
-        let full = volume_backdrop_alpha(ChartStyle::default());
-        assert!((full - 0.72).abs() < 1e-9);
-        let half = volume_backdrop_alpha(ChartStyle {
-            volume_opacity: 50,
-            ..ChartStyle::default()
-        });
-        assert!((half - full * 0.5).abs() < 1e-9);
-        assert!(half > 0.0 && half < 1.0);
     }
 
     #[test]

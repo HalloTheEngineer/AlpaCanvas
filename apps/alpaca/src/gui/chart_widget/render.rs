@@ -138,8 +138,8 @@ pub(crate) fn draw(
     draw_position_levels(cr, &painter, &layout, state);
     draw_drawings(cr, &painter, &layout, bars, state);
     draw_drawing_badge(cr, &painter, &layout, state);
-    // Volume is an overlay above the full-height price layers. Crosshair,
-    // measure, and feedback are painted afterwards so they stay readable.
+    // Volume bars sit above the full-height price layers without a backdrop.
+    // Crosshair, measure, and feedback are painted afterwards for readability.
     draw_volume(cr, &layout, state.chart_style);
     if fading {
         let _ = cr.pop_group_to_source();
