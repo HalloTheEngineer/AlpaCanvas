@@ -25,8 +25,8 @@ sort to volume. Switching to TradingView disables and clears the local-only
 Local scans derive price, volume, and every indicator from Alpaca daily bars.
 Those bars carry no market cap, P/E, dividend yield, or sector, so those fields
 are blank unless you opt in to a fundamentals source. The setting lives in
-**Settings → Screener fundamentals** and is off by default. Off is the 0.41.0
-behaviour: identical rows, identical columns, and fundamentals filters stay
+**Settings → Market data → Fundamentals → Screener fundamentals** and is off by
+default. Off is the 0.41.0 behaviour: identical rows, identical columns, and fundamentals filters stay
 disabled.
 
 ![Settings with Finnhub selected and its API key row](screener-fundamentals.png)
@@ -37,7 +37,7 @@ Two sources fill the row:
   no key, is unofficial, and may be delayed.
 - **Finnhub (free API key)** queries Finnhub's official API with a key you
   create at [finnhub.io](https://finnhub.io). Save it in
-  **Settings → Screener fundamentals → Finnhub API key**, or set
+  **Settings → Market data → Fundamentals → Finnhub API key**, or set
   `FINNHUB_API_KEY`; the environment wins. The key is stored in the configured
   secret backend, arrives only in a request header, and never appears in a URL,
   log line, or error message.
@@ -208,7 +208,7 @@ cached a shorter request: reusing it would silently blank the longer windows
 such as **1Y%**.
 
 If a cached file cannot be read, the scan falls back to the network. Clearing
-the cache (Settings → **CACHE**, or `alpa cache clear`) is always safe.
+the cache (**Settings → System → Cache**, or `alpa cache clear`) is always safe.
 
 ## TradingView coverage and limits
 

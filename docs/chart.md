@@ -36,8 +36,9 @@ panes are covered in [`indicators.md`](indicators.md).
   arrive. Blank padding is a view offset, not extra data.
 - Viewport (zoom offset, bar count, manual range) persists per tab
   in the workspace file; global chart defaults (Auto, Log scale) persist in
-  `ui.toml`. Set the individual motion preferences in **Settings → Motion**:
-  smooth zoom, animated fit, pan momentum, auto-scale easing, page transitions,
+  `ui.toml`. Set the individual motion preferences in
+  **Settings → Appearance → Motion**: smooth zoom, animated fit, pan momentum,
+  auto-scale easing, page transitions,
   hover transitions, and the series fade. Turning one off makes that action
   immediate; the others keep working.
 
@@ -74,8 +75,8 @@ charts, and 300 for intraday. Older bars are fetched while you browse.
 - **Auto** is enabled by default. The Y axis fits the visible candles,
   including overlay indicators such as Ichimoku clouds and bands, so a series
   that reaches past the candles is never cut off at the pane edge.
-- Turn on **Logarithmic price scale** in **Settings → Chart** to space prices
-  by percentage change instead of dollars. Ticks follow 1-2-5 decades, axis
+- Turn on **Logarithmic price scale** in **Settings → Chart → Price scale** to
+  space prices by percentage change instead of dollars. Ticks follow 1-2-5 decades, axis
   drags and free zoom are geometric, and the setting is saved in `ui.toml`.
   A range that touches zero or a negative price falls back to linear.
 - Click **Auto** to turn automatic Y scaling off. This captures the current
@@ -171,7 +172,7 @@ when no trade arrives.
 
 ## Chart style
 
-Settings (gear icon) → **CHART** controls how the price chart is drawn. Every
+Settings (gear icon) → **Chart** controls how the price chart is drawn. Every
 option is persisted in `ui.toml` under `[chart_style]`.
 
 ![Hollow candles, a dashed grid, and dimmed volume](chart-style.png)

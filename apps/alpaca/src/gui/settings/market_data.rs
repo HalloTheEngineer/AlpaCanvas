@@ -1,37 +1,16 @@
-//! Settings dialog and layout helpers.
+//! Market data, account, fundamentals, and refresh settings.
 
-use super::*;
-use crate::gui::dev_actions;
-use crate::gui::theme;
+use super::super::*;
+use super::{section_label, settings_row};
 
-pub(crate) fn open_settings(
-    parent: &ApplicationWindow,
-    state: &Rc<RefCell<AppState>>,
-    options: &ResolveOptions,
-) {
-    let frame = chrome::dialog(parent, "Settings", 560, 840, true, true, false);
-    // The keybind editor consumes Escape to cancel a capture first.
-    frame.set_escape_closes(false);
-    let dialog = frame.window.clone();
-
+pub(crate) fn build(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -> gtk4::Box {
     let body = gtk4::Box::new(Orientation::Vertical, 8);
-    body.add_css_class("settings-body");
-    body.set_margin_top(16);
-    body.set_margin_bottom(12);
-    body.set_margin_start(16);
-    body.set_margin_end(16);
-
-    let title = Label::new(Some("Settings"));
-    title.add_css_class("settings-title");
-    title.set_xalign(0.0);
-    body.append(&title);
-
     let (feed, market_data, refresh_secs) = {
         let state = state.borrow();
         (state.feed, state.market_data, state.refresh_secs)
     };
 
-    body.append(&section_label("MARKET DATA"));
+    body.append(&section_label("SOURCE"));
 
     let source_dd = DropDown::from_strings(&["Alpaca", "TradingView (unofficial)"]);
     source_dd.set_valign(gtk4::Align::Center);
@@ -80,6 +59,8 @@ pub(crate) fn open_settings(
         "TradingView guest data is unofficial and may be delayed. Account, positions, orders, and equity stay on Alpaca.",
         &source_dd,
     ));
+
+    body.append(&section_label("FUNDAMENTALS"));
 
     let fundamentals_labels = ui_state::FundamentalsSource::ALL.map(|source| source.label());
     let fundamentals_dd = DropDown::from_strings(&fundamentals_labels);
@@ -167,6 +148,8 @@ pub(crate) fn open_settings(
         "Stored in the configured secret backend; FINNHUB_API_KEY overrides it. The free plan allows 60 calls a minute, so the first scan of a page is slower and then cached.",
         &key_row,
     ));
+
+    body.append(&section_label("ACCOUNT & FEED"));
 
     let tv_account = state
         .borrow()
@@ -302,6 +285,8 @@ pub(crate) fn open_settings(
         "IEX is free. SIP requires a paid market-data subscription. Used only by the Alpaca source.",
         &feed_dd,
     ));
+
+    body.append(&section_label("REFRESH"));
 
     let refresh_dd =
         DropDown::from_strings(&["10 seconds", "20 seconds", "30 seconds", "60 seconds"]);
@@ -448,352 +433,5 @@ pub(crate) fn open_settings(
         &quote_dd,
     ));
 
-    let scale_dd = DropDown::from_strings(&["100%", "110%", "125%", "150%"]);
-    scale_dd.set_valign(gtk4::Align::Center);
-    let current_scale = state.borrow().text_scale;
-    let scale_index = ui_state::TEXT_SCALES
-        .iter()
-        .position(|value| *value == current_scale)
-        .unwrap_or(0);
-    scale_dd.set_selected(scale_index as u32);
-    {
-        let st = state.clone();
-        let options = options.clone();
-        scale_dd.connect_selected_notify(move |dropdown| {
-            let Some(scale) = ui_state::TEXT_SCALES
-                .get(dropdown.selected() as usize)
-                .copied()
-            else {
-                return;
-            };
-            let mut state = st.borrow_mut();
-            if state.text_scale == scale {
-                return;
-            }
-            state.text_scale = scale;
-            drop(state);
-            theme::install(&theme::active(), scale, st.borrow().look);
-            persist(&options, &st);
-        });
-    }
-    body.append(&settings_row(
-        "Text size",
-        "Scales app text immediately. Icons and chart drawing labels keep their fixed size.",
-        &scale_dd,
-    ));
-
-    let font_dd = DropDown::from_strings(&ui_state::FontPreset::ALL.map(|preset| preset.label()));
-    font_dd.set_valign(gtk4::Align::Center);
-    font_dd.set_selected(
-        ui_state::FontPreset::ALL
-            .iter()
-            .position(|preset| *preset == state.borrow().font)
-            .unwrap_or(0) as u32,
-    );
-    let family = state.borrow().font.ui_family();
-    let font_preview = font_settings::preview_label("Markets now · AlpaCanvas 123", family);
-    let font_field = gtk4::Box::new(Orientation::Vertical, 4);
-    font_field.append(&font_dd);
-    font_field.append(&font_preview);
-    {
-        let st = state.clone();
-        let options = options.clone();
-        let preview = font_preview.clone();
-        font_dd.connect_selected_notify(move |dropdown| {
-            let Some(preset) = ui_state::FontPreset::ALL
-                .get(dropdown.selected() as usize)
-                .copied()
-            else {
-                return;
-            };
-            if st.borrow().font == preset {
-                return;
-            }
-            let scale = st.borrow().text_scale;
-            let look = st.borrow().look;
-            {
-                let mut state = st.borrow_mut();
-                state.font = preset;
-            }
-            fonts::set(preset);
-            font_settings::set_preview_family(&preview, preset.ui_family());
-            theme::install(&theme::active(), scale, look);
-            theme::queue_redraw();
-            persist(&options, &st);
-        });
-    }
-    body.append(&settings_row(
-        "Font",
-        "Bundled fonts apply immediately to interface text and symbols. The sample updates with the chosen family.",
-        &font_field,
-    ));
-    body.append(&font_settings::numeric_row(state, options));
-
-    let logo_dd =
-        DropDown::from_strings(&ui_state::LogoProvider::ALL.map(|provider| provider.label()));
-    logo_dd.set_valign(gtk4::Align::Center);
-    logo_dd.set_selected(
-        ui_state::LogoProvider::ALL
-            .iter()
-            .position(|provider| *provider == state.borrow().logo_provider)
-            .unwrap_or(0) as u32,
-    );
-    {
-        let st = state.clone();
-        let options = options.clone();
-        logo_dd.connect_selected_notify(move |dropdown| {
-            let Some(provider) = ui_state::LogoProvider::ALL
-                .get(dropdown.selected() as usize)
-                .copied()
-            else {
-                return;
-            };
-            if st.borrow().logo_provider == provider {
-                return;
-            }
-            {
-                let mut state = st.borrow_mut();
-                state.logo_provider = provider;
-            }
-            logos::set_provider(provider);
-            persist(&options, &st);
-        });
-    }
-    body.append(&settings_row(
-        "Ticker logos",
-        "Elbstream returns PNG logos. TradingView resolves ticker logoids and caches its SVG logos locally.",
-        &logo_dd,
-    ));
-
-    body.append(&watch_settings::appearance(state, options));
-
-    let (theme_section, refresh_theme) =
-        theme_settings::appearance(parent, &dialog, state, options);
-    body.append(&chart_settings::appearance(state, options));
-    body.append(&motion_settings::appearance(state, options, parent));
-    body.append(&look_settings::appearance(state, options, refresh_theme));
-    body.append(&theme_section);
-
-    body.append(&section_label("NEWS"));
-    let news_settings = Button::with_label("Feeds and notifications…");
-    news_settings.set_valign(gtk4::Align::Center);
-    {
-        let parent = parent.clone();
-        let st = state.clone();
-        let opts = options.clone();
-        news_settings.connect_clicked(move |_| {
-            super::news_settings::open(&parent, &st, &opts);
-        });
-    }
-    body.append(&settings_row(
-        "News",
-        "RSS/Atom feeds, background refresh, and opt-in desktop notifications.",
-        &news_settings,
-    ));
-
-    body.append(&section_label("CACHE"));
-    let cache = alpa_client::BarsCache::discover();
-    let cache_summary = Label::new(Some(&cache_stats_text(&cache)));
-    cache_summary.add_css_class("settings-row-detail");
-    cache_summary.set_xalign(0.0);
-    cache_summary.set_wrap(true);
-    cache_summary.set_max_width_chars(50);
-
-    let clear_cache = Button::with_label("Clear");
-    clear_cache.set_valign(gtk4::Align::Center);
-    body.append(&settings_row(
-        "Historical bars",
-        "On-disk bars. The open chart stays loaded.",
-        &clear_cache,
-    ));
-    body.append(&cache_summary);
-    if let Some(root) = cache.root() {
-        let path = Label::new(Some(&root.display().to_string()));
-        path.add_css_class("settings-path");
-        path.set_xalign(0.0);
-        path.set_ellipsize(pango::EllipsizeMode::Middle);
-        path.set_tooltip_text(Some(&root.display().to_string()));
-        body.append(&path);
-    }
-    {
-        let cache = cache.clone();
-        let stats = cache_summary.clone();
-        clear_cache.connect_clicked(move |_| match cache.clear() {
-            Ok(removed) => stats.set_text(&format!("0 files · 0 B · removed {removed}")),
-            Err(error) => stats.set_text(&format!("Clear failed: {error}")),
-        });
-    }
-
-    let equity_cache = alpa_client::EquityCache::discover();
-    let equity_summary = Label::new(Some(&equity_cache_stats_text(&equity_cache)));
-    equity_summary.add_css_class("settings-row-detail");
-    equity_summary.set_xalign(0.0);
-    equity_summary.set_wrap(true);
-    equity_summary.set_max_width_chars(50);
-
-    let clear_equity = Button::with_label("Clear");
-    clear_equity.set_valign(gtk4::Align::Center);
-    body.append(&settings_row(
-        "Account equity",
-        "Account-scoped, stored 0600. Clear to remove.",
-        &clear_equity,
-    ));
-    body.append(&equity_summary);
-    if let Some(root) = equity_cache.root() {
-        let path = Label::new(Some(&root.display().to_string()));
-        path.add_css_class("settings-path");
-        path.set_xalign(0.0);
-        path.set_ellipsize(pango::EllipsizeMode::Middle);
-        path.set_tooltip_text(Some(&root.display().to_string()));
-        body.append(&path);
-    }
-    {
-        let cache = equity_cache.clone();
-        let stats = equity_summary.clone();
-        clear_equity.connect_clicked(move |_| match cache.clear() {
-            Ok(removed) => stats.set_text(&format!("0 files · 0 B · removed {removed}")),
-            Err(error) => stats.set_text(&format!("Clear failed: {error}")),
-        });
-    }
-
-    body.append(&section_label("WINDOW"));
-    let decorations = if std::env::var("ALPA_NATIVE_DECORATIONS").as_deref() == Ok("1") {
-        "Using the system title bar."
-    } else {
-        "Borderless chrome. Relaunch with ALPA_NATIVE_DECORATIONS=1 for system title bars."
-    };
-    let decorations_label = Label::new(Some(decorations));
-    decorations_label.add_css_class("settings-row-detail");
-    decorations_label.set_xalign(0.0);
-    decorations_label.set_wrap(true);
-    decorations_label.set_max_width_chars(50);
-    body.append(&decorations_label);
-
-    let keybind_editor = super::keybind_editor::build(&body, state, options);
-
-    body.append(&section_label("FIXED SHORTCUTS"));
-    for (keys, action) in [("Esc", "Close dialogs"), ("Scroll", "Zoom the price chart")] {
-        body.append(&shortcut_row(keys, action));
-    }
-
-    let done = Button::with_label("Done");
-    done.add_css_class("suggested-action");
-    {
-        let dialog = dialog.clone();
-        done.connect_clicked(move |_| dialog.close());
-    }
-
-    let footer = gtk4::Box::new(Orientation::Horizontal, 0);
-    footer.add_css_class("settings-footer");
-    footer.set_margin_top(8);
-    footer.set_margin_bottom(14);
-    footer.set_margin_start(20);
-    footer.set_margin_end(20);
-    footer.set_halign(gtk4::Align::End);
-    footer.append(&done);
-
-    let scroll = gtk4::ScrolledWindow::new();
-    scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
-    scroll.set_child(Some(&body));
-    scroll.set_vexpand(true);
-
-    let outer = gtk4::Box::new(Orientation::Vertical, 0);
-    outer.append(&scroll);
-    outer.append(&gtk4::Separator::new(Orientation::Horizontal));
-    outer.append(&footer);
-    frame.content.append(&outer);
-
-    {
-        let dialog_for_keys = dialog.clone();
-        let editor_for_keys = keybind_editor.clone();
-        let keys = gtk4::EventControllerKey::new();
-        keys.set_propagation_phase(gtk4::PropagationPhase::Capture);
-        keys.connect_key_pressed(move |_, key, _, modifiers| {
-            if editor_for_keys.handle_key(key, modifiers) {
-                return glib::Propagation::Stop;
-            }
-            if key == gtk4::gdk::Key::Escape {
-                dialog_for_keys.close();
-                return glib::Propagation::Stop;
-            }
-            glib::Propagation::Proceed
-        });
-        dialog.add_controller(keys);
-    }
-
-    dev_actions::register_settings(dialog.clone());
-    dialog.connect_destroy(|_| dev_actions::clear_settings());
-
-    dialog.present();
-}
-
-pub(crate) fn section_label(text: &str) -> Label {
-    let label = Label::new(Some(text));
-    label.add_css_class("settings-section");
-    label.set_xalign(0.0);
-    label.set_margin_top(4);
-    label
-}
-
-pub(crate) fn settings_row(
-    title: &str,
-    description: &str,
-    control: &impl IsA<gtk4::Widget>,
-) -> gtk4::Box {
-    let text = gtk4::Box::new(Orientation::Vertical, 2);
-    text.set_hexpand(true);
-    let name = Label::new(Some(title));
-    name.add_css_class("settings-row-title");
-    name.set_xalign(0.0);
-    let detail = Label::new(Some(description));
-    detail.add_css_class("settings-row-detail");
-    detail.set_xalign(0.0);
-    detail.set_wrap(true);
-    detail.set_max_width_chars(42);
-    text.append(&name);
-    text.append(&detail);
-
-    let row = gtk4::Box::new(Orientation::Horizontal, 12);
-    row.add_css_class("settings-row");
-    row.append(&text);
-    row.append(control);
-    row
-}
-
-pub(crate) fn shortcut_row(keys: &str, action: &str) -> gtk4::Box {
-    let row = gtk4::Box::new(Orientation::Horizontal, 12);
-    let key = Label::new(Some(keys));
-    key.add_css_class("shortcut-key");
-    key.set_xalign(0.0);
-    key.set_width_chars(12);
-    let action = Label::new(Some(action));
-    action.add_css_class("settings-row-detail");
-    action.set_xalign(0.0);
-    row.append(&key);
-    row.append(&action);
-    row
-}
-
-pub(crate) fn equity_cache_stats_text(cache: &alpa_client::EquityCache) -> String {
-    match cache.stats() {
-        Ok((files, bytes)) => format!("{files} files · {}", human_size(bytes)),
-        Err(error) => format!("Unavailable: {error}"),
-    }
-}
-
-pub(crate) fn cache_stats_text(cache: &alpa_client::BarsCache) -> String {
-    match cache.stats() {
-        Ok((files, bytes)) => format!("{files} files · {}", human_size(bytes)),
-        Err(error) => format!("Unavailable: {error}"),
-    }
-}
-
-pub(crate) fn human_size(bytes: u64) -> String {
-    if bytes < 1024 {
-        format!("{bytes} B")
-    } else if bytes < 1_048_576 {
-        format!("{:.1} KB", bytes as f64 / 1024.0)
-    } else {
-        format!("{:.1} MB", bytes as f64 / 1_048_576.0)
-    }
+    body
 }

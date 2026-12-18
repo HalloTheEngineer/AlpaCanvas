@@ -10,7 +10,7 @@ pub(crate) fn appearance(
     refresh_theme: Rc<dyn Fn()>,
 ) -> gtk4::Box {
     let body = gtk4::Box::new(Orientation::Vertical, 8);
-    body.append(&section_label("LOOK"));
+    body.append(&section_label("LAYOUT"));
 
     let labels = ui_state::Look::ALL.map(|look| look.label());
     let look_dd = DropDown::from_strings(&labels);

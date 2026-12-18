@@ -134,7 +134,7 @@ pub(crate) fn build(
     state: &Rc<RefCell<AppState>>,
     options: &ResolveOptions,
 ) -> KeybindEditor {
-    body.append(&section_label("KEYBINDS"));
+    body.append(&section_label("CUSTOM SHORTCUTS"));
 
     let status = Label::new(Some(
         "Click a binding to replace it; use + to add up to three.",

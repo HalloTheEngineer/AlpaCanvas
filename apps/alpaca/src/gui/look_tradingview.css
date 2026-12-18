@@ -177,6 +177,20 @@ button.drawing-swatch {
     font-size: 15px;
 }
 
+.settings-sidebar {
+    padding: 4px;
+    border-radius: 3px;
+}
+
+.settings-sidebar row {
+    padding: 7px 8px;
+    border-radius: 3px;
+}
+
+.settings-sidebar label {
+    font-size: 10px;
+}
+
 .settings-row {
     padding: 8px 12px;
 }

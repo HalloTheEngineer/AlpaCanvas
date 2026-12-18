@@ -271,6 +271,9 @@ On a headless machine, bare `alpa` prints the command list instead.
   and Source Code Pro families with six interface presets and seven numeric
   options (see [`docs/fonts.md`](docs/fonts.md))
 - Adjustable text size in Settings (100–150%) applied immediately
+- Categorized Settings sidebar with grouped subpages, independent scrolling,
+  and last-page restoration for the running session (see
+  [`docs/settings.md`](docs/settings.md))
 - Compact positions and orders tables in the left panel, with a button that
   opens the full column set in a larger window
 - Local one-shot price alerts with desktop notifications and persistent

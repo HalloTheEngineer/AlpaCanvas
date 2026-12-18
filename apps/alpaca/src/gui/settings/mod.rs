@@ -1,0 +1,357 @@
+//! Settings dialog navigation and shared layout helpers.
+
+mod appearance;
+mod market_data;
+mod shortcuts;
+mod system;
+
+use super::*;
+use crate::gui::dev_actions;
+use std::cell::Cell;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SettingsPage {
+    Appearance,
+    Chart,
+    MarketData,
+    News,
+    Shortcuts,
+    System,
+}
+
+impl SettingsPage {
+    const ALL: [Self; 6] = [
+        Self::Appearance,
+        Self::Chart,
+        Self::MarketData,
+        Self::News,
+        Self::Shortcuts,
+        Self::System,
+    ];
+
+    fn id(self) -> &'static str {
+        match self {
+            Self::Appearance => "appearance",
+            Self::Chart => "chart",
+            Self::MarketData => "market-data",
+            Self::News => "news",
+            Self::Shortcuts => "shortcuts",
+            Self::System => "system",
+        }
+    }
+
+    fn title(self) -> &'static str {
+        match self {
+            Self::Appearance => "Appearance",
+            Self::Chart => "Chart",
+            Self::MarketData => "Market data",
+            Self::News => "News",
+            Self::Shortcuts => "Shortcuts",
+            Self::System => "System",
+        }
+    }
+
+    fn icon(self) -> &'static str {
+        match self {
+            Self::Appearance => "preferences-desktop-symbolic",
+            Self::Chart => "x-office-spreadsheet-symbolic",
+            Self::MarketData => "network-workgroup-symbolic",
+            Self::News => "applications-internet-symbolic",
+            Self::Shortcuts => "input-keyboard-symbolic",
+            Self::System => "emblem-system-symbolic",
+        }
+    }
+
+    fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|page| page.id() == id)
+    }
+}
+
+thread_local! {
+    static LAST_PAGE: Cell<SettingsPage> = const { Cell::new(SettingsPage::MarketData) };
+    static DIALOG: RefCell<Option<glib::WeakRef<gtk4::Window>>> = const { RefCell::new(None) };
+    static STACK: RefCell<Option<glib::WeakRef<Stack>>> = const { RefCell::new(None) };
+}
+
+fn clear_dialog_refs() {
+    DIALOG.with(|slot| *slot.borrow_mut() = None);
+    STACK.with(|slot| *slot.borrow_mut() = None);
+    dev_actions::clear_settings();
+}
+
+pub(crate) fn open_settings(
+    parent: &ApplicationWindow,
+    state: &Rc<RefCell<AppState>>,
+    options: &ResolveOptions,
+) {
+    let existing = DIALOG.with(|slot| slot.borrow().as_ref().and_then(|weak| weak.upgrade()));
+    if let Some(dialog) = existing.filter(|dialog| dialog.is_visible()) {
+        dialog.present();
+        return;
+    }
+    clear_dialog_refs();
+    news_settings::close_standalone();
+
+    let frame = chrome::dialog(parent, "Settings", 960, 720, true, true, false);
+    // The keybind editor consumes Escape to cancel a capture first.
+    frame.set_escape_closes(false);
+    let dialog = frame.window.clone();
+
+    let title = Label::new(Some("Settings"));
+    title.add_css_class("settings-title");
+    title.set_xalign(0.0);
+    title.set_margin_top(16);
+    title.set_margin_bottom(12);
+    title.set_margin_start(20);
+    title.set_margin_end(20);
+
+    let stack = Stack::new();
+    stack.set_hexpand(true);
+    stack.set_vexpand(true);
+    stack.set_transition_type(if state.borrow().motion.page_fade {
+        gtk4::StackTransitionType::Crossfade
+    } else {
+        gtk4::StackTransitionType::None
+    });
+    stack.set_transition_duration(120);
+
+    let (shortcuts_body, keybind_editor) = shortcuts::build(state, options);
+    for page in SettingsPage::ALL {
+        let body = match page {
+            SettingsPage::Appearance => appearance::build(parent, &dialog, state, options),
+            SettingsPage::Chart => chart_settings::appearance(state, options),
+            SettingsPage::MarketData => market_data::build(state, options),
+            SettingsPage::News => news_settings::content(state, options),
+            SettingsPage::Shortcuts => shortcuts_body.clone(),
+            SettingsPage::System => system::build(),
+        };
+        let scroll = scroll_page(&body);
+        let stack_page = stack.add_titled(&scroll, Some(page.id()), page.title());
+        stack_page.set_icon_name(page.icon());
+    }
+
+    stack.connect_visible_child_notify(|stack| {
+        let Some(name) = stack.visible_child_name() else {
+            return;
+        };
+        if let Some(page) = SettingsPage::from_id(&name) {
+            LAST_PAGE.with(|last| last.set(page));
+        }
+    });
+    stack.set_visible_child_name(LAST_PAGE.with(|last| last.get().id()));
+
+    let sidebar = gtk4::StackSidebar::new();
+    sidebar.set_stack(&stack);
+    sidebar.set_width_request(180);
+    sidebar.add_css_class("settings-sidebar");
+
+    let navigation = gtk4::Box::new(Orientation::Horizontal, 0);
+    navigation.set_vexpand(true);
+    navigation.set_margin_start(16);
+    navigation.set_margin_end(16);
+    navigation.set_margin_bottom(12);
+    navigation.append(&sidebar);
+    navigation.append(&gtk4::Separator::new(Orientation::Vertical));
+    navigation.append(&stack);
+
+    let done = Button::with_label("Done");
+    done.add_css_class("suggested-action");
+    {
+        let dialog = dialog.clone();
+        done.connect_clicked(move |_| dialog.close());
+    }
+
+    let footer = gtk4::Box::new(Orientation::Horizontal, 0);
+    footer.add_css_class("settings-footer");
+    footer.set_margin_top(8);
+    footer.set_margin_bottom(14);
+    footer.set_margin_start(20);
+    footer.set_margin_end(20);
+    footer.set_halign(gtk4::Align::End);
+    footer.append(&done);
+
+    let outer = gtk4::Box::new(Orientation::Vertical, 0);
+    outer.append(&title);
+    outer.append(&navigation);
+    outer.append(&gtk4::Separator::new(Orientation::Horizontal));
+    outer.append(&footer);
+    frame.content.append(&outer);
+
+    {
+        let dialog_for_keys = dialog.clone();
+        let editor_for_keys = keybind_editor.clone();
+        let keys = gtk4::EventControllerKey::new();
+        keys.set_propagation_phase(gtk4::PropagationPhase::Capture);
+        keys.connect_key_pressed(move |_, key, _, modifiers| {
+            if editor_for_keys.handle_key(key, modifiers) {
+                return glib::Propagation::Stop;
+            }
+            if key == gtk4::gdk::Key::Escape {
+                dialog_for_keys.close();
+                return glib::Propagation::Stop;
+            }
+            glib::Propagation::Proceed
+        });
+        dialog.add_controller(keys);
+    }
+
+    DIALOG.with(|slot| {
+        let weak = glib::WeakRef::new();
+        weak.set(Some(&dialog));
+        *slot.borrow_mut() = Some(weak);
+    });
+    STACK.with(|slot| {
+        let weak = glib::WeakRef::new();
+        weak.set(Some(&stack));
+        *slot.borrow_mut() = Some(weak);
+    });
+    dev_actions::register_settings(dialog.clone(), stack.clone());
+    dialog.connect_close_request(|_| {
+        clear_dialog_refs();
+        glib::Propagation::Proceed
+    });
+    dialog.connect_destroy(|_| clear_dialog_refs());
+
+    dialog.present();
+}
+
+fn scroll_page(body: &gtk4::Box) -> gtk4::ScrolledWindow {
+    body.add_css_class("settings-body");
+    body.set_margin_top(12);
+    body.set_margin_bottom(16);
+    body.set_margin_start(20);
+    body.set_margin_end(20);
+
+    let scroll = gtk4::ScrolledWindow::new();
+    scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
+    scroll.set_child(Some(body));
+    scroll.set_hexpand(true);
+    scroll.set_vexpand(true);
+    scroll
+}
+
+pub(crate) fn select_page(stack: &Stack, id: &str) -> bool {
+    let Some(page) = SettingsPage::from_id(id) else {
+        return false;
+    };
+    stack.set_visible_child_name(page.id());
+    true
+}
+
+pub(crate) fn current_page(stack: &Stack) -> Option<&'static str> {
+    let name = stack.visible_child_name()?;
+    SettingsPage::from_id(&name).map(SettingsPage::id)
+}
+
+/// Focus the embedded News form instead of opening a second independent editor.
+pub(crate) fn focus_news_page() -> bool {
+    let dialog = DIALOG.with(|slot| slot.borrow().as_ref().and_then(|weak| weak.upgrade()));
+    let Some(dialog) = dialog.filter(|dialog| dialog.is_visible()) else {
+        clear_dialog_refs();
+        return false;
+    };
+    let stack = STACK.with(|slot| slot.borrow().as_ref().and_then(|weak| weak.upgrade()));
+    if let Some(stack) = stack {
+        select_page(&stack, SettingsPage::News.id());
+    }
+    dialog.present();
+    true
+}
+
+pub(crate) fn section_label(text: &str) -> Label {
+    let label = Label::new(Some(text));
+    label.add_css_class("settings-section");
+    label.set_xalign(0.0);
+    label.set_margin_top(10);
+    label.set_margin_bottom(2);
+    label
+}
+
+pub(crate) fn settings_row(
+    title: &str,
+    description: &str,
+    control: &impl IsA<gtk4::Widget>,
+) -> gtk4::Box {
+    let text = gtk4::Box::new(Orientation::Vertical, 2);
+    text.set_hexpand(true);
+    let name = Label::new(Some(title));
+    name.add_css_class("settings-row-title");
+    name.set_xalign(0.0);
+    let detail = Label::new(Some(description));
+    detail.add_css_class("settings-row-detail");
+    detail.set_xalign(0.0);
+    detail.set_wrap(true);
+    detail.set_max_width_chars(42);
+    text.append(&name);
+    text.append(&detail);
+
+    let row = gtk4::Box::new(Orientation::Horizontal, 12);
+    row.add_css_class("settings-row");
+    row.append(&text);
+    row.append(control);
+    row
+}
+
+pub(crate) fn shortcut_row(keys: &str, action: &str) -> gtk4::Box {
+    let row = gtk4::Box::new(Orientation::Horizontal, 12);
+    let key = Label::new(Some(keys));
+    key.add_css_class("shortcut-key");
+    key.set_xalign(0.0);
+    key.set_width_chars(12);
+    let action = Label::new(Some(action));
+    action.add_css_class("settings-row-detail");
+    action.set_xalign(0.0);
+    row.append(&key);
+    row.append(&action);
+    row
+}
+
+pub(crate) fn equity_cache_stats_text(cache: &alpa_client::EquityCache) -> String {
+    match cache.stats() {
+        Ok((files, bytes)) => format!("{files} files · {}", human_size(bytes)),
+        Err(error) => format!("Unavailable: {error}"),
+    }
+}
+
+pub(crate) fn cache_stats_text(cache: &alpa_client::BarsCache) -> String {
+    match cache.stats() {
+        Ok((files, bytes)) => format!("{files} files · {}", human_size(bytes)),
+        Err(error) => format!("Unavailable: {error}"),
+    }
+}
+
+pub(crate) fn human_size(bytes: u64) -> String {
+    if bytes < 1024 {
+        format!("{bytes} B")
+    } else if bytes < 1_048_576 {
+        format!("{:.1} KB", bytes as f64 / 1024.0)
+    } else {
+        format!("{:.1} MB", bytes as f64 / 1_048_576.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn page_ids_are_stable_unique_and_round_trip() {
+        let mut ids = std::collections::HashSet::new();
+        for page in SettingsPage::ALL {
+            assert!(ids.insert(page.id()));
+            assert_eq!(SettingsPage::from_id(page.id()), Some(page));
+            assert!(!page.title().is_empty());
+            assert!(!page.icon().is_empty());
+        }
+        assert_eq!(ids.len(), SettingsPage::ALL.len());
+        assert_eq!(SettingsPage::from_id("missing"), None);
+    }
+
+    #[test]
+    fn first_open_uses_market_data() {
+        LAST_PAGE.with(|last| {
+            assert_eq!(last.get(), SettingsPage::MarketData);
+            assert_eq!(last.get().id(), "market-data");
+        });
+    }
+}

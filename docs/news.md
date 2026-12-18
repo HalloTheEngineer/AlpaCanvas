@@ -74,9 +74,9 @@ on Arch/Fedora. The headless `--no-default-features` build does not need it.
   endpoint needs an exchange-qualified symbol such as `NASDAQ:AAPL` or
   `CRYPTO:BTCUSD`. No sign-in is required. This is an unofficial source and
   may be delayed; `permission: pro` stories are marked with `PRO`.
-- **RSS/Atom**: add http or https feed URLs in Settings → News → Feeds and
-  notifications. Feed titles, links, summaries, categories, and publication
-  dates are normalized into the same story model. The parser also accepts JSON
+- **RSS/Atom**: add http or https feed URLs in **Settings → News → Feeds**.
+  Feed titles, links, summaries, categories, and publication dates are normalized
+  into the same story model. The parser also accepts JSON
   Feed. Markup is stripped and summaries are truncated. Up to 50 feeds and 50
   stories per feed are kept. Embedded credentials and non-http schemes are
   rejected. Responses are capped at 2 MiB and 15 seconds.
@@ -98,8 +98,7 @@ Only stories not seen on a previous refresh can trigger a notification.
 On first launch, existing stories are marked seen silently, so there is no
 backlog burst.
 
-Notifications are **off by default**. Settings → News → Feeds and notifications
-offers:
+Notifications are **off by default**. **Settings → News** offers:
 
 - Desktop notifications on/off.
 - Refresh interval, minimum gap between notifications (15–900 seconds), and a rolling hourly cap (1–30).

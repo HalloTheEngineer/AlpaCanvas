@@ -54,15 +54,15 @@ pub(crate) fn open(
     state: &Rc<RefCell<AppState>>,
     options: &ResolveOptions,
 ) {
-    let already_open = DIALOG.with(|slot| {
-        slot.borrow()
-            .as_ref()
-            .and_then(|weak| weak.upgrade())
-            .is_some()
-    });
-    if already_open {
+    if super::settings::focus_news_page() {
         return;
     }
+    let existing = DIALOG.with(|slot| slot.borrow().as_ref().and_then(|weak| weak.upgrade()));
+    if let Some(dialog) = existing.filter(|dialog| dialog.is_visible()) {
+        dialog.present();
+        return;
+    }
+    DIALOG.with(|slot| *slot.borrow_mut() = None);
     let frame = chrome::dialog(
         parent,
         "News feeds and notifications",
@@ -78,14 +78,48 @@ pub(crate) fn open(
         weak.set(Some(&dialog));
         *slot.borrow_mut() = Some(weak);
     });
+    dialog.connect_close_request(|_| {
+        DIALOG.with(|slot| *slot.borrow_mut() = None);
+        glib::Propagation::Proceed
+    });
     dialog.connect_destroy(|_| DIALOG.with(|slot| *slot.borrow_mut() = None));
 
-    let body = gtk4::Box::new(Orientation::Vertical, 10);
+    let body = content(state, options);
     body.add_css_class("settings-body");
     body.set_margin_top(16);
     body.set_margin_bottom(12);
     body.set_margin_start(16);
     body.set_margin_end(16);
+
+    let done = Button::with_label("Done");
+    done.add_css_class("suggested-action");
+    done.set_halign(gtk4::Align::End);
+    {
+        let dialog = dialog.clone();
+        done.connect_clicked(move |_| dialog.close());
+    }
+    body.append(&done);
+
+    let scroll = gtk4::ScrolledWindow::new();
+    scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
+    scroll.set_child(Some(&body));
+    scroll.set_vexpand(true);
+    frame.content.append(&scroll);
+    dialog.present();
+}
+
+/// Close the standalone editor before embedding its form in Settings.
+pub(crate) fn close_standalone() {
+    let dialog = DIALOG.with(|slot| slot.borrow().as_ref().and_then(|weak| weak.upgrade()));
+    if let Some(dialog) = dialog {
+        dialog.close();
+    }
+    DIALOG.with(|slot| *slot.borrow_mut() = None);
+}
+
+/// Build the shared News form for the Settings page and standalone dialog.
+pub(crate) fn content(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -> gtk4::Box {
+    let body = gtk4::Box::new(Orientation::Vertical, 10);
     body.append(&detail(
         "Feeds and news are refreshed while AlpaCanvas is open. Notifications are off until you enable them; quiet hours use your system time.",
     ));
@@ -252,7 +286,7 @@ pub(crate) fn open(
     ));
     body.append(&status);
 
-    body.append(&section_label("SUBSCRIPTION"));
+    body.append(&section_label("SUBSCRIPTIONS"));
 
     let scope =
         DropDown::from_strings(&[NewsScope::Selected.label(), NewsScope::Watchlist.label()]);
@@ -336,7 +370,7 @@ pub(crate) fn open(
         body.append(&settings_row(name, description, &switch));
     }
 
-    body.append(&section_label("RSS FEEDS"));
+    body.append(&section_label("FEEDS"));
     let feed_status = detail("");
     body.append(&feed_status);
 
@@ -469,19 +503,5 @@ pub(crate) fn open(
     add_row.append(&add);
     body.append(&add_row);
 
-    let done = Button::with_label("Done");
-    done.add_css_class("suggested-action");
-    done.set_halign(gtk4::Align::End);
-    {
-        let dialog = dialog.clone();
-        done.connect_clicked(move |_| dialog.close());
-    }
-    body.append(&done);
-
-    let scroll = gtk4::ScrolledWindow::new();
-    scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
-    scroll.set_child(Some(&body));
-    scroll.set_vexpand(true);
-    frame.content.append(&scroll);
-    dialog.present();
+    body
 }

@@ -25,7 +25,8 @@ method: org.gtk.Actions.Activate
 
 | Action | Parameter | Effect |
 |---|---|---|
-| `dev-open-settings` | none | Open the Settings dialog |
+| `dev-open-settings` | none | Open or focus the Settings dialog |
+| `dev-settings-page` | `appearance`, `chart`, `market-data`, `news`, `shortcuts`, or `system` | Select a Settings category |
 | `dev-new-tab` | none | Open the new-tab launcher |
 | `dev-close-tab` | none | Close the active tab |
 | `dev-reopen-tab` | none | Reopen the most recently closed tab |
@@ -44,8 +45,8 @@ method: org.gtk.Actions.Activate
 | `dev-close-watch-picker` | none | Close the watchlist picker |
 | `dev-set-font` | preset id | Apply and persist an interface font |
 | `dev-set-numeric-font` | numeric font id | Apply and persist a numeric font |
-| `dev-status` | file path | Write a JSON snapshot of tabs, fonts, news, chart viewport and price state (visible bars, offset, animation targets and eased range, Auto and toggle state, manual range, history loading, bar/volume counts), plus heatmap zoom and pan when open |
-| `dev-open-news-settings` | none | Open the news feed and notification settings |
+| `dev-status` | file path | Write a JSON snapshot of tabs, fonts, news, Settings open/page state, chart viewport and price state (visible bars, offset, animation targets and eased range, Auto and toggle state, manual range, history loading, bar/volume counts), plus heatmap zoom and pan when open |
+| `dev-open-news-settings` | none | Open standalone News settings, or focus the embedded News page when Settings is open |
 | `dev-close-settings` | none | Close the Settings dialog |
 | `dev-open-theme-editor` | `new` or a theme ID | Open the color editor |
 | `dev-set-token` | `token=#rrggbb` | Set a token in the open editor |

@@ -911,6 +911,38 @@ window.settings-window {
     color: @text;
 }
 
+.settings-sidebar {
+    background-color: @panel;
+    border: 1px solid @border;
+    border-radius: 8px;
+    padding: 6px;
+}
+
+.settings-sidebar listview {
+    background-color: transparent;
+}
+
+.settings-sidebar row {
+    border-radius: 6px;
+    padding: 9px 10px;
+    margin: 2px 0;
+}
+
+.settings-sidebar row:hover:not(:selected) {
+    background-color: alpha(@text, 0.05);
+}
+
+.settings-sidebar row:selected {
+    background-color: alpha(@accent, 0.16);
+    color: @text;
+    box-shadow: inset 2px 0 @accent;
+}
+
+.settings-sidebar label {
+    color: @text;
+    font-size: 12px;
+}
+
 .settings-section {
     font-size: 10px;
     font-weight: 700;

@@ -16,7 +16,7 @@ apps/alpaca
     tables.rs    positions/orders tables
     watchlist.rs watchlist pane and rail
     keybinds.rs  remappable action registry and key dispatch
-    settings.rs  settings dialog
+    settings/    settings dialog and categorized pages
     overview/    per-symbol overview window and lazy tab loaders
     search.rs    symbol search
     paint.rs     shared cairo/text primitives

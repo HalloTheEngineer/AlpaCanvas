@@ -74,8 +74,8 @@ TradingView logos or assets. It is an unofficial, read-only interpretation.
 
 ![Settings in the TradingView-style look](tradingview-settings.png)
 
-Settings keeps the same groups and controls, with roomier rows: labels,
-descriptions, and controls have comfortable vertical padding.
+Settings keeps the same sidebar categories and grouped controls, with compact
+rows: labels, descriptions, and controls use the TradingView-style spacing.
 
 The bottom panel starts open at a comfortable height on a first launch and
 restores its saved height, tab, and open state afterwards. Click the active tab

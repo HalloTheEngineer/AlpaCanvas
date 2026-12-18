@@ -73,8 +73,9 @@ and surprise percentage.
 - **Alpaca** supplies the quote and daily bars. The overview uses the same feed
   and cache as the rest of the app, and the account must be signed in.
 - **Finnhub** supplies profiles, metrics, analyst consensus, the earnings
-  calendar, news, insiders, and peers. Save a free key in **Settings → Screener
-  fundamentals → Finnhub API key**, or set `FINNHUB_API_KEY`; the environment
+  calendar, news, insiders, and peers. Save a free key in
+  **Settings → Market data → Fundamentals → Finnhub API key**, or set
+  `FINNHUB_API_KEY`; the environment
   wins. No shared key is bundled.
 - Profiles and metrics reuse the screener's on-disk cache: profiles for 30
   days, metrics for 24 hours. Analyst, calendar, news, insider, and peer calls

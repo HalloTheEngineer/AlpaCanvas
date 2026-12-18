@@ -1,6 +1,6 @@
 # Keybinds
 
-Every application shortcut is remappable from **Settings → Keybinds**.
+Every application shortcut is remappable from **Settings → Shortcuts**.
 Bindings are stored in `ui.toml`.
 
 ![Keybind editor](keybinds.png)
@@ -33,7 +33,7 @@ Global actions cannot reuse a key that another action uses.
 ## Editing
 
 1. Open Settings.
-2. Scroll to **Keybinds**.
+2. Choose **Shortcuts** in the sidebar.
 3. Click a binding chip to replace that key, or **+** to add another.
 4. Press the new key combination. `Esc` cancels.
 5. If another action already uses that combination, the change is rejected.

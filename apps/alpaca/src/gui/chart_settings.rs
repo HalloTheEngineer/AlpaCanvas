@@ -8,7 +8,7 @@ use crate::gui::theme;
 
 pub(crate) fn appearance(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -> gtk4::Box {
     let body = gtk4::Box::new(Orientation::Vertical, 8);
-    body.append(&section_label("CHART"));
+    body.append(&section_label("CANDLES & GRID"));
 
     let current = state.borrow().chart_style;
 
@@ -118,6 +118,8 @@ pub(crate) fn appearance(state: &Rc<RefCell<AppState>>, options: &ResolveOptions
         &grid,
     ));
 
+    body.append(&section_label("PRICE SCALE"));
+
     // Logarithmic price axis
     let log_scale = gtk4::Switch::new();
     log_scale.set_valign(gtk4::Align::Center);
@@ -144,6 +146,8 @@ pub(crate) fn appearance(state: &Rc<RefCell<AppState>>, options: &ResolveOptions
         "Space prices by percentage change instead of dollars. Non-positive ranges fall back to linear.",
         &log_scale,
     ));
+
+    body.append(&section_label("VOLUME"));
 
     // Volume
     let volume = gtk4::Switch::new();

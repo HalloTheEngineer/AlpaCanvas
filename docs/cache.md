@@ -51,8 +51,8 @@ alpa cache prune    # enforce the size/file limits
 alpa cache clear    # remove all cached bars
 ```
 
-The GUI settings dialog (`Ctrl+,`) shows the cache path and size, and can clear
-the cache without leaving the app.
+**Settings → System → Cache** (`Ctrl+,`) shows the cache path and size, and can
+clear the cache without leaving the app.
 
 Add `--json` for machine-readable output.
 
@@ -83,7 +83,7 @@ alpa cache equity stats   # file count and size
 alpa cache equity clear   # remove cached equity history
 ```
 
-The GUI settings dialog shows both caches and can clear either one.
+**Settings → System → Cache** shows both caches and can clear either one.
 
 ## Other caches
 

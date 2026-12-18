@@ -17,7 +17,7 @@ pub(crate) fn appearance(
 
     let body = gtk4::Box::new(Orientation::Vertical, 8);
 
-    body.append(&section_label("APPEARANCE"));
+    body.append(&section_label("THEME"));
     let choices = Rc::new(RefCell::new(theme::catalog(options)));
     let initial_names = choices
         .borrow()

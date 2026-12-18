@@ -14,6 +14,7 @@ thread_local! {
     static HANDLES: RefCell<Option<Handles>> = const { RefCell::new(None) };
     static EDITOR: RefCell<Option<EditorHandle>> = const { RefCell::new(None) };
     static SETTINGS: RefCell<Option<gtk4::Window>> = const { RefCell::new(None) };
+    static SETTINGS_STACK: RefCell<Option<gtk4::Stack>> = const { RefCell::new(None) };
     static SETTINGS_REFRESH: RefCell<Option<Rc<dyn Fn()>>> = const { RefCell::new(None) };
     static SEARCH: RefCell<Option<gtk4::Entry>> = const { RefCell::new(None) };
     static SCREENER: RefCell<Option<SearchActivation>> = const { RefCell::new(None) };
@@ -112,6 +113,15 @@ pub(crate) fn install(
             settings::open_settings(&handles.window, &handles.state, &handles.options)
         });
     });
+    string_action(app, "dev-settings-page", |value| {
+        SETTINGS_STACK.with(|slot| {
+            if let Some(stack) = slot.borrow().as_ref() {
+                if !settings::select_page(stack, value.trim()) {
+                    tracing::warn!(%value, "unknown Settings page");
+                }
+            }
+        });
+    });
     simple_action(app, "dev-new-tab", tabs::new_tab);
     simple_action(app, "dev-close-tab", tabs::close_active);
     simple_action(app, "dev-reopen-tab", tabs::reopen_closed);
@@ -190,8 +200,18 @@ pub(crate) fn install(
                     state.text_scale,
                 )
             };
+            let settings_open = SETTINGS.with(|slot| slot.borrow().is_some());
+            let settings_page = SETTINGS_STACK.with(|slot| {
+                slot.borrow()
+                    .as_ref()
+                    .and_then(|stack| settings::current_page(stack))
+            });
             let mut status = tabs::tab_status();
             if let Some(map) = status.as_object_mut() {
+                map.insert(
+                    "settings".to_string(),
+                    serde_json::json!({"open": settings_open, "page": settings_page}),
+                );
                 map.insert("font".to_string(), serde_json::json!(font));
                 map.insert("numeric_font".to_string(), serde_json::json!(numeric_font));
                 map.insert("text_scale".to_string(), serde_json::json!(scale));
@@ -536,11 +556,11 @@ pub(crate) fn install(
         });
     });
     simple_action(app, "dev-close-settings", || {
-        SETTINGS.with(|slot| {
-            if let Some(window) = slot.borrow().as_ref() {
-                window.close();
-            }
-        });
+        let window = SETTINGS.with(|slot| slot.borrow().clone());
+        clear_settings();
+        if let Some(window) = window {
+            window.close();
+        }
     });
 }
 
@@ -593,15 +613,18 @@ pub(crate) fn register_search(entry: &gtk4::Entry) {
     SEARCH.with(|slot| *slot.borrow_mut() = Some(entry.clone()));
 }
 
-pub(crate) fn register_settings(window: gtk4::Window) {
+pub(crate) fn register_settings(window: gtk4::Window, stack: gtk4::Stack) {
     if !enabled() {
         return;
     }
     SETTINGS.with(|slot| *slot.borrow_mut() = Some(window));
+    SETTINGS_STACK.with(|slot| *slot.borrow_mut() = Some(stack));
 }
 
 pub(crate) fn clear_settings() {
     SETTINGS.with(|slot| *slot.borrow_mut() = None);
+    SETTINGS_STACK.with(|slot| *slot.borrow_mut() = None);
+    SETTINGS_REFRESH.with(|slot| *slot.borrow_mut() = None);
 }
 
 pub(crate) fn set_settings_refresh(refresh: Rc<dyn Fn()>) {
