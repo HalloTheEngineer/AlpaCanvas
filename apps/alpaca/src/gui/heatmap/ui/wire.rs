@@ -96,7 +96,11 @@ pub(super) fn wire(window: &Rc<HeatmapWindow>) {
             .drawing
             .set_draw_func(move |area, cr, width, height| {
                 if let Some(window) = weak.upgrade() {
+                    cr.save().ok();
+                    let (width, height) =
+                        crate::gui::ui_scale::begin(cr, width, height, theme::ui_factor());
                     view::draw(&window, area, cr, width, height);
+                    cr.restore().ok();
                 }
             });
     }
@@ -104,7 +108,11 @@ pub(super) fn wire(window: &Rc<HeatmapWindow>) {
         let weak = Rc::downgrade(window);
         window.legend.set_draw_func(move |area, cr, width, height| {
             if let Some(window) = weak.upgrade() {
+                cr.save().ok();
+                let (width, height) =
+                    crate::gui::ui_scale::begin(cr, width, height, theme::ui_factor());
                 view::draw_legend(&window, area, cr, width, height);
+                cr.restore().ok();
             }
         });
     }
@@ -115,6 +123,7 @@ pub(super) fn wire(window: &Rc<HeatmapWindow>) {
             let Some(window) = weak.upgrade() else {
                 return;
             };
+            let (x, y) = crate::gui::ui_scale::logical_point(x, y, theme::ui_factor());
             window.pointer.set((x, y));
             let active =
                 view::header_at(&window, x, y).is_some() || view::hit_test(&window, x, y).is_some();
@@ -148,6 +157,7 @@ pub(super) fn wire(window: &Rc<HeatmapWindow>) {
         let press_valid_press = press_valid.clone();
         let dragged_press = dragged.clone();
         click.connect_pressed(move |gesture, _, x, y| {
+            let (x, y) = crate::gui::ui_scale::logical_point(x, y, theme::ui_factor());
             press_point_press.set((x, y));
             dragged_press.set(false);
             press_valid_press.set(
@@ -198,11 +208,15 @@ pub(super) fn wire(window: &Rc<HeatmapWindow>) {
             let Some(window) = weak.upgrade() else {
                 return gtk4::glib::Propagation::Proceed;
             };
-            if let Some(position) = controller
+            if let Some((x, y)) = controller
                 .current_event()
                 .and_then(|event| event.position())
             {
-                window.pointer.set(position);
+                window.pointer.set(crate::gui::ui_scale::logical_point(
+                    x,
+                    y,
+                    theme::ui_factor(),
+                ));
             }
             let (x, y) = window.pointer.get();
             let factor = if dy < 0.0 { 1.15 } else { 1.0 / 1.15 };
@@ -236,6 +250,9 @@ pub(super) fn wire(window: &Rc<HeatmapWindow>) {
             let dragged = dragged.clone();
             let weak = Rc::downgrade(window);
             drag.connect_drag_update(move |_, offset_x, offset_y| {
+                let factor = theme::ui_factor();
+                let offset_x = offset_x / factor;
+                let offset_y = offset_y / factor;
                 if offset_x.abs() + offset_y.abs() > 4.0 {
                     dragged.set(true);
                 }

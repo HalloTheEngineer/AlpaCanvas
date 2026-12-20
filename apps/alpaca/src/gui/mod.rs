@@ -68,6 +68,7 @@ mod theme_editor;
 mod theme_settings;
 mod timers;
 mod topbar;
+mod ui_scale;
 mod updates;
 mod updates_equity;
 mod updates_history;
@@ -161,10 +162,16 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     let ui_state = ui_state::load(&resolve);
     fonts::set(ui_state.font);
     fonts::set_numeric(ui_state.numeric_font);
+    fonts::set_apply_all(ui_state.font_apply_all);
     logos::set_provider(ui_state.logo_provider);
     watchlist_row::set_flash_enabled(ui_state.watch_flash);
     let initial_theme = theme::load(&resolve, &ui_state.theme);
-    theme::install(&initial_theme, ui_state.text_scale, ui_state.look);
+    theme::install(
+        &initial_theme,
+        ui_state.text_scale,
+        ui_state.ui_scale,
+        ui_state.look,
+    );
 
     let borderless = chrome::borderless();
     let start_maximized = ui_state.layout.window_maximized;
@@ -174,7 +181,9 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         .default_width(ui_state.layout.window_width)
         .default_height(ui_state.layout.window_height)
         .build();
-    window.set_size_request(WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT);
+    let (minimum_width, minimum_height) =
+        chrome::scaled_size(window.upcast_ref(), WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT);
+    window.set_size_request(minimum_width, minimum_height);
     window.set_decorated(!borderless);
     window.add_css_class("app-window");
     motion_settings::apply_hover(&window, ui_state.motion.hover);
@@ -284,6 +293,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         equity_adjust_cashflows: ui_state.equity_adjust_cashflows,
         equity_extended_hours: ui_state.equity_extended_hours,
         text_scale: ui_state.text_scale,
+        font_apply_all: ui_state.font_apply_all,
+        ui_scale: ui_state.ui_scale,
         equity_show_stats: ui_state.equity_show_stats,
         equity_percent_view: ui_state.equity_percent_view,
         equity_benchmark: ui_state.equity_benchmark,

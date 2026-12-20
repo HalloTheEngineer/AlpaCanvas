@@ -94,10 +94,12 @@ pub(crate) fn build_panel(ctx: &WatchCtx) -> gtk4::Box {
 
     let list = ListBox::new();
     list.add_css_class("news-list");
+    list.set_hexpand(true);
     list.set_selection_mode(gtk4::SelectionMode::Single);
     let scroll = ScrolledWindow::new();
     scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
-    scroll.set_size_request(400, -1);
+    scroll.set_min_content_width(0);
+    scroll.set_min_content_height(0);
     scroll.set_child(Some(&list));
     scroll.set_vexpand(true);
 
@@ -113,12 +115,14 @@ pub(crate) fn build_panel(ctx: &WatchCtx) -> gtk4::Box {
     let paned = gtk4::Paned::new(Orientation::Horizontal);
     paned.set_start_child(Some(&scroll));
     paned.set_end_child(Some(reader.widget()));
-    paned.set_position(400);
+    // Divider positions are physical; unlike content minimums, they must not
+    // feed back into the window's size when the UI scale changes.
+    paned.set_position(crate::gui::theme::scaled_px(400));
     paned.set_wide_handle(true);
     // Keep both panes at readable widths instead of letting the list eat the
     // reader down to a clipped headline.
-    paned.set_shrink_start_child(false);
-    paned.set_shrink_end_child(false);
+    paned.set_shrink_start_child(true);
+    paned.set_shrink_end_child(true);
     paned.set_vexpand(true);
     body.append(&paned);
 
@@ -260,12 +264,14 @@ pub(crate) fn build_panel(ctx: &WatchCtx) -> gtk4::Box {
                     .borrow_mut()
                     .insert(article.id.clone(), article.clone());
                 let content = gtk4::Box::new(Orientation::Vertical, 4);
+                content.set_hexpand(true);
                 content.set_margin_top(10);
                 content.set_margin_bottom(10);
                 content.set_margin_start(12);
                 content.set_margin_end(12);
 
                 let top = gtk4::Box::new(Orientation::Horizontal, 7);
+                top.set_hexpand(true);
                 let dot = Label::new(Some(if read { " " } else { "●" }));
                 dot.add_css_class(if read { "news-read" } else { "news-unread" });
                 dot.set_valign(gtk4::Align::Start);
@@ -275,7 +281,8 @@ pub(crate) fn build_panel(ctx: &WatchCtx) -> gtk4::Box {
                 headline.set_xalign(0.0);
                 headline.set_hexpand(true);
                 headline.set_wrap(true);
-                headline.set_max_width_chars(110);
+                headline.set_width_chars(12);
+                headline.set_max_width_chars(48);
                 top.append(&dot);
                 top.append(&headline);
                 content.append(&top);
@@ -314,6 +321,9 @@ pub(crate) fn build_panel(ctx: &WatchCtx) -> gtk4::Box {
                 meta_label.add_css_class("news-meta");
                 meta_label.set_xalign(0.0);
                 meta_label.set_wrap(true);
+                meta_label.set_width_chars(12);
+                meta_label.set_max_width_chars(64);
+                meta_label.set_hexpand(true);
                 content.append(&meta_label);
 
                 row.set_child(Some(&content));
@@ -423,7 +433,15 @@ pub(crate) fn build_panel(ctx: &WatchCtx) -> gtk4::Box {
     );
     render();
     fetch();
-    super::widgets::centered(&body)
+    // News is a workspace page, not a fixed-width dialog. Let it use the
+    // allocated width so a scaled pane never gets clipped by a centered wrapper.
+    let page = gtk4::Box::new(Orientation::Vertical, 0);
+    page.set_hexpand(true);
+    page.set_vexpand(true);
+    body.set_hexpand(true);
+    body.set_vexpand(true);
+    page.append(&body);
+    page
 }
 
 #[allow(clippy::too_many_arguments)]

@@ -51,12 +51,9 @@ pub(crate) fn numeric_row(state: &Rc<RefCell<AppState>>, options: &ResolveOption
             if st.borrow().numeric_font == numeric {
                 return;
             }
-            let scale = st.borrow().text_scale;
-            let look = st.borrow().look;
             st.borrow_mut().numeric_font = numeric;
-            fonts::set_numeric(numeric);
             set_preview_family(&preview, Some(fonts::numeric_family()));
-            theme::install(&theme::active(), scale, look);
+            theme::install_for(&theme::active(), &st.borrow());
             theme::queue_redraw();
             persist(&options, &st);
         });

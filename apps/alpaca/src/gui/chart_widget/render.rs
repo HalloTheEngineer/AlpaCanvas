@@ -10,12 +10,10 @@ use alpa_theme::Token;
 pub(crate) fn draw(
     area: &DrawingArea,
     cr: &cairo::Context,
-    width: i32,
-    height: i32,
+    width: f64,
+    height: f64,
     state: &AppState,
 ) {
-    let width = f64::from(width);
-    let height = f64::from(height);
     fill(
         cr,
         Rect {
@@ -118,25 +116,27 @@ pub(crate) fn draw(
         cr.push_group();
     }
     draw_candles(cr, &layout, state.chart_style);
-    draw_indicator_series(
-        Canvas {
-            cr,
-            painter: &painter,
-        },
-        SeriesView {
-            layout: &layout,
-            start: view.start,
-            data_len: view.data_len,
-            pad_start: layout.pad_start,
-        },
-        &stack,
-        all,
-        state,
-        hover_index(state, &layout, &stack, bars),
-    );
+    if view.data_len > 0 {
+        draw_indicator_series(
+            Canvas {
+                cr,
+                painter: &painter,
+            },
+            SeriesView {
+                layout: &layout,
+                start: view.start,
+                data_len: view.data_len,
+                pad_start: layout.pad_start,
+            },
+            &stack,
+            all,
+            state,
+            hover_index(state, &layout, &stack, &view, all),
+        );
+    }
     draw_last_price(cr, &painter, &layout, all, state);
     draw_position_levels(cr, &painter, &layout, state);
-    draw_drawings(cr, &painter, &layout, bars, state);
+    draw_drawings(cr, &painter, &layout, all, state);
     draw_drawing_badge(cr, &painter, &layout, state);
     // Volume bars sit above the full-height price layers without a backdrop.
     // Crosshair, measure, and feedback are painted afterwards for readability.
@@ -147,7 +147,7 @@ pub(crate) fn draw(
     }
 
     if let Some((mouse_x, mouse_y)) = state.hover {
-        if let Some(hover) = hover_slot(state, &layout, &stack, bars) {
+        if let Some(hover) = hover_slot(state, &layout, &stack, &view, all) {
             draw_crosshair(
                 cr,
                 &painter,
@@ -163,7 +163,7 @@ pub(crate) fn draw(
         }
     }
 
-    draw_measure(cr, &painter, &layout, bars, state);
+    draw_measure(cr, &painter, &layout, all, state);
     draw_feedback(cr, &painter, &layout, state, all, &view);
 }
 
@@ -376,9 +376,10 @@ fn hover_index(
     state: &AppState,
     layout: &ChartLayout,
     stack: &alpa_chart::PaneStack,
-    bars: &[alpa_domain::Bar],
+    view: &View,
+    all: &[alpa_domain::Bar],
 ) -> Option<usize> {
-    hover_slot(state, layout, stack, bars).and_then(|hover| hover.bar)
+    hover_slot(state, layout, stack, view, all).and_then(|hover| hover.bar)
 }
 
 pub(crate) fn draw_last_price(

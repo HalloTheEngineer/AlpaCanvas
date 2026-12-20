@@ -34,6 +34,8 @@ pub(crate) fn persist(options: &ResolveOptions, state: &Rc<RefCell<AppState>>) {
         state.equity_adjust_cashflows,
         state.equity_extended_hours,
         state.text_scale,
+        state.font_apply_all,
+        state.ui_scale,
         ui_state::EquityViewPrefs {
             show_stats: state.equity_show_stats,
             percent: state.equity_percent_view,

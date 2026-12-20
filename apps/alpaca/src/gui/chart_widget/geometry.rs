@@ -4,130 +4,10 @@ use super::*;
 use crate::gui::chart_series::series;
 pub(crate) use alpa_chart::zoom_price_range;
 use alpa_domain::Market;
-use chrono::{DateTime, Datelike, Duration, Months, Utc};
+use chrono::{DateTime, Utc};
 
-/// Timeframe and market needed to turn blank chart slots into times.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct SeriesClock {
-    pub timeframe: Timeframe,
-    pub crypto: bool,
-}
-
-impl SeriesClock {
-    pub(crate) fn for_state(state: &AppState) -> Self {
-        Self {
-            timeframe: state.timeframe,
-            crypto: Market::from_symbol(&state.selected).is_crypto(),
-        }
-    }
-}
-
-/// Time for a slot relative to the loaded bars.
-///
-/// Slots inside the bars return the real timestamp. Slots in the blank
-/// padding before the first bar or after the last one are extrapolated from
-/// the nearest bar, so hover and drawings still have a time in empty space.
-pub(crate) fn slot_time(bars: &[Bar], clock: SeriesClock, index: isize) -> Option<DateTime<Utc>> {
-    let first = bars.first()?.time;
-    let last = bars.last()?.time;
-    if let Ok(index) = usize::try_from(index) {
-        if let Some(bar) = bars.get(index) {
-            return Some(bar.time);
-        }
-        return Some(step_time(
-            last,
-            clock,
-            index as isize - bars.len() as isize + 1,
-        ));
-    }
-    Some(step_time(first, clock, index))
-}
-
-/// Slot index for a time, relative to the loaded bars.
-///
-/// Real timestamps map to their bar. Other times are extrapolated, so a point
-/// placed in blank space keeps its slot as new bars arrive.
-pub(crate) fn slot_of_time(bars: &[Bar], clock: SeriesClock, time: DateTime<Utc>) -> Option<isize> {
-    let first = bars.first()?.time;
-    let last = bars.last()?.time;
-    if let Some(index) = bars.iter().position(|bar| bar.time == time) {
-        return Some(index as isize);
-    }
-    if time >= last {
-        Some(bars.len() as isize - 1 + steps_between(last, time, clock))
-    } else {
-        Some(-steps_between(time, first, clock))
-    }
-}
-
-fn step_time(from: DateTime<Utc>, clock: SeriesClock, steps: isize) -> DateTime<Utc> {
-    match clock.timeframe {
-        Timeframe::Month1 => {
-            let date = from.date_naive().with_day(1).unwrap_or(from.date_naive());
-            let months = Months::new(steps.unsigned_abs() as u32);
-            let date = if steps >= 0 {
-                date.checked_add_months(months)
-            } else {
-                date.checked_sub_months(months)
-            };
-            date.map_or(from, |date| date.and_time(chrono::NaiveTime::MIN).and_utc())
-        }
-        Timeframe::Week1 => from + Duration::weeks(steps as i64),
-        Timeframe::Day1 if clock.crypto => from + Duration::days(steps as i64),
-        Timeframe::Day1 => step_weekdays(from, steps),
-        _ => from + Duration::seconds(clock.timeframe.seconds().unwrap_or(86_400) * steps as i64),
-    }
-}
-
-fn steps_between(from: DateTime<Utc>, to: DateTime<Utc>, clock: SeriesClock) -> isize {
-    match clock.timeframe {
-        Timeframe::Month1 => {
-            let from = from.date_naive();
-            let to = to.date_naive();
-            (i64::from(to.year()) * 12 + i64::from(to.month0())
-                - (i64::from(from.year()) * 12 + i64::from(from.month0()))) as isize
-        }
-        Timeframe::Week1 => ((to - from).num_seconds() as f64 / 604_800.0).round() as isize,
-        Timeframe::Day1 if clock.crypto => ((to - from).num_days() as f64).round() as isize,
-        Timeframe::Day1 => weekdays_between(from, to),
-        _ => {
-            let seconds = clock.timeframe.seconds().unwrap_or(86_400);
-            ((to - from).num_seconds() as f64 / seconds as f64).round() as isize
-        }
-    }
-}
-
-fn step_weekdays(from: DateTime<Utc>, steps: isize) -> DateTime<Utc> {
-    let direction = steps.signum();
-    let mut time = from;
-    let mut left = steps.unsigned_abs();
-    while left > 0 {
-        time += Duration::days(direction as i64);
-        if !matches!(time.weekday(), chrono::Weekday::Sat | chrono::Weekday::Sun) {
-            left -= 1;
-        }
-    }
-    time
-}
-
-fn weekdays_between(from: DateTime<Utc>, to: DateTime<Utc>) -> isize {
-    if to == from {
-        return 0;
-    }
-    let direction: i64 = if to > from { 1 } else { -1 };
-    let mut time = from;
-    let mut count = 0_isize;
-    while time != to {
-        time += Duration::days(direction);
-        if !matches!(time.weekday(), chrono::Weekday::Sat | chrono::Weekday::Sun) {
-            count += direction as isize;
-        }
-        if direction > 0 && time >= to || direction < 0 && time <= to {
-            break;
-        }
-    }
-    count
-}
+use super::slots::blank_time_ticks;
+pub(crate) use super::slots::{slot_of_time, slot_time, SeriesClock};
 
 /// The loaded bars and blank pad slots that make up the current view.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -140,6 +20,8 @@ pub(crate) struct View {
     pub pad_start: usize,
     /// Blank slots after the last loaded bar.
     pub pad_end: usize,
+    /// Integer index of the left edge in the full series, including blank space.
+    pub first: i64,
     /// Total slots, including padding.
     pub visible: usize,
 }
@@ -214,7 +96,7 @@ pub(crate) fn chart_view(
         return None;
     }
     let (visible, offset) = viewport(state, all.len());
-    let visible = visible.max(10).min(all.len());
+    let visible = visible.clamp(1, MAX_VISIBLE);
     let mut view = view_slice(all.len(), visible, offset);
     // Draw the continuous window: while a zoom eases the bars move by less
     // than a slot per frame, and the fractional padding carries the sub-bar
@@ -222,9 +104,10 @@ pub(crate) fn chart_view(
     let slice = super::viewport::window_slice(state, all.len());
     view.start = slice.start;
     view.data_len = slice.data_len;
+    view.first = slice.first.round() as i64;
     let bars = &all[view.start..view.start + view.data_len];
     let extra = super::indicator_cache::overlay_bounds(state, all, view.start, view.data_len);
-    let layout = layout_for(
+    let mut layout = layout_for(
         state,
         bars,
         extra,
@@ -232,7 +115,17 @@ pub(crate) fn chart_view(
         slice.pad_end,
         width,
         height,
+        slice.first,
     );
+    if slice.data_len == 0 {
+        layout.time_ticks = blank_time_ticks(
+            state,
+            all,
+            slice.first,
+            slice.pad_start + slice.pad_end,
+            &layout,
+        );
+    }
     Some((view, layout))
 }
 
@@ -298,6 +191,7 @@ pub(crate) fn pane_stack_for(state: &AppState, width: f64, height: f64) -> alpa_
     alpa_chart::pane_stack(width, height, visible_pane_count(state))
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn layout_for(
     state: &AppState,
     bars: &[Bar],
@@ -306,8 +200,9 @@ pub(crate) fn layout_for(
     pad_end: f64,
     width: f64,
     height: f64,
+    first_slot: f64,
 ) -> ChartLayout {
-    let base = build_layout(
+    let mut base = build_layout(
         state,
         bars,
         extra,
@@ -324,11 +219,12 @@ pub(crate) fn layout_for(
                 .or(state.price_range)
         },
     );
+    base.first_slot = first_slot;
     if !state.auto_scale {
         state.last_auto_range.set(Some((base.lo, base.hi)));
         return base;
     }
-    let final_layout = match state.range_blend {
+    let mut final_layout = match state.range_blend {
         Some(blend) => {
             let now = std::time::Instant::now();
             let mixed = if state.log_scale {
@@ -353,6 +249,7 @@ pub(crate) fn layout_for(
         }
         None => base,
     };
+    final_layout.first_slot = first_slot;
     state
         .last_auto_range
         .set(Some((final_layout.lo, final_layout.hi)));
@@ -402,6 +299,11 @@ fn build_layout(
     } else {
         None
     };
+    let range = if bars.is_empty() && range.is_none() {
+        state.last_auto_range.get()
+    } else {
+        range
+    };
     alpa_chart::layout_with_pads_volume_scale(
         bars,
         width,
@@ -434,18 +336,19 @@ pub(crate) fn zoom_window(current: usize, factor: f64, len: usize) -> usize {
     if len == 0 {
         return current;
     }
-    let max = len.min(MAX_VISIBLE);
-    let min = MIN_VISIBLE.min(max).max(1);
+    let max = MAX_VISIBLE;
+    let min = MIN_VISIBLE.min(len).max(1);
     ((current.min(max) as f64 * factor).round() as usize).clamp(min, max)
 }
 
 /// Fractional window for accumulating rapid wheel events without rounding
-/// on every step.
+/// on every step. The loaded count sets the short-series floor, not the
+/// ceiling: zooming out may reveal blank padding while history loads.
 pub(crate) fn zoom_window_f64(current: f64, factor: f64, len: usize) -> f64 {
     if len == 0 {
         return current;
     }
-    let max = len.min(MAX_VISIBLE) as f64;
+    let max = MAX_VISIBLE as f64;
     let min = MIN_VISIBLE.min(len).max(1) as f64;
     (current * factor).clamp(min, max)
 }
@@ -465,8 +368,7 @@ pub(crate) fn zoom_at(
     if len == 0 || current == 0 {
         return (current, offset);
     }
-    let current = current.min(len);
-    let offset = clamp_offset(offset, len, current);
+    let current = current.min(MAX_VISIBLE);
     let next = zoom_window(current, factor, len);
     zoom_to_anchor(current, offset, len, next, cursor_local)
 }
@@ -487,18 +389,17 @@ pub(crate) fn zoom_to_anchor(
     if len == 0 || current == 0 {
         return (current, offset);
     }
-    let current = current.min(len);
-    let offset = clamp_offset(offset, len, current);
-    let next = next.clamp(1, len.min(MAX_VISIBLE));
+    let current = current.min(MAX_VISIBLE);
+    let next = next.clamp(1, MAX_VISIBLE);
     if next == current {
         return (current, offset);
     }
     let cursor = cursor_local.clamp(0.0, current as f64);
-    let anchor = (len as i64 - offset - current as i64) as f64 + cursor;
+    let anchor = len as f64 - offset as f64 - current as f64 + cursor;
     let next_cursor = cursor * next as f64 / current as f64;
-    let start = (anchor - next_cursor).round() as i64;
-    let next_offset = len as i64 - next as i64 - start;
-    (next, clamp_offset(next_offset, len, next))
+    let start = (anchor - next_cursor).round();
+    let next_offset = (len as f64 - next as f64 - start).round() as i64;
+    (next, next_offset)
 }
 
 pub(crate) fn fit_window(len: usize) -> usize {
@@ -518,13 +419,12 @@ pub(crate) fn drawing_point_at(
     if all.is_empty() {
         return None;
     }
-    let (view, layout) = chart_view(state, all, width, height)?;
+    let (_, layout) = chart_view(state, all, width, height)?;
     if !drawing_bounds(&layout).contains(x, y) {
         return None;
     }
-    let index = layout.bar_index_at(x)?;
-    let bars = &all[view.start..view.start + view.data_len];
-    let time = slot_time(bars, SeriesClock::for_state(state), index)?;
+    let index = layout.global_bar_index_at(x)?;
+    let time = slot_time(all, SeriesClock::for_state(state), index)?;
     Some(MeasurePoint {
         time,
         value: layout.y_to_price_extended(y),
@@ -543,13 +443,12 @@ pub(crate) fn measure_point_at(
     if all.is_empty() {
         return None;
     }
-    let (view, layout) = chart_view(state, all, width, height)?;
+    let (_, layout) = chart_view(state, all, width, height)?;
     if !price_point_contains(&layout, x, y) {
         return None;
     }
-    let index = layout.bar_index_at(x)?;
-    let bars = &all[view.start..view.start + view.data_len];
-    let time = slot_time(bars, SeriesClock::for_state(state), index)?;
+    let index = layout.global_bar_index_at(x)?;
+    let time = slot_time(all, SeriesClock::for_state(state), index)?;
     Some(MeasurePoint {
         time,
         value: layout.y_to_price(y),
@@ -663,7 +562,8 @@ pub(crate) fn hover_slot(
     state: &AppState,
     layout: &ChartLayout,
     stack: &alpa_chart::PaneStack,
-    bars: &[alpa_domain::Bar],
+    view: &View,
+    all: &[alpa_domain::Bar],
 ) -> Option<HoverSlot> {
     let (x, y) = state.hover?;
     let over = layout.plot.contains(x, y)
@@ -673,13 +573,15 @@ pub(crate) fn hover_slot(
         return None;
     }
     let slot = layout.slot_at_x(x)?;
-    let index = (slot as f64 - layout.pad_start).round() as isize;
+    let index = layout.global_bar_index_at(x)?;
+    let start = isize::try_from(view.start).ok()?;
+    let local = index.checked_sub(start)?;
     Some(HoverSlot {
         x: layout.slot_center_x(slot),
-        time: slot_time(bars, SeriesClock::for_state(state), index)?,
-        bar: usize::try_from(index)
+        time: slot_time(all, SeriesClock::for_state(state), index)?,
+        bar: usize::try_from(local)
             .ok()
-            .filter(|index| *index < bars.len()),
+            .filter(|index| *index < view.data_len),
     })
 }
 
@@ -691,7 +593,7 @@ pub(crate) fn x_at_time(
     time: DateTime<Utc>,
 ) -> Option<f64> {
     let index = slot_of_time(bars, clock, time)?;
-    let slot = layout.pad_start + index as f64;
+    let slot = index as f64 - layout.first_slot;
     (slot >= 0.0 && slot < layout.bar_count as f64).then(|| layout.slot_center_x_f(slot))
 }
 
@@ -745,8 +647,7 @@ pub(crate) fn drawing_grab_at(
     if all.is_empty() {
         return None;
     }
-    let (view, layout) = chart_view(state, all, width, height)?;
-    let bars = &all[view.start..view.start + view.data_len];
+    let (_, layout) = chart_view(state, all, width, height)?;
     if !drawing_bounds(&layout).contains(x, y) {
         return None;
     }
@@ -757,7 +658,7 @@ pub(crate) fn drawing_grab_at(
         .enumerate()
         .rev()
         .find_map(|(index, drawing)| {
-            let geometry = drawing_geometry(drawing, bars, &layout, SeriesClock::for_state(state))?;
+            let geometry = drawing_geometry(drawing, all, &layout, SeriesClock::for_state(state))?;
             let selected = state.selected_drawing == Some(index);
             if selected || drawing.kind != DrawingKind::Rectangle {
                 for (handle, handle_x, handle_y) in drawing_handles(drawing.kind, geometry) {

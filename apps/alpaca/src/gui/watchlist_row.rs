@@ -91,33 +91,35 @@ pub(crate) fn add_watch_row(
     row.set_widget_name(symbol);
     row.add_css_class("watch-row");
 
-    let grid = gtk4::Grid::new();
-    grid.set_column_spacing(4);
-    grid.set_hexpand(true);
-    grid.set_valign(gtk4::Align::Center);
+    let grid = super::watch_columns::column_grid();
     grid.set_margin_top(3);
     grid.set_margin_bottom(3);
-    grid.set_margin_start(8);
-    grid.set_margin_end(6);
+    grid.set_hexpand(true);
+    grid.set_valign(gtk4::Align::Center);
 
     let logo = logos::widget(symbol, 16);
     logo.set_valign(gtk4::Align::Center);
+    let logo_cell = gtk4::Box::new(Orientation::Horizontal, 0);
+    crate::gui::ui_scale::size_request(&logo_cell, super::watch_columns::LOGO_CELL_WIDTH, -1);
+    logo_cell.append(&logo);
 
     let symbol_label = Label::new(Some(symbol));
     symbol_label.set_xalign(0.0);
     symbol_label.set_valign(gtk4::Align::Center);
-    symbol_label.set_size_request(columns.symbol, -1);
     symbol_label.add_css_class("watch-symbol");
-    symbol_label.set_ellipsize(pango::EllipsizeMode::End);
-    symbol_label.set_max_width_chars(8);
+    // Full symbol text is a hard content requirement. The shared size group
+    // reserves it before the flexible Last column receives spare width.
+    symbol_label.set_ellipsize(pango::EllipsizeMode::None);
+    symbol_label.set_max_width_chars(-1);
 
     let price = Label::new(Some("—"));
     price.set_xalign(1.0);
     price.set_valign(gtk4::Align::Center);
     price.add_css_class("watch-price");
+    price.set_hexpand(true);
     price.set_ellipsize(pango::EllipsizeMode::End);
     price.set_max_width_chars(8);
-    price.set_size_request(columns.last, -1);
+    crate::gui::ui_scale::size_request(&price, columns.last, -1);
 
     let change = Label::new(None);
     change.set_xalign(1.0);
@@ -125,7 +127,7 @@ pub(crate) fn add_watch_row(
     change.add_css_class("watch-change");
     change.set_ellipsize(pango::EllipsizeMode::End);
     change.set_max_width_chars(7);
-    change.set_size_request(columns.chg, -1);
+    crate::gui::ui_scale::size_request(&change, columns.chg, -1);
 
     let extended = Label::new(None);
     extended.set_xalign(1.0);
@@ -133,18 +135,13 @@ pub(crate) fn add_watch_row(
     extended.add_css_class("watch-ext");
     extended.set_ellipsize(pango::EllipsizeMode::End);
     extended.set_max_width_chars(7);
-    extended.set_size_request(columns.ext, -1);
+    crate::gui::ui_scale::size_request(&extended, columns.ext, -1);
 
-    // Extra pane width sits after Ext, keeping the numeric columns next to the
-    // symbol at any pane size.
-    let slack = gtk4::Box::new(Orientation::Horizontal, 0);
-    slack.set_hexpand(true);
-    grid.attach(&logo, 0, 0, 1, 1);
+    grid.attach(&logo_cell, 0, 0, 1, 1);
     grid.attach(&symbol_label, 1, 0, 1, 1);
     grid.attach(&price, 2, 0, 1, 1);
     grid.attach(&change, 3, 0, 1, 1);
     grid.attach(&extended, 4, 0, 1, 1);
-    grid.attach(&slack, 5, 0, 1, 1);
 
     row.set_child(Some(&grid));
     list.append(&row);

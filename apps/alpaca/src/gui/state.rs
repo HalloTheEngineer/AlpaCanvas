@@ -30,6 +30,7 @@ pub const REFRESH_OPTIONS: [u64; 4] = [10, 20, 30, 60];
 pub const ACCOUNT_REFRESH_OPTIONS: [u64; 5] = [5, 10, 20, 30, 60];
 pub const QUOTE_REFRESH_OPTIONS: [u64; 5] = [10, 15, 30, 60, 120];
 pub const TEXT_SCALES: [u16; 4] = [100, 110, 125, 150];
+pub const UI_SCALES: [u16; 5] = [100, 125, 150, 175, 200];
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Watchlist {
@@ -180,6 +181,8 @@ pub struct UiState {
     pub equity_adjust_cashflows: bool,
     pub equity_extended_hours: bool,
     pub text_scale: u16,
+    pub font_apply_all: bool,
+    pub ui_scale: u16,
     pub equity_show_stats: bool,
     pub equity_percent_view: bool,
     pub equity_benchmark: bool,
@@ -221,6 +224,8 @@ impl Default for UiState {
             equity_adjust_cashflows: false,
             equity_extended_hours: false,
             text_scale: 100,
+            font_apply_all: false,
+            ui_scale: 100,
             equity_show_stats: false,
             equity_percent_view: false,
             equity_benchmark: false,

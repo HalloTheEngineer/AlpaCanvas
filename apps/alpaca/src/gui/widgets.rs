@@ -2,6 +2,22 @@
 
 use super::*;
 
+/// Shared app-owned boolean control. The theme supplies the track, thumb, and
+/// interaction states instead of relying on the platform's native switch.
+pub(crate) fn switch() -> gtk4::Switch {
+    let control = gtk4::Switch::new();
+    control.add_css_class("custom-switch");
+    control.set_valign(gtk4::Align::Center);
+    control
+}
+
+/// Compact boolean used where a labelled check is clearer than a switch row.
+pub(crate) fn check_button() -> gtk4::CheckButton {
+    let control = gtk4::CheckButton::new();
+    control.add_css_class("custom-check");
+    control
+}
+
 /// Centre `child` as a content-sized column. Labels wrap and ellipsize at
 /// their own limits, so the column keeps a readable width instead of stretching
 /// edge to edge on a wide window.
@@ -123,7 +139,7 @@ pub(crate) fn rail_button(icon: &str, tooltip: &str) -> ToggleButton {
     let button = ToggleButton::new();
     button.add_css_class("rail-button");
     let image = Image::from_icon_name(icon);
-    image.set_pixel_size(18);
+    crate::gui::ui_scale::pixel_size(&image, 18);
     button.set_child(Some(&image));
     button.set_tooltip_text(Some(tooltip));
     button.set_active(false);

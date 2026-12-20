@@ -585,7 +585,7 @@ pub(crate) fn build_layout(
     shell.set_vexpand(true);
     if tradingview {
         shell.add_css_class("tv-shell");
-        draw_rail.set_width_request(36);
+        crate::gui::ui_scale::width_request(&draw_rail, 36);
         watch_selector.set_visible(true);
         watch_selector_body.append(&watch_rail_entries);
         let separator = gtk4::Separator::new(Orientation::Horizontal);
@@ -599,7 +599,7 @@ pub(crate) fn build_layout(
         let left_rail = gtk4::Box::new(Orientation::Vertical, 6);
         left_rail.add_css_class("side-rail");
         left_rail.add_css_class("side-rail-left");
-        left_rail.set_width_request(RAIL_WIDTH);
+        crate::gui::ui_scale::width_request(&left_rail, RAIL_WIDTH);
         left_rail.set_vexpand(true);
         left_rail.append(&positions_tab);
         left_rail.append(&orders_tab);
@@ -610,7 +610,7 @@ pub(crate) fn build_layout(
         let right_rail = gtk4::Box::new(Orientation::Vertical, 6);
         right_rail.add_css_class("side-rail");
         right_rail.add_css_class("side-rail-right");
-        right_rail.set_width_request(RAIL_WIDTH);
+        crate::gui::ui_scale::width_request(&right_rail, RAIL_WIDTH);
         right_rail.set_vexpand(true);
         right_rail.append(&rail_entries_scroll);
         right_rail.append(&new_list);

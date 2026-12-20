@@ -1,6 +1,6 @@
 use super::app::quote_phase;
 use super::search::{completion_display, search_hits};
-use super::theme::scaled_theme;
+use super::theme::{scaled_theme, scaled_theme_with_ui};
 use super::updates::{merge_live_tail, percent_markup};
 use super::watchlist::watchlist_union;
 use super::widgets::reorder_symbols;
@@ -473,6 +473,41 @@ fn css_scales_font_sizes_and_inherited_text() {
     assert!(css.contains("font-size: 125%"));
     assert!(css.contains("font-size: 12.50px"));
     assert!(css.contains("color: red"));
+}
+
+#[test]
+fn css_scales_dimensions_and_text_independently() {
+    let css = scaled_theme_with_ui(
+        "a { font-size: 10px; padding: 4px 8px; border: 1px solid red; opacity: 0.5; }",
+        125,
+        150,
+    );
+    assert!(css.contains("font-size: 187.50%"));
+    assert!(css.contains("font-size: 18.75px"));
+    assert!(css.contains("padding: 6.00px 12.00px"));
+    assert!(css.contains("border: 1.50px solid red"));
+    assert!(css.contains("opacity: 0.5"));
+}
+
+#[test]
+fn global_font_css_preserves_numeric_precedence() {
+    let css = crate::gui::fonts::css(
+        crate::gui::ui_state::FontPreset::GeistSans,
+        crate::gui::ui_state::NumericFont::FiraCode,
+        true,
+    );
+    let broad = css.find("window, window *").unwrap();
+    let numeric = css.rfind(".monospace").unwrap();
+    assert!(numeric > broad);
+    assert!(css.contains(r#"font-family: "Geist""#));
+    assert!(css.contains(r#""Fira Code""#));
+
+    let css = crate::gui::fonts::css(
+        crate::gui::ui_state::FontPreset::GeistSans,
+        crate::gui::ui_state::NumericFont::FiraCode,
+        false,
+    );
+    assert!(!css.contains("window, window *"));
 }
 
 #[test]

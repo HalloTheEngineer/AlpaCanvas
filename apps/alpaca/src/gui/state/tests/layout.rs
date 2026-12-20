@@ -21,6 +21,8 @@ fn save_layout(options: &ResolveOptions, layout: LayoutPrefs) {
         false,
         false,
         100,
+        false,
+        100,
         EquityViewPrefs::default(),
         &Keybinds::default(),
         "dark",

@@ -6,7 +6,6 @@
 
 use super::app::AppState;
 use super::chart_series::series;
-use super::chart_widget::view_slice;
 use super::engine::Command;
 use alpa_domain::Timeframe;
 use chrono::{DateTime, Utc};
@@ -46,12 +45,18 @@ pub(crate) fn older_request(
     if len == 0 || len >= MAX_LOADED_BARS || load.loading || load.exhausted {
         return None;
     }
-    let visible = visible.max(1).min(len);
-    let view = view_slice(len, visible, offset);
-    if view.start > prefetch_bars(visible) {
+    let visible = visible.max(1);
+    let first = len as i128 - offset as i128 - visible as i128;
+    // A window wholly beyond the newest bar is future blank space. It must
+    // not page older history merely because a short series has a wide
+    // prefetch margin. Zoom-out has its own explicit request path.
+    if first >= len as i128 || first > prefetch_bars(visible) as i128 {
         return None;
     }
-    let count = page_size(visible, len);
+    // Keep the established page size for ordinary paging. The raw window
+    // above may be wider than a short loaded series after zooming out; the
+    // explicit zoom path sizes those requests from its target window.
+    let count = page_size(visible.min(len), len);
     (count > 0).then_some(count)
 }
 
@@ -149,6 +154,16 @@ mod tests {
     fn a_short_series_fills_the_viewport_once() {
         let load = HistoryLoad::default();
         assert_eq!(older_request(100, 140, 0, load), Some(240));
+    }
+
+    #[test]
+    fn raw_viewport_start_controls_prefetch_beyond_the_old_barriers() {
+        let load = HistoryLoad::default();
+        assert_eq!(older_request(100, 50, 500, load), Some(240));
+        assert_eq!(older_request(100, 50, -500, load), None);
+        assert_eq!(older_request(100, 200, -500, load), None);
+        assert_eq!(older_request(5, 20, -20, load), None);
+        assert_eq!(older_request(5, 20, 0, load), Some(240));
     }
 
     #[test]

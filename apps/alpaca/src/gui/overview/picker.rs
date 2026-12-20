@@ -36,7 +36,7 @@ pub(super) fn build(
     list.add_css_class("overview-picker-list");
     let scroll = gtk4::ScrolledWindow::new();
     scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
-    scroll.set_size_request(-1, 320);
+    crate::gui::ui_scale::size_request(&scroll, -1, 320);
     scroll.set_child(Some(&list));
     shell.append(&filter);
     shell.append(&scroll);

@@ -681,7 +681,10 @@ pub(super) fn build_chart_controls(
     hint.add_css_class("caption");
     hint.add_css_class("dim-label");
     hint.set_ellipsize(pango::EllipsizeMode::End);
+    hint.set_width_chars(12);
     hint.set_max_width_chars(60);
+    hint.set_hexpand(true);
+    hint.set_xalign(1.0);
 
     let spacer = gtk4::Box::new(Orientation::Horizontal, 0);
     spacer.set_hexpand(true);

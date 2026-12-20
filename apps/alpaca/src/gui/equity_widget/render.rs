@@ -5,12 +5,10 @@ use super::*;
 pub(crate) fn draw(
     area: &DrawingArea,
     cr: &cairo::Context,
-    width: i32,
-    height: i32,
+    width: f64,
+    height: f64,
     state: &AppState,
 ) {
-    let width = f64::from(width);
-    let height = f64::from(height);
     fill(
         cr,
         Rect {

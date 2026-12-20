@@ -96,9 +96,8 @@ pub(crate) fn appearance(
                 return;
             };
             let theme = theme::load(&options, &id);
-            let scale = st.borrow().text_scale;
             st.borrow_mut().theme = id.clone();
-            theme::install(&theme, scale, st.borrow().look);
+            theme::install_for(&theme, &st.borrow());
             theme::queue_redraw();
             persist(&options, &st);
             edit_button.set_sensitive(id.starts_with("custom:"));
@@ -156,9 +155,8 @@ pub(crate) fn appearance(
                         match theme::import_file(&options, &path) {
                             Ok(id) => {
                                 let theme = theme::load(&options, &id);
-                                let scale = st.borrow().text_scale;
                                 st.borrow_mut().theme = id.clone();
-                                theme::install(&theme, scale, st.borrow().look);
+                                theme::install_for(&theme, &st.borrow());
                                 theme::queue_redraw();
                                 persist(&options, &st);
                                 let list = theme::catalog(&options);

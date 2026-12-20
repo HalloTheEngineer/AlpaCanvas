@@ -66,10 +66,10 @@ pub(crate) fn build(ctx: &WatchCtx, recents: &[String]) -> Launcher {
 
     let content = GtkBox::new(Orientation::Vertical, 16);
     content.add_css_class("launcher-content");
-    content.set_halign(gtk4::Align::Center);
-    content.set_valign(gtk4::Align::Center);
+    content.set_halign(gtk4::Align::Fill);
+    content.set_valign(gtk4::Align::Start);
+    content.set_hexpand(true);
     content.set_vexpand(true);
-    content.set_size_request(860, -1);
 
     let heading = Label::new(Some("Open a view"));
     heading.add_css_class("launcher-heading");
@@ -107,15 +107,17 @@ pub(crate) fn build(ctx: &WatchCtx, recents: &[String]) -> Launcher {
     }
     content.append(&entry);
 
-    let grid = gtk4::Grid::new();
+    let grid = gtk4::FlowBox::new();
     grid.add_css_class("launcher-grid");
+    grid.set_selection_mode(gtk4::SelectionMode::None);
     grid.set_column_spacing(12);
     grid.set_row_spacing(12);
-    grid.set_column_homogeneous(true);
+    grid.set_homogeneous(true);
+    grid.set_min_children_per_line(1);
+    grid.set_max_children_per_line(3);
     let selected = ctx.state.borrow().selected.clone();
-    for (index, card) in CARDS.iter().enumerate() {
-        let button = card_button(card, &selected);
-        grid.attach(&button, (index % 3) as i32, (index / 3) as i32, 1, 1);
+    for card in &CARDS {
+        grid.append(&card_button(card, &selected));
     }
     content.append(&grid);
 
@@ -125,8 +127,13 @@ pub(crate) fn build(ctx: &WatchCtx, recents: &[String]) -> Launcher {
     recent_label.add_css_class("settings-section");
     recent_label.set_xalign(0.0);
     recent_box.append(&recent_label);
-    let chips = GtkBox::new(Orientation::Horizontal, 6);
+    let chips = gtk4::FlowBox::new();
     chips.add_css_class("launcher-chips");
+    chips.set_selection_mode(gtk4::SelectionMode::None);
+    chips.set_column_spacing(6);
+    chips.set_row_spacing(6);
+    chips.set_min_children_per_line(1);
+    chips.set_max_children_per_line(8);
     let symbols = recent_symbols(ctx, recents);
     if symbols.is_empty() {
         let hint = Label::new(Some("Your watchlists will appear here."));
@@ -145,7 +152,14 @@ pub(crate) fn build(ctx: &WatchCtx, recents: &[String]) -> Launcher {
     recent_box.append(&chips);
     content.append(&recent_box);
 
-    root.append(&content);
+    let scroll = gtk4::ScrolledWindow::new();
+    scroll.set_policy(gtk4::PolicyType::Automatic, gtk4::PolicyType::Automatic);
+    scroll.set_min_content_width(0);
+    scroll.set_min_content_height(0);
+    scroll.set_hexpand(true);
+    scroll.set_vexpand(true);
+    scroll.set_child(Some(&content));
+    root.append(&scroll);
     entry.grab_focus();
     Launcher { root, entry }
 }
@@ -185,7 +199,7 @@ fn card_button(spec: &CardSpec, selected: &str) -> Button {
     let content = GtkBox::new(Orientation::Horizontal, 12);
     let icon = Image::from_icon_name(spec.icon);
     icon.add_css_class("launcher-card-icon");
-    icon.set_pixel_size(28);
+    crate::gui::ui_scale::pixel_size(&icon, 28);
     icon.set_valign(gtk4::Align::Start);
     content.append(&icon);
     let text = GtkBox::new(Orientation::Vertical, 3);

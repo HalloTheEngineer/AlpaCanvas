@@ -177,48 +177,45 @@ pub(crate) fn build_watch_panel(
 fn build_column_header(columns: ui_state::WatchColumns) -> (gtk4::Box, WatchColumnHeader) {
     let symbol = Label::new(Some("Symbol"));
     symbol.set_xalign(0.0);
-    symbol.set_size_request(columns.symbol, -1);
     symbol.add_css_class("watch-column-heading");
+    let symbol_group = gtk4::SizeGroup::new(gtk4::SizeGroupMode::Horizontal);
+    symbol_group.add_widget(&symbol);
     let last = column_heading("Last", columns.last);
+    last.set_hexpand(true);
     let chg = column_heading("Chg%", columns.chg);
     let ext = column_heading("Ext", columns.ext);
-    let grid = gtk4::Grid::new();
-    grid.set_column_spacing(4);
+    let grid = super::watch_columns::column_grid();
+    grid.set_hexpand(true);
     grid.set_margin_top(3);
     grid.set_margin_bottom(2);
-    grid.set_margin_start(8);
-    grid.set_margin_end(6);
     let gutter = gtk4::Box::new(Orientation::Horizontal, 0);
-    gutter.set_size_request(16, -1);
-    // The spare width belongs after Ext, so widening the pane never pushes the
-    // numeric columns away from the symbol.
-    let slack = gtk4::Box::new(Orientation::Horizontal, 0);
-    slack.set_hexpand(true);
+    crate::gui::ui_scale::size_request(&gutter, super::watch_columns::LOGO_CELL_WIDTH, -1);
     grid.attach(&gutter, 0, 0, 1, 1);
     grid.attach(&symbol, 1, 0, 1, 1);
     grid.attach(&last, 2, 0, 1, 1);
     grid.attach(&chg, 3, 0, 1, 1);
     grid.attach(&ext, 4, 0, 1, 1);
-    grid.attach(&slack, 5, 0, 1, 1);
+    let lines = gtk4::DrawingArea::new();
+    lines.set_can_target(false);
+    lines.set_hexpand(true);
+    lines.set_vexpand(true);
+    let overlay = gtk4::Overlay::new();
+    overlay.set_child(Some(&grid));
+    overlay.add_overlay(&lines);
+    overlay.set_hexpand(true);
     let bar = gtk4::Box::new(Orientation::Vertical, 0);
     bar.add_css_class("watch-columns");
-    bar.append(&grid);
+    bar.append(&overlay);
     (
         bar.clone(),
-        WatchColumnHeader {
-            bar,
-            symbol,
-            last,
-            chg,
-            ext,
-        },
+        WatchColumnHeader::new(bar, last, chg, ext, lines, symbol_group),
     )
 }
 
 fn column_heading(text: &str, width: i32) -> Label {
     let label = Label::new(Some(text));
     label.set_xalign(1.0);
-    label.set_size_request(width, -1);
+    crate::gui::ui_scale::size_request(&label, width, -1);
     label.add_css_class("watch-column-heading");
     label
 }

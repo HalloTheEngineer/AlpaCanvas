@@ -187,12 +187,14 @@ impl LogoProvider {
     }
 }
 
-/// Resizable watchlist column widths, in pixels. The symbol width doubles as
-/// the position of the numeric block: the pane's spare width sits to the right
-/// of the Ext column.
+/// Watchlist numeric column preferences, in logical pixels. Symbol is sized
+/// from its visible content; Last is flexible and absorbs spare pane width.
+/// Chg% and Ext stay right-aligned, with Ext flush against the pane's right edge.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WatchColumns {
-    #[serde(default = "default_symbol_width")]
+    /// Legacy layout setting. Accepted when loading old configs, but no longer
+    /// used for layout or written back to disk.
+    #[serde(default = "default_symbol_width", skip_serializing)]
     pub symbol: i32,
     pub last: i32,
     pub chg: i32,
@@ -218,11 +220,12 @@ impl WatchColumns {
     /// Minimum for Chg% and Ext.
     pub const MIN: i32 = 42;
     /// Minimum for Last, wide enough to show a four-digit price with two
-    /// decimals in the price font. The watchlist pane cannot shrink past the
-    /// sum of the column minimums, so this also keeps the price readable at the
-    /// pane's narrowest size.
+    /// decimals in the price font. Its flexible allocation can be wider.
     pub const LAST_MIN: i32 = 56;
+    /// Maximum saved numeric preference and Chg%/Ext drag limit. Last's actual
+    /// flexible allocation can exceed this bound.
     pub const MAX: i32 = 160;
+    /// Legacy Symbol bounds, retained only to sanitize old configuration data.
     pub const SYMBOL_MIN: i32 = 56;
     pub const SYMBOL_MAX: i32 = 240;
 

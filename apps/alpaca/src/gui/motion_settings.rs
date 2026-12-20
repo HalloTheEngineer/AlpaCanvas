@@ -70,7 +70,7 @@ pub(crate) fn appearance(
     );
     body.append(&page_fade);
 
-    let hover = gtk4::Switch::new();
+    let hover = crate::gui::widgets::switch();
     hover.set_valign(gtk4::Align::Center);
     hover.set_active(current.hover);
     {
@@ -114,7 +114,7 @@ fn switch_row(
     active: bool,
     update: fn(&mut crate::gui::motion::MotionPrefs, bool),
 ) -> (gtk4::Box, gtk4::Switch) {
-    let control = gtk4::Switch::new();
+    let control = crate::gui::widgets::switch();
     control.set_valign(gtk4::Align::Center);
     control.set_active(active);
     {

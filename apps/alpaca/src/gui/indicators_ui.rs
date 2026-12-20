@@ -68,7 +68,7 @@ pub(crate) fn open(
                 let row = gtk4::Box::new(Orientation::Horizontal, 8);
                 row.add_css_class("settings-row");
 
-                let visible = gtk4::CheckButton::new();
+                let visible = crate::gui::widgets::check_button();
                 visible.set_active(config.visible);
                 visible.set_tooltip_text(Some("Show this indicator"));
                 {

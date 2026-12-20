@@ -39,6 +39,7 @@ const FONTS: &[(&str, &[u8])] = &[
 thread_local! {
     static ACTIVE: Cell<FontPreset> = const { Cell::new(FontPreset::Inter) };
     static ACTIVE_NUMERIC: Cell<NumericFont> = const { Cell::new(NumericFont::JetBrainsMono) };
+    static APPLY_ALL: Cell<bool> = const { Cell::new(false) };
 }
 
 #[link(name = "fontconfig")]
@@ -109,6 +110,14 @@ pub(crate) fn numeric() -> NumericFont {
     ACTIVE_NUMERIC.with(Cell::get)
 }
 
+pub(crate) fn set_apply_all(enabled: bool) {
+    APPLY_ALL.with(|active| active.set(enabled));
+}
+
+pub(crate) fn apply_all() -> bool {
+    APPLY_ALL.with(Cell::get)
+}
+
 /// Family for prices, tables, and chart labels.
 pub(crate) fn numeric_family() -> &'static str {
     match numeric() {
@@ -123,9 +132,23 @@ pub(crate) fn numeric_family() -> &'static str {
 }
 
 /// CSS appended after the theme and look stylesheets.
-pub(crate) fn css(preset: FontPreset, numeric: NumericFont) -> String {
+pub(crate) fn css(preset: FontPreset, numeric: NumericFont, apply_all: bool) -> String {
     let mut css = String::new();
-    if let Some(ui) = preset.ui_family() {
+    if apply_all {
+        let family = preset.ui_family().unwrap_or("sans-serif");
+        let fallbacks = if preset.ui_family().is_some() {
+            ", \"Noto Sans\", sans-serif"
+        } else {
+            ""
+        };
+        css.push_str(&format!(
+            "window, window *, popover, popover *, menu, menu * {{ \
+             font-family: \"{family}\"{fallbacks}; }}\n\
+             window.app-window, window.auth-window, window.settings-window {{ \
+             font-family: \"{family}\"{fallbacks}; }}\n\
+             .chart-symbol, .watch-symbol {{ font-family: \"{family}\"{fallbacks}; }}\n"
+        ));
+    } else if let Some(ui) = preset.ui_family() {
         css.push_str(&format!(
             "window {{ font-family: \"{ui}\", \"Noto Sans\", sans-serif; }}\n\
              .chart-symbol, .watch-symbol {{ font-family: \"{ui}\", \"Noto Sans\", sans-serif; }}\n"

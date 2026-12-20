@@ -75,15 +75,14 @@ pub(crate) fn pan_delta(dx: f64, dy: f64) -> f64 {
 }
 
 /// Offset after a Shift+wheel pan. Positive wheel deltas move toward newer
-/// bars; negative deltas move into older history. The existing one-screen
-/// future padding and oldest-bar limits are preserved.
+/// bars; negative deltas move into older history without an artificial limit.
 pub(crate) fn pan_offset(visible: f64, offset: f64, len: usize, delta: f64) -> f64 {
     if len == 0 || !visible.is_finite() || !offset.is_finite() || !delta.is_finite() {
         return offset;
     }
     let visible = visible.max(1.0);
     let bars = delta.clamp(-3.0, 3.0) * visible * 0.08;
-    (offset - bars).clamp(-(visible - 1.0), (len as f64 - 1.0).max(0.0))
+    offset - bars
 }
 
 #[cfg(test)]
@@ -173,13 +172,13 @@ mod tests {
     }
 
     #[test]
-    fn pan_offset_moves_in_the_wheel_direction_and_clamps() {
+    fn pan_offset_moves_in_the_wheel_direction_without_clamping() {
         assert_eq!(pan_offset(100.0, 0.0, 500, 1.0), -8.0);
         assert_eq!(pan_offset(100.0, 0.0, 500, -1.0), 8.0);
         assert_eq!(pan_offset(100.0, 0.0, 500, 100.0), -24.0);
         assert_eq!(pan_offset(100.0, 0.0, 500, -100.0), 24.0);
-        assert_eq!(pan_offset(100.0, -95.0, 500, 100.0), -99.0);
-        assert_eq!(pan_offset(100.0, 495.0, 500, -100.0), 499.0);
+        assert_eq!(pan_offset(100.0, -95.0, 500, 100.0), -119.0);
+        assert_eq!(pan_offset(100.0, 495.0, 500, -100.0), 519.0);
         assert_eq!(pan_offset(100.0, 7.0, 0, 1.0), 7.0);
     }
 }

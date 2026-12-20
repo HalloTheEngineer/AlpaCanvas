@@ -91,28 +91,28 @@ pub(crate) fn cancel_motion(state: &mut AppState) {
 ///
 /// `offset` counts back from the newest bar. A negative value shows blank
 /// space after the newest bar; a value past `len - visible` shows blank space
-/// before the oldest. Each side is capped at one screen of padding.
+/// before the oldest. Horizontal panning has no artificial offset barrier.
 pub(crate) fn view_slice(len: usize, visible: usize, offset: i64) -> View {
     let visible = visible.max(1);
-    let max_back = len.saturating_sub(1) as i64;
-    let max_forward = -(visible as i64 - 1);
-    let offset = offset.clamp(max_forward, max_back.max(0));
-    let start = len as i64 - offset - visible as i64;
-    let data_start = start.clamp(0, len as i64) as usize;
-    let data_end = (start + visible as i64).clamp(0, len as i64) as usize;
+    let raw_first = len as i128 - offset as i128 - visible as i128;
+    let raw_end = raw_first + visible as i128;
+    let len = len as i128;
+    let data_start = raw_first.clamp(0, len) as usize;
+    let data_end = raw_end.clamp(0, len) as usize;
+    let data_len = data_end.saturating_sub(data_start);
+    // Clamp each blank side to the window width. Besides handling ordinary
+    // partial views, this keeps the invariant pad_start + data_len + pad_end
+    // == visible for fully blank and empty-series windows.
+    let pad_start = (-raw_first).clamp(0, visible as i128) as usize;
+    let pad_end = (raw_end - len).clamp(0, visible as i128) as usize;
     View {
         start: data_start,
-        data_len: data_end.saturating_sub(data_start),
-        pad_start: (0 - start).max(0) as usize,
-        pad_end: (start + visible as i64 - len as i64).max(0) as usize,
+        data_len,
+        pad_start,
+        pad_end,
         visible,
+        first: raw_first.clamp(i64::MIN as i128, i64::MAX as i128) as i64,
     }
-}
-
-/// Clamp a stored offset after a resize or symbol change.
-pub(crate) fn clamp_offset(offset: i64, len: usize, visible: usize) -> i64 {
-    let visible = visible.max(1);
-    offset.clamp(-(visible as i64 - 1), len.saturating_sub(1) as i64)
 }
 
 /// Continuous window used for drawing: fractional left edge and width.
@@ -126,11 +126,10 @@ pub(crate) fn window_f64(state: &AppState, len: usize) -> (f64, f64) {
         Some(anim) => (anim.visible, anim.offset),
         None => (state.visible as f64, state.offset as f64),
     };
-    let visible = visible.max(1.0);
+    let visible = visible.clamp(1.0, MAX_VISIBLE as f64);
     if len == 0 {
         return (0.0, visible);
     }
-    let offset = offset.clamp(-(visible - 1.0), (len as f64 - 1.0).max(0.0));
     (len as f64 - offset - visible, visible)
 }
 
@@ -140,28 +139,45 @@ pub(crate) struct WindowSlice {
     pub data_len: usize,
     pub pad_start: f64,
     pub pad_end: f64,
+    /// Continuous index of the left edge in the full series.
+    pub first: f64,
 }
 
 pub(crate) fn window_slice(state: &AppState, len: usize) -> WindowSlice {
     let (first, visible) = window_f64(state, len);
+    window_slice_f64(len, first, visible)
+}
+
+pub(crate) fn window_slice_f64(len: usize, first: f64, visible: f64) -> WindowSlice {
     if len == 0 {
         return WindowSlice {
             start: 0,
             data_len: 0,
             pad_start: 0.0,
             pad_end: visible,
+            first: 0.0,
         };
     }
     let start = first.floor().clamp(0.0, len as f64) as usize;
     // The right edge usually falls between two bars, so include the one that
     // is still partly visible and let the plot clip it.
     let end = ((first + visible).ceil() as i64).clamp(0, len as i64) as usize;
-    let end = end.max(start);
+    let data_len = end.saturating_sub(start);
+    if data_len == 0 {
+        return WindowSlice {
+            start,
+            data_len,
+            pad_start: (-first).clamp(0.0, visible),
+            pad_end: (first + visible - len as f64).clamp(0.0, visible),
+            first,
+        };
+    }
     WindowSlice {
         start,
-        data_len: end - start,
+        data_len,
         pad_start: start as f64 - first,
         pad_end: (first + visible) - end as f64,
+        first,
     }
 }
 
@@ -178,7 +194,9 @@ pub(crate) fn sample_window(len: usize, visible: f64, offset: f64) -> (usize, i6
         return (rounded, offset.round() as i64);
     }
     let start = (len as f64 - offset - visible).round() as i64;
-    (rounded, len as i64 - rounded as i64 - start)
+    let next_offset = (len as i128 - rounded as i128 - start as i128)
+        .clamp(i64::MIN as i128, i64::MAX as i128) as i64;
+    (rounded, next_offset)
 }
 
 fn wheel_region(
@@ -229,8 +247,8 @@ pub(crate) fn wheel(
     dy: f64,
     modifiers: WheelModifiers,
 ) {
-    let width = f64::from(area.width());
-    let height = f64::from(area.height());
+    let width = area_width(area);
+    let height = area_height(area);
     let mut st = state.borrow_mut();
     st.momentum = None;
     let key = (st.selected.clone(), st.timeframe);
@@ -467,19 +485,18 @@ pub(crate) fn zoom_to_anchor_f64(
     if len == 0 || !current.is_finite() || current < 1.0 {
         return (current, offset);
     }
-    let current = current.min(len as f64);
-    let offset = offset.clamp(-(current - 1.0), (len as f64 - 1.0).max(0.0));
+    let current = current.min(MAX_VISIBLE as f64);
     if !next.is_finite() {
         return (current, offset);
     }
-    let next = next.clamp(1.0, len.min(MAX_VISIBLE) as f64);
+    let next = next.clamp(1.0, MAX_VISIBLE as f64);
     if (next - current).abs() < f64::EPSILON {
         return (current, offset);
     }
     let cursor = fraction.clamp(0.0, 1.0) * current;
     let anchor = len as f64 - offset - current + cursor;
     let start = anchor - cursor * next / current;
-    let next_offset = (len as f64 - next - start).clamp(-(next - 1.0), (len as f64 - 1.0).max(0.0));
+    let next_offset = len as f64 - next - start;
     (next, next_offset)
 }
 
@@ -561,14 +578,11 @@ fn run_frames(state: Rc<RefCell<AppState>>, area: DrawingArea) {
             }
             if let Some(mut momentum) = st.momentum.take() {
                 let moving = momentum.step(now);
-                let key = (st.selected.clone(), st.timeframe);
-                let len = series(&st, &key).map(|bars| bars.len()).unwrap_or(0);
-                let visible = st.visible.max(1).min(len.max(1));
-                let raw = momentum.offset.round() as i64;
-                let next = clamp_offset(raw, len, visible);
+                let next = momentum.offset.round() as i64;
                 st.offset = next;
                 momentum.offset = next as f64;
-                if moving && raw == next {
+                history::request_older(&mut st);
+                if moving {
                     st.momentum = Some(momentum);
                     active = true;
                 }

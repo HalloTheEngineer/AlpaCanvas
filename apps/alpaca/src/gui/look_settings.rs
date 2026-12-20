@@ -42,7 +42,6 @@ pub(crate) fn appearance(
             if st.borrow().look == next {
                 return;
             }
-            let scale = st.borrow().text_scale;
             {
                 let mut state = st.borrow_mut();
                 state.look = next;
@@ -51,7 +50,7 @@ pub(crate) fn appearance(
                 }
             }
             let theme = theme::load(&options, &st.borrow().theme);
-            theme::install(&theme, scale, next);
+            theme::install_for(&theme, &st.borrow());
             theme::queue_redraw();
             persist(&options, &st);
             refresh_theme();

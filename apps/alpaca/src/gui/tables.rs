@@ -108,6 +108,8 @@ pub(crate) fn table_page(columns: &[Cell]) -> (gtk4::Box, ListBox, gtk4::Box) {
     let scroll = gtk4::ScrolledWindow::new();
     scroll.set_child(Some(&list));
     scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
+    scroll.set_min_content_width(0);
+    scroll.set_min_content_height(0);
     scroll.set_vexpand(true);
 
     list.add_css_class("data-table");
@@ -119,6 +121,8 @@ pub(crate) fn table_page(columns: &[Cell]) -> (gtk4::Box, ListBox, gtk4::Box) {
 
     let horizontal = gtk4::ScrolledWindow::new();
     horizontal.set_policy(gtk4::PolicyType::Automatic, gtk4::PolicyType::Never);
+    horizontal.set_min_content_width(0);
+    horizontal.set_min_content_height(0);
     horizontal.set_child(Some(&container));
     horizontal.set_vexpand(true);
 
@@ -160,9 +164,9 @@ pub(crate) fn table_grid(cells: &[Cell], header: bool) -> gtk4::Grid {
 
         if let Some(symbol) = &cell.logo {
             let content = gtk4::Box::new(Orientation::Horizontal, 6);
-            content.set_size_request(cell.width, -1);
+            crate::gui::ui_scale::size_request(&content, cell.width, -1);
             content.append(&logos::widget(symbol, 18));
-            label.set_size_request((cell.width - 24).max(1), -1);
+            crate::gui::ui_scale::size_request(&label, (cell.width - 24).max(1), -1);
             content.append(&label);
             if index == last {
                 content.set_hexpand(true);
@@ -171,9 +175,9 @@ pub(crate) fn table_grid(cells: &[Cell], header: bool) -> gtk4::Grid {
         } else {
             if header && index == 0 {
                 label.set_margin_start(24);
-                label.set_size_request((cell.width - 24).max(1), -1);
+                crate::gui::ui_scale::size_request(&label, (cell.width - 24).max(1), -1);
             } else {
-                label.set_size_request(cell.width, -1);
+                crate::gui::ui_scale::size_request(&label, cell.width, -1);
             }
             if index == last {
                 label.set_hexpand(true);

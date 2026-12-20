@@ -34,7 +34,7 @@ pub(crate) fn build_search_ui(
     search_scroll.set_can_focus(false);
     search_scroll.set_focus_on_click(false);
     search_scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
-    search_scroll.set_max_content_height(320);
+    crate::gui::ui_scale::max_content_height(&search_scroll, 320);
     search_scroll.set_propagate_natural_height(true);
     search_scroll.set_child(Some(&search_results));
     search_menu.append(&search_scroll);

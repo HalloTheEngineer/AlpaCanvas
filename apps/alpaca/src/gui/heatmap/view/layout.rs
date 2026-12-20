@@ -12,8 +12,8 @@ pub(crate) struct LayoutKey {
     pub group: bool,
     pub scan: bool,
     pub focus: Option<String>,
-    pub width: i32,
-    pub height: i32,
+    pub width: f64,
+    pub height: f64,
 }
 
 pub(crate) struct PlacedTile {
@@ -37,8 +37,8 @@ impl LayoutCache {
     pub(crate) fn rebuild(&mut self, data: &HeatmapData, key: LayoutKey) {
         self.placed.clear();
         self.headers.clear();
-        let width = f64::from(key.width);
-        let height = f64::from(key.height);
+        let width = key.width;
+        let height = key.height;
         let all_weights = data.weights(key.size == HeatmapSize::Equal);
         let indices = (0..data.tiles.len())
             .filter(|index| {
@@ -233,8 +233,8 @@ mod tests {
             group: true,
             scan: true,
             focus: focus.map(str::to_string),
-            width: 800,
-            height: 600,
+            width: 800.0,
+            height: 600.0,
         }
     }
 

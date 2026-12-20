@@ -8,7 +8,7 @@ pub(crate) use geometry::*;
 pub(crate) use overlay::*;
 pub(crate) use render::*;
 
-use super::{AppState, MeasureState};
+use super::{ui_scale, AppState, MeasureState};
 use crate::gui::theme;
 use alpa_chart::{
     axis_money, equity_detailed_time_label, equity_layout, format_measure_duration, money, percent,
@@ -103,7 +103,8 @@ impl Painter {
     fn layout(&self, text: &str, size: i32) -> pango::Layout {
         let layout = pango::Layout::new(&self.context);
         let mut font = pango::FontDescription::from_string(super::fonts::numeric_family());
-        font.set_absolute_size(f64::from(size) * f64::from(pango::SCALE));
+        let size = f64::from(size) * theme::text_factor();
+        font.set_absolute_size(size * f64::from(pango::SCALE));
         layout.set_font_description(Some(&font));
         let attrs = pango::AttrList::new();
         attrs.insert(pango::AttrFontFeatures::new("tnum"));
@@ -144,7 +145,7 @@ pub fn build(state: Rc<RefCell<AppState>>) -> DrawingArea {
     let area = DrawingArea::new();
     area.set_hexpand(true);
     area.set_vexpand(true);
-    area.set_height_request(240);
+    crate::gui::ui_scale::height_request(&area, 240);
     area.set_focusable(true);
     area.add_css_class("chart-canvas");
 
@@ -153,7 +154,10 @@ pub fn build(state: Rc<RefCell<AppState>>) -> DrawingArea {
         let area_for_draw = area.clone();
         area.set_draw_func(move |_widget, cr, width, height| {
             let state = state.borrow();
+            cr.save().ok();
+            let (width, height) = ui_scale::begin(cr, width, height, theme::ui_factor());
             draw(&area_for_draw, cr, width, height, &state);
+            cr.restore().ok();
         });
     }
 
@@ -162,7 +166,8 @@ pub fn build(state: Rc<RefCell<AppState>>) -> DrawingArea {
         let state_motion = state.clone();
         let area_motion = area.clone();
         motion.connect_motion(move |_, x, y| {
-            state_motion.borrow_mut().equity_hover = Some((x, y));
+            let point = ui_scale::logical_point(x, y, theme::ui_factor());
+            state_motion.borrow_mut().equity_hover = Some(point);
             area_motion.queue_draw();
         });
         let state_leave = state.clone();
@@ -181,13 +186,10 @@ pub fn build(state: Rc<RefCell<AppState>>) -> DrawingArea {
         click.set_button(1);
         click.connect_pressed(move |gesture, _n_press, x, y| {
             area_click.grab_focus();
-            let Some(point) = measure_point_at(
-                &state.borrow(),
-                area_click.width() as f64,
-                area_click.height() as f64,
-                x,
-                y,
-            ) else {
+            let factor = theme::ui_factor();
+            let (x, y) = ui_scale::logical_point(x, y, factor);
+            let (width, height) = ui_scale::logical_widget(&area_click, factor);
+            let Some(point) = measure_point_at(&state.borrow(), width, height, x, y) else {
                 return;
             };
             let shift = gesture

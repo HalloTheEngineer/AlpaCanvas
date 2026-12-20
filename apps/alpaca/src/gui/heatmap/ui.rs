@@ -24,7 +24,7 @@ pub(crate) fn build(
 
     let sidebar_box = gtk4::Box::new(Orientation::Vertical, 8);
     sidebar_box.add_css_class("heatmap-sidebar");
-    sidebar_box.set_size_request(238, -1);
+    crate::gui::ui_scale::size_request(&sidebar_box, 238, -1);
     sidebar_box.set_margin_top(12);
     sidebar_box.set_margin_bottom(12);
     sidebar_box.set_margin_start(12);
@@ -46,6 +46,8 @@ pub(crate) fn build(
     list.add_css_class("heatmap-sources");
     let scroll = gtk4::ScrolledWindow::new();
     scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
+    scroll.set_min_content_width(0);
+    scroll.set_min_content_height(0);
     scroll.set_vexpand(true);
     scroll.set_child(Some(&list));
     let new_button = gtk4::Button::new();
@@ -118,7 +120,9 @@ pub(crate) fn build(
     let drawing = gtk4::DrawingArea::new();
     drawing.set_hexpand(true);
     drawing.set_vexpand(true);
-    drawing.set_size_request(-1, 360);
+    // Keep a small scalable minimum so the canvas can yield space to the
+    // scaled header and controls on shorter displays; vexpand uses the rest.
+    crate::gui::ui_scale::size_request(&drawing, -1, 120);
     drawing.add_css_class("heatmap-canvas");
 
     let footer = gtk4::Box::new(Orientation::Horizontal, 10);
@@ -128,7 +132,7 @@ pub(crate) fn build(
     detail.set_hexpand(true);
     detail.set_ellipsize(pango::EllipsizeMode::End);
     let legend = gtk4::DrawingArea::new();
-    legend.set_size_request(320, 22);
+    crate::gui::ui_scale::size_request(&legend, 320, 22);
     legend.set_valign(gtk4::Align::Center);
     footer.append(&detail);
     footer.append(&legend);

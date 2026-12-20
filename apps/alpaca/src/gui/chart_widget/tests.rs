@@ -1,3 +1,6 @@
+mod pan;
+mod zoom;
+
 use super::viewport::{price_at_fraction, sample_window, zoom_to_anchor_f64};
 use super::*;
 use chrono::{TimeZone, Utc};
@@ -170,15 +173,6 @@ fn clock_labels_without_a_break_drop_only_the_collision() {
     assert_eq!(placed[0], Some((100.0, Align::Center)));
     assert_eq!(placed[1], None);
     assert_eq!(placed[2], Some((400.0, Align::Center)));
-}
-
-#[test]
-fn zoom_clamps_to_the_loaded_data() {
-    assert_eq!(zoom_window(600, 0.87, 100), 87);
-    assert_eq!(zoom_window(600, 1.15, 100), 100);
-    assert_eq!(zoom_window(140, 0.87, 100), 87);
-    assert_eq!(zoom_window(5, 0.87, 5), 5);
-    assert_eq!(zoom_window(300, 0.87, 0), 300);
 }
 
 #[test]
@@ -377,6 +371,7 @@ fn fit_and_offset_helpers_handle_short_series() {
 fn view_padding_lets_the_chart_pan_past_both_ends() {
     let latest = view_slice(100, 50, 0);
     assert_eq!(latest.start, 50);
+    assert_eq!(latest.first, 50);
     assert_eq!(latest.data_len, 50);
     assert_eq!(latest.pad_start, 0);
     assert_eq!(latest.pad_end, 0);
@@ -384,6 +379,7 @@ fn view_padding_lets_the_chart_pan_past_both_ends() {
     // Dragging left reveals empty space after the newest bar.
     let future = view_slice(100, 50, -20);
     assert_eq!(future.start, 70);
+    assert_eq!(future.first, 70);
     assert_eq!(future.data_len, 30);
     assert_eq!(future.pad_start, 0);
     assert_eq!(future.pad_end, 20);
@@ -391,17 +387,10 @@ fn view_padding_lets_the_chart_pan_past_both_ends() {
     // Dragging right past the oldest bar leaves empty space on the left.
     let past = view_slice(100, 50, 70);
     assert_eq!(past.start, 0);
+    assert_eq!(past.first, -20);
     assert_eq!(past.data_len, 30);
     assert_eq!(past.pad_start, 20);
     assert_eq!(past.pad_end, 0);
-
-    // Each side is capped at one screen of padding.
-    let far_future = view_slice(100, 50, -500);
-    assert_eq!(far_future.pad_end, 49);
-    let far_past = view_slice(100, 50, 500);
-    assert_eq!(far_past.pad_start, 49);
-    assert_eq!(clamp_offset(-500, 100, 50), -49);
-    assert_eq!(clamp_offset(500, 100, 50), 99);
 }
 
 #[test]
@@ -733,6 +722,11 @@ fn blank_slots_skip_weekends_on_daily_equity_charts() {
         slot_time(&bars, crypto, 1).unwrap(),
         Utc.with_ymd_and_hms(2026, 12, 5, 5, 0, 0).unwrap()
     );
+
+    // Unlimited panning must not overflow chrono or iterate billions of
+    // weekdays when a persisted or synthetic offset is extreme.
+    assert_eq!(slot_time(&bars, equity, isize::MAX), None);
+    assert_eq!(slot_time(&bars, equity, isize::MIN), None);
 }
 
 #[test]

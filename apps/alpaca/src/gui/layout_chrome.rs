@@ -44,6 +44,10 @@ pub(crate) fn build(
 
     let workspace = Stack::new();
     workspace.add_named(shell, Some("workspace"));
+    // Cached tabs must not make the visible chart as wide as a hidden News,
+    // screener, or heatmap page. Each page still fills the allocated workspace.
+    workspace.set_hhomogeneous(false);
+    workspace.set_vhomogeneous(false);
     workspace.set_vexpand(true);
 
     let tab_slot = gtk4::Box::new(Orientation::Horizontal, 0);

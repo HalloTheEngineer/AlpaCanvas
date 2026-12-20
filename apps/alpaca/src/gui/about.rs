@@ -16,7 +16,7 @@ pub fn open(parent: &ApplicationWindow) {
     body.set_margin_end(24);
 
     let icon = Image::from_icon_name(super::app_icon_name());
-    icon.set_pixel_size(72);
+    crate::gui::ui_scale::pixel_size(&icon, 72);
     icon.set_halign(gtk4::Align::Center);
     body.append(&icon);
 

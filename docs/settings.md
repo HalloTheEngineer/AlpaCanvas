@@ -1,8 +1,8 @@
 # Settings
 
-Open Settings from the header gear, `Ctrl+,`, or `F1`. A left sidebar divides
-the former long scroll page into six categories. Each category has its own
-scroll position, grouped controls, and a fixed **Done** button.
+Open Settings from the header gear, `Ctrl+,`, or `F1`. A custom left
+selector divides the former long scroll page into six categories. Each category
+has its own scroll position, grouped controls, and a fixed **Done** button.
 
 ![Settings with the Market data category selected](settings-market-data.png)
 
@@ -21,8 +21,28 @@ The selected category is navigation state only; it is not written to `ui.toml`.
 Application preferences keep their existing storage and apply immediately as
 before.
 
-`Esc` closes Settings. While editing a keyboard binding, the first `Esc`
-cancels the capture and leaves Settings open; a later `Esc` closes the dialog.
+## Search and appearance
+
+The **Search settings** field matches individual setting titles, descriptions,
+categories, and section names. Results are ranked with exact and prefix title
+matches first. Choose a result or press **Enter** to open its category, scroll
+to the row, and highlight it briefly. **Esc** clears a non-empty search first;
+pressing it again closes Settings. While editing a keyboard binding, the first
+`Esc` still cancels the capture before either search or dialog handling.
+
+![Settings search with the UI scale row highlighted](settings-search.png)
+
+**Appearance → Text size** scales interface and custom-drawn text independently.
+**UI scale** offers 100%, 125%, 150%, 175%, and 200%, scaling controls, spacing,
+icons, dialog requests, watch columns, and Cairo chart/heatmap rendering. Pointer
+coordinates are converted back to logical coordinates, so chart zoom, drawing,
+measurement, and heatmap interaction keep their anchors. Both preferences apply
+immediately and persist independently.
+
+The indented **Apply font to all text** toggle beneath **Font** is off by default.
+When enabled, the interface family covers app-owned text while **Numeric font**
+continues to control prices, tables, and chart labels. Boolean controls use the
+same custom track/thumb or checkbox styling throughout the app.
 
 ## News settings
 
@@ -31,3 +51,5 @@ The complete feed, subscription, and notification form is embedded in **Settings
 notifications** dialog when Settings is closed. If Settings is already open,
 the gear focuses its embedded **News** page instead. Opening Settings closes a
 standalone News editor first, so two independent forms cannot show stale state.
+Feeds use custom cards with an enable switch, remove action, styled empty state,
+and a dedicated add-feed row rather than native list rows.

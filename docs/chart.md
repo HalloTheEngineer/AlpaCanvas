@@ -21,19 +21,21 @@ panes are covered in [`indicators.md`](indicators.md).
   directly over the right-hand price axis. The visible bar count and offset do
   not change, so candle spacing stays fixed while candle heights scale. These
   direct price gestures also turn Auto off visibly when necessary.
-- Drag to pan through the loaded bars in any direction. Dragging past the
-  newest or oldest bar opens up to one screen of blank space, so the latest
-  candle no longer has to sit against the right edge. A quick horizontal flick
-  coasts briefly after release.
+- Drag or Shift+wheel to pan through the loaded bars in any direction, without
+  a hard stop in the blank space before the oldest bar or after the newest.
+  Blank views keep their time and price scales, and **F** returns to the loaded
+  bars. Older blank space requests available history; a view wholly beyond the
+  newest bar does not. A quick horizontal flick coasts briefly after release.
 - Press `F` to fit the loaded series within the 20–2,000-bar window limits.
-  This returns the view to the latest bars and refits the price range. If Auto
+  For fewer than 20 loaded bars, the remaining slots stay blank. This returns
+  the view to the latest bars and refits the price range. If Auto
   is off, the fitted range becomes the new exact manual range. The view eases
   into the fit when animated fit is enabled. It does not start history paging.
-- Wheel zoom is clamped to 20 bars or the loaded count for short series, and
-  to 2,000 bars or the loaded count at the upper end. It never stores a window
-  larger than the series. When a zoom-out asks for more bars than are loaded,
-  the next history page is requested so the window keeps growing as pages
-  arrive. Blank padding is a view offset, not extra data.
+- Wheel zoom has a 20-bar minimum (or the loaded count for short series) and
+  a 2,000-bar maximum. Zoom-out may grow beyond the loaded count, revealing
+  blank padding while the next history page is requested. If the provider has
+  no older data, the padding remains so zoom-in and zoom-out stay reversible.
+  Blank padding can appear before or after the loaded bars.
 - Viewport (zoom offset, bar count, manual range) persists per tab
   in the workspace file; global chart defaults (Auto, Log scale) persist in
   `ui.toml`. Set the individual motion preferences in

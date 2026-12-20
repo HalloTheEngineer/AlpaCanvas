@@ -108,7 +108,7 @@ impl NewsReader {
 
         let loading_spinner = gtk4::Spinner::new();
         loading_spinner.set_spinning(true);
-        loading_spinner.set_size_request(28, 28);
+        crate::gui::ui_scale::size_request(&loading_spinner, 28, 28);
         let loading_label = Label::new(Some("Loading article…"));
         loading_label.add_css_class("news-meta");
         let loading = gtk4::Box::new(Orientation::Vertical, 10);
@@ -156,7 +156,8 @@ impl NewsReader {
 
         let root = gtk4::Box::new(Orientation::Vertical, 8);
         root.add_css_class("news-reader");
-        root.set_size_request(480, -1);
+        root.set_hexpand(true);
+        root.set_vexpand(true);
         let header = gtk4::Box::new(Orientation::Vertical, 4);
         header.set_margin_start(10);
         header.set_margin_end(10);
@@ -604,7 +605,7 @@ fn render_body(container: &gtk4::Box, scroll: &ScrolledWindow, loaded: &LoadedAr
             let picture = gtk4::Picture::for_paintable(&texture);
             picture.set_can_shrink(true);
             picture.set_halign(gtk4::Align::Center);
-            picture.set_size_request(-1, 220);
+            crate::gui::ui_scale::size_request(&picture, -1, 220);
             picture.add_css_class("news-reader-image");
             container.append(&picture);
         }

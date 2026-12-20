@@ -192,7 +192,7 @@ fn enqueue_job(provider: LogoProvider, symbol: &str) {
 pub fn widget(symbol: &str, size: i32) -> Stack {
     init();
     let stack = Stack::new();
-    stack.set_size_request(size, size);
+    crate::gui::ui_scale::size_request(&stack, size, size);
     // A box stretches its children to the row height; keep the logo's own
     // square slot instead of letting it grow into a tall, squashed oval.
     stack.set_valign(gtk4::Align::Center);
@@ -203,7 +203,7 @@ pub fn widget(symbol: &str, size: i32) -> Stack {
     let logo_symbol = symbol.split('/').next().unwrap_or(symbol).to_string();
     let fallback = Label::new(Some(&logo_symbol.chars().next().unwrap_or('?').to_string()));
     fallback.add_css_class("ticker-logo-fallback");
-    fallback.set_size_request(size, size);
+    crate::gui::ui_scale::size_request(&fallback, size, size);
     fallback.set_xalign(0.5);
     fallback.set_valign(gtk4::Align::Center);
     let image = LogoView::new(size);
@@ -621,7 +621,7 @@ glib::wrapper! {
 impl LogoView {
     fn new(size: i32) -> Self {
         let view: Self = glib::Object::builder().build();
-        view.set_size_request(size, size);
+        crate::gui::ui_scale::size_request(&view, size, size);
         view
     }
 

@@ -35,9 +35,12 @@ pub(crate) fn build_topbar(
     subtitle.add_css_class("app-subtitle");
     subtitle.set_xalign(0.0);
     subtitle.set_ellipsize(pango::EllipsizeMode::End);
-    subtitle.set_width_chars(42);
+    subtitle.set_width_chars(12);
+    subtitle.set_max_width_chars(42);
+    subtitle.set_hexpand(true);
     let title_box = gtk4::Box::new(Orientation::Vertical, 1);
     title_box.set_valign(gtk4::Align::Center);
+    title_box.set_hexpand(true);
     title_box.append(&title);
     title_box.append(&subtitle);
 
@@ -58,6 +61,9 @@ pub(crate) fn build_topbar(
 
     let connection = Label::new(None);
     connection.add_css_class("connection-label");
+    connection.set_ellipsize(pango::EllipsizeMode::End);
+    connection.set_width_chars(8);
+    connection.set_max_width_chars(16);
     set_connection(
         &connection,
         &StreamState::Connecting,
@@ -80,7 +86,7 @@ pub(crate) fn build_topbar(
 
     let refresh_icon = Image::from_icon_name("view-refresh-symbolic");
     let refresh_spinner = gtk4::Spinner::new();
-    refresh_spinner.set_size_request(16, 16);
+    crate::gui::ui_scale::size_request(&refresh_spinner, 16, 16);
     let refresh_stack = gtk4::Stack::new();
     refresh_stack.add_named(&refresh_icon, Some("icon"));
     refresh_stack.add_named(&refresh_spinner, Some("spin"));
@@ -132,11 +138,12 @@ pub(crate) fn build_topbar(
     });
 
     let app_icon = Image::from_icon_name(app_icon_name());
-    app_icon.set_pixel_size(28);
+    crate::gui::ui_scale::pixel_size(&app_icon, 28);
     app_icon.add_css_class("app-icon");
 
     let drag_box = gtk4::Box::new(Orientation::Horizontal, 10);
     drag_box.set_valign(gtk4::Align::Center);
+    drag_box.set_hexpand(true);
     drag_box.append(&app_icon);
     drag_box.append(&title_box);
 

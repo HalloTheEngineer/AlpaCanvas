@@ -252,7 +252,7 @@ pub(crate) fn edit_indicator(
                 let plot_width = spin(0.5, 4.0, 0.5, current.width.unwrap_or(defaults.width));
                 plot_width.set_tooltip_text(Some("Line width in pixels"));
 
-                let shown = gtk4::CheckButton::new();
+                let shown = crate::gui::widgets::check_button();
                 shown.set_active(current.visible.unwrap_or(true));
                 shown.set_tooltip_text(Some("Draw this plot"));
 
@@ -333,7 +333,7 @@ pub(crate) fn edit_indicator(
     let scroll = gtk4::ScrolledWindow::new();
     scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
     scroll.set_propagate_natural_height(true);
-    scroll.set_max_content_height(540);
+    crate::gui::ui_scale::max_content_height(&scroll, 540);
     scroll.set_vexpand(true);
     scroll.set_child(Some(&form));
     body.append(&scroll);

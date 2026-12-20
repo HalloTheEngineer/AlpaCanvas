@@ -13,8 +13,8 @@ use alpa_client::{
 };
 use gtk4::prelude::*;
 use gtk4::{
-    glib, pango, ApplicationWindow, Box as GtkBox, Button, CheckButton, Entry, Label, LinkButton,
-    Orientation, Stack, StackSwitcher,
+    glib, pango, ApplicationWindow, Box as GtkBox, Button, Entry, Label, LinkButton, Orientation,
+    Stack, StackSwitcher,
 };
 use std::{
     cell::{Cell, RefCell},
@@ -153,7 +153,7 @@ pub fn open(
     secret_entry.set_hexpand(true);
     secret_entry.set_activates_default(true);
 
-    let live = CheckButton::new();
+    let live = crate::gui::widgets::check_button();
     live.set_label(Some("Use the live account"));
     live.set_active(existing.as_ref().is_some_and(|meta| meta.live));
 

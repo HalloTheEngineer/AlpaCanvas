@@ -9,8 +9,7 @@ const SESSIONS: usize = 60;
 
 pub(super) fn widget(bars: &[Bar], width: i32, height: i32) -> gtk4::DrawingArea {
     let area = gtk4::DrawingArea::new();
-    area.set_content_width(width);
-    area.set_content_height(height);
+    super::super::ui_scale::content_size(&area, width, height);
     area.set_hexpand(true);
     area.set_valign(gtk4::Align::Center);
 
@@ -20,8 +19,9 @@ pub(super) fn widget(bars: &[Bar], width: i32, height: i32) -> gtk4::DrawingArea
         .filter_map(|bar| bar.close.to_f64())
         .collect::<Vec<_>>();
     area.set_draw_func(move |_, cairo, width, height| {
-        let width = width as f64;
-        let height = height as f64;
+        cairo.save().ok();
+        let (width, height) =
+            super::super::ui_scale::begin(cairo, width, height, super::super::theme::ui_factor());
         let (grid_r, grid_g, grid_b, grid_a) = super::super::theme::rgba(Token::ChartGrid);
         cairo.set_source_rgba(grid_r, grid_g, grid_b, grid_a * 0.6);
         cairo.set_line_width(1.0);
@@ -32,6 +32,7 @@ pub(super) fn widget(bars: &[Bar], width: i32, height: i32) -> gtk4::DrawingArea
             cairo.stroke().ok();
         }
         if closes.len() < 2 {
+            cairo.restore().ok();
             return;
         }
         let (low, high) = closes
@@ -68,6 +69,7 @@ pub(super) fn widget(bars: &[Bar], width: i32, height: i32) -> gtk4::DrawingArea
             }
         }
         cairo.stroke().ok();
+        cairo.restore().ok();
     });
     area
 }

@@ -18,23 +18,39 @@ pub(crate) fn app_icon_name() -> &'static str {
 thread_local! {
     static THEME_PROVIDER: RefCell<Option<gtk4::CssProvider>> = const { RefCell::new(None) };
     static ACTIVE_THEME: RefCell<Theme> = RefCell::new(Theme::dark());
+    static TEXT_SCALE: StdCell<u16> = const { StdCell::new(100) };
+    static UI_SCALE: StdCell<u16> = const { StdCell::new(100) };
 }
 
-pub(crate) fn install(theme: &Theme, scale: u16, look: ui_state::Look) {
+/// Install a theme using every appearance preference in the shared app state.
+/// Keeping this as the only high-level entry point prevents a theme preview or
+/// font change from accidentally resetting UI scale or the font override.
+pub(crate) fn install_for(theme: &Theme, state: &AppState) {
+    fonts::set(state.font);
+    fonts::set_numeric(state.numeric_font);
+    fonts::set_apply_all(state.font_apply_all);
+    install(theme, state.text_scale, state.ui_scale, state.look);
+}
+
+pub(crate) fn install(theme: &Theme, text_scale: u16, ui_scale: u16, look: ui_state::Look) {
     ACTIVE_THEME.with(|slot| *slot.borrow_mut() = theme.clone());
+    TEXT_SCALE.with(|slot| slot.set(text_scale));
+    UI_SCALE.with(|slot| slot.set(ui_scale));
     if let Some(settings) = gtk4::Settings::default() {
         settings.set_gtk_application_prefer_dark_theme(theme.is_dark());
     }
     let look_css = match look {
         ui_state::Look::Classic => String::new(),
-        ui_state::Look::TradingView => scaled_theme(include_str!("look_tradingview.css"), scale),
+        ui_state::Look::TradingView => {
+            scaled_theme_with_ui(include_str!("look_tradingview.css"), text_scale, ui_scale)
+        }
     };
     let css = format!(
         "{}{}{}{}",
         theme.css_defines(),
-        scaled_theme(include_str!("theme.css"), scale),
+        scaled_theme_with_ui(include_str!("theme.css"), text_scale, ui_scale),
         look_css,
-        fonts::css(fonts::preset(), fonts::numeric())
+        fonts::css(fonts::preset(), fonts::numeric(), fonts::apply_all())
     );
     THEME_PROVIDER.with(|slot| {
         let mut slot = slot.borrow_mut();
@@ -53,6 +69,7 @@ pub(crate) fn install(theme: &Theme, scale: u16, look: ui_state::Look) {
             provider.load_from_data(&css);
         }
     });
+    crate::gui::ui_scale::apply(ui_scale);
 }
 
 pub(crate) fn active() -> Theme {
@@ -104,30 +121,95 @@ pub(crate) fn series_hex(index: usize) -> String {
 
 pub(crate) fn queue_redraw() {
     for window in gtk4::Window::list_toplevels() {
+        window.queue_resize();
         window.queue_draw();
     }
 }
 
+pub(crate) fn text_factor() -> f64 {
+    TEXT_SCALE.with(|slot| crate::gui::ui_scale::factor(slot.get()))
+}
+
+pub(crate) fn ui_factor() -> f64 {
+    UI_SCALE.with(|slot| crate::gui::ui_scale::factor(slot.get()))
+}
+
+pub(crate) fn scaled_px(value: i32) -> i32 {
+    if value < 0 {
+        -1
+    } else {
+        (f64::from(value) * ui_factor()).round() as i32
+    }
+}
+
+#[cfg(test)]
 pub(crate) fn scaled_theme(css: &str, scale: u16) -> String {
-    let factor = f64::from(scale.clamp(50, 250)) / 100.0;
-    let mut output = format!("window {{ font-size: {scale}%; }}\n");
+    scaled_theme_with_ui(css, scale, 100)
+}
+
+/// Scale CSS dimensions once for UI scale and scale only font declarations a
+/// second time for the independent Text size preference. Unitless numbers,
+/// colours, and percentages other than the root font size are left untouched.
+pub(crate) fn scaled_theme_with_ui(css: &str, text_scale: u16, ui_scale: u16) -> String {
+    let text = f64::from(text_scale.clamp(50, 250)) / 100.0;
+    let ui = f64::from(ui_scale.clamp(50, 250)) / 100.0;
+    let inherited = text * ui * 100.0;
+    let mut output = if inherited.fract() == 0.0 {
+        format!("window {{ font-size: {inherited:.0}%; }}\n")
+    } else {
+        format!("window {{ font-size: {inherited:.2}%; }}\n")
+    };
     for part in css.split_inclusive(';') {
-        if let Some(position) = part.find("font-size:") {
-            let (prefix, suffix) = part.split_at(position + "font-size:".len());
-            let whitespace = suffix.len() - suffix.trim_start().len();
-            let value = suffix.trim_start();
-            if let Some(px) = value.find("px") {
-                if let Ok(size) = value[..px].trim().parse::<f64>() {
-                    output.push_str(prefix);
-                    output.push_str(&suffix[..whitespace]);
-                    output.push_str(&format!("{:.2}px", size * factor));
-                    output.push_str(&value[px + 2..]);
+        let factor = if part.contains("font-size:") {
+            text * ui
+        } else {
+            ui
+        };
+        output.push_str(&scale_px_values(part, factor));
+    }
+    output
+}
+
+fn scale_px_values(input: &str, factor: f64) -> String {
+    let bytes = input.as_bytes();
+    let mut output = String::with_capacity(input.len() + 16);
+    let mut copied_through = 0;
+    let mut index = 0;
+    while index < bytes.len() {
+        let start = index;
+        if matches!(bytes[index], b'-' | b'+') {
+            index += 1;
+        }
+        let digits_start = index;
+        while index < bytes.len() && bytes[index].is_ascii_digit() {
+            index += 1;
+        }
+        if index < bytes.len() && bytes[index] == b'.' {
+            index += 1;
+            while index < bytes.len() && bytes[index].is_ascii_digit() {
+                index += 1;
+            }
+        }
+        let valid_number = index > digits_start
+            && input[digits_start..index]
+                .bytes()
+                .any(|byte| byte.is_ascii_digit());
+        if valid_number && input[index..].starts_with("px") {
+            let previous_is_identifier =
+                start > 0 && (bytes[start - 1].is_ascii_alphanumeric() || bytes[start - 1] == b'_');
+            if !previous_is_identifier {
+                if let Ok(value) = input[start..index].parse::<f64>() {
+                    output.push_str(&input[copied_through..start]);
+                    output.push_str(&format!("{:.2}px", value * factor));
+                    index += 2;
+                    copied_through = index;
                     continue;
                 }
             }
         }
-        output.push_str(part);
+        index = start.saturating_add(1);
     }
+    output.push_str(&input[copied_through..]);
     output
 }
 

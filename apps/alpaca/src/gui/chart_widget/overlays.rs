@@ -37,7 +37,7 @@ pub(crate) fn draw_drawings(
         .hover
         .filter(|(x, y)| drawing_bounds(layout).contains(*x, *y))
         .and_then(|(x, y)| {
-            let index = layout.bar_index_at(x)?;
+            let index = layout.global_bar_index_at(x)?;
             let slot = layout.slot_at_x(x)?;
             Some((
                 layout.slot_center_x(slot),
@@ -308,7 +308,7 @@ pub(crate) fn draw_measure(
         if !price_point_contains(layout, mouse_x, mouse_y) {
             return;
         }
-        let Some(index) = layout.bar_index_at(mouse_x) else {
+        let Some(index) = layout.global_bar_index_at(mouse_x) else {
             return;
         };
         (index, layout.y_to_price(mouse_y), true)

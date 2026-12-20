@@ -1,5 +1,7 @@
 //! Shared window chrome: borderless dialogs, custom titlebars, and resize edges.
 
+use super::theme;
+
 use gtk4::gdk::prelude::ToplevelExt;
 use gtk4::gio::prelude::ListModelExt;
 use gtk4::prelude::*;
@@ -38,6 +40,10 @@ fn clamp_to_monitor(parent: &Window, width: i32, height: i32) -> (i32, i32) {
     };
     let geometry = monitor.geometry();
     clamp_size((geometry.width(), geometry.height()), width, height)
+}
+
+pub(super) fn scaled_size(parent: &Window, width: i32, height: i32) -> (i32, i32) {
+    clamp_to_monitor(parent, theme::scaled_px(width), theme::scaled_px(height))
 }
 
 /// Clamp a requested size to an available area, leaving room for panels,
@@ -120,7 +126,8 @@ pub(super) fn dialog_window(
     modal: bool,
     destroy_with_parent: bool,
 ) -> DialogWindow {
-    let (width, height) = clamp_to_monitor(parent, width, height);
+    // Scale the request first, then clamp the physical size to the monitor.
+    let (width, height) = scaled_size(parent, width, height);
     let borderless = borderless();
     let mut builder = Window::builder()
         .transient_for(parent)
@@ -190,7 +197,7 @@ pub(super) fn dialog_window(
 
 fn build_titlebar(window: &Window, title: &str) -> (GtkBox, Button) {
     let icon = Image::from_icon_name(super::app_icon_name());
-    icon.set_pixel_size(18);
+    crate::gui::ui_scale::pixel_size(&icon, 18);
 
     let label = Label::new(Some(title));
     label.add_css_class("dialog-title");

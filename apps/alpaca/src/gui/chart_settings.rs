@@ -121,7 +121,7 @@ pub(crate) fn appearance(state: &Rc<RefCell<AppState>>, options: &ResolveOptions
     body.append(&section_label("PRICE SCALE"));
 
     // Logarithmic price axis
-    let log_scale = gtk4::Switch::new();
+    let log_scale = crate::gui::widgets::switch();
     log_scale.set_valign(gtk4::Align::Center);
     log_scale.set_active(state.borrow().log_scale);
     {
@@ -150,7 +150,7 @@ pub(crate) fn appearance(state: &Rc<RefCell<AppState>>, options: &ResolveOptions
     body.append(&section_label("VOLUME"));
 
     // Volume
-    let volume = gtk4::Switch::new();
+    let volume = crate::gui::widgets::switch();
     volume.set_valign(gtk4::Align::Center);
     volume.set_active(current.volume);
     {

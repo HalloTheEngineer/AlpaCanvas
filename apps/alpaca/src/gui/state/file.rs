@@ -49,6 +49,10 @@ pub(super) struct UiFile {
     #[serde(default)]
     text_scale: Option<u16>,
     #[serde(default)]
+    font_apply_all: Option<bool>,
+    #[serde(default)]
+    ui_scale: Option<u16>,
+    #[serde(default)]
     equity_show_stats: Option<bool>,
     #[serde(default)]
     equity_percent_view: Option<bool>,
@@ -204,6 +208,12 @@ pub fn load(options: &ResolveOptions) -> UiState {
             state.text_scale = scale;
         }
     }
+    state.font_apply_all = file.font_apply_all.unwrap_or(false);
+    if let Some(scale) = file.ui_scale {
+        if UI_SCALES.contains(&scale) {
+            state.ui_scale = scale;
+        }
+    }
     if let Some(show_stats) = file.equity_show_stats {
         state.equity_show_stats = show_stats;
     }
@@ -289,6 +299,8 @@ pub fn save(
     equity_adjust_cashflows: bool,
     equity_extended_hours: bool,
     text_scale: u16,
+    font_apply_all: bool,
+    ui_scale: u16,
     equity_view: EquityViewPrefs,
     keybinds: &Keybinds,
     theme: &str,
@@ -378,6 +390,12 @@ pub fn save(
         equity_adjust_cashflows: Some(equity_adjust_cashflows),
         equity_extended_hours: Some(equity_extended_hours),
         text_scale: Some(text_scale),
+        font_apply_all: Some(font_apply_all),
+        ui_scale: Some(if UI_SCALES.contains(&ui_scale) {
+            ui_scale
+        } else {
+            100
+        }),
         equity_show_stats: Some(equity_view.show_stats),
         equity_percent_view: Some(equity_view.percent),
         equity_benchmark: Some(equity_view.benchmark),

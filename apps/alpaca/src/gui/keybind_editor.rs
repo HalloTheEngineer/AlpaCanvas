@@ -217,7 +217,7 @@ fn append_action(body: &gtk4::Box, inner: &Rc<EditorState>, action: Action) {
         let chip = Button::new();
         chip.add_css_class("flat");
         chip.add_css_class("shortcut-key");
-        chip.set_size_request(100, -1);
+        crate::gui::ui_scale::size_request(&chip, 100, -1);
         let chip_label = Label::new(None);
         chip_label.set_ellipsize(pango::EllipsizeMode::End);
         chip_label.set_max_width_chars(14);
@@ -225,7 +225,7 @@ fn append_action(body: &gtk4::Box, inner: &Rc<EditorState>, action: Action) {
         chip.set_tooltip_text(Some("Click to replace this binding"));
         let remove = Button::from_icon_name("window-close-symbolic");
         remove.add_css_class("flat");
-        remove.set_size_request(22, -1);
+        crate::gui::ui_scale::size_request(&remove, 22, -1);
         remove.set_tooltip_text(Some("Remove this binding"));
         container.append(&chip);
         container.append(&remove);

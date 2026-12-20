@@ -86,6 +86,23 @@ fn watch_columns_clamp_to_the_resize_range() {
 }
 
 #[test]
+fn legacy_symbol_width_still_loads() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = options(dir.path());
+    fs::write(
+        dir.path().join("ui.toml"),
+        "[watch_columns]
+symbol = 200
+last = 58
+chg = 46
+ext = 46
+",
+    )
+    .unwrap();
+    assert_eq!(load(&options).watch_columns.symbol, 200);
+}
+
+#[test]
 fn watch_flash_defaults_on_and_persists_off() {
     let dir = tempfile::tempdir().unwrap();
     let options = options(dir.path());
@@ -137,6 +154,8 @@ fn display_preferences_round_trip_and_unknown_values_fall_back() {
         false,
         false,
         100,
+        true,
+        150,
         EquityViewPrefs::default(),
         &Keybinds::default(),
         "dark",
@@ -156,11 +175,22 @@ fn display_preferences_round_trip_and_unknown_values_fall_back() {
     )
     .unwrap();
 
+    let body = fs::read_to_string(dir.path().join("ui.toml")).unwrap();
+    assert!(!body.contains("[watch_columns]\nsymbol ="));
     let state = load(&options);
     assert_eq!(state.font, FontPreset::JetBrainsMono);
     assert_eq!(state.numeric_font, NumericFont::MatchInterface);
+    assert!(state.font_apply_all);
+    assert_eq!(state.ui_scale, 150);
     assert_eq!(state.logo_provider, LogoProvider::TradingView);
-    assert_eq!(state.watch_columns, columns);
+    assert_eq!(
+        state.watch_columns,
+        WatchColumns {
+            // Symbol is content-sized now; its legacy preference is not saved.
+            symbol: 64,
+            ..columns
+        }
+    );
     assert!(!state.watch_flash);
 
     fs::write(
@@ -183,4 +213,34 @@ fn display_preferences_round_trip_and_unknown_values_fall_back() {
         }
     );
     assert!(state.watch_flash);
+}
+
+#[test]
+fn appearance_scale_defaults_and_rejects_unknown_values() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = options(dir.path());
+    let state = load(&options);
+    assert!(!state.font_apply_all);
+    assert_eq!(state.ui_scale, 100);
+
+    fs::write(
+        dir.path().join("ui.toml"),
+        "font_apply_all = true
+ui_scale = 175
+",
+    )
+    .unwrap();
+    let state = load(&options);
+    assert!(state.font_apply_all);
+    assert_eq!(state.ui_scale, 175);
+
+    fs::write(
+        dir.path().join("ui.toml"),
+        "ui_scale = 137
+",
+    )
+    .unwrap();
+    let state = load(&options);
+    assert!(!state.font_apply_all);
+    assert_eq!(state.ui_scale, 100);
 }

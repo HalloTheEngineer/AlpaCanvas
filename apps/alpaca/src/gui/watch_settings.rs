@@ -3,7 +3,7 @@
 use super::*;
 
 pub(crate) fn appearance(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -> gtk4::Box {
-    let flash = gtk4::Switch::new();
+    let flash = crate::gui::widgets::switch();
     flash.set_active(state.borrow().watch_flash);
     flash.set_valign(gtk4::Align::Center);
     {

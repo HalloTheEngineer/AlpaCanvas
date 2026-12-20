@@ -2,6 +2,9 @@
 
 mod appearance;
 mod market_data;
+mod navigation;
+#[path = "search.rs"]
+pub(crate) mod settings_search;
 mod shortcuts;
 mod system;
 
@@ -76,6 +79,7 @@ thread_local! {
 fn clear_dialog_refs() {
     DIALOG.with(|slot| *slot.borrow_mut() = None);
     STACK.with(|slot| *slot.borrow_mut() = None);
+    settings_search::clear_active();
     dev_actions::clear_settings();
 }
 
@@ -140,10 +144,8 @@ pub(crate) fn open_settings(
     });
     stack.set_visible_child_name(LAST_PAGE.with(|last| last.get().id()));
 
-    let sidebar = gtk4::StackSidebar::new();
-    sidebar.set_stack(&stack);
-    sidebar.set_width_request(180);
-    sidebar.add_css_class("settings-sidebar");
+    let sidebar = navigation::sidebar(&stack);
+    let settings_search = settings_search::build(&stack);
 
     let navigation = gtk4::Box::new(Orientation::Horizontal, 0);
     navigation.set_vexpand(true);
@@ -170,8 +172,15 @@ pub(crate) fn open_settings(
     footer.set_halign(gtk4::Align::End);
     footer.append(&done);
 
+    let header = gtk4::Box::new(Orientation::Horizontal, 16);
+    header.set_margin_end(20);
+    title.set_hexpand(true);
+    title.set_margin_end(0);
+    header.append(&title);
+    header.append(settings_search.entry());
+
     let outer = gtk4::Box::new(Orientation::Vertical, 0);
-    outer.append(&title);
+    outer.append(&header);
     outer.append(&navigation);
     outer.append(&gtk4::Separator::new(Orientation::Horizontal));
     outer.append(&footer);
@@ -187,6 +196,9 @@ pub(crate) fn open_settings(
                 return glib::Propagation::Stop;
             }
             if key == gtk4::gdk::Key::Escape {
+                if settings_search::handle_escape() {
+                    return glib::Propagation::Stop;
+                }
                 dialog_for_keys.close();
                 return glib::Propagation::Stop;
             }
@@ -224,6 +236,8 @@ fn scroll_page(body: &gtk4::Box) -> gtk4::ScrolledWindow {
 
     let scroll = gtk4::ScrolledWindow::new();
     scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
+    scroll.set_min_content_width(0);
+    scroll.set_min_content_height(0);
     scroll.set_child(Some(body));
     scroll.set_hexpand(true);
     scroll.set_vexpand(true);

@@ -86,8 +86,7 @@ pub(crate) fn zoom_at(window: &HeatmapWindow, x: f64, y: f64, factor: f64) -> bo
     let (pan_x, pan_y) = window.pan.get();
     let virtual_x = (x + pan_x) / old;
     let virtual_y = (y + pan_y) / old;
-    let width = f64::from(window.drawing.width()).max(0.0);
-    let height = f64::from(window.drawing.height()).max(0.0);
+    let (width, height) = crate::gui::ui_scale::logical_widget(&window.drawing, theme::ui_factor());
     let next_x = (virtual_x * next - x).clamp(0.0, (width * (next - 1.0)).max(0.0));
     let next_y = (virtual_y * next - y).clamp(0.0, (height * (next - 1.0)).max(0.0));
     window.zoom.set(next);
@@ -101,8 +100,7 @@ pub(crate) fn pan_by(window: &HeatmapWindow, delta_x: f64, delta_y: f64) {
         return;
     }
     let (pan_x, pan_y) = window.pan.get();
-    let width = f64::from(window.drawing.width()).max(0.0);
-    let height = f64::from(window.drawing.height()).max(0.0);
+    let (width, height) = crate::gui::ui_scale::logical_widget(&window.drawing, theme::ui_factor());
     let max_x = (width * (zoom - 1.0)).max(0.0);
     let max_y = (height * (zoom - 1.0)).max(0.0);
     window.pan.set((
@@ -120,10 +118,10 @@ pub(crate) fn draw(
     window: &Rc<HeatmapWindow>,
     area: &gtk4::DrawingArea,
     cr: &cairo::Context,
-    width: i32,
-    height: i32,
+    width: f64,
+    height: f64,
 ) {
-    if width <= 0 || height <= 0 {
+    if width <= 0.0 || height <= 0.0 {
         return;
     }
     let background = theme::rgb(Token::Bg);
@@ -189,8 +187,8 @@ pub(crate) fn draw(
     let viewport = TreemapRect {
         x: 0.0,
         y: 0.0,
-        width: f64::from(width),
-        height: f64::from(height),
+        width,
+        height,
     };
     let to_screen = |rect: TreemapRect| TreemapRect {
         x: rect.x * zoom - pan_x,
@@ -258,8 +256,8 @@ pub(crate) fn draw_legend(
     window: &HeatmapWindow,
     area: &gtk4::DrawingArea,
     cr: &cairo::Context,
-    width: i32,
-    height: i32,
+    width: f64,
+    height: f64,
 ) {
     paint::draw_legend(window, area, cr, width, height);
 }

@@ -124,7 +124,12 @@ pub(crate) fn build_panel(
     row_two.append(&field("RSI min", &rsi_min));
     row_two.append(&field("max", &rsi_max));
     filters.append(&row_two);
-    body.append(&filters);
+    let filter_scroll = gtk4::ScrolledWindow::new();
+    filter_scroll.set_policy(gtk4::PolicyType::Automatic, gtk4::PolicyType::Never);
+    filter_scroll.set_min_content_width(0);
+    filter_scroll.set_min_content_height(0);
+    filter_scroll.set_child(Some(&filters));
+    body.append(&filter_scroll);
 
     let sector_dd = DropDown::from_strings(&SECTORS);
     sector_dd.set_valign(gtk4::Align::Center);
@@ -751,7 +756,18 @@ pub(crate) fn build_panel(
     if !has_result {
         run_screen();
     }
-    body
+    let page_scroll = gtk4::ScrolledWindow::new();
+    page_scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
+    page_scroll.set_min_content_width(0);
+    page_scroll.set_min_content_height(0);
+    page_scroll.set_hexpand(true);
+    page_scroll.set_vexpand(true);
+    page_scroll.set_child(Some(&body));
+    let page = gtk4::Box::new(Orientation::Vertical, 0);
+    page.set_hexpand(true);
+    page.set_vexpand(true);
+    page.append(&page_scroll);
+    page
 }
 
 pub(crate) fn close_panel() {

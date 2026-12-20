@@ -35,14 +35,62 @@ pub(crate) fn build(
             }
             state.text_scale = scale;
             drop(state);
-            theme::install(&theme::active(), scale, st.borrow().look);
+            theme::install_for(&theme::active(), &st.borrow());
             persist(&options, &st);
         });
     }
     body.append(&settings_row(
         "Text size",
-        "Scales app text immediately. Icons and chart drawing labels keep their fixed size.",
+        "Scales interface and drawing text immediately, independently of UI scale.",
         &scale_dd,
+    ));
+
+    let ui_labels = ui_state::UI_SCALES
+        .iter()
+        .map(|scale| format!("{scale}%"))
+        .collect::<Vec<_>>();
+    let ui_refs = ui_labels.iter().map(String::as_str).collect::<Vec<_>>();
+    let ui_scale_dd = DropDown::from_strings(&ui_refs);
+    ui_scale_dd.set_valign(gtk4::Align::Center);
+    ui_scale_dd.set_selected(
+        ui_state::UI_SCALES
+            .iter()
+            .position(|scale| *scale == state.borrow().ui_scale)
+            .unwrap_or(0) as u32,
+    );
+    {
+        let st = state.clone();
+        let options = options.clone();
+        let parent = parent.clone();
+        ui_scale_dd.connect_selected_notify(move |dropdown| {
+            let Some(scale) = ui_state::UI_SCALES
+                .get(dropdown.selected() as usize)
+                .copied()
+            else {
+                return;
+            };
+            {
+                let mut state = st.borrow_mut();
+                if state.ui_scale == scale {
+                    return;
+                }
+                state.ui_scale = scale;
+            }
+            theme::install_for(&theme::active(), &st.borrow());
+            let (width, height) = chrome::scaled_size(
+                parent.upcast_ref(),
+                crate::gui::app::WINDOW_MIN_WIDTH,
+                crate::gui::app::WINDOW_MIN_HEIGHT,
+            );
+            parent.set_size_request(width, height);
+            theme::queue_redraw();
+            persist(&options, &st);
+        });
+    }
+    body.append(&settings_row(
+        "UI scale",
+        "Scales controls, spacing, icons, dialogs, and chart rendering. Text size stays independent.",
+        &ui_scale_dd,
     ));
 
     let font_dd = DropDown::from_strings(&ui_state::FontPreset::ALL.map(|preset| preset.label()));
@@ -72,24 +120,48 @@ pub(crate) fn build(
             if st.borrow().font == preset {
                 return;
             }
-            let scale = st.borrow().text_scale;
-            let look = st.borrow().look;
             {
                 let mut state = st.borrow_mut();
                 state.font = preset;
             }
-            fonts::set(preset);
             font_settings::set_preview_family(&preview, preset.ui_family());
-            theme::install(&theme::active(), scale, look);
+            theme::install_for(&theme::active(), &st.borrow());
             theme::queue_redraw();
             persist(&options, &st);
         });
     }
     body.append(&settings_row(
         "Font",
-        "Bundled fonts apply immediately to interface text and symbols. The sample updates with the chosen family.",
+        "Choose the interface family. Optionally apply it everywhere except numeric text.",
         &font_field,
     ));
+
+    let apply_all = crate::gui::widgets::switch();
+    apply_all.set_active(state.borrow().font_apply_all);
+    {
+        let st = state.clone();
+        let options = options.clone();
+        apply_all.connect_active_notify(move |control| {
+            let enabled = control.is_active();
+            {
+                let mut state = st.borrow_mut();
+                if state.font_apply_all == enabled {
+                    return;
+                }
+                state.font_apply_all = enabled;
+            }
+            theme::install_for(&theme::active(), &st.borrow());
+            theme::queue_redraw();
+            persist(&options, &st);
+        });
+    }
+    let apply_all_row = settings_row(
+        "Apply font to all text",
+        "Use the Font family across app-owned text. Numeric font remains independent.",
+        &apply_all,
+    );
+    apply_all_row.add_css_class("settings-child-row");
+    body.append(&apply_all_row);
     body.append(&font_settings::numeric_row(state, options));
 
     body.append(&section_label("LOGOS & WATCHLIST"));

@@ -32,6 +32,7 @@ BASE_PRICES = {
     "JPM": 210.0,
     "BTC/USD": 64000.0,
     "ETH/USD": 3100.0,
+    "ANT": 220.0,
 }
 
 
@@ -111,6 +112,12 @@ INTRADAY_BY_SYMBOL = {
     }
     for index, (symbol, price) in enumerate(BASE_PRICES.items())
 }
+
+# A deterministic short, exhausted series for wheel-zoom regression tests.
+BARS_BY_SYMBOL["ANT"] = BARS_BY_SYMBOL["ANT"][-5:]
+for bars in INTRADAY_BY_SYMBOL["ANT"].values():
+    del bars[:-5]
+
 ASSET_NAMES = {
     "SPY": "SPDR S&P 500 ETF Trust",
     "QQQ": "Invesco QQQ Trust",
@@ -124,6 +131,7 @@ ASSET_NAMES = {
     "GOOGL": "Alphabet Inc.",
     "NFLX": "Netflix, Inc.",
     "JPM": "JPMorgan Chase & Co.",
+    "ANT": "Anthropic Inc.",
 }
 
 CRYPTO_NAMES = {

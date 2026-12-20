@@ -37,7 +37,7 @@ impl Painter {
         } else {
             pango::Weight::Normal
         });
-        font.set_absolute_size(size * f64::from(pango::SCALE));
+        font.set_absolute_size(size * theme::text_factor() * f64::from(pango::SCALE));
         layout.set_font_description(Some(&font));
         layout.set_text(text);
         layout
@@ -133,20 +133,20 @@ impl Painter {
 pub(crate) fn message(
     area: &gtk4::DrawingArea,
     cr: &cairo::Context,
-    width: i32,
-    height: i32,
+    width: f64,
+    height: f64,
     text: &str,
     color: (f64, f64, f64),
 ) {
     let painter = Painter::new(area);
     let layout = painter.layout(text, 13.0, false);
-    layout.set_width((width - 80).max(80) * pango::SCALE);
+    layout.set_width(((width - 80.0).max(80.0) * f64::from(pango::SCALE)) as i32);
     layout.set_wrap(pango::WrapMode::WordChar);
     layout.set_alignment(pango::Alignment::Center);
     let (text_width, text_height) = layout.pixel_size();
     cr.move_to(
-        (f64::from(width) - f64::from(text_width)) / 2.0,
-        (f64::from(height) - f64::from(text_height)) / 2.0,
+        (width - f64::from(text_width)) / 2.0,
+        (height - f64::from(text_height)) / 2.0,
     );
     cr.set_source_rgb(color.0, color.1, color.2);
     pangocairo::functions::show_layout(cr, &layout);
@@ -303,10 +303,10 @@ pub(crate) fn draw_legend(
     window: &HeatmapWindow,
     area: &gtk4::DrawingArea,
     cr: &cairo::Context,
-    width: i32,
-    height: i32,
+    width: f64,
+    height: f64,
 ) {
-    if width <= 0 || height <= 0 {
+    if width <= 0.0 || height <= 0.0 {
         return;
     }
     let scale = window.state.borrow().scale;
@@ -331,7 +331,7 @@ pub(crate) fn draw_legend(
     let gap = 2.0_f64;
     let bar_y = 2.0_f64;
     let bar_height = 7.0_f64;
-    let available = (f64::from(width) - margin * 2.0 - gap * 6.0).max(7.0);
+    let available = (width - margin * 2.0 - gap * 6.0).max(7.0);
     let swatch = (available / 7.0).max(6.0);
     for (index, color) in colors.iter().enumerate() {
         let x = margin + index as f64 * (swatch + gap);

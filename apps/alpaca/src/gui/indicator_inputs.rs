@@ -160,7 +160,7 @@ fn build_control(def: &InputDef, value: &ScriptInputValue) -> InputControl {
             InputControl::Float(numeric_control(def, *value, float_digits(step)))
         }
         (InputKind::Bool, ScriptInputValue::Bool(value)) => {
-            let check = gtk4::CheckButton::new();
+            let check = crate::gui::widgets::check_button();
             check.set_active(*value);
             InputControl::Bool(check)
         }
@@ -178,7 +178,7 @@ fn build_control(def: &InputDef, value: &ScriptInputValue) -> InputControl {
             dropdown.set_selected(selected);
             InputControl::Source(dropdown)
         }
-        _ => InputControl::Bool(gtk4::CheckButton::new()),
+        _ => InputControl::Bool(crate::gui::widgets::check_button()),
     }
 }
 

@@ -255,7 +255,7 @@ fn detail_view() -> gtk4::TextView {
     view.set_monospace(true);
     view.set_wrap_mode(gtk4::WrapMode::WordChar);
     view.set_vexpand(true);
-    view.set_height_request(140);
+    crate::gui::ui_scale::height_request(&view, 140);
     view.add_css_class("monospace");
     view
 }

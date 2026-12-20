@@ -56,36 +56,45 @@ columns aligned. It stays visible while the list scrolls.
 
 ### Resizing columns
 
-Each column boundary is a resize handle. Hover over the **Symbol** header or
-the left edge of **Last**, **Chg%**, or **Ext** until the cursor changes to a
-column-resize arrow, then drag:
+**Symbol** is left-aligned and sized to the longest symbol text in the visible
+watchlist, including the header and the current font and UI scale. Full symbol
+text is reserved before **Last** receives flexible space, so available room is
+not lost to an ellipsis. **Last** absorbs the remaining spare width;
+**Chg%** and **Ext** have fixed widths and right-aligned content, with **Ext**
+flush against the pane's right edge. There is no trailing slack or gap between
+numeric columns.
 
-- **Symbol** moves the whole numeric block. Dragging right widens the symbol
-  column and pushes **Last**, **Chg%**, and **Ext** right together. Dragging
-  left pulls them back towards the ticker.
-- **Last | Chg%** and **Chg% | Ext** move the boundary with the pointer.
-  Dragging right widens the left column and narrows the right one by the same
-  amount.
+Hovering anywhere in the column header shows the two draggable lines at
+**Last | Chg%** and **Chg% | Ext**. The nearest line is highlighted, and the
+active line stays visible while dragging. The lines hide when the pointer
+leaves the header. There is deliberately no **Symbol | Last** handle.
 
-The header and every visible row resize together. **Last** is clamped to
-56–160 px so a price with two decimals still fits at the pane's narrowest
-size; **Chg%** and **Ext** are clamped to 42–160 px, and the symbol column to
-56–240 px. A boundary stops when its column reaches its limit. The pane's
-spare width always sits to the right of **Ext**, so widening the pane keeps
-the numbers next to the symbol instead of stranding them at the far edge. The widths are written to `ui.toml`
-when you release the drag:
+- **Last | Chg%** resizes the adjacent pair. Dragging right widens Last and
+  narrows Chg%; dragging left does the reverse. The drag uses Last's actual
+  flexible allocation, so a wide pane does not cause a jump or prevent
+  reversing the drag.
+- **Chg% | Ext** moves with the pointer, widening the left column and narrowing
+  the right one by the same amount.
+- **Ext's right edge is fixed** because it is the pane edge, not a resize handle.
+
+The header and every visible row resize together with identical column bounds.
+**Last** has a 56 px minimum. Its saved preference is clamped to 56–160 px, but
+its actual flexible allocation can exceed 160 px when the pane has spare width.
+**Last | Chg%** stops at Last's minimum or Chg%'s 42–160 px limits;
+**Chg% | Ext** stops at both columns' 42–160 px limits. Numeric preferences are
+written to `ui.toml` when you release the drag:
 
 ```toml
 [watch_columns]
-symbol = 64
 last = 58
 chg = 46
 ext = 46
 ```
 
-These are the defaults. Out-of-range widths are clamped on load, and a config
-with no `symbol` entry (written before 0.63.1) loads 64 px. Unknown fields are
-ignored.
+These are the defaults. Out-of-range preferences are clamped on load. Older
+configs may contain a `symbol` entry; it is still accepted for compatibility,
+but Symbol now follows its content and that legacy entry is not written back.
+Unknown fields are ignored.
 
 ## Live quotes
 

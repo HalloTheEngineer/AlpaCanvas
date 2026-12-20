@@ -45,6 +45,11 @@ the rest of the interface keeps Inter's tighter spacing.
 `system` keeps whatever the theme and desktop resolve, which is useful if you
 prefer your distribution's fonts or run with a custom fontconfig setup.
 
+By default, the preset applies to the app window and symbol labels. Enable the
+indented **Apply font to all text** toggle beneath **Font** to use the family
+across app-owned widgets, dialogs, menus, and native reader text. Numeric text
+keeps its independent **Numeric font** setting even while this override is on.
+
 ## Numeric font
 
 Prices, percentages, tables, and chart labels have their own setting under
@@ -79,7 +84,9 @@ the stylesheet directly. At startup AlpaCanvas:
 Because registration happens before the `GtkApplication` is created, every
 Pango font map in the process sees the families. The stylesheet sets
 `font-family` on the window and on the numeric classes; the active preset is
-re-applied whenever the theme is reinstalled or the look changes.
+re-applied whenever the theme is reinstalled or the look changes. The optional
+app-wide override adds broader interface selectors before the numeric rules, so
+numeric families retain precedence.
 
 The cache files are keyed by AlpaCanvas version, so an upgrade writes fresh
 copies instead of reusing an older font. They are safe to delete; the next
@@ -91,6 +98,7 @@ The selected preset lives in `ui.toml`:
 
 ```toml
 font = "inter"
+font_apply_all = false
 numeric_font = "jetbrainsmono"
 ```
 

@@ -27,6 +27,8 @@ method: org.gtk.Actions.Activate
 |---|---|---|
 | `dev-open-settings` | none | Open or focus the Settings dialog |
 | `dev-settings-page` | `appearance`, `chart`, `market-data`, `news`, `shortcuts`, or `system` | Select a Settings category |
+| `dev-settings-search` | query | Search individual settings and show ranked results |
+| `dev-settings-search-activate` | none | Open and highlight the first Settings search result |
 | `dev-new-tab` | none | Open the new-tab launcher |
 | `dev-close-tab` | none | Close the active tab |
 | `dev-reopen-tab` | none | Reopen the most recently closed tab |
@@ -44,8 +46,10 @@ method: org.gtk.Actions.Activate
 | `dev-open-watch-picker` | none | Open the TradingView watchlist picker |
 | `dev-close-watch-picker` | none | Close the watchlist picker |
 | `dev-set-font` | preset id | Apply and persist an interface font |
+| `dev-set-font-apply-all` | `on` or `off` | Apply the interface font to all non-numeric app text |
+| `dev-set-ui-scale` | `100`, `125`, `150`, `175`, or `200` | Apply and persist whole-app UI scaling |
 | `dev-set-numeric-font` | numeric font id | Apply and persist a numeric font |
-| `dev-status` | file path | Write a JSON snapshot of tabs, fonts, news, Settings open/page state, chart viewport and price state (visible bars, offset, animation targets and eased range, Auto and toggle state, manual range, history loading, bar/volume counts), plus heatmap zoom and pan when open |
+| `dev-status` | file path | Write a JSON snapshot of tabs, fonts, font override, text/UI scales, news, Settings open/page/search state, chart viewport and price state (visible bars, offset, animation targets and eased range, Auto and toggle state, manual range, history loading, bar/volume counts), plus heatmap zoom and pan when open |
 | `dev-open-news-settings` | none | Open standalone News settings, or focus the embedded News page when Settings is open |
 | `dev-close-settings` | none | Close the Settings dialog |
 | `dev-open-theme-editor` | `new` or a theme ID | Open the color editor |

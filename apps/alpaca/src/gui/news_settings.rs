@@ -6,7 +6,6 @@ use super::*;
 use alpa_feeds::FeedConfig;
 use gtk4::glib::WeakRef;
 use gtk4::Entry;
-use gtk4::Switch;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -129,7 +128,7 @@ pub(crate) fn content(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -
 
     body.append(&section_label("NOTIFICATIONS"));
 
-    let notifications = Switch::new();
+    let notifications = crate::gui::widgets::switch();
     notifications.set_active(prefs.borrow().notifications);
     notifications.set_valign(gtk4::Align::Center);
     {
@@ -212,7 +211,7 @@ pub(crate) fn content(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -
         &maximum,
     ));
 
-    let quiet = Switch::new();
+    let quiet = crate::gui::widgets::switch();
     quiet.set_active(prefs.borrow().quiet_enabled);
     quiet.set_valign(gtk4::Align::Center);
     {
@@ -339,7 +338,7 @@ pub(crate) fn content(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -
         ("TradingView", "Public TradingView headlines.", 1),
         ("RSS feeds", "Articles from the feeds below.", 2),
     ] {
-        let switch = Switch::new();
+        let switch = crate::gui::widgets::switch();
         let active = {
             let prefs = prefs.borrow();
             match which {
@@ -374,9 +373,8 @@ pub(crate) fn content(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -
     let feed_status = detail("");
     body.append(&feed_status);
 
-    let feed_list = gtk4::ListBox::new();
-    feed_list.add_css_class("settings-list");
-    feed_list.set_selection_mode(gtk4::SelectionMode::None);
+    let feed_list = gtk4::Box::new(Orientation::Vertical, 8);
+    feed_list.add_css_class("feed-list");
     body.append(&feed_list);
 
     let rebuild_slot: RebuildSlot = Rc::new(RefCell::new(None));
@@ -392,8 +390,13 @@ pub(crate) fn content(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -
                 feed_list.remove(&child);
             }
             for (index, feed) in prefs.borrow().feeds.iter().enumerate() {
-                let row = gtk4::Box::new(Orientation::Horizontal, 8);
+                let row = gtk4::Box::new(Orientation::Horizontal, 10);
                 row.add_css_class("settings-row");
+                row.add_css_class("feed-row");
+                let badge = Label::new(Some("RSS"));
+                badge.add_css_class("feed-badge");
+                badge.set_valign(gtk4::Align::Center);
+                row.append(&badge);
                 let text = gtk4::Box::new(Orientation::Vertical, 2);
                 text.set_hexpand(true);
                 let title = label(&feed.title);
@@ -404,7 +407,7 @@ pub(crate) fn content(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -
                 text.append(&url);
                 row.append(&text);
 
-                let enabled = Switch::new();
+                let enabled = crate::gui::widgets::switch();
                 enabled.set_active(feed.enabled);
                 enabled.set_valign(gtk4::Align::Center);
                 {
@@ -427,8 +430,10 @@ pub(crate) fn content(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -
                 }
                 row.append(&enabled);
 
-                let remove = Button::from_icon_name("user-trash-symbolic");
+                let remove = Button::with_label("Remove");
                 remove.add_css_class("flat");
+                remove.add_css_class("feed-remove");
+                remove.set_valign(gtk4::Align::Center);
                 remove.set_tooltip_text(Some("Remove this feed"));
                 {
                     let prefs = prefs.clone();
@@ -452,7 +457,13 @@ pub(crate) fn content(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -
                 feed_list.append(&row);
             }
             if prefs.borrow().feeds.is_empty() {
-                feed_list.append(&detail("No feeds configured yet."));
+                let empty = gtk4::Box::new(Orientation::Vertical, 4);
+                empty.add_css_class("feed-empty");
+                let title = label("No feeds configured yet");
+                let hint = detail("Add an RSS or Atom URL below to include it in News.");
+                empty.append(&title);
+                empty.append(&hint);
+                feed_list.append(&empty);
             }
         }
     });
@@ -499,6 +510,8 @@ pub(crate) fn content(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -
         });
     }
     let add_row = gtk4::Box::new(Orientation::Horizontal, 8);
+    add_row.add_css_class("feed-add-row");
+    feed_url.add_css_class("feed-url");
     add_row.append(&feed_url);
     add_row.append(&add);
     body.append(&add_row);

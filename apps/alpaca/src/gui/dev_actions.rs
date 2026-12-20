@@ -122,6 +122,14 @@ pub(crate) fn install(
             }
         });
     });
+    string_action(app, "dev-settings-search", |value| {
+        if !settings::settings_search::dev_set_query(value) {
+            tracing::warn!("Settings is not open");
+        }
+    });
+    simple_action(app, "dev-settings-search-activate", || {
+        settings::settings_search::dev_activate_first();
+    });
     simple_action(app, "dev-new-tab", tabs::new_tab);
     simple_action(app, "dev-close-tab", tabs::close_active);
     simple_action(app, "dev-reopen-tab", tabs::reopen_closed);
@@ -159,13 +167,41 @@ pub(crate) fn install(
                 }
                 state.font = preset;
             }
-            fonts::set(preset);
-            let scale = handles.state.borrow().text_scale;
-            let look = handles.state.borrow().look;
-            theme::install(&theme::active(), scale, look);
+            theme::install_for(&theme::active(), &handles.state.borrow());
             theme::queue_redraw();
             persist(&handles.options, &handles.state);
             refresh_settings();
+        });
+    });
+    string_action(app, "dev-set-font-apply-all", |value| {
+        let enabled = !matches!(value.trim(), "off" | "false" | "0");
+        with_handles(|handles| {
+            handles.state.borrow_mut().font_apply_all = enabled;
+            theme::install_for(&theme::active(), &handles.state.borrow());
+            theme::queue_redraw();
+            persist(&handles.options, &handles.state);
+        });
+    });
+    string_action(app, "dev-set-ui-scale", |value| {
+        let Ok(scale) = value.trim().parse::<u16>() else {
+            tracing::warn!(%value, "invalid UI scale");
+            return;
+        };
+        if !ui_state::UI_SCALES.contains(&scale) {
+            tracing::warn!(%value, "unsupported UI scale");
+            return;
+        }
+        with_handles(|handles| {
+            handles.state.borrow_mut().ui_scale = scale;
+            theme::install_for(&theme::active(), &handles.state.borrow());
+            let (width, height) = chrome::scaled_size(
+                handles.window.upcast_ref(),
+                crate::gui::app::WINDOW_MIN_WIDTH,
+                crate::gui::app::WINDOW_MIN_HEIGHT,
+            );
+            handles.window.set_size_request(width, height);
+            theme::queue_redraw();
+            persist(&handles.options, &handles.state);
         });
     });
     string_action(app, "dev-set-numeric-font", |value| {
@@ -181,10 +217,7 @@ pub(crate) fn install(
                 }
                 state.numeric_font = numeric;
             }
-            fonts::set_numeric(numeric);
-            let scale = handles.state.borrow().text_scale;
-            let look = handles.state.borrow().look;
-            theme::install(&theme::active(), scale, look);
+            theme::install_for(&theme::active(), &handles.state.borrow());
             theme::queue_redraw();
             persist(&handles.options, &handles.state);
             refresh_settings();
@@ -192,12 +225,14 @@ pub(crate) fn install(
     });
     string_action(app, "dev-status", |value| {
         with_handles(|handles| {
-            let (font, numeric_font, scale) = {
+            let (font, numeric_font, scale, font_apply_all, ui_scale) = {
                 let state = handles.state.borrow();
                 (
                     state.font.as_str(),
                     state.numeric_font.as_str(),
                     state.text_scale,
+                    state.font_apply_all,
+                    state.ui_scale,
                 )
             };
             let settings_open = SETTINGS.with(|slot| slot.borrow().is_some());
@@ -210,11 +245,20 @@ pub(crate) fn install(
             if let Some(map) = status.as_object_mut() {
                 map.insert(
                     "settings".to_string(),
-                    serde_json::json!({"open": settings_open, "page": settings_page}),
+                    serde_json::json!({
+                        "open": settings_open,
+                        "page": settings_page,
+                        "search": settings::settings_search::dev_status(),
+                    }),
                 );
                 map.insert("font".to_string(), serde_json::json!(font));
                 map.insert("numeric_font".to_string(), serde_json::json!(numeric_font));
                 map.insert("text_scale".to_string(), serde_json::json!(scale));
+                map.insert(
+                    "font_apply_all".to_string(),
+                    serde_json::json!(font_apply_all),
+                );
+                map.insert("ui_scale".to_string(), serde_json::json!(ui_scale));
                 map.insert("news".to_string(), news_ui::dev_status());
                 if let Some(window) = tabs::heatmap_view() {
                     map.insert(
@@ -593,8 +637,7 @@ fn apply_theme(options: &ResolveOptions, state: &Rc<RefCell<AppState>>, id: &str
         return;
     }
     let selected = theme::load(options, id);
-    let scale = state.borrow().text_scale;
-    theme::install(&selected, scale, state.borrow().look);
+    theme::install_for(&selected, &state.borrow());
     state.borrow_mut().theme = id.to_string();
     persist(options, state);
     theme::queue_redraw();

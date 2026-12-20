@@ -51,6 +51,8 @@ fn look_round_trips_through_ui_toml() {
         false,
         false,
         100,
+        false,
+        100,
         EquityViewPrefs::default(),
         &Keybinds::default(),
         "tradingview",

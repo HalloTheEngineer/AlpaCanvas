@@ -284,6 +284,8 @@ pub struct AppState {
     pub equity_adjust_cashflows: bool,
     pub equity_extended_hours: bool,
     pub text_scale: u16,
+    pub font_apply_all: bool,
+    pub ui_scale: u16,
     pub equity_show_stats: bool,
     pub equity_percent_view: bool,
     pub equity_benchmark: bool,

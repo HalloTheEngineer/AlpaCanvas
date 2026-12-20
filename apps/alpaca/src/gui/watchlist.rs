@@ -92,6 +92,7 @@ impl WatchCtx {
         self.rows
             .borrow_mut()
             .insert((list_id, symbol.to_string()), entry);
+        self.sync_symbol_group();
         if let Some(ui) = self.watches.borrow().get(&list_id) {
             ui.empty_label.set_visible(false);
         }
@@ -155,7 +156,7 @@ impl WatchCtx {
             let row = gtk4::Box::new(Orientation::Horizontal, 8);
             row.set_valign(gtk4::Align::Center);
             let dot_slot = gtk4::Box::new(Orientation::Horizontal, 0);
-            dot_slot.set_size_request(18, -1);
+            crate::gui::ui_scale::size_request(&dot_slot, 18, -1);
             dot_slot.set_halign(gtk4::Align::Center);
             dot_slot.append(&dot);
             row.append(&dot_slot);
@@ -373,6 +374,7 @@ impl WatchCtx {
                 check.set_opacity(if active { 1.0 } else { 0.0 });
             }
         }
+        self.sync_symbol_group();
         if open {
             (self.open_right)();
         }
@@ -421,10 +423,13 @@ impl WatchCtx {
             .borrow_mut()
             .remove(&(list_id, symbol.to_string()));
         if let Some(entry) = removed {
+            self.column_header
+                .set_symbol_grouped(&entry.symbol_label, false);
             if let Some(ui) = self.watches.borrow().get(&list_id) {
                 ui.list_box.remove(&entry.row);
             }
         }
+        self.sync_symbol_group();
         let (name, empty) = {
             let mut state = self.state.borrow_mut();
             let Some(list) = state.watchlists.iter_mut().find(|list| list.id == list_id) else {
@@ -498,9 +503,9 @@ impl WatchCtx {
             row.set_valign(gtk4::Align::Center);
             let icon = Image::from_icon_name("list-add-symbolic");
             icon.add_css_class("watch-new-icon");
-            icon.set_pixel_size(14);
+            crate::gui::ui_scale::pixel_size(&icon, 14);
             let icon_slot = gtk4::Box::new(Orientation::Horizontal, 0);
-            icon_slot.set_size_request(18, -1);
+            crate::gui::ui_scale::size_request(&icon_slot, 18, -1);
             icon_slot.set_halign(gtk4::Align::Center);
             icon_slot.append(&icon);
             let label = Label::new(Some("New watchlist"));
@@ -650,6 +655,12 @@ impl WatchCtx {
             .filter(|(list_id, _)| *list_id == id)
             .cloned()
             .collect::<Vec<_>>();
+        for ((list_id, _), entry) in self.rows.borrow().iter() {
+            if *list_id == id {
+                self.column_header
+                    .set_symbol_grouped(&entry.symbol_label, false);
+            }
+        }
         {
             let mut rows = self.rows.borrow_mut();
             for key in keys {
@@ -660,6 +671,7 @@ impl WatchCtx {
             self.watch_body.remove(&ui.section);
             self.rail_entries.remove(&ui.rail_button);
         }
+        self.sync_symbol_group();
         let mut fresh = None;
         {
             let mut state = self.state.borrow_mut();
