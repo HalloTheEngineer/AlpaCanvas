@@ -30,6 +30,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.69.0" date="2026-12-20">
+      <description>
+        <p>Settings gains categorized navigation, ranked search, independent text and UI scaling, and an optional app-wide font override. Chart gestures now support anchored X/Y zoom, reversible panning, persistent viewports, and full-height volume overlays. The watchlist reserves full symbol text with flexible Last and two numeric resize boundaries, while heatmaps add the full TradingView metric set and simpler zoom/pan gestures.</p>
+      </description>
+    </release>
     <release version="0.68.0" date="2026-12-17">
       <description>
         <p>News stories now render natively: TradingView story documents and Readability-extracted publisher pages are drawn with GTK widgets, including images, links, symbol chips, and tables, with the embedded browser kept as an automatic fallback. The font settings add IBM Plex Sans, Source Sans 3, Geist, IBM Plex Mono, Fira Code, Source Code Pro, and Geist Mono with live previews.</p>

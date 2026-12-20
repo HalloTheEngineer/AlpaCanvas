@@ -1,5 +1,56 @@
 # Changelog
 
+## 0.69.0 — 2026-12-20
+
+### Added
+
+- **Categorized, searchable Settings.** Six sidebar categories replace the long
+  settings page, with independent scrolling and session restoration. Search
+  ranks setting titles, descriptions, categories, and sections; **Enter** opens
+  the first result and **Esc** clears search before closing the dialog.
+- **Flexible appearance controls.** An optional **Apply font to all text**
+  override covers app-owned widgets while numeric text keeps its own font.
+  Text size remains independent, and **UI scale** adds 100%, 125%, 150%, 175%,
+  and 200% scaling for controls, spacing, dialogs, watch columns, and chart and
+  heatmap rendering.
+- **TradingView-style watchlist columns.** Symbol reserves its full content
+  width, Last absorbs spare space, and Chg% and Ext stay fixed and right-aligned.
+  Only **Last | Chg%** and **Chg% | Ext** are draggable, with hover and active
+  indicators. Legacy `watch_columns.symbol` values remain readable but are
+  ignored and no longer saved.
+- **Full TradingView heatmap metrics.** Index and custom maps add intraday,
+  multi-period performance, extended-hours, relative-volume, volatility, and gap
+  metrics. Scroll to zoom and drag to pan while zoomed.
+- **Repeatable UI verification.** The D-Bus developer actions, offline fixtures,
+  and `tools/ui` harness cover news, fonts, Settings, chart navigation, and
+  watchlist interactions; fast and full check scripts are now available.
+
+### Improved
+
+- **Chart navigation.** Plain wheel zooms time, **Shift** pans, **Ctrl/Cmd**
+  zooms both axes around the pointer, and **Alt** or the price axis zooms Y only.
+  Panning and zooming remain reversible in blank space, **F** restores the
+  loaded series, viewports persist per tab, and older-bar loading has visible
+  feedback without future-blank prefetch loops.
+- **Full-height volume.** Volume is overlaid at the bottom of the price canvas
+  without a separate pane background or separator, leaving candles, indicators,
+  and drawings visible.
+- **Responsive custom interface.** News headline cards, Settings controls, the
+  launcher, Screener, and heatmap layouts adapt to the available width and UI
+  scale. Chart pointer coordinates remain anchored after scaling.
+- **Manual price scaling.** Turning **Auto** off captures an exact range that
+  later horizontal gestures preserve; vertical gestures can move the series out
+  of the pane and expose **Reset view (F)** for recovery.
+
+### Fixed
+
+- **Chart rendering and gesture regressions.** Zoom sampling and pointer
+  anchoring are steadier, indicators stay within their pane, eased windows draw
+  continuously, and the live price line remains attached to the newest bar.
+- **UI polish.** Peer logos remain circular in tall rows, the watchlist picker
+  paints as one rounded frame, and the local mock server and UI smoke harness
+  clean up reliably.
+
 ## 0.68.0 — 2026-12-17
 
 ### Added
