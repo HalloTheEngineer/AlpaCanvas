@@ -146,6 +146,7 @@ pub(crate) fn open_settings(
 
     let sidebar = navigation::sidebar(&stack);
     let settings_search = settings_search::build(&stack);
+    settings_search.connect_outside_click(&dialog);
 
     let navigation = gtk4::Box::new(Orientation::Horizontal, 0);
     navigation.set_vexpand(true);

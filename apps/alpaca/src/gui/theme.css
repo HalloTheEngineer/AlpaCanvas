@@ -1058,8 +1058,8 @@ checkbutton.custom-check label {
     border: 1px solid @border_strong;
     border-radius: 999px;
     min-width: 280px;
-    padding-left: 12px;
-    padding-right: 12px;
+    min-height: 28px;
+    padding: 2px 12px;
 }
 
 .settings-search:focus {

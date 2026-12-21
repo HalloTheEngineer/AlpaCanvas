@@ -99,18 +99,24 @@ pub(super) fn build(stack: &Stack) -> SettingsSearch {
     entry.set_placeholder_text(Some("Search settings…"));
     entry.set_width_chars(26);
     entry.set_hexpand(false);
+    entry.set_valign(gtk4::Align::Center);
 
     let popover = gtk4::Popover::new();
     popover.set_parent(&entry);
     popover.set_position(gtk4::PositionType::Bottom);
-    popover.set_autohide(true);
+    // Completion popovers must not take keyboard focus from the entry.
+    popover.set_autohide(false);
+    popover.set_can_focus(false);
+    popover.set_focus_on_click(false);
     popover.add_css_class("settings-search-popover");
     let scroll = gtk4::ScrolledWindow::new();
+    scroll.set_can_focus(false);
     scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
     crate::gui::ui_scale::size_request(&scroll, 440, -1);
     crate::gui::ui_scale::max_content_height(&scroll, 360);
     scroll.set_propagate_natural_height(true);
     let results = ListBox::new();
+    results.set_can_focus(false);
     results.add_css_class("settings-search-results");
     results.set_selection_mode(gtk4::SelectionMode::None);
     scroll.set_child(Some(&results));
@@ -155,6 +161,29 @@ impl SettingsSearch {
         &self.entry
     }
 
+    pub(super) fn connect_outside_click(&self, dialog: &gtk4::Window) {
+        let entry = self.entry.clone().upcast::<gtk4::Widget>();
+        let popover = self.popover.clone();
+        let popover_widget = popover.clone().upcast::<gtk4::Widget>();
+        let click = gtk4::GestureClick::new();
+        click.set_propagation_phase(gtk4::PropagationPhase::Bubble);
+        click.connect_pressed(move |controller, _, x, y| {
+            let inside = controller
+                .widget()
+                .and_then(|dialog| dialog.pick(x, y, gtk4::PickFlags::DEFAULT))
+                .is_some_and(|widget| {
+                    widget == entry
+                        || widget.is_ancestor(&entry)
+                        || widget == popover_widget
+                        || widget.is_ancestor(&popover_widget)
+                });
+            if !inside {
+                popover.popdown();
+            }
+        });
+        dialog.add_controller(click);
+    }
+
     fn update(&self, query: &str) {
         self.clear_results();
         if query.trim().is_empty() {
@@ -192,6 +221,7 @@ impl SettingsSearch {
 
         if matched.is_empty() {
             let row = ListBoxRow::new();
+            row.set_can_focus(false);
             row.add_css_class("settings-search-empty");
             row.set_selectable(false);
             row.set_activatable(false);
@@ -205,6 +235,7 @@ impl SettingsSearch {
             for index in matched {
                 let item = &rows[index];
                 let row = ListBoxRow::new();
+                row.set_can_focus(false);
                 row.add_css_class("settings-search-result");
                 let content = gtk4::Box::new(Orientation::Vertical, 3);
                 let heading = gtk4::Box::new(Orientation::Horizontal, 10);
@@ -430,6 +461,8 @@ pub(crate) fn dev_status() -> serde_json::Value {
                 serde_json::json!({
                     "open": true,
                     "query": search.entry.text().to_string(),
+                    "height": search.entry.height(),
+                    "popover_visible": search.popover.is_visible(),
                     "results": search.matches.borrow().len(),
                     "indexed": search.rows.borrow().len(),
                 })

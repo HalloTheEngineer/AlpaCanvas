@@ -23,14 +23,16 @@ before.
 
 ## Search and appearance
 
-The **Search settings** field matches individual setting titles, descriptions,
-categories, and section names. Results are ranked with exact and prefix title
-matches first. Choose a result or press **Enter** to open its category, scroll
+The compact **Search settings** field matches individual setting titles,
+descriptions, categories, and section names. Suggestions keep keyboard focus in
+the field so consecutive typing is uninterrupted; clicking outside the field or
+results dismisses them. Results are ranked with exact and prefix title matches
+first. Choose a result or press **Enter** to open its category, scroll
 to the row, and highlight it briefly. **Esc** clears a non-empty search first;
 pressing it again closes Settings. While editing a keyboard binding, the first
 `Esc` still cancels the capture before either search or dialog handling.
 
-![Settings search with the UI scale row highlighted](settings-search.png)
+![Compact Settings search with the UI scale row highlighted](settings-search.png)
 
 **Appearance → Text size** scales interface and custom-drawn text independently.
 **UI scale** offers 100%, 125%, 150%, 175%, and 200%, scaling controls, spacing,
