@@ -10,7 +10,9 @@ use super::search_tv::chart_symbol;
 use super::watchlist::{activate_symbol, WatchCtx};
 use super::*;
 use alpa_client::{NetworkSource, NetworkTap};
-use alpa_domain::{Asset, HeatmapData, HeatmapMetric, HeatmapScale, HeatmapTile, Position};
+use alpa_domain::{
+    Asset, HeatmapData, HeatmapMetric, HeatmapScale, HeatmapTile, Position, TreemapRect,
+};
 use alpa_tradingview::heatmap::{self as tv, HEATMAP_URL};
 use chrono::{DateTime, Utc};
 use rust_decimal::prelude::ToPrimitive;
@@ -203,8 +205,12 @@ pub(crate) struct HeatmapWindow {
     pub focus_back: gtk4::Button,
     pub syncing: std::cell::Cell<bool>,
     pub layout: RefCell<view::LayoutCache>,
+    pub paint: RefCell<view::PaintCache>,
+    pub text: Rc<RefCell<view::TextCache>>,
     pub logos: RefCell<view::LogoCache>,
+    pub labels: RefCell<Vec<(TreemapRect, usize)>>,
     pub zoom: std::cell::Cell<f64>,
+    pub zoom_changed: std::cell::Cell<bool>,
     pub pan: std::cell::Cell<(f64, f64)>,
     pub pointer: std::cell::Cell<(f64, f64)>,
 }

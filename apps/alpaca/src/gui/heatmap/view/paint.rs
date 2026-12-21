@@ -1,6 +1,7 @@
 //! Tile, header, and legend painting for the treemap.
 
 use super::logo;
+use super::text::{CenteredText, FitKey, TextCache, TextSlot};
 use crate::gui::heatmap::HeatmapWindow;
 use crate::gui::theme;
 use alpa_domain::{HeatmapMetric, HeatmapScale, HeatmapTile, TreemapRect};
@@ -8,7 +9,7 @@ use alpa_theme::Token;
 use gtk4::cairo;
 use gtk4::pango;
 use gtk4::prelude::*;
-use std::rc::Rc;
+use std::{cell::RefCell, rc::Rc};
 
 #[derive(Clone, Copy)]
 pub(crate) enum Align {
@@ -19,12 +20,47 @@ pub(crate) enum Align {
 
 pub(crate) struct Painter {
     context: pango::Context,
+    cache: Option<Rc<RefCell<TextCache>>>,
+}
+
+/// Find the first fitting half-pixel size without walking every smaller size.
+fn fit_size(size: f64, min_size: f64, mut fits: impl FnMut(f64) -> bool) -> f64 {
+    if !size.is_finite() || !min_size.is_finite() || size <= min_size {
+        return size.max(min_size);
+    }
+    if fits(size) {
+        return size;
+    }
+    if !fits(min_size) {
+        return min_size;
+    }
+    let steps = ((size - min_size) / 0.5).ceil() as u32;
+    let candidate = |step: u32| (size - f64::from(step) * 0.5).max(min_size);
+    let mut low = 1;
+    let mut high = steps;
+    while low < high {
+        let mid = low + (high - low) / 2;
+        if fits(candidate(mid)) {
+            high = mid;
+        } else {
+            low = mid + 1;
+        }
+    }
+    candidate(low)
 }
 
 impl Painter {
     pub(crate) fn new(area: &gtk4::DrawingArea) -> Self {
         Self {
             context: area.create_pango_context(),
+            cache: None,
+        }
+    }
+
+    pub(crate) fn with_cache(area: &gtk4::DrawingArea, cache: Rc<RefCell<TextCache>>) -> Self {
+        Self {
+            context: area.create_pango_context(),
+            cache: Some(cache),
         }
     }
 
@@ -47,27 +83,34 @@ impl Painter {
     pub(crate) fn fit(
         &self,
         text: &str,
-        mut size: f64,
+        size: f64,
         min_size: f64,
         bold: bool,
         max_width: f64,
     ) -> f64 {
-        while size > min_size {
+        fit_size(size, min_size, |size| {
             let (width, _) = self.measure(text, size, bold, max_width);
-            if width < max_width - 0.5 {
-                break;
-            }
-            size -= 0.5;
-        }
-        size.max(min_size)
+            width < max_width - 0.5
+        })
     }
 
-    pub(crate) fn measure(&self, text: &str, size: f64, bold: bool, max_width: f64) -> (f64, f64) {
+    fn measure_layout(
+        &self,
+        text: &str,
+        size: f64,
+        bold: bool,
+        max_width: f64,
+    ) -> (pango::Layout, f64, f64) {
         let layout = self.layout(text, size, bold);
         layout.set_width((max_width.max(1.0) * f64::from(pango::SCALE)) as i32);
         layout.set_ellipsize(pango::EllipsizeMode::End);
         let (width, height) = layout.pixel_size();
-        (f64::from(width), f64::from(height))
+        (layout, f64::from(width), f64::from(height))
+    }
+
+    fn measure(&self, text: &str, size: f64, bold: bool, max_width: f64) -> (f64, f64) {
+        let (_, width, height) = self.measure_layout(text, size, bold, max_width);
+        (width, height)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -101,32 +144,63 @@ impl Painter {
         pangocairo::functions::show_layout(cr, &layout);
     }
 
-    /// Draw centered, ellipsized text and return its height.
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn centered(
-        &self,
-        cr: &cairo::Context,
-        center_x: f64,
-        y: f64,
-        max_width: f64,
-        text: &str,
-        size: f64,
-        bold: bool,
-        color: (f64, f64, f64),
-        alpha: f64,
-    ) -> f64 {
-        if max_width <= 2.0 {
-            return 0.0;
-        }
+    fn centered_layout(&self, text: &str, size: f64, bold: bool, max_width: f64) -> CenteredText {
         let layout = self.layout(text, size, bold);
         layout.set_width((max_width * f64::from(pango::SCALE)) as i32);
         layout.set_ellipsize(pango::EllipsizeMode::End);
         layout.set_alignment(pango::Alignment::Center);
         let (_, height) = layout.pixel_size();
-        cr.move_to(center_x - max_width / 2.0, y);
-        cr.set_source_rgba(color.0, color.1, color.2, alpha);
-        pangocairo::functions::show_layout(cr, &layout);
-        f64::from(height)
+        CenteredText::new(layout, f64::from(height))
+    }
+
+    /// Fit and shape centered text once, reusing the measured layout for drawing.
+    pub(crate) fn fit_centered(
+        &self,
+        text: &str,
+        size: f64,
+        min_size: f64,
+        bold: bool,
+        max_width: f64,
+    ) -> CenteredText {
+        let target_width = max_width - 0.5;
+        let mut measured = Vec::new();
+        let size = fit_size(size, min_size, |candidate| {
+            let (layout, width, height) = self.measure_layout(text, candidate, bold, max_width);
+            let fits = width < target_width;
+            measured.push((candidate, layout, height));
+            fits
+        });
+        if let Some((_, layout, height)) = measured
+            .into_iter()
+            .find(|(candidate, _, _)| candidate.to_bits() == size.to_bits())
+        {
+            layout.set_alignment(pango::Alignment::Center);
+            return CenteredText::new(layout, height);
+        }
+        self.centered_layout(text, size, bold, max_width)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn fit_centered_cached(
+        &self,
+        slot: TextSlot,
+        text: &str,
+        size: f64,
+        min_size: f64,
+        bold: bool,
+        max_width: f64,
+    ) -> CenteredText {
+        let Some(cache) = &self.cache else {
+            return self.fit_centered(text, size, min_size, bold, max_width);
+        };
+        let key = FitKey::new(text, size, min_size, bold, max_width);
+        let cached = cache.borrow().get(slot, &key);
+        if let Some(cached) = cached {
+            return cached;
+        }
+        let centered = self.fit_centered(text, size, min_size, bold, max_width);
+        cache.borrow_mut().insert(slot, key, centered.clone());
+        centered
     }
 }
 
@@ -152,23 +226,77 @@ pub(crate) fn message(
     pangocairo::functions::show_layout(cr, &layout);
 }
 
-/// Paint the tile rectangle. Text and logos are drawn later, in screen space,
-/// so they stay crisp and keep a fixed size ceiling at deep zoom.
-pub(crate) fn draw_tile_fill(
-    cr: &cairo::Context,
-    rect: TreemapRect,
-    tile: &HeatmapTile,
+#[derive(PartialEq)]
+struct PaintKey {
+    revision: u64,
     metric: HeatmapMetric,
     scale: HeatmapScale,
-    zoom: f64,
-) {
-    let color = tile_color(metric.value(tile), scale);
+    dark: bool,
+}
+
+pub(crate) struct TilePaint {
+    color: Rgb,
+    foreground: Rgb,
+    value_text: String,
+}
+
+#[derive(Default)]
+pub(crate) struct PaintCache {
+    key: Option<PaintKey>,
+    tiles: Vec<TilePaint>,
+    #[cfg(test)]
+    rebuilds: usize,
+}
+
+impl PaintCache {
+    pub(super) fn get(
+        &mut self,
+        data: &alpa_domain::HeatmapData,
+        revision: u64,
+        metric: HeatmapMetric,
+        scale: HeatmapScale,
+    ) -> &[TilePaint] {
+        let key = PaintKey {
+            revision,
+            metric,
+            scale,
+            dark: theme::active().is_dark(),
+        };
+        if self.key.as_ref() != Some(&key) {
+            self.tiles = data
+                .tiles
+                .iter()
+                .map(|tile| {
+                    let value = metric.value(tile);
+                    let color = tile_color(value, scale);
+                    TilePaint {
+                        color,
+                        foreground: text_color(color),
+                        value_text: value
+                            .map_or_else(|| "—".to_string(), |value| metric.format_value(value)),
+                    }
+                })
+                .collect();
+            self.key = Some(key);
+            #[cfg(test)]
+            {
+                self.rebuilds += 1;
+            }
+        }
+        &self.tiles
+    }
+}
+
+/// Paint the tile rectangle. Text and logos are drawn later, in screen space,
+/// so they stay crisp and keep a fixed size ceiling at deep zoom.
+pub(crate) fn draw_tile_fill(cr: &cairo::Context, rect: TreemapRect, paint: &TilePaint, zoom: f64) {
     let zoom = zoom.max(0.01);
     let gap = if rect.width * zoom > 3.0 && rect.height * zoom > 3.0 {
         0.75 / zoom
     } else {
         0.0
     };
+    let color = paint.color;
     cr.set_source_rgb(color.0, color.1, color.2);
     cr.rectangle(
         rect.x + gap,
@@ -181,38 +309,47 @@ pub(crate) fn draw_tile_fill(
 
 /// Draw ticker, value, and logo for one tile. `rect` is already in screen
 /// space, so a tile that was too small at 1x reveals its labels as it grows.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_tile_labels(
     window: &Rc<HeatmapWindow>,
     painter: &Painter,
     cr: &cairo::Context,
     rect: TreemapRect,
+    tile_index: usize,
     tile: &HeatmapTile,
-    metric: HeatmapMetric,
-    scale: HeatmapScale,
+    paint: &TilePaint,
+    direct_logos: bool,
 ) {
     if rect.width < 30.0 || rect.height < 14.0 {
         return;
     }
-    let color = tile_color(metric.value(tile), scale);
-    let foreground = text_color(color);
     let inner_width = (rect.width - 8.0).max(4.0);
     let smallest = rect.width.min(rect.height).max(1.0);
     let ticker_size = (smallest * 0.17).clamp(12.0, 30.0);
     let value_size = (smallest * 0.13).clamp(11.0, 20.0);
-    let value_text = metric
-        .value(tile)
-        .map_or_else(|| "—".to_string(), |value| metric.format_value(value));
-    let ticker_size = painter.fit(&tile.ticker, ticker_size, 8.5, true, inner_width);
-    let value_size = painter.fit(&value_text, value_size, 8.5, false, inner_width);
     let show_value = rect.height >= 34.0;
+    let ticker = painter.fit_centered_cached(
+        TextSlot::Ticker(tile_index),
+        &tile.ticker,
+        ticker_size,
+        8.5,
+        true,
+        inner_width,
+    );
+    let value = show_value.then(|| {
+        painter.fit_centered_cached(
+            TextSlot::Value(tile_index),
+            &paint.value_text,
+            value_size,
+            8.5,
+            false,
+            inner_width,
+        )
+    });
     let show_logo = rect.width >= 78.0 && rect.height >= 74.0;
     let logo_size = (smallest * 0.3).clamp(14.0, 64.0).min(rect.height * 0.42);
-    let (_, ticker_height) = painter.measure(&tile.ticker, ticker_size, true, inner_width);
-    let (_, value_height) = if show_value {
-        painter.measure(&value_text, value_size, false, inner_width)
-    } else {
-        (0.0, 0.0)
-    };
+    let ticker_height = ticker.height();
+    let value_height = value.as_ref().map_or(0.0, CenteredText::height);
     let row_gap = (smallest * 0.05).clamp(2.0, 6.0);
     let logo_block = if show_logo { logo_size + row_gap } else { 0.0 };
     let value_block = if show_value {
@@ -225,34 +362,23 @@ pub(crate) fn draw_tile_labels(
     let center_x = rect.x + rect.width / 2.0;
 
     if show_logo {
-        logo::draw(window, painter, cr, &tile.ticker, center_x, y, logo_size);
-        y += logo_size + row_gap;
-    }
-    painter.centered(
-        cr,
-        center_x,
-        y,
-        inner_width,
-        &tile.ticker,
-        ticker_size,
-        true,
-        foreground,
-        1.0,
-    );
-    y += ticker_height;
-    if show_value {
-        y += row_gap * 0.35;
-        painter.centered(
+        logo::draw(
+            window,
+            painter,
             cr,
+            &tile.ticker,
             center_x,
             y,
-            inner_width,
-            &value_text,
-            value_size,
-            false,
-            foreground,
-            0.92,
+            logo_size,
+            direct_logos,
         );
+        y += logo_size + row_gap;
+    }
+    ticker.draw(cr, center_x, y, inner_width, paint.foreground, 1.0);
+    y += ticker_height;
+    if let Some(value) = value {
+        y += row_gap * 0.35;
+        value.draw(cr, center_x, y, inner_width, paint.foreground, 0.92);
     }
 }
 
@@ -423,6 +549,78 @@ fn luminance(color: (f64, f64, f64)) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn linear_fit_for_test(mut size: f64, min_size: f64, fits: &dyn Fn(f64) -> bool) -> f64 {
+        while size > min_size {
+            if fits(size) {
+                break;
+            }
+            size -= 0.5;
+        }
+        size.max(min_size)
+    }
+
+    #[test]
+    fn binary_fit_matches_the_linear_half_pixel_search() {
+        for (size, min_size) in [(30.0, 8.5), (27.3, 8.5), (12.0, 11.0)] {
+            for step in 0..20 {
+                let threshold = min_size + f64::from(step) * 0.5;
+                let fits = |candidate: f64| candidate <= threshold;
+                let expected = linear_fit_for_test(size, min_size, &fits);
+                let actual = fit_size(size, min_size, fits);
+                assert!(
+                    (actual - expected).abs() < 1e-9,
+                    "size={size}, min={min_size}, threshold={threshold}: {actual} != {expected}"
+                );
+            }
+            assert_eq!(fit_size(size, min_size, |_| false), min_size);
+            assert_eq!(fit_size(size, min_size, |_| true), size);
+        }
+    }
+
+    #[test]
+    fn fit_fast_paths_limit_text_measurements() {
+        let mut calls = 0;
+        let actual = fit_size(30.0, 8.5, |size| {
+            calls += 1;
+            size < 40.0
+        });
+        assert_eq!(actual, 30.0);
+        assert_eq!(calls, 1);
+
+        let mut calls = 0;
+        let actual = fit_size(30.0, 8.5, |size| {
+            calls += 1;
+            size < 5.0
+        });
+        assert_eq!(actual, 8.5);
+        assert_eq!(calls, 2);
+    }
+
+    #[test]
+    fn paint_cache_reuses_data_until_its_key_changes() {
+        let data = alpa_domain::HeatmapData {
+            tiles: vec![HeatmapTile {
+                ticker: "AAPL".to_string(),
+                change: Some(1.234),
+                ..HeatmapTile::default()
+            }],
+            ..alpa_domain::HeatmapData::default()
+        };
+        let scale = HeatmapScale::fixed(3.0);
+        let mut cache = PaintCache::default();
+        assert_eq!(
+            cache.get(&data, 1, HeatmapMetric::Day, scale)[0].value_text,
+            "+1.23%"
+        );
+        assert_eq!(cache.rebuilds, 1);
+        cache.get(&data, 1, HeatmapMetric::Day, scale);
+        assert_eq!(cache.rebuilds, 1);
+        cache.get(&data, 2, HeatmapMetric::Day, scale);
+        assert_eq!(cache.rebuilds, 2);
+        cache.get(&data, 2, HeatmapMetric::Week, scale);
+        assert_eq!(cache.rebuilds, 3);
+    }
 
     #[test]
     fn neutral_values_keep_the_heatmap_neutral() {

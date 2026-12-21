@@ -2,11 +2,12 @@
 
 use super::paint::Painter;
 use crate::gui::heatmap::HeatmapWindow;
-use crate::gui::logos;
+use crate::gui::{logos, theme};
 use gtk4::cairo;
 use gtk4::gdk;
 use gtk4::gdk::prelude::*;
 use gtk4::prelude::*;
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::f64::consts::TAU;
 use std::rc::Rc;
@@ -19,15 +20,28 @@ struct LogoAsset {
     opaque: bool,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+struct PreparedKey {
+    size: u64,
+    scale: u64,
+}
+
+struct PreparedEntry {
+    key: PreparedKey,
+    surface: cairo::ImageSurface,
+}
+
 /// Logo surfaces keyed by ticker. `None` records a symbol the provider could
 /// not resolve, so drawing does not retry it on every frame.
 #[derive(Default)]
 pub(crate) struct LogoCache {
     revision: u64,
     surfaces: HashMap<String, Option<LogoAsset>>,
+    prepared: HashMap<String, PreparedEntry>,
     pending: HashSet<String>,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn draw(
     window: &Rc<HeatmapWindow>,
     painter: &Painter,
@@ -36,20 +50,48 @@ pub(crate) fn draw(
     center_x: f64,
     top: f64,
     size: f64,
+    direct: bool,
 ) {
     if size < 12.0 || ticker.is_empty() {
         return;
     }
-    refresh_revision(window);
     let cached = window.logos.borrow().surfaces.get(ticker).cloned();
     match cached {
-        Some(Some(asset)) => paint_logo(cr, &asset, center_x, top, size),
+        Some(Some(asset)) => paint_asset(window, cr, ticker, &asset, center_x, top, size, direct),
         Some(None) => paint_fallback(painter, cr, ticker, center_x, top, size),
         None => {
             request(window, ticker);
-            paint_fallback(painter, cr, ticker, center_x, top, size);
+            // Disk hits complete synchronously and can be painted in this frame.
+            let cached = window.logos.borrow().surfaces.get(ticker).cloned();
+            if let Some(Some(asset)) = cached {
+                paint_asset(window, cr, ticker, &asset, center_x, top, size, direct);
+            } else {
+                paint_fallback(painter, cr, ticker, center_x, top, size);
+            }
         }
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn paint_asset(
+    window: &Rc<HeatmapWindow>,
+    cr: &cairo::Context,
+    ticker: &str,
+    asset: &LogoAsset,
+    cx: f64,
+    top: f64,
+    size: f64,
+    direct: bool,
+) {
+    if direct {
+        paint_logo(cr, asset, cx, top, size);
+    } else {
+        paint_prepared(window, cr, ticker, asset, cx, top, size);
+    }
+}
+
+pub(super) fn refresh(window: &HeatmapWindow) {
+    refresh_revision(window);
 }
 
 fn refresh_revision(window: &HeatmapWindow) {
@@ -60,6 +102,7 @@ fn refresh_revision(window: &HeatmapWindow) {
     }
     cache.revision = revision;
     cache.surfaces.clear();
+    cache.prepared.clear();
     cache.pending.clear();
 }
 
@@ -70,6 +113,10 @@ fn request(window: &Rc<HeatmapWindow>, ticker: &str) {
     let revision = logos::revision();
     let symbol = ticker.to_string();
     let weak = Rc::downgrade(window);
+    // Only asynchronous completions need another frame; synchronous hits are
+    // picked up by the cache check in draw before painting finishes.
+    let in_request = Rc::new(Cell::new(true));
+    let in_callback = in_request.clone();
     logos::texture_hd(ticker, move |texture| {
         let asset = texture.as_ref().and_then(to_asset);
         let Some(window) = weak.upgrade() else {
@@ -80,10 +127,14 @@ fn request(window: &Rc<HeatmapWindow>, ticker: &str) {
         }
         let mut cache = window.logos.borrow_mut();
         cache.pending.remove(&symbol);
+        cache.prepared.remove(&symbol);
         cache.surfaces.insert(symbol, asset);
         drop(cache);
-        window.drawing.queue_draw();
+        if !in_callback.get() {
+            window.drawing.queue_draw();
+        }
     });
+    in_request.set(false);
 }
 
 fn to_asset(texture: &gdk::Texture) -> Option<LogoAsset> {
@@ -112,6 +163,72 @@ fn to_asset(texture: &gdk::Texture) -> Option<LogoAsset> {
     };
     surface.mark_dirty();
     Some(LogoAsset { surface, opaque })
+}
+
+fn paint_prepared(
+    window: &Rc<HeatmapWindow>,
+    cr: &cairo::Context,
+    ticker: &str,
+    asset: &LogoAsset,
+    cx: f64,
+    top: f64,
+    size: f64,
+) {
+    let scale = theme::ui_factor();
+    let key = PreparedKey {
+        size: size.to_bits(),
+        scale: scale.to_bits(),
+    };
+    let cached = window
+        .logos
+        .borrow()
+        .prepared
+        .get(ticker)
+        .filter(|entry| entry.key == key)
+        .map(|entry| entry.surface.clone());
+    if let Some(surface) = cached {
+        let ratio = f64::from(surface.width()) / size;
+        paint_surface(cr, &surface, ratio, cx, top, size);
+        return;
+    }
+
+    let pixels = (size * scale).ceil().max(1.0) as i32;
+    let Ok(surface) = cairo::ImageSurface::create(cairo::Format::ARgb32, pixels, pixels) else {
+        paint_logo(cr, asset, cx, top, size);
+        return;
+    };
+    let ratio = f64::from(pixels) / size;
+    let Ok(surface_cr) = cairo::Context::new(&surface) else {
+        paint_logo(cr, asset, cx, top, size);
+        return;
+    };
+    surface_cr.scale(ratio, ratio);
+    paint_logo(&surface_cr, asset, size / 2.0, 0.0, size);
+    drop(surface_cr);
+    window.logos.borrow_mut().prepared.insert(
+        ticker.to_string(),
+        PreparedEntry {
+            key,
+            surface: surface.clone(),
+        },
+    );
+    paint_surface(cr, &surface, ratio, cx, top, size);
+}
+
+fn paint_surface(
+    cr: &cairo::Context,
+    surface: &cairo::ImageSurface,
+    ratio: f64,
+    cx: f64,
+    top: f64,
+    size: f64,
+) {
+    cr.save().ok();
+    cr.translate(cx - size / 2.0, top);
+    cr.scale(1.0 / ratio, 1.0 / ratio);
+    cr.set_source_surface(surface, 0.0, 0.0).ok();
+    cr.paint().ok();
+    cr.restore().ok();
 }
 
 fn paint_logo(cr: &cairo::Context, asset: &LogoAsset, cx: f64, top: f64, size: f64) {
@@ -158,16 +275,7 @@ fn paint_fallback(
         .to_string()
         .to_uppercase();
     let font = (size * 0.46).clamp(9.0, 22.0);
-    let (_, height) = painter.measure(&letter, font, true, size);
-    painter.centered(
-        cr,
-        cx,
-        cy - height / 2.0,
-        size,
-        &letter,
-        font,
-        true,
-        (1.0, 1.0, 1.0),
-        0.92,
-    );
+    let text = painter.fit_centered(&letter, font, font, true, size);
+    let height = text.height();
+    text.draw(cr, cx, cy - height / 2.0, size, (1.0, 1.0, 1.0), 0.92);
 }

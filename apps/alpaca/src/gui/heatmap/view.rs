@@ -3,12 +3,15 @@
 mod layout;
 mod logo;
 mod paint;
+mod text;
 
 pub(crate) use layout::short_sector;
 pub(crate) use layout::LayoutCache;
 use layout::LayoutKey;
 pub(crate) use logo::LogoCache;
+pub(crate) use paint::PaintCache;
 use paint::Painter;
+pub(crate) use text::TextCache;
 
 use super::*;
 use alpa_domain::TreemapRect;
@@ -22,8 +25,12 @@ use std::rc::Rc;
 const MAX_ZOOM: f64 = 256.0;
 
 pub(crate) fn redraw(window: &HeatmapWindow) {
-    window.drawing.queue_draw();
+    redraw_map(window);
     window.legend.queue_draw();
+}
+
+pub(crate) fn redraw_map(window: &HeatmapWindow) {
+    window.drawing.queue_draw();
 }
 
 fn to_virtual(window: &HeatmapWindow, x: f64, y: f64) -> (f64, f64) {
@@ -90,27 +97,34 @@ pub(crate) fn zoom_at(window: &HeatmapWindow, x: f64, y: f64, factor: f64) -> bo
     let next_x = (virtual_x * next - x).clamp(0.0, (width * (next - 1.0)).max(0.0));
     let next_y = (virtual_y * next - y).clamp(0.0, (height * (next - 1.0)).max(0.0));
     window.zoom.set(next);
+    window.zoom_changed.set(true);
     window.pan.set((next_x, next_y));
     true
 }
 
-pub(crate) fn pan_by(window: &HeatmapWindow, delta_x: f64, delta_y: f64) {
+pub(crate) fn pan_by(window: &HeatmapWindow, delta_x: f64, delta_y: f64) -> bool {
     let zoom = window.zoom.get();
     if zoom <= 1.0 {
-        return;
+        return false;
     }
-    let (pan_x, pan_y) = window.pan.get();
+    let current @ (pan_x, pan_y) = window.pan.get();
     let (width, height) = crate::gui::ui_scale::logical_widget(&window.drawing, theme::ui_factor());
     let max_x = (width * (zoom - 1.0)).max(0.0);
     let max_y = (height * (zoom - 1.0)).max(0.0);
-    window.pan.set((
+    let next = (
         (pan_x - delta_x).clamp(0.0, max_x),
         (pan_y - delta_y).clamp(0.0, max_y),
-    ));
+    );
+    if next == current {
+        return false;
+    }
+    window.pan.set(next);
+    true
 }
 
 pub(crate) fn reset(window: &HeatmapWindow) {
     window.zoom.set(1.0);
+    window.zoom_changed.set(true);
     window.pan.set((0.0, 0.0));
 }
 
@@ -127,6 +141,8 @@ pub(crate) fn draw(
     let background = theme::rgb(Token::Bg);
     cr.set_source_rgb(background.0, background.1, background.2);
     cr.paint().ok();
+    logo::refresh(window);
+    let direct_logos = window.zoom_changed.replace(false);
 
     let state = window.state.borrow();
     let Some(data) = state.data.as_ref() else {
@@ -180,7 +196,11 @@ pub(crate) fn draw(
         );
         return;
     }
-    let painter = Painter::new(area);
+    let painter = Painter::with_cache(area, window.text.clone());
+    let mut paint_cache = window.paint.borrow_mut();
+    let paints = paint_cache.get(data, state.revision, state.metric, state.scale);
+    let mut labels = window.labels.borrow_mut();
+    labels.clear();
 
     let zoom = window.zoom.get().max(0.01);
     let (pan_x, pan_y) = window.pan.get();
@@ -206,25 +226,37 @@ pub(crate) fn draw(
     // Fills live in virtual treemap space; labels and headers are painted
     // afterwards in screen space so their sizes can be capped and small tiles
     // reveal text and logos as the user zooms.
-    let mut labels = Vec::new();
     cr.save().ok();
     cr.translate(-pan_x, -pan_y);
     cr.scale(zoom, zoom);
     for placed in &cache.placed {
-        let Some(tile) = data.tiles.get(placed.tile) else {
+        let Some(paint) = paints.get(placed.tile) else {
             continue;
         };
         let screen = to_screen(placed.rect);
         if !visible(screen) {
             continue;
         }
-        paint::draw_tile_fill(cr, placed.rect, tile, state.metric, state.scale, zoom);
-        labels.push((screen, tile));
+        paint::draw_tile_fill(cr, placed.rect, paint, zoom);
+        labels.push((screen, placed.tile));
     }
     cr.restore().ok();
 
-    for (rect, tile) in &labels {
-        paint::draw_tile_labels(window, &painter, cr, *rect, tile, state.metric, state.scale);
+    for (rect, tile_index) in labels.iter() {
+        let (Some(tile), Some(paint)) = (data.tiles.get(*tile_index), paints.get(*tile_index))
+        else {
+            continue;
+        };
+        paint::draw_tile_labels(
+            window,
+            &painter,
+            cr,
+            *rect,
+            *tile_index,
+            tile,
+            paint,
+            direct_logos,
+        );
     }
     for header in &cache.headers {
         let rect = to_screen(header.rect);

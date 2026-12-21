@@ -131,7 +131,7 @@ pub(super) fn wire(window: &Rc<HeatmapWindow>) {
                 .drawing
                 .set_cursor_from_name(active.then_some("pointer"));
             if view::set_hover(&window, x, y) {
-                view::redraw(&window);
+                view::redraw_map(&window);
                 update_detail(&window);
             }
         });
@@ -141,7 +141,7 @@ pub(super) fn wire(window: &Rc<HeatmapWindow>) {
                 return;
             };
             if view::clear_hover(&window) {
-                view::redraw(&window);
+                view::redraw_map(&window);
                 update_detail(&window);
             }
         });
@@ -221,7 +221,7 @@ pub(super) fn wire(window: &Rc<HeatmapWindow>) {
             let (x, y) = window.pointer.get();
             let factor = if dy < 0.0 { 1.15 } else { 1.0 / 1.15 };
             if view::zoom_at(&window, x, y, factor) {
-                view::redraw(&window);
+                view::redraw_map(&window);
                 gtk4::glib::Propagation::Stop
             } else {
                 gtk4::glib::Propagation::Proceed
@@ -263,9 +263,11 @@ pub(super) fn wire(window: &Rc<HeatmapWindow>) {
                     return;
                 };
                 let (last_x, last_y) = last.get();
-                view::pan_by(&window, offset_x - last_x, offset_y - last_y);
+                let changed = view::pan_by(&window, offset_x - last_x, offset_y - last_y);
                 last.set((offset_x, offset_y));
-                view::redraw(&window);
+                if changed {
+                    view::redraw_map(&window);
+                }
             });
         }
         {

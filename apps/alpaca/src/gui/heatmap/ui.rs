@@ -179,8 +179,12 @@ pub(crate) fn build(
         focus_back,
         syncing: std::cell::Cell::new(false),
         layout: RefCell::new(view::LayoutCache::default()),
+        paint: RefCell::new(view::PaintCache::default()),
+        text: Rc::new(RefCell::new(view::TextCache::default())),
         logos: RefCell::new(view::LogoCache::default()),
+        labels: RefCell::new(Vec::new()),
         zoom: std::cell::Cell::new(1.0),
+        zoom_changed: std::cell::Cell::new(false),
         pan: std::cell::Cell::new((0.0, 0.0)),
         pointer: std::cell::Cell::new((0.0, 0.0)),
     });
