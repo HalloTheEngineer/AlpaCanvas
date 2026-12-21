@@ -351,7 +351,18 @@ pub(crate) fn wheel(
             drop(st);
             return;
         };
-        let base = st.price_range.unwrap_or((lo, hi));
+        // Keep the currently painted range as the animation's starting point,
+        // but accumulate repeated wheel events from the target range.
+        let sampled_range = st
+            .view_anim
+            .and_then(|anim| anim.range)
+            .or(layout_range)
+            .or(st.price_range);
+        let base = st
+            .view_anim
+            .and_then(|anim| anim.target_range)
+            .or(st.price_range)
+            .unwrap_or((lo, hi));
         let anchor = pointer_y
             .map(|y| {
                 let t = layout
@@ -365,9 +376,20 @@ pub(crate) fn wheel(
         if let Some(next) = zoom_price_range(base, anchor, factor, st.log_scale) {
             auto_changed = handoff_manual(&mut st, (lo, hi));
             st.price_range = Some(next);
-            // Manual ranges always stay exact, including during later X zoom
-            // and pan gestures.
-            if let Some(anim) = st.view_anim.as_mut() {
+            if animated {
+                // Y-only zoom eases the range while preserving the current X
+                // target. This also continues any in-flight X animation.
+                let mut anim = ViewAnim::new(
+                    sampled_visible,
+                    sampled_offset,
+                    base_visible,
+                    base_offset,
+                    sampled_range,
+                    Some(next),
+                );
+                anim.log_range = st.log_scale;
+                st.view_anim = Some(anim);
+            } else if let Some(anim) = st.view_anim.as_mut() {
                 anim.range = Some(next);
                 anim.target_range = Some(next);
                 anim.range_zoom = None;

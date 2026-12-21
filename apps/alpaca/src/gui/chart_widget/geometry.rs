@@ -54,13 +54,11 @@ pub(crate) fn ensure_manual_range(state: &mut AppState) {
     }
 }
 
-/// Vertical price-canvas hit testing, excluding the overlaid volume strip.
-/// The strip remains a distinct pointer region even though it is inside
-/// `plot`, preserving the existing crosshair, measure, and gesture behavior.
+/// Vertical price-canvas hit testing, including the overlaid volume strip.
+/// Volume is painted over the same price canvas, so it must not create a dead
+/// zone for crosshair, measure, drag, or wheel interactions.
 pub(crate) fn price_y_contains(layout: &ChartLayout, y: f64) -> bool {
-    let in_plot = y >= layout.plot.y && y <= layout.plot.bottom();
-    let in_volume = layout.volume.h > 0.0 && y >= layout.volume.y && y <= layout.volume.bottom();
-    in_plot && !in_volume
+    y >= layout.plot.y && y <= layout.plot.bottom()
 }
 
 pub(crate) fn price_point_contains(layout: &ChartLayout, x: f64, y: f64) -> bool {

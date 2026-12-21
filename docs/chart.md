@@ -19,8 +19,11 @@ panes are covered in [`indicators.md`](indicators.md).
   instead of silently ignoring the Y-axis intent.
 - Hold **Alt** (**Option** on macOS) while scrolling for Y-only zoom, or scroll
   directly over the right-hand price axis. The visible bar count and offset do
-  not change, so candle spacing stays fixed while candle heights scale. These
-  direct price gestures also turn Auto off visibly when necessary.
+  not change, so candle spacing stays fixed while candle heights scale. The
+  price under the pointer stays anchored, repeated notches accumulate from the
+  animation target, and Smooth zoom eases the range on both linear and
+  logarithmic axes. These direct price gestures also turn Auto off visibly when
+  necessary.
 - Drag or Shift+wheel to pan through the loaded bars in any direction, without
   a hard stop in the blank space before the oldest bar or after the newest.
   Blank views keep their time and price scales, and **F** returns to the loaded
@@ -187,8 +190,10 @@ option is persisted in `ui.toml` under `[chart_style]`.
   and day separators stay solid.
 - **Volume** — bars anchored to the bottom of the full-height price canvas,
   with no pane background or separator. Candles, indicators, and drawings
-  remain fully visible behind them. Turning volume off hides the bars without
-  changing the price scale. Colors come from the theme's volume tokens.
+  remain fully visible behind them. The strip shares the price canvas hit
+  region, so the crosshair, measuring, dragging, and wheel gestures work there
+  too. Turning volume off hides the bars without changing the price scale.
+  Colors come from the theme's volume tokens.
 - **Volume opacity** — 25, 50, 75, or 100% scaling for the volume bars.
   Extended-hours volume keeps its stronger dimming.
 - **Extended-hours dimming** — 15, 30, 45, or 55% opacity for pre- and

@@ -620,7 +620,7 @@ fn fractional_anchor_matches_the_integer_helper() {
 }
 
 #[test]
-fn volume_overlay_preserves_price_only_hit_regions() {
+fn volume_overlay_shares_price_hit_regions() {
     let bars = vec![slot_bar("2026-12-01T14:30:00Z")];
     let layout_for = |show_volume| {
         alpa_chart::layout_with_pads_volume_scale(
@@ -645,13 +645,13 @@ fn volume_overlay_preserves_price_only_hit_regions() {
     assert_eq!(layout.plot.bottom(), layout.volume.bottom());
     assert!(layout.plot.contains(x, volume_y));
     assert!(price_point_contains(&layout, x, price_y));
-    assert!(!price_point_contains(&layout, x, volume_y));
+    assert!(price_point_contains(&layout, x, volume_y));
     assert!(price_axis_contains(
         &layout,
         layout.plot.right() + 2.0,
         price_y
     ));
-    assert!(!price_axis_contains(
+    assert!(price_axis_contains(
         &layout,
         layout.plot.right() + 2.0,
         volume_y

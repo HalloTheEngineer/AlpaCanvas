@@ -84,6 +84,8 @@ pub(crate) struct ViewAnim {
     pub target_offset: f64,
     pub range: Option<(f64, f64)>,
     pub target_range: Option<(f64, f64)>,
+    /// Interpolate a Y-only range tween in log space on a logarithmic axis.
+    pub log_range: bool,
     pub range_zoom: Option<RangeZoom>,
     pub last: Instant,
 }
@@ -104,6 +106,7 @@ impl ViewAnim {
             target_offset,
             range,
             target_range,
+            log_range: false,
             range_zoom: None,
             last: Instant::now(),
         }
@@ -128,10 +131,24 @@ impl ViewAnim {
         } else {
             match (self.range, self.target_range) {
                 (Some((lo, hi)), Some((target_lo, target_hi))) => {
-                    self.range = Some((
-                        approach(lo, target_lo, dt, RANGE_TAU),
-                        approach(hi, target_hi, dt, RANGE_TAU),
-                    ));
+                    self.range = Some(
+                        if self.log_range
+                            && lo > 0.0
+                            && hi > 0.0
+                            && target_lo > 0.0
+                            && target_hi > 0.0
+                        {
+                            (
+                                approach(lo.ln(), target_lo.ln(), dt, RANGE_TAU).exp(),
+                                approach(hi.ln(), target_hi.ln(), dt, RANGE_TAU).exp(),
+                            )
+                        } else {
+                            (
+                                approach(lo, target_lo, dt, RANGE_TAU),
+                                approach(hi, target_hi, dt, RANGE_TAU),
+                            )
+                        },
+                    );
                 }
                 (_, target) => self.range = target,
             }
@@ -287,6 +304,61 @@ mod tests {
         assert!(guard < 60);
         assert_eq!(anim.visible, 120.0);
         assert_eq!(anim.offset, -4.0);
+    }
+
+    #[test]
+    fn y_only_zoom_eases_range_without_moving_the_window() {
+        let now = Instant::now();
+        let base = (100.0, 200.0);
+        let target = alpa_chart::zoom_price_range(base, 150.0, 2.0, false).expect("target");
+        let mut anim = ViewAnim::new(100.0, 25.0, 100.0, 25.0, Some(base), Some(target));
+        anim.last = now - Duration::from_millis(16);
+
+        assert!(anim.step(now));
+        assert_eq!(anim.visible, 100.0);
+        assert_eq!(anim.offset, 25.0);
+        let (lo, hi) = anim.range.expect("range");
+        assert!(lo < base.0 && lo > target.0);
+        assert!(hi > base.1 && hi < target.1);
+        assert!(((lo + hi) / 2.0 - 150.0).abs() < 1e-9);
+
+        let mut guard = 0;
+        while anim.step(now) && guard < 180 {
+            assert_eq!(anim.visible, 100.0);
+            assert_eq!(anim.offset, 25.0);
+            let (lo, hi) = anim.range.expect("range");
+            assert!(((lo + hi) / 2.0 - 150.0).abs() < 1e-9);
+            anim.last = now - Duration::from_millis(16);
+            guard += 1;
+        }
+        assert!(guard < 180);
+        assert_eq!(anim.range, Some(target));
+    }
+
+    #[test]
+    fn y_only_log_zoom_preserves_the_pointer_anchor() {
+        let now = Instant::now();
+        let base = (100.0, 1_000.0);
+        let fraction = 0.25;
+        let price_at =
+            |range: (f64, f64)| (range.1.ln() - fraction * (range.1.ln() - range.0.ln())).exp();
+        let anchor = price_at(base);
+        let target = alpa_chart::zoom_price_range(base, anchor, 1.8, true).expect("target");
+        let mut anim = ViewAnim::new(100.0, 25.0, 100.0, 25.0, Some(base), Some(target));
+        anim.log_range = true;
+        anim.last = now - Duration::from_millis(16);
+
+        let mut guard = 0;
+        while anim.step(now) && guard < 180 {
+            assert_eq!(anim.visible, 100.0);
+            assert_eq!(anim.offset, 25.0);
+            let current_anchor = price_at(anim.range.expect("range"));
+            assert!((current_anchor - anchor).abs() < anchor * 1e-9);
+            anim.last = now - Duration::from_millis(16);
+            guard += 1;
+        }
+        assert!(guard < 180);
+        assert_eq!(anim.range, Some(target));
     }
 
     #[test]
