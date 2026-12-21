@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.70.0 — 2026-12-21
+
+### Added
+
+- **Account-focused Positions/Orders.** Classic and TradingView-style looks now
+  show the selectors and table only on **Account**. **Ctrl+Shift+P** is ignored
+  elsewhere, and returning to Account restores the saved tab, open state, and
+  dimensions without interference from other tabs.
+- **More capable UI verification.** The `tools/ui` harness adds drag and
+  keyboard helpers plus **Alt**, **Ctrl**, **Shift**, and **Super** modifiers
+  for click and scroll automation.
+
+### Improved
+
+- **Anchored price-axis zoom.** **Alt+wheel** and price-axis gestures keep the
+  price under the pointer anchored, accumulate repeated notches from the
+  animation target, and ease Y-only ranges on linear and logarithmic axes
+  without moving the visible time window.
+- **Interactive volume overlay.** Crosshair, measuring, dragging, and wheel
+  gestures work throughout the volume strip instead of encountering a dead
+  zone.
+- **Uninterrupted Settings search.** Compact suggestions keep keyboard focus in
+  the search field, clicking outside dismisses them, and the existing **Enter**
+  and **Esc** behavior is preserved.
+- **Lower heatmap CPU.** Bounded per-slot text layouts, reusable tile paint
+  data, prepared logo surfaces, and no-op redraw suppression reduce gesture cost
+  while retaining full-detail frames and synchronous disk-cache logo painting.
+- **Compact visual polish.** The TradingView-style top bar and Settings search
+  controls use more consistent padding and alignment.
+
+### Fixed
+
+- **Account pane state across tabs.** Leaving Account hides the table
+  immediately, cancels in-flight pane tweens, and prevents other pages from
+  overwriting saved visibility or dimensions. Top account statistics and the
+  watchlist pane remain independent.
+
 ## 0.69.0 — 2026-12-20
 
 ### Added

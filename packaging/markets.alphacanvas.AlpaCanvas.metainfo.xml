@@ -30,6 +30,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.70.0" date="2026-12-21">
+      <description>
+        <p>Positions and Orders now appear only on Account in both looks, preserving pane state and top statistics while other tabs reclaim space. Chart price-axis zoom keeps its pointer anchor through smooth linear and logarithmic animations, the volume overlay stays interactive, Settings search preserves typing focus, and bounded heatmap caches reduce rendering CPU.</p>
+      </description>
+    </release>
     <release version="0.69.0" date="2026-12-20">
       <description>
         <p>Settings gains categorized navigation, ranked search, independent text and UI scaling, and an optional app-wide font override. Chart gestures now support anchored X/Y zoom, reversible panning, persistent viewports, and full-height volume overlays. The watchlist reserves full symbol text with flexible Last and two numeric resize boundaries, while heatmaps add the full TradingView metric set and simpler zoom/pan gestures.</p>
