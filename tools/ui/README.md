@@ -10,9 +10,13 @@ tools/ui/start.sh --reset        # boot (reset wipes the harness config)
 tools/ui/action.sh dev-open-news
 tools/ui/shot.sh /tmp/news.png 1200x760+0+0
 tools/ui/click.sh 300 365
+tools/ui/click.sh 600 670 1 shift  # start a measure inside the volume strip
+tools/ui/drag.sh 600 670 500 670  # horizontal chart pan
 tools/ui/hover.sh 300 365          # pointer only, for :hover screenshots
 tools/ui/scroll.sh 280 600 down 5
+tools/ui/scroll.sh 280 600 up 1 alt  # Alt+scroll: animated Y-axis zoom
 tools/ui/type.sh "AAPL"
+tools/ui/key.sh Return           # also accepts Escape and optional modifiers
 tools/ui/status.sh               # dev-status JSON snapshot
 tools/ui/wait.sh 's["news"]["reader"]["mode"] == "native"' 20
 tools/ui/stop.sh

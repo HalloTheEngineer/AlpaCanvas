@@ -47,9 +47,11 @@ cannot create a user namespace, set
 `WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1`; the smoke test sets it because it
 only loads local fixtures.
 
-Pointer and keyboard helpers (`click.sh`, `scroll.sh`, `type.sh`, `shot.sh`)
-are available for manual inspection and documentation screenshots. State lives
-under `$UI_RUN_DIR` (default `/tmp/opencode/alpacanvas-ui`).
+Pointer and keyboard helpers (`click.sh`, `drag.sh`, `scroll.sh`, `key.sh`,
+`type.sh`, `shot.sh`) are available for manual inspection and documentation
+screenshots. Click and scroll helpers accept optional `alt`, `ctrl`, `shift`, or
+`super` modifiers. State lives under `$UI_RUN_DIR` (default
+`/tmp/opencode/alpacanvas-ui`).
 
 ## Developer actions
 
