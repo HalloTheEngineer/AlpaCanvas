@@ -3,23 +3,33 @@
 AlpaCanvas has two shells. This page describes the default **Classic** look.
 Settings **Appearance → Layout** switches to the compact TradingView-style look,
 where the drawing rail sits on the left, the watchlist on the right, and the
-positions/orders table spans the bottom below the chart. See
+Account positions/orders table spans the bottom below the equity chart. See
 [`looks.md`](looks.md) for the switch, storage, and pane placement.
+
+![Account equity with the Classic positions pane](account.png)
 
 ## Side rails and panes
 
-The main window has two thin vertical rails:
+The Positions/Orders selectors and table belong to the **Account** tab. In
+Classic, Account has a thin left rail with the Positions and Orders selectors;
+the table opens beside the equity chart. Price charts, Heatmap, News, Screener,
+Overview, and the launcher hide both the selectors and the table, so the active
+page reclaims that space. Switching back to Account restores the saved table
+tab, open/collapsed state, and dimensions.
 
-- **Left rail:** Positions and Orders selectors.
-- **Right rail:** Color-coded watchlist entries and a permanent **+** to
-  create a watchlist.
+The separate **Right rail** is independent of the Account table and keeps its
+own saved state. It contains color-coded watchlist entries and a permanent **+**
+to create a watchlist.
+Clicking a color-coded entry selects that list and opens the right pane.
+Clicking the selected entry again closes the pane. Right-click a watchlist entry
+to rename or delete it.
 
-Both content panes start collapsed. Clicking a rail icon opens its pane.
-Clicking the active Positions or Orders icon again collapses the left pane.
-Clicking the other left icon switches tabs without a horizontal tab header.
-Clicking a color-coded watchlist entry selects that list and opens the right
-pane. Clicking the selected entry again closes the pane. Right-click a
-watchlist entry to rename or delete it.
+On Account, clicking a Positions or Orders icon opens its pane. Clicking the
+active icon again collapses it; clicking the other icon switches table tabs
+without a horizontal tab header. The TradingView-style look places these same
+selectors in the Account bottom-panel header instead. `Ctrl+Shift+P` toggles the
+table only while Account is active and does nothing on every other tab.
+`Ctrl+Shift+W` continues to toggle the watchlist independently.
 
 In the Classic look the right-pane header reads `Watchlists - <name>` for the
 selected list; the TradingView-style look replaces that text with a
@@ -27,15 +37,20 @@ selected list; the TradingView-style look replaces that text with a
 the selected list. The watchlist content shows only the selected list.
 
 The active pane toggle is highlighted while its pane is open, and the selected
-watchlist entry is highlighted in the rail. A first launch starts with both
-panes collapsed; after that their state is restored (see
-[Persistence](#persistence)).
+watchlist entry is highlighted in the rail. A first Classic launch starts with
+both content panes collapsed; after that their state is restored (see
+[Persistence](#persistence)). Hiding the Account table on another tab does not
+change its saved open state.
+
+The top account statistics strip is independent of this pane. **Equity**, **Day
+P&L**, **Buying Power**, **Positions**, and **Market** keep their existing
+placement and values when switching tabs or collapsing the table.
 
 ## Resizing
 
-Each side pane has a narrow divider next to the chart:
+Each content pane has a narrow divider next to the active chart or page:
 
-- Drag the left divider to resize the positions/orders pane.
+- On Account, drag the left divider to resize the Classic positions/orders pane.
 - Drag the right divider to resize the watchlist pane.
 - Dragging follows the pointer one-to-one.
 - A pane can grow until the chart reaches its minimum width; there is no fixed
@@ -45,7 +60,9 @@ Each side pane has a narrow divider next to the chart:
   become quite narrow.
 
 When a pane is collapsed, it leaves the layout entirely after the close tween.
-The chart then uses all remaining width.
+The Account equity chart then uses all remaining width. Leaving Account also
+hides the table immediately, including when a close or open tween is running,
+without overwriting its saved dimensions.
 
 When the window is resized, the chart viewport shrinks first. Once the chart
 reaches its minimum, the window's minimum width prevents further shrinking
@@ -68,17 +85,19 @@ closes.
 | `watch_open`, `watch_width` | Right watchlist pane visibility and width |
 | `watch_scroll` | Right pane vertical scroll offset |
 | `selected_list` | Active watchlist name |
-| `table_open` | Table pane visibility |
-| `table_width`, `table_height` | Classic left pane width / TradingView bottom pane height |
-| `table_tab` | `"positions"` or `"orders"` |
+| `table_open` | Saved Account table open/collapsed state |
+| `table_width`, `table_height` | Classic Account left pane width / TradingView Account bottom pane height |
+| `table_tab` | Saved Account table tab: `"positions"` or `"orders"` |
 
 The window position is not restored; the desktop decides where a new window
 appears.
 
 Without a `[layout]` table the look decides the start state: Classic opens no
-panes and TradingView opens the watchlist and the bottom table. Fields are read
-one by one, so a partial or malformed table keeps the rest of `ui.toml`;
-unknown keys are ignored and out-of-range values are clamped.
+panes and TradingView opens the watchlist and the Account bottom table. Fields
+are read one by one, so a partial or malformed table keeps the rest of
+`ui.toml`; unknown keys are ignored and out-of-range values are clamped.
+These table settings are restored only when Account is active; other tabs never
+show the pane or rewrite its saved size merely by being visible.
 
 ```toml
 [layout]

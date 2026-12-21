@@ -30,6 +30,7 @@ pub(crate) struct Shell {
     pub(crate) chart_view: ToggleButton,
     pub(crate) equity_view: ToggleButton,
     pub(crate) timeframe_buttons: Vec<(Timeframe, ToggleButton)>,
+    pub(crate) set_account_active: Rc<dyn Fn(bool)>,
 }
 
 struct ClosedTab {
@@ -46,6 +47,7 @@ pub(crate) struct TabHost {
     chart_view: ToggleButton,
     equity_view: ToggleButton,
     timeframe_buttons: Vec<(Timeframe, ToggleButton)>,
+    set_account_active: Rc<dyn Fn(bool)>,
     set: RefCell<TabSet>,
     closed: RefCell<Vec<ClosedTab>>,
     recent: RefCell<Vec<String>>,
@@ -64,6 +66,7 @@ pub(crate) fn init(shell: Shell) {
         chart_view: shell.chart_view,
         equity_view: shell.equity_view,
         timeframe_buttons: shell.timeframe_buttons,
+        set_account_active: shell.set_account_active,
         set: RefCell::new(TabSet::new()),
         closed: RefCell::new(Vec::new()),
         recent: RefCell::new(Vec::new()),
@@ -220,6 +223,7 @@ impl TabHost {
                 tab.id,
             )
         };
+        (self.set_account_active)(kind == TabKind::Account);
         self.stack.set_transition_type(if fade {
             gtk4::StackTransitionType::Crossfade
         } else {

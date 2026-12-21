@@ -510,6 +510,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         toggle_table,
         toggle_watchlist,
         restore_layout,
+        set_account_active,
         ..
     } = layout::build_layout(
         &state,
@@ -628,6 +629,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         chart_view,
         equity_view,
         timeframe_buttons: tf_buttons.clone(),
+        set_account_active,
     });
 
     {

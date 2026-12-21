@@ -15,7 +15,7 @@ window.app-window {
 
 .topbar {
     min-height: 42px;
-    padding: 0 6px;
+    padding: 4px 6px;
     background-color: @panel;
 }
 

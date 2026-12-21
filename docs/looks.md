@@ -12,8 +12,8 @@ Open **Settings → Appearance → Layout** and pick one:
 
 | Look | Shell |
 |---|---|
-| `classic` | Side rails, left positions/orders pane, right watchlist pane (default) |
-| `tradingview` | Compact top bar, left drawing rail, right watchlist, bottom positions/orders panel |
+| `classic` | Side rails, Account-left positions/orders pane, right watchlist pane (default) |
+| `tradingview` | Compact top bar, left drawing rail, right watchlist, Account bottom positions/orders panel |
 
 The selection is written to `ui.toml` as `look = "classic"` or
 `look = "tradingview"`. Missing or unknown values fall back to `classic`.
@@ -30,19 +30,20 @@ pick any other theme afterwards without leaving the look.
 
 The classic shell keeps the full-height side rails:
 
-- **Left rail:** positions and orders selectors. A pane opens next to the rail;
-  clicking the active icon collapses it again.
+- **Account left rail:** positions and orders selectors. A pane opens next to
+  the equity chart; clicking the active icon collapses it again. Both selectors
+  and the pane are hidden on every other tab.
 - **Right rail:** color-coded watchlists plus **+**. The same rail switches
   lists and renames or deletes them from the context menu.
 - The watchlist pane uses the same compact four-column rows, round logos, and
   draggable `Symbol / Last / Chg% / Ext` header as the TradingView-style look.
-- Equity, day P&L, buying power, and the market clock sit in a strip below the
-  chart.
+- Equity, day P&L, buying power, positions, and the market clock keep their
+  existing top statistics strip, independent of the Account table pane.
 - Both content panes start collapsed on a first launch; later launches
   restore whether each pane was open and its saved width (see
   [`layout.md`](layout.md#persistence)).
-- Keyboard: `Ctrl+Shift+P` toggles positions/orders, `Ctrl+Shift+W` toggles the
-  watchlist.
+- Keyboard: `Ctrl+Shift+P` toggles positions/orders only on Account and does
+  nothing elsewhere; `Ctrl+Shift+W` toggles the watchlist independently.
 
 See [`layout.md`](layout.md) for the pane and resizing details.
 
@@ -52,7 +53,8 @@ This look follows the familiar TradingView layout without using any
 TradingView logos or assets. It is an unofficial, read-only interpretation.
 
 - **Compact top bar:** symbol search, timeframe, chart style, indicators, and
-  chart controls, with slimmer padding and flat icon buttons.
+  chart controls, with compact horizontal spacing, 4 logical pixels of top and
+  bottom padding, and flat icon buttons.
 - **Account popover:** the equity, day P&L, buying power, and market-clock
   figures move from the strip into the grid icon next to the window controls.
   Click it to see the same live values.
@@ -68,20 +70,22 @@ TradingView logos or assets. It is an unofficial, read-only interpretation.
   `Symbol / Last / Chg% / Ext` header. Drag the **Symbol** header to move the
   numeric block, or the numeric column edges to resize them; see
   [`watchlists.md`](watchlists.md#rows-and-columns).
-- **Bottom positions/orders panel:** one pane below the chart with
-  **Positions** and **Orders** tabs, an **Active** label, and a **Full** button
-  that opens the detached table window.
+- **Account bottom positions/orders panel:** one pane below the equity chart
+  with **Positions** and **Orders** tabs, an **Active** label, and a **Full**
+  button that opens the detached table window. Other tabs hide the whole panel
+  and reclaim its space.
 
 ![Settings in the TradingView-style look](tradingview-settings.png)
 
 Settings keeps the same sidebar categories and grouped controls, with compact
 rows: labels, descriptions, and controls use the TradingView-style spacing.
 
-The bottom panel starts open at a comfortable height on a first launch and
-restores its saved height, tab, and open state afterwards. Click the active tab
-or its rail icon to collapse it; the header stays visible and clicking a tab or
-`Ctrl+Shift+P` brings the table back. `Ctrl+Shift+W` focuses and toggles the
-watchlist pane.
+On Account, the bottom panel starts open at a comfortable height on a first
+launch and restores its saved height, tab, and open state afterwards. Click the
+active tab to collapse it; the header stays visible and clicking a tab or
+`Ctrl+Shift+P` brings the table back. On every other tab the panel is hidden and
+the shortcut does nothing. Returning to Account restores the saved state.
+`Ctrl+Shift+W` focuses and toggles the watchlist pane independently.
 
 There are no **Buy** or **Sell** buttons. AlpaCanvas is a read-only dashboard,
 and the look only changes presentation, not capabilities.

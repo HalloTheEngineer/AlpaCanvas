@@ -38,6 +38,33 @@ pub(crate) fn install_close_capture(
     });
 }
 
+pub(crate) type RestoreActions = (Rc<dyn Fn()>, Rc<dyn Fn(bool)>, Rc<StdCell<bool>>);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct TableVisibility {
+    panel: bool,
+    content: bool,
+    detail: bool,
+    tab_active: bool,
+}
+
+fn table_visibility(account_active: bool, table_open: bool, tradingview: bool) -> TableVisibility {
+    if !account_active {
+        return TableVisibility {
+            panel: false,
+            content: false,
+            detail: false,
+            tab_active: false,
+        };
+    }
+    TableVisibility {
+        panel: tradingview || table_open,
+        content: !tradingview || table_open,
+        detail: !tradingview || table_open,
+        tab_active: table_open,
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn build_restore(
     tradingview: bool,
@@ -49,6 +76,8 @@ pub(crate) fn build_restore(
     table_header: &gtk4::Box,
     table_tab: &Rc<StdCell<TableTab>>,
     left_open: &Rc<StdCell<bool>>,
+    left_anim: &Rc<StdCell<u64>>,
+    left_animating: &Rc<StdCell<bool>>,
     right_open: &Rc<StdCell<bool>>,
     left_width: &Rc<StdCell<i32>>,
     right_width: &Rc<StdCell<i32>>,
@@ -63,7 +92,7 @@ pub(crate) fn build_restore(
     selected_watch_id: &Rc<StdCell<u64>>,
     restored: &Rc<StdCell<bool>>,
     saved_scroll: i32,
-) -> Rc<dyn Fn()> {
+) -> RestoreActions {
     let paned = outer_paned.clone();
     let inner = inner_paned.clone();
     let table = table_panel.clone();
@@ -71,6 +100,7 @@ pub(crate) fn build_restore(
     let detail = detail_button.clone();
     let header = table_header.clone();
     let watch = watch_panel.clone();
+    let left_rail = positions_tab.parent();
     let positions = positions_tab.clone();
     let orders = orders_tab.clone();
     let tab = table_tab.clone();
@@ -85,38 +115,81 @@ pub(crate) fn build_restore(
     let watches = watches.clone();
     let selected = selected_watch_id.clone();
     let live = restored.clone();
-    Rc::new(move || {
-        if tradingview {
-            let open = table_open.get();
-            stack.set_visible(open);
-            detail.set_visible(open);
-            positions.set_active(open && tab.get() == TableTab::Positions);
-            orders.set_active(open && tab.get() == TableTab::Orders);
-            let target = if open {
-                paned
-                    .height()
-                    .saturating_sub(bottom_h.get().max(1))
-                    .max(220)
-                    .min(paned.height())
+    let token = left_anim.clone();
+    let animating = left_animating.clone();
+    let account_active = Rc::new(StdCell::new(false));
+
+    let set_account_active: Rc<dyn Fn(bool)> = {
+        let active_flag = account_active.clone();
+        let paned = paned.clone();
+        let table = table.clone();
+        let stack = stack.clone();
+        let detail = detail.clone();
+        let header = header.clone();
+        let left_rail = left_rail.clone();
+        let positions = positions.clone();
+        let orders = orders.clone();
+        let tab = tab.clone();
+        let table_open = table_open.clone();
+        let left_w = left_w.clone();
+        let bottom_h = bottom_h.clone();
+        let positions_content = positions_content.clone();
+        let orders_content = orders_content.clone();
+        let token = token.clone();
+        let animating = animating.clone();
+        Rc::new(move |active| {
+            active_flag.set(active);
+            // Invalidate any open/close tween before applying the tab's state.
+            token.set(token.get().wrapping_add(1));
+            animating.set(false);
+            paned.set_shrink_start_child(false);
+
+            let visibility = table_visibility(active, table_open.get(), tradingview);
+            if !tradingview {
+                if let Some(rail) = &left_rail {
+                    rail.set_visible(active);
+                }
+            }
+            table.set_visible(visibility.panel);
+            stack.set_visible(visibility.content);
+            detail.set_visible(visibility.detail);
+            positions.set_active(visibility.tab_active && tab.get() == TableTab::Positions);
+            orders.set_active(visibility.tab_active && tab.get() == TableTab::Orders);
+
+            if !active {
+                paned.add_css_class("left-collapsed");
+                paned.set_position(if tradingview { paned.height() } else { 0 });
+                return;
+            }
+
+            if tradingview {
+                paned.remove_css_class("left-collapsed");
+                let target = if table_open.get() {
+                    paned
+                        .height()
+                        .saturating_sub(bottom_h.get().max(1))
+                        .max(220)
+                        .min(paned.height())
+                } else {
+                    paned.height().saturating_sub(header.height().max(1))
+                };
+                paned.set_position(target);
+            } else if table_open.get() {
+                paned.remove_css_class("left-collapsed");
+                positions_content.set_width_request(left_w.get().max(1));
+                orders_content.set_width_request(left_w.get().max(1));
+                paned.set_position(left_w.get().max(1));
             } else {
-                paned.height().saturating_sub(header.height().max(1))
-            };
-            paned.set_position(target);
-        } else if table_open.get() {
-            table.set_visible(true);
-            paned.remove_css_class("left-collapsed");
-            positions_content.set_width_request(left_w.get().max(1));
-            orders_content.set_width_request(left_w.get().max(1));
-            paned.set_position(left_w.get().max(1));
-            positions.set_active(tab.get() == TableTab::Positions);
-            orders.set_active(tab.get() == TableTab::Orders);
-        } else {
-            table.set_visible(false);
-            paned.add_css_class("left-collapsed");
-            positions.set_active(false);
-            orders.set_active(false);
-            paned.set_position(0);
-        }
+                paned.add_css_class("left-collapsed");
+                paned.set_position(0);
+            }
+        })
+    };
+
+    let restore_account = set_account_active.clone();
+    let restore_active = account_active.clone();
+    let restore = Rc::new(move || {
+        restore_account(restore_active.get());
 
         if watch_open.get() {
             watch.set_visible(true);
@@ -166,7 +239,27 @@ pub(crate) fn build_restore(
             });
         }
         live.set(true);
-    })
+    });
+
+    set_account_active(false);
+    (restore, set_account_active, account_active)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TableToggle {
+    Ignored,
+    Open(TableTab),
+    Close,
+}
+
+fn table_toggle(account_active: bool, is_open: bool, focused: bool, tab: TableTab) -> TableToggle {
+    if !account_active {
+        TableToggle::Ignored
+    } else if is_open && focused {
+        TableToggle::Close
+    } else {
+        TableToggle::Open(tab)
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -177,6 +270,7 @@ pub(crate) fn build_toggle_table(
     positions_tab: &ToggleButton,
     orders_tab: &ToggleButton,
     table_tab: &Rc<StdCell<TableTab>>,
+    account_active: &Rc<StdCell<bool>>,
     is_open: &Rc<StdCell<bool>>,
     open: &Rc<dyn Fn(TableTab)>,
     close: &Rc<dyn Fn()>,
@@ -189,6 +283,7 @@ pub(crate) fn build_toggle_table(
     let open = open.clone();
     let close = close.clone();
     let is_open = is_open.clone();
+    let account_active = account_active.clone();
     let window = window.clone();
     Rc::new(move || {
         let focus = gtk4::prelude::GtkWindowExt::focus(&window);
@@ -197,22 +292,26 @@ pub(crate) fn build_toggle_table(
             || focus.as_ref().is_some_and(|widget| {
                 widget.is_ancestor(&positions_list) || widget.is_ancestor(&orders_list)
             });
-        if is_open.get() && focused {
-            close();
-            match table_tab.get() {
-                TableTab::Positions => positions_tab.grab_focus(),
-                TableTab::Orders => orders_tab.grab_focus(),
-            };
-        } else {
-            let tab = table_tab.get();
-            open(tab);
-            let list = match tab {
-                TableTab::Positions => positions_list.clone(),
-                TableTab::Orders => orders_list.clone(),
-            };
-            glib::idle_add_local_once(move || {
-                list.grab_focus();
-            });
+        let tab = table_tab.get();
+        match table_toggle(account_active.get(), is_open.get(), focused, tab) {
+            TableToggle::Ignored => {}
+            TableToggle::Close => {
+                close();
+                match tab {
+                    TableTab::Positions => positions_tab.grab_focus(),
+                    TableTab::Orders => orders_tab.grab_focus(),
+                };
+            }
+            TableToggle::Open(tab) => {
+                open(tab);
+                let list = match tab {
+                    TableTab::Positions => positions_list.clone(),
+                    TableTab::Orders => orders_list.clone(),
+                };
+                glib::idle_add_local_once(move || {
+                    list.grab_focus();
+                });
+            }
         }
         glib::Propagation::Stop
     })
@@ -249,4 +348,87 @@ pub(crate) fn build_toggle_watchlist(
         }
         glib::Propagation::Stop
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn table_is_hidden_outside_account_even_when_saved_open() {
+        let hidden = TableVisibility {
+            panel: false,
+            content: false,
+            detail: false,
+            tab_active: false,
+        };
+        assert_eq!(table_visibility(false, true, false), hidden);
+        assert_eq!(table_visibility(false, true, true), hidden);
+        assert_eq!(table_visibility(false, false, false), hidden);
+        assert_eq!(table_visibility(false, false, true), hidden);
+    }
+
+    #[test]
+    fn table_shortcut_is_ignored_outside_account() {
+        for open in [false, true] {
+            for focused in [false, true] {
+                assert_eq!(
+                    table_toggle(false, open, focused, TableTab::Orders),
+                    TableToggle::Ignored
+                );
+            }
+        }
+        assert_eq!(
+            table_toggle(true, false, false, TableTab::Positions),
+            TableToggle::Open(TableTab::Positions)
+        );
+        assert_eq!(
+            table_toggle(true, true, false, TableTab::Orders),
+            TableToggle::Open(TableTab::Orders)
+        );
+        assert_eq!(
+            table_toggle(true, true, true, TableTab::Orders),
+            TableToggle::Close
+        );
+    }
+
+    #[test]
+    fn account_table_visibility_preserves_look_and_open_state() {
+        assert_eq!(
+            table_visibility(true, false, false),
+            TableVisibility {
+                panel: false,
+                content: true,
+                detail: true,
+                tab_active: false,
+            }
+        );
+        assert_eq!(
+            table_visibility(true, true, false),
+            TableVisibility {
+                panel: true,
+                content: true,
+                detail: true,
+                tab_active: true,
+            }
+        );
+        assert_eq!(
+            table_visibility(true, false, true),
+            TableVisibility {
+                panel: true,
+                content: false,
+                detail: false,
+                tab_active: false,
+            }
+        );
+        assert_eq!(
+            table_visibility(true, true, true),
+            TableVisibility {
+                panel: true,
+                content: true,
+                detail: true,
+                tab_active: true,
+            }
+        );
+    }
 }

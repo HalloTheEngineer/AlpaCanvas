@@ -17,6 +17,7 @@ pub(crate) struct LayoutParts {
     pub(crate) toggle_table: Rc<dyn Fn() -> glib::Propagation>,
     pub(crate) toggle_watchlist: Rc<dyn Fn() -> glib::Propagation>,
     pub(crate) restore_layout: Rc<dyn Fn()>,
+    pub(crate) set_account_active: Rc<dyn Fn(bool)>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -257,7 +258,12 @@ pub(crate) fn build_layout(
         let open = left_open.clone();
         let height = bottom_height.clone();
         let header = table_header.clone();
+        let pane = table_panel.clone();
         outer_paned.connect_max_position_notify(move |paned| {
+            if !pane.is_visible() {
+                paned.set_position(paned.height());
+                return;
+            }
             let target = if open.get() {
                 paned
                     .height()
@@ -722,28 +728,7 @@ pub(crate) fn build_layout(
 
     layout_actions::install_close_capture(window, state, options, &state.borrow().commands);
 
-    let toggle_table: Rc<dyn Fn() -> glib::Propagation> = layout_actions::build_toggle_table(
-        window,
-        &positions_list,
-        &orders_list,
-        &positions_tab,
-        &orders_tab,
-        &table_tab,
-        &left_open,
-        &open_left,
-        &close_left,
-    );
-    let toggle_watchlist: Rc<dyn Fn() -> glib::Propagation> =
-        layout_actions::build_toggle_watchlist(
-            window,
-            &watch_panel,
-            right_open,
-            &open_right,
-            &close_right,
-            watches,
-            selected_watch_id,
-        );
-    let restore_layout = layout_actions::build_restore(
+    let (restore_layout, set_account_active, account_active) = layout_actions::build_restore(
         tradingview,
         &outer_paned,
         &inner_paned,
@@ -753,6 +738,8 @@ pub(crate) fn build_layout(
         &table_header,
         &table_tab,
         &left_open,
+        &left_anim,
+        &left_animating,
         right_open,
         &left_width,
         &right_width,
@@ -768,6 +755,28 @@ pub(crate) fn build_layout(
         &restored,
         layout.watch_scroll,
     );
+    let toggle_table: Rc<dyn Fn() -> glib::Propagation> = layout_actions::build_toggle_table(
+        window,
+        &positions_list,
+        &orders_list,
+        &positions_tab,
+        &orders_tab,
+        &table_tab,
+        &account_active,
+        &left_open,
+        &open_left,
+        &close_left,
+    );
+    let toggle_watchlist: Rc<dyn Fn() -> glib::Propagation> =
+        layout_actions::build_toggle_watchlist(
+            window,
+            &watch_panel,
+            right_open,
+            &open_right,
+            &close_right,
+            watches,
+            selected_watch_id,
+        );
 
     LayoutParts {
         stack,
@@ -784,5 +793,6 @@ pub(crate) fn build_layout(
         toggle_table,
         toggle_watchlist,
         restore_layout,
+        set_account_active,
     }
 }
