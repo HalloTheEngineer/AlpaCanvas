@@ -31,23 +31,55 @@ panes are covered in [`indicators.md`](indicators.md).
   newest bar does not. A quick horizontal flick coasts briefly after release.
 - Press `F` to fit the loaded series within the 20–2,000-bar window limits.
   For fewer than 20 loaded bars, the remaining slots stay blank. This returns
-  the view to the latest bars and refits the price range. If Auto
-  is off, the fitted range becomes the new exact manual range. The view eases
-  into the fit when animated fit is enabled. It does not start history paging.
+  the view to the latest bars and refits the price range. The configured candle
+  offset is included in the window so all loaded bars remain visible when the
+  limit allows. If Auto is off, the fitted range becomes the new exact manual
+  range. The view eases into the fit when animated fit is enabled. It does not
+  start history paging.
 - Wheel zoom has a 20-bar minimum (or the loaded count for short series) and
   a 2,000-bar maximum. Zoom-out may grow beyond the loaded count, revealing
   blank padding while the next history page is requested. If the provider has
   no older data, the padding remains so zoom-in and zoom-out stay reversible.
   Blank padding can appear before or after the loaded bars.
 - Viewport (zoom offset, bar count, manual range) persists per tab
-  in the workspace file; global chart defaults (Auto, Log scale) persist in
-  `ui.toml`. Set the individual motion preferences in
-  **Settings → Appearance → Motion**: smooth zoom, animated fit, pan momentum,
-  auto-scale easing, page transitions,
-  hover transitions, and the series fade. Turning one off makes that action
-  immediate; the others keep working.
+  in the workspace file, relative to the global candle offset. Global chart
+  defaults (Auto, Log scale, candle offset) persist in `ui.toml`. Set the
+  individual motion preferences in **Settings → Appearance → Motion**: smooth
+  zoom, animated fit, pan momentum, auto-scale easing, page transitions,
+  watchlist animations, hover transitions, and the series fade. Turning one off
+  makes that action immediate; the others keep working. Watchlist motion is
+  documented in [Watchlists](watchlists.md#sorting).
 
 ![Motion settings](motion.png)
+
+### Candle offset
+
+**Settings → Chart → Chart layout → Candle offset** sets how many blank slots
+appear to the right of the latest bar. The default **0** preserves the original
+right-edge position. Use the numeric field or its **− / +** buttons to enter
+any non-negative integer; there is no configured maximum. Clicking elsewhere
+in Settings removes the field's keyboard focus.
+
+A value of **X** moves the latest candle and the entire price chart X slots to
+the left. Indicators, volume, drawings, measuring, and every price presentation
+share the same viewport, while the underlying bars remain unchanged. New bars
+keep the latest candle at the same screen position. Changing X preserves each
+tab's manual pan/zoom position relative to the new default.
+
+Fit includes the X right-side slots in its visible window, up to the existing
+20–2,000-bar limits. Out-of-view Replay entries use the same margin, visible
+selections keep their window, and Exit restores the exact live view.
+
+The global preference is stored as top-level `chart_candle_offset` in `ui.toml`:
+
+```toml
+chart_candle_offset = 10
+```
+
+Tab workspaces store offsets relative to this value, so changing it does not
+discard manual positions.
+
+![Latest candle offset ten slots to the left](candle-offset.png)
 
 ## History loading
 
@@ -283,8 +315,9 @@ when no trade arrives.
 
 ## Chart style
 
-Settings (gear icon) → **Chart** controls how the price chart is drawn. Every
-option is persisted in `ui.toml` under `[chart_style]`.
+Settings (gear icon) → **Chart** controls how the price chart is drawn. Style
+options are persisted in `ui.toml` under `[chart_style]`. The separate candle
+offset preference uses top-level `chart_candle_offset` as described above.
 
 ![Hollow candles, a dashed grid, and dimmed volume](chart-style.png)
 

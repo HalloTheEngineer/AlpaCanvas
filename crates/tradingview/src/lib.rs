@@ -30,8 +30,9 @@ pub use error::{Result, TvError};
 pub use market::{search, TvClient, SEARCH_URL};
 pub use news::{headlines, news_symbol, NewsFeed, NEWS_URL};
 pub use screen::{
-    fundamentals_for, fundamentals_request, parse_fundamentals, scan, scanner_request,
-    ScanResponse, FUNDAMENTALS_CHUNK, FUNDAMENTALS_MAX_SYMBOLS, SCANNER_URL,
+    fundamentals_for, fundamentals_request, metrics_for, metrics_for_url, metrics_request,
+    parse_fundamentals, scan, scanner_request, ScanResponse, FUNDAMENTALS_CHUNK,
+    FUNDAMENTALS_MAX_SYMBOLS, SCANNER_URL,
 };
 pub use story::{parse_story, story, NewsStory};
 pub use stream::{TvStream, TvStreamEvent, DATA_URL};

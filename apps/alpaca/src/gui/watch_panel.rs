@@ -5,7 +5,7 @@ use super::*;
 pub(crate) struct WatchPanelParts {
     pub(crate) rows: WatchRows,
     pub(crate) watches: Rc<RefCell<HashMap<u64, WatchListUi>>>,
-    pub(crate) watch_body: gtk4::Box,
+    pub(crate) watch_body: gtk4::Stack,
     pub(crate) next_id: Rc<StdCell<u64>>,
     pub(crate) status: Label,
     pub(crate) watch_header_dot: Label,
@@ -16,6 +16,7 @@ pub(crate) struct WatchPanelParts {
     pub(crate) add_ticker: Button,
     pub(crate) watch_rail_entries: gtk4::Box,
     pub(crate) column_header: WatchColumnHeader,
+    pub(crate) sort_controls: watch_sort_ui::WatchSortControls,
     pub(crate) selected_watch_id: Rc<StdCell<u64>>,
     pub(crate) right_open: Rc<StdCell<bool>>,
     pub(crate) open_right_slot: OpenRightSlot,
@@ -32,7 +33,11 @@ pub(crate) fn build_watch_panel(
 ) -> WatchPanelParts {
     let rows: WatchRows = Rc::new(RefCell::new(HashMap::new()));
     let watches: Rc<RefCell<HashMap<u64, WatchListUi>>> = Rc::new(RefCell::new(HashMap::new()));
-    let watch_body = gtk4::Box::new(Orientation::Vertical, 0);
+    let watch_body = gtk4::Stack::new();
+    watch_body.set_hhomogeneous(false);
+    watch_body.set_vhomogeneous(false);
+    watch_body.set_interpolate_size(true);
+    watch_body.set_transition_duration(160);
     watch_body.add_css_class("watch-list-body");
     let next_id = Rc::new(StdCell::new(next_watch_id));
 
@@ -99,8 +104,9 @@ pub(crate) fn build_watch_panel(
         watch_header.append(&watch_header_dot);
         watch_header.append(&watch_header_label);
     }
+    let sort_controls = watch_sort_ui::build(state);
     watch_header.append(&add_ticker);
-
+    watch_header.append(&sort_controls.button);
     let (column_bar, column_header) = build_column_header(state.borrow().watch_columns);
 
     let rail_spacing = if tradingview { 2 } else { 6 };
@@ -163,6 +169,7 @@ pub(crate) fn build_watch_panel(
         add_ticker,
         watch_rail_entries,
         column_header,
+        sort_controls,
         selected_watch_id,
         right_open,
         open_right_slot,

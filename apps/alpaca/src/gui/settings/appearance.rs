@@ -11,7 +11,7 @@ pub(crate) fn build(
 ) -> gtk4::Box {
     let body = gtk4::Box::new(Orientation::Vertical, 8);
     body.append(&section_label("TEXT & FONTS"));
-    let scale_dd = DropDown::from_strings(&["100%", "110%", "125%", "150%"]);
+    let scale_dd = crate::gui::widgets::custom_drop_down(&["100%", "110%", "125%", "150%"]);
     scale_dd.set_valign(gtk4::Align::Center);
     let current_scale = state.borrow().text_scale;
     let scale_index = ui_state::TEXT_SCALES
@@ -50,7 +50,7 @@ pub(crate) fn build(
         .map(|scale| format!("{scale}%"))
         .collect::<Vec<_>>();
     let ui_refs = ui_labels.iter().map(String::as_str).collect::<Vec<_>>();
-    let ui_scale_dd = DropDown::from_strings(&ui_refs);
+    let ui_scale_dd = crate::gui::widgets::custom_drop_down(&ui_refs);
     ui_scale_dd.set_valign(gtk4::Align::Center);
     ui_scale_dd.set_selected(
         ui_state::UI_SCALES
@@ -93,7 +93,9 @@ pub(crate) fn build(
         &ui_scale_dd,
     ));
 
-    let font_dd = DropDown::from_strings(&ui_state::FontPreset::ALL.map(|preset| preset.label()));
+    let font_dd = crate::gui::widgets::custom_drop_down(
+        &ui_state::FontPreset::ALL.map(|preset| preset.label()),
+    );
     font_dd.set_valign(gtk4::Align::Center);
     font_dd.set_selected(
         ui_state::FontPreset::ALL
@@ -166,8 +168,9 @@ pub(crate) fn build(
 
     body.append(&section_label("LOGOS & WATCHLIST"));
 
-    let logo_dd =
-        DropDown::from_strings(&ui_state::LogoProvider::ALL.map(|provider| provider.label()));
+    let logo_dd = crate::gui::widgets::custom_drop_down(
+        &ui_state::LogoProvider::ALL.map(|provider| provider.label()),
+    );
     logo_dd.set_valign(gtk4::Align::Center);
     logo_dd.set_selected(
         ui_state::LogoProvider::ALL

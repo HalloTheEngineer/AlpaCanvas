@@ -189,7 +189,7 @@ pub(crate) fn build(
     playback.append(&forward);
 
     let labels = ReplaySpeed::ALL.map(|speed| speed.label());
-    let speed = DropDown::from_strings(&labels);
+    let speed = crate::gui::widgets::custom_drop_down(&labels);
     speed.set_valign(gtk4::Align::Center);
     speed.set_selected(1);
     speed.set_tooltip_text(Some("Replay speed"));

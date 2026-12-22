@@ -9,7 +9,7 @@ pub(crate) struct WatchCtx {
     pub(crate) state: Rc<RefCell<AppState>>,
     pub(crate) watches: Rc<RefCell<HashMap<u64, WatchListUi>>>,
     pub(crate) rows: WatchRows,
-    pub(crate) watch_body: gtk4::Box,
+    pub(crate) watch_body: gtk4::Stack,
     pub(crate) rail_entries: gtk4::Box,
     pub(crate) selector_mode: bool,
     pub(crate) options: ResolveOptions,
@@ -17,12 +17,15 @@ pub(crate) struct WatchCtx {
     pub(crate) window: ApplicationWindow,
     pub(crate) next_id: Rc<StdCell<u64>>,
     pub(crate) selected: Rc<StdCell<u64>>,
+    pub(crate) selecting_list: Rc<StdCell<bool>>,
+    pub(crate) dragging: Rc<StdCell<bool>>,
     pub(crate) header_dot: Label,
     pub(crate) header_label: Label,
     pub(crate) header_name: Label,
     pub(crate) picker: gtk4::MenuButton,
     pub(crate) add_ticker: Button,
     pub(crate) column_header: WatchColumnHeader,
+    pub(crate) sort_controls: watch_sort_ui::WatchSortControls,
     pub(crate) symbol_label: Label,
     pub(crate) chart: DrawingArea,
     pub(crate) ensure_chart: Rc<dyn Fn()>,
@@ -34,6 +37,13 @@ pub(crate) struct WatchCtx {
 impl WatchCtx {
     pub(crate) fn sync(&self) {
         sync_watchlist(&self.state);
+        watch_sort_data::request(
+            &self.state,
+            &self.options,
+            &self.watches,
+            &self.sort_controls,
+            false,
+        );
     }
 
     pub(crate) fn save(&self) {
@@ -75,6 +85,17 @@ impl WatchCtx {
             let ctx = self.clone();
             move |id, from, to| ctx.move_row(id, from, to)
         });
+        let on_drag: WatchDrag = Rc::new({
+            let ctx = self.clone();
+            move |active| {
+                ctx.dragging.set(active);
+                if active {
+                    watchlist_motion::cancel_all(&ctx.watches, &ctx.watch_body);
+                } else {
+                    ctx.restore_manual();
+                }
+            }
+        });
         let on_overview: Rc<dyn Fn(&str)> = Rc::new({
             let ctx = self.clone();
             move |symbol| overview::open(&ctx.window, &ctx.state, &ctx.options, symbol)
@@ -87,6 +108,7 @@ impl WatchCtx {
             columns,
             &on_remove,
             &on_move,
+            &on_drag,
             &on_overview,
         );
         self.rows
@@ -124,6 +146,7 @@ impl WatchCtx {
         list_box.set_activate_on_single_click(true);
         list_box.add_css_class("navigation-sidebar");
         list_box.add_css_class("watch-list");
+        watch_sort_ui::install_sorter(&list_box, &self.state, list.id);
 
         let empty_label = Label::new(Some("No symbols"));
         empty_label.add_css_class("watch-empty");
@@ -135,8 +158,8 @@ impl WatchCtx {
         section.append(&empty_label);
         section.append(&list_box);
         let selected = self.selected.get();
-        section.set_visible(list.id == selected);
-        self.watch_body.append(&section);
+        self.watch_body
+            .add_named(&section, Some(&list.id.to_string()));
 
         let color = watchlist_color(list.id);
         let dot = Label::new(None);
@@ -239,6 +262,7 @@ impl WatchCtx {
             list.id,
             WatchListUi {
                 list_box: list_box.clone(),
+                motion: watchlist_motion::ListMotion::default(),
                 section,
                 empty_label,
                 rail_button,
@@ -253,6 +277,9 @@ impl WatchCtx {
         {
             let ctx = self.clone();
             list_box.connect_row_selected(move |_, row| {
+                if ctx.selecting_list.get() {
+                    return;
+                }
                 let Some(row) = row else {
                     return;
                 };
@@ -350,6 +377,22 @@ impl WatchCtx {
         let Some((id, name)) = found else {
             return;
         };
+        let previous_id = self.selected.get();
+        let previous_child = self.watch_body.visible_child();
+        let target = self.watches.borrow().get(&id).map(|ui| ui.section.clone());
+        let target_changed = match (&previous_child, &target) {
+            (Some(current), Some(target)) => current != target.upcast_ref::<gtk4::Widget>(),
+            _ => false,
+        };
+        let transition = if previous_id != id
+            && target_changed
+            && !self.dragging.get()
+            && watchlist_motion::enabled(&self.state.borrow())
+        {
+            gtk4::StackTransitionType::SlideLeftRight
+        } else {
+            gtk4::StackTransitionType::None
+        };
         self.selected.set(id);
         self.state.borrow_mut().layout.selected_list = name.clone();
         persist::schedule(&self.options, &self.state);
@@ -359,8 +402,10 @@ impl WatchCtx {
         ));
         if self.selector_mode {
             self.header_name.set_text(&name);
-            self.picker
-                .set_tooltip_text(Some(&format!("Switch watchlist ({name})")));
+            self.picker.set_tooltip_text(Some(&format!(
+                "Switch watchlist ({name})
+Scroll to cycle lists"
+            )));
         } else {
             self.header_label.set_text(&format!("Watchlists - {name}"));
         }
@@ -368,18 +413,23 @@ impl WatchCtx {
             .set_tooltip_text(Some(&format!("Add the current chart symbol to {name}")));
         for (watch_id, ui) in self.watches.borrow().iter() {
             let active = *watch_id == id;
-            ui.section.set_visible(active);
             ui.rail_button.set_active(active);
             if let Some(check) = ui.check.as_ref() {
                 check.set_opacity(if active { 1.0 } else { 0.0 });
             }
         }
+        self.selecting_list.set(true);
+        if target.is_some() {
+            self.watch_body
+                .set_visible_child_full(&id.to_string(), transition);
+        }
+        let selected_symbol = self.state.borrow().selected.clone();
+        select_symbol_rows(&selected_symbol, &self.watches, &self.rows);
+        self.selecting_list.set(false);
         self.sync_symbol_group();
         if open {
             (self.open_right)();
         }
-        let commands = self.state.borrow().commands.clone();
-        let _ = commands.try_send(Command::RefreshQuotes);
     }
 
     pub(crate) fn add_current(&self, list_id: u64) {
@@ -447,7 +497,16 @@ impl WatchCtx {
             .set_text(&format!("Removed {symbol} from {name}"));
     }
 
+    fn restore_manual(&self) {
+        let manual = watch_sort::WatchSort {
+            field: watch_sort::WatchSortField::Manual,
+            descending: self.state.borrow().watch_sort.descending,
+        };
+        watch_sort_ui::set_sort_immediate(self, manual);
+    }
+
     pub(crate) fn move_row(&self, list_id: u64, from: &str, to: &str) {
+        self.restore_manual();
         if from == to {
             return;
         }
@@ -479,6 +538,7 @@ impl WatchCtx {
         self.rows
             .borrow_mut()
             .insert((list_id, from.to_string()), entry);
+        watch_sort_ui::invalidate(&self.watches);
         self.sync();
         self.save();
     }
@@ -723,70 +783,6 @@ pub(crate) fn sync_watchlist(state: &Rc<RefCell<AppState>>) {
     let _ = commands.try_send(Command::SetWatchlist { symbols });
 }
 
-pub(crate) use super::watchlist_rows::{select_symbol_rows, watchlist_union};
-
-pub(crate) fn apply_symbol(
-    symbol: &str,
-    state: &Rc<RefCell<AppState>>,
-    symbol_label: &Label,
-    chart: &DrawingArea,
-    ensure_chart: &Rc<dyn Fn()>,
-    options: &ResolveOptions,
-) {
-    let Some(symbol) = ui_state::clean_symbol(symbol) else {
-        return;
-    };
-    if symbol.contains(':') {
-        let allowed = state.borrow().market_data == ui_state::MarketDataSource::TradingView;
-        if !allowed {
-            state.borrow_mut().status =
-                format!("{symbol} needs the TradingView market-data source");
-            return;
-        }
-    }
-    ensure_chart();
-    let mut st = state.borrow_mut();
-    if st.selected == symbol {
-        return;
-    }
-    super::replay::exit_context(&mut st);
-    st.selected = symbol.clone();
-    st.offset = 0;
-    crate::gui::chart_widget::cancel_motion(&mut st);
-    st.price_range = None;
-    st.measure = None;
-    st.drawing_draft = None;
-    st.selected_drawing = None;
-    st.drawing_undo.clear();
-    st.drawing_redo.clear();
-    st.loading = true;
-    let timeframe = st.timeframe;
-    let _ = st.commands.try_send(Command::Select {
-        symbol: symbol.clone(),
-        timeframe,
-    });
-    drop(st);
-    sync_watchlist(state);
-    symbol_label.set_text(&symbol);
-    symbol_label.set_tooltip_text(Some(&symbol));
-    chart.queue_draw();
-    persist(options, state);
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn activate_symbol(
-    symbol: &str,
-    state: &Rc<RefCell<AppState>>,
-    symbol_label: &Label,
-    chart: &DrawingArea,
-    ensure_chart: &Rc<dyn Fn()>,
-    watches: &Rc<RefCell<HashMap<u64, WatchListUi>>>,
-    rows: &WatchRows,
-    options: &ResolveOptions,
-) {
-    apply_symbol(symbol, state, symbol_label, chart, ensure_chart, options);
-    let Some(symbol) = ui_state::clean_symbol(symbol) else {
-        return;
-    };
-    select_symbol_rows(&symbol, watches, rows);
-}
+pub(crate) use super::watchlist_rows::{
+    activate_symbol, apply_symbol, select_symbol_rows, watchlist_union,
+};

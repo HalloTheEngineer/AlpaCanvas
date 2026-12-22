@@ -196,32 +196,33 @@ stackswitcher button {
     background-color: alpha(@accent, 0.14);
 }
 
-dropdown > button {
+dropdown.custom-dropdown > button {
     min-height: 26px;
     padding: 3px 10px;
+    border-radius: 6px;
 }
 
-dropdown popover > contents {
+dropdown.custom-dropdown popover > contents {
     background-color: @panel;
     border: 1px solid @border;
     border-radius: 8px;
     padding: 4px;
 }
 
-dropdown popover listview > row {
+dropdown.custom-dropdown popover listview > row {
     min-height: 28px;
     padding: 3px 8px;
     border-radius: 6px;
 }
 
-dropdown popover listview > row:selected {
+dropdown.custom-dropdown popover listview > row:selected {
     background-color: alpha(@accent, 0.18);
     color: @text;
 }
 
 /* GTK's dropdown button embeds a list row behind its label; the base theme
    paints that activatable row with the selection color on hover. */
-dropdown > button row:hover {
+dropdown.custom-dropdown > button row:hover {
     background-color: transparent;
     background-image: none;
     box-shadow: none;
@@ -230,7 +231,7 @@ dropdown > button row:hover {
 
 /* Adwaita paints a hover fill behind dropdown rows; keep the menu calm and
    leave only the selected row highlighted. */
-dropdown popover listview > row:hover {
+dropdown.custom-dropdown popover listview > row:hover {
     background-color: transparent;
     background-image: none;
     box-shadow: none;
@@ -543,6 +544,66 @@ paned.content-paned.right-collapsed > separator {
     padding-bottom: 1px;
 }
 
+.watch-sort dropdown {
+    min-height: 26px;
+    min-width: 0;
+    padding: 2px 6px;
+    font-size: 11px;
+}
+
+.watch-sort .custom-direction-toggle {
+    min-width: 76px;
+}
+
+.watch-sort-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: @text;
+}
+
+.watch-sort-label,
+.watch-sort-detail {
+    font-size: 10px;
+    color: @muted;
+}
+
+.watch-sort-help {
+    font-size: 9px;
+    color: @muted;
+}
+
+.watch-sort-status {
+    min-width: 14px;
+    font-size: 11px;
+    font-weight: 700;
+    color: @muted;
+}
+
+menubutton.watch-sort-button > button {
+    min-width: 22px;
+    min-height: 22px;
+    padding: 2px;
+    color: @text;
+    background-color: transparent;
+    border-color: transparent;
+    box-shadow: none;
+}
+
+menubutton.watch-sort-button > button:hover {
+    background-color: alpha(@text, 0.07);
+    border-color: transparent;
+}
+
+menubutton.watch-sort-button.watch-sort-active > button,
+menubutton.watch-sort-button.watch-sort-active > button image {
+    color: @accent;
+}
+
+menubutton.watch-sort-button.watch-sort-active > button {
+    background-color: alpha(@accent, 0.12);
+    border-radius: 4px;
+}
+
 .watch-column-heading {
     font-size: 9px;
     font-weight: 600;
@@ -631,6 +692,17 @@ list.navigation-sidebar row.watch-row:selected:hover {
     background-image: none;
     box-shadow: none;
     color: @text;
+}
+
+list.navigation-sidebar.watch-list-moving row.watch-row {
+    transition: none;
+}
+
+list.navigation-sidebar.watch-list-moving row.watch-row:selected,
+list.navigation-sidebar.watch-list-moving row.watch-row:selected:hover {
+    background-color: transparent;
+    background-image: none;
+    box-shadow: none;
 }
 
 list.navigation-sidebar row.watch-row:selected label,
@@ -903,6 +975,25 @@ window.settings-window {
     background-color: @bg;
     color: @text;
     font-family: "Noto Sans", "Cantarell", sans-serif;
+}
+
+button.custom-direction-toggle {
+    min-width: 76px;
+    min-height: 26px;
+    padding: 2px 8px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+button.custom-direction-toggle:checked {
+    color: @accent;
+    background-color: alpha(@accent, 0.14);
+    border-color: alpha(@accent, 0.55);
+}
+
+button.custom-direction-toggle:disabled {
+    opacity: 0.45;
 }
 
 /* App-owned boolean controls: flatter tracks and smaller, theme-coloured

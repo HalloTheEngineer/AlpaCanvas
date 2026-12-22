@@ -1,5 +1,64 @@
 # Changelog
 
+## 0.74.0 — 2026-12-23
+
+### Added
+
+- **Global watchlist sorting.** A persisted gear popover applies Manual,
+  Symbol, Last price, Daily change, Extended change, Volume, Average volume
+  (10D), Relative volume, Market cap, RSI (14), SMA 50, SMA 200, MACD line,
+  MACD histogram, or 1M/3M/6M/1Y return ordering to every list with compact
+  ASC/DESC controls. Manual orders remain independent; missing, NaN, and
+  infinite values stay last, and ties use ascending symbol order. Ending a
+  drag while sorted restores Manual, including canceled and same-row drags.
+- **Asynchronous watchlist metrics.** Advanced fields load one snapshot for
+  the union of watchlist symbols using local Alpaca calculations or exact-symbol
+  TradingView scanner requests. Loading, value counts, and provider warnings are
+  visible; generation checks reject stale workers, fresh snapshots are reused
+  for five minutes, and quote fields retain the coalesced live-quote flush.
+- **Custom dropdown scroll previews.** Closed dropdowns cycle and wrap with an
+  immediate visible preview, then commit only the accumulated final choice
+  after 150 ms. This covers screener providers, news scopes, overview symbols,
+  and the TradingView watchlist picker. Clicks stay immediate, open menus keep
+  their normal behavior, and mouse or keyboard input cancels a pending preview.
+- **Watchlist animations.** The default-on **Settings → Appearance → Motion →
+  Watchlist animations** preference adds 160 ms committed-page slides and up to
+  180 ms of row easing after explicit sort changes. GTK's system animation
+  setting is honored, while live-quote and metric-arrival re-sorts stay
+  immediate. The older flash switch is now named **Quote change flashes**.
+- **Configurable latest-candle offset.** **Settings → Chart → Chart layout**
+  accepts non-negative blank slots to the right of the latest candle, defaulting
+  to zero. The shared viewport covers every price presentation, indicators,
+  volume, drawings, and measuring; Fit, live updates, Replay, and tab-relative
+  workspace restoration preserve the intended view.
+- **Compact screener direction control.** The former direction dropdown is now
+  a DESC/ASC toggle.
+- **Expanded real-GTK verification.** New candle-offset, dropdown-coalescing,
+  watchlist-sorting, and watchlist-motion suites join the existing offline UI
+  coverage, with additional unit tests for sorting, persistence, generations,
+  scrolling, and offset arithmetic.
+
+### Improved
+
+- **Fewer intermediate requests.** Debounced screener-provider, news-scope, and
+  overview-symbol gestures commit only the final choice, preventing the
+  intermediate scans, feed refreshes, and overview loads covered by the burst
+  tests. Already-running requests are not canceled.
+- **Quieter watchlist switching.** Changing pages preserves chart and row
+  selection and does not force a quote refresh when the subscribed-symbol union
+  is unchanged. Market-data, feed, and fundamentals changes explicitly refresh
+  advanced metrics.
+- **Settings focus cleanup.** Clicking a non-focusable Settings surface clears
+  lingering editor focus, including the candle-offset spin button.
+
+### Fixed
+
+- **Stale asynchronous results.** Generations prevent older news refreshes,
+  screener scans, and overview workers from overwriting newer state or a closed
+  and reopened tab. Pending UI work is invalidated when News closes.
+- **Chart-tab viewport preservation.** Opening another chart tab captures the
+  current chart first so the previous tab retains its latest viewport.
+
 ## 0.73.0 — 2026-12-22
 
 ### Added

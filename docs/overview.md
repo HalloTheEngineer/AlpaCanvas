@@ -10,6 +10,12 @@ The ticker in the header is a **watchlist picker**. Choosing another symbol
 rebinds this tab to that stock, updates the tab title and saved workspace entry,
 and starts the new load from scratch; it does not open a second tab. The picker
 lists every watchlist symbol, grouped by watchlist, and filters as you type.
+Hover the closed ticker and scroll down/up to rebind it to the next/previous
+unique watchlist symbol, wrapping at either end, without opening the picker.
+The ticker label previews the final accumulated symbol immediately, while the
+tab rebind and load wait for a 150 ms pause; intermediate symbols do not trigger
+requests. Mouse or keyboard input cancels the pending preview. Late workers
+from rebound or closed tabs are ignored.
 
 ![The overview tab for AAPL](overview.png)
 

@@ -15,6 +15,7 @@ tools/ui/drag.sh 600 670 500 670  # horizontal chart pan
 tools/ui/hover.sh 300 365          # pointer only, for :hover screenshots
 tools/ui/scroll.sh 280 600 down 5
 tools/ui/scroll.sh 280 600 up 1 alt  # Alt+scroll: animated Y-axis zoom
+tools/ui/scroll-probe.sh 280 600 down 5 /tmp/opencode/preview.json
 tools/ui/type.sh "AAPL"
 tools/ui/key.sh Return           # also accepts Escape and optional modifiers
 tools/ui/status.sh               # dev-status JSON snapshot
@@ -45,6 +46,46 @@ dual crosshair rendering, fixed Volume Profile stability, log/manual scaling,
 navigation, drawings, measuring, extended hours, restart persistence for all
 six styles, and real 900×600 narrow layouts. Screenshots are written under
 `$UI_RUN_DIR`.
+
+`tools/ui/candle-offset-smoke.sh` verifies the real numeric Settings spin
+button, **− / +** buttons, focus-out commit, outside-click focus loss, values
+above 100, exact right-side padding, Fit with all loaded bars, manual-pan
+rebasing, tab-relative restoration, restart persistence, live updates, Replay
+entry/step/exit, and all six price presentations.
+
+`tools/ui/watchlist-sort-smoke.sh` verifies the real gear and sort popovers,
+the ASC/DESC toggle and Manual sensitivity, closed-dropdown and custom-picker
+scroll cycling/wrapping (including overview symbols), open-menu guards,
+Escape/outside-click dismissal, every field in ASC and DESC, missing-value/tie
+handling, live quote re-sorting, selection preservation, sorted-row chart
+activation/removal/re-add, canceled
+and same-row drag-to-Manual, two independent manual lists, restart persistence,
+and real 900×600 layouts in both looks. It uses REST-only mock
+data for deterministic quote hooks and writes wide/narrow screenshots under
+`$UI_RUN_DIR`.
+
+`tools/ui/watchlist-motion-smoke.sh` verifies explicit-sort start/finish and
+rapid generation replacement, unchanged and hidden-list orders, live-quote and
+metric-arrival immediate sorting, real held-drag/drag-to-Manual behavior, 160 ms
+watchlist stack transitions and rapid retargeting, initial/same-list/open-menu
+guards, chart and selection preservation, GTK reduced motion, and persistence
+of the default-on **Watchlist animations** preference. It writes real mid-transition
+screenshots under `$UI_RUN_DIR`.
+
+`tools/ui/dropdown-scroll-smoke.sh` drives real multi-notch bursts over the
+screener provider, news scope, and overview symbol picker. It checks immediate
+visible previews against unchanged committed state, final wrap-around
+selections, exactly one request generation, one scanner/feed request, no
+intermediate overview loads, and immediate-click cancellation. The watchlist
+sorting suite covers the same preview boundary for the custom watchlist picker.
+`scroll-probe.sh` reads status in the input process to avoid shell timing races;
+its optional `click` argument injects an immediate primary click. Local fixtures
+are used where possible, and a loopback-only proxy blocks external HTTPS requests.
+
+`wait.sh` polls every 0.2 seconds by default. Set `UI_WAIT_INTERVAL` to a
+smaller number for short animation windows, and set `UI_WAIT_STATUS_FILE` to
+save the exact JSON snapshot that satisfied the expression without a second
+status-request race.
 
 State lives in `$UI_RUN_DIR` (default `/tmp/opencode/alpacanvas-ui`);
 override it with `UI_RUN_DIR` to keep multiple configurations around.

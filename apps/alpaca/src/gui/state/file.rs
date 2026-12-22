@@ -30,6 +30,7 @@ pub(super) struct UiFile {
     chart_log_scale: Option<bool>,
     #[serde(default)]
     chart_extended_hours: Option<bool>,
+    chart_candle_offset: Option<i64>,
     #[serde(default)]
     motion: MotionPrefs,
     #[serde(default)]
@@ -74,6 +75,10 @@ pub(super) struct UiFile {
     watch_columns: WatchColumns,
     #[serde(default)]
     watch_flash: Option<bool>,
+    #[serde(default)]
+    watch_sort: Option<String>,
+    #[serde(default)]
+    watch_sort_descending: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     layout: Option<LayoutPrefs>,
     #[serde(default)]
@@ -170,6 +175,9 @@ pub fn load(options: &ResolveOptions) -> UiState {
     if let Some(extended) = file.chart_extended_hours {
         state.chart_extended_hours = extended;
     }
+    if let Some(offset) = file.chart_candle_offset {
+        state.chart_candle_offset = offset.max(0);
+    }
     state.chart_style = file.chart_style.sanitized();
     if let Some(view) = file.view {
         state.view = match view.trim().to_ascii_lowercase().as_str() {
@@ -253,6 +261,14 @@ pub fn load(options: &ResolveOptions) -> UiState {
         .unwrap_or_default();
     state.watch_columns = file.watch_columns.sanitized();
     state.watch_flash = file.watch_flash.unwrap_or(true);
+    state.watch_sort = WatchSort {
+        field: file
+            .watch_sort
+            .as_deref()
+            .and_then(WatchSortField::parse)
+            .unwrap_or_default(),
+        descending: file.watch_sort_descending.unwrap_or(true),
+    };
     let mut indicators = file.indicators;
     for warning in alpa_pine::sanitize(&mut indicators) {
         warn!(warning = %warning, "script indicator");
@@ -310,6 +326,7 @@ pub fn save(
     logo_provider: LogoProvider,
     watch_columns: WatchColumns,
     watch_flash: bool,
+    watch_sort: WatchSort,
     indicators: &[IndicatorConfig],
     news: &NewsPrefs,
     screens: &[SavedScreen],
@@ -317,6 +334,7 @@ pub fn save(
     local_fundamentals: FundamentalsSource,
     chart_style: crate::gui::chart_style::ChartStyle,
     layout: LayoutPrefs,
+    chart_candle_offset: i64,
 ) -> Result<(), String> {
     let paths = Paths::discover(options.config_dir.clone(), options.env.config_dir.clone());
     paths.ensure().map_err(|error| error.to_string())?;
@@ -381,6 +399,7 @@ pub fn save(
         chart_auto_scale: Some(chart_auto_scale),
         chart_log_scale: Some(chart_log_scale),
         chart_extended_hours: Some(chart_extended_hours),
+        chart_candle_offset: Some(chart_candle_offset.max(0)),
         motion,
         chart_style,
         view: Some(view.as_str().to_string()),
@@ -407,6 +426,8 @@ pub fn save(
         logo_provider: Some(logo_provider.as_str().to_string()),
         watch_columns: watch_columns.sanitized(),
         watch_flash: Some(watch_flash),
+        watch_sort: Some(watch_sort.field.as_str().to_string()),
+        watch_sort_descending: Some(watch_sort.descending),
         layout: Some(layout.sanitized()),
         indicators: alpa_indicators::normalize(indicators.to_vec()).indicators,
         news: Some(news.clone().normalize()),

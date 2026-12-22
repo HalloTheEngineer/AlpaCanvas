@@ -53,10 +53,13 @@ pub(crate) fn build_panel(ctx: &WatchCtx) -> gtk4::Box {
     body.append(&detail);
 
     let controls = gtk4::Box::new(Orientation::Horizontal, 8);
-    let scope =
-        DropDown::from_strings(&[NewsScope::Selected.label(), NewsScope::Watchlist.label()]);
+    let scope = crate::gui::widgets::custom_drop_down(&[
+        NewsScope::Selected.label(),
+        NewsScope::Watchlist.label(),
+    ]);
+    scope.set_widget_name("news-scope");
     scope.set_valign(gtk4::Align::Center);
-    let provider = DropDown::from_strings(&[
+    let provider = crate::gui::widgets::custom_drop_down(&[
         NewsProviderFilter::All.label(),
         NewsProviderFilter::Alpaca.label(),
         NewsProviderFilter::TradingView.label(),
@@ -366,12 +369,20 @@ pub(crate) fn build_panel(ctx: &WatchCtx) -> gtk4::Box {
                 NewsScope::Selected
             };
             let symbols = news::scope_symbols(&state.borrow(), scope_value);
-            state.borrow_mut().news_loading = true;
+            let generation = {
+                let mut state = state.borrow_mut();
+                state.news_generation = state.news_generation.wrapping_add(1);
+                state.news_loading = true;
+                state.news_generation
+            };
             status.set_text("Loading headlines…");
-            let _ = state
-                .borrow()
-                .commands
-                .try_send(Command::RefreshNews { symbols });
+            let sent = state.borrow().commands.try_send(Command::RefreshNews {
+                symbols,
+                generation,
+            });
+            if sent.is_err() {
+                state.borrow_mut().news_loading = false;
+            }
             refresh_open();
         }
     });
@@ -570,6 +581,7 @@ fn install_dev(
                 "provider": provider_label,
                 "filter": keyword.text().to_string(),
                 "loading": state.borrow().news_loading,
+                "generation": state.borrow().news_generation,
                 "count": rows.len(),
                 "rows": rows,
                 "selected": selected,
@@ -639,9 +651,12 @@ pub(crate) fn dev_status() -> serde_json::Value {
     })
 }
 
-pub(crate) fn close_panel() {
+pub(crate) fn close_panel(state: &Rc<RefCell<AppState>>) {
     REFRESH.with(|slot| *slot.borrow_mut() = None);
     DEV.with(|slot| *slot.borrow_mut() = None);
+    let mut state = state.borrow_mut();
+    state.news_generation = state.news_generation.wrapping_add(1);
+    state.news_loading = false;
 }
 
 /// Open news as a workspace tab.

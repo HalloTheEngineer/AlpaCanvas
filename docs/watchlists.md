@@ -14,7 +14,17 @@ See [`docs/layout.md`](layout.md) for pane resizing and window chrome.
   the right rail: clicking an entry opens the pane, and clicking the selected
   entry again closes it. In the TradingView-style look the header picker opens a
   menu with the same entries, the active list on a neutral selection band
-  with a check.
+  with a check. Hover the closed picker and scroll down/up to select the
+  next/previous list, wrapping at either end, without opening the menu. The
+  label and color dot preview the accumulated choice immediately; the rows and
+  saved choice commit after a 150 ms pause. Mouse or keyboard input cancels the
+  pending preview. A committed change of page uses a 160 ms slide when
+  **Watchlist animations** and GTK's system animation setting are both enabled;
+  rapid choices retarget the running transition. Initial restoration,
+  same-list selections, rejected open-menu scrolling, and active drags do not
+  animate. Switching lists preserves the chart symbol and row selection and
+  does not force a quote refresh because symbols in every list remain
+  subscribed.
 - Right-click an entry to **Rename** or **Delete** the list.
 - The **+** at the bottom of the Classic rail, or the **New watchlist** row at
   the bottom of the TradingView-style picker menu, creates a new watchlist.
@@ -27,7 +37,8 @@ See [`docs/layout.md`](layout.md) for pane resizing and window chrome.
 - Use the **+** in the pane header to append the symbol currently shown on the
   chart to the selected list. If the list already contains it, the status bar
   says so and nothing changes.
-- Drag rows within a list to reorder them.
+- Drag rows within a list to reorder them. While a sorted field is active,
+  dragging first switches the global setting back to **Manual order**.
 - Press **Delete** while a row is focused, or right-click a row and choose
   **Remove**, to remove it from that list only. A symbol can appear in several
   lists.
@@ -96,6 +107,78 @@ configs may contain a `symbol` entry; it is still accepted for compatibility,
 but Symbol now follows its content and that legacy entry is not written back.
 Unknown fields are ignored.
 
+## Sorting
+
+![Watchlist sorting gear popover](watchlist-sorting.png)
+
+The gear beside **+** opens a small **Watchlist sorting** popover. It sorts
+**every watchlist** with one global field and direction while keeping the pane
+header compact. The gear is highlighted for non-Manual sorting, and its tooltip
+shows the current field, direction, and status. **Manual order** is the default
+and preserves existing behavior. Click the compact **DESC**/**ASC** toggle in
+the popover to change direction; it is disabled in Manual mode. Escape or an
+outside click closes the popover. Sorting changes only the displayed rows, not the saved symbol
+arrays, and row selection, removal, quote flashes, and chart activation continue
+to work on the same row widgets. Explicit field and ASC/DESC changes apply the
+new model order immediately, then ease the visible rows from their old positions
+for up to 180 ms (a 120 ms ease with a bounded 60 ms stagger). Only the mapped
+list is drawn in motion. Live-quote updates and arriving metric snapshots
+re-sort immediately without starting this effect, and newer invalidations
+cancel older frames.
+
+Available fields are:
+
+- **Symbol**, **Last price**, **Daily change**, and **Extended change**. The
+  price and percentage fields use the same live quote/session values shown in
+  the row, including crypto and extended-hours handling.
+- **Volume**, **Average volume (10D)**, **Relative volume**, and **Market cap**.
+  Relative volume of `1.4` means 140% of the average.
+- **RSI (14)**, **SMA 50**, **SMA 200**, **MACD line**, and **MACD histogram**.
+  These are fixed presets, not the indicator configuration currently open on
+  the chart.
+- **1M**, **3M**, **6M**, and **1Y return**.
+
+Missing, NaN, and infinite values always sort **last in both directions**.
+Equal values use an ascending symbol tie-break, also in both directions; no
+missing value is treated as zero. While an advanced snapshot is loading, rows
+with unavailable values therefore move to the end until their data arrives.
+
+Dragging a row while any sorted field is active switches the global setting
+back to **Manual order** immediately, without a sort animation, when the drag
+ends, even if it is canceled or dropped on itself. A successful reorder also updates that list's saved manual order;
+canceled and same-row drags leave it unchanged. Each list keeps an independent
+manual order. Selecting Manual from the popover's field dropdown restores the
+saved order without dragging anything.
+
+### Metric providers and refresh
+
+Advanced fields load asynchronously for the union of symbols in all lists;
+Manual, Symbol, and the three live-quote fields do not download this snapshot.
+List, provider, and fundamentals changes start a generation-checked refresh,
+and a completed snapshot is reused for about five minutes. An older worker
+cannot overwrite a newer list or provider. Last/Daily/Extended sorting instead
+uses the normal coalesced live-quote flush.
+
+- **Alpaca:** technical fields reuse the local screener's daily-bar
+  calculations (260 bars requested): RSI(14), SMA 50/200, MACD(12, 26, 9), a
+  10-session average-volume window, and 21/63/126/252-session trailing returns.
+  Market cap requires the optional **Settings → Market data → Screener
+  fundamentals** source (TradingView or Finnhub). With fundamentals off or a
+  symbol unsupported by that source, market cap is missing and sorts last.
+  Exchange-qualified symbols require TradingView metrics.
+- **TradingView:** the unofficial global scanner answers exact-symbol requests.
+  Bare tickers resolve to their primary US listing, exchange-qualified symbols
+  keep their exchange, and crypto pairs use their `CRYPTO:` representation.
+  RSI/SMA/MACD, volume, market cap, relative volume, and `Perf.` returns are
+  provider-native scanner fields; MACD histogram is MACD line minus signal.
+  TradingView performance windows are calendar-based, so they can differ from
+  Alpaca's trading-session windows. Unsupported listings stay missing rather
+  than silently switching providers.
+
+The popover's status row shows loading, the available-value count, or a
+provider/partial-data warning. Its tooltip includes the source and update time;
+warnings explain unavailable or partial provider data.
+
 ## Live quotes
 
 Every symbol in the union of all lists is subscribed to live quotes. Stock and
@@ -132,8 +215,10 @@ does not flash, and the animation is skipped when GTK animations are disabled
 in the desktop settings.
 
 Turn the effect off without losing price updates in **Settings → Appearance →
-Watchlist animations**. The switch applies immediately and is saved as
-`watch_flash` in `ui.toml`; a missing value defaults to on.
+Logos & watchlist → Quote change flashes**. The switch applies immediately and
+is saved as `watch_flash` in `ui.toml`; a missing value defaults to on. This
+is independent of **Motion → Watchlist animations**, which controls list slides
+and explicit-sort row motion and is saved as `motion.watchlist_animations`.
 
 Regular-session closes are read from the final minute of each session and
 cached by New York trading date. Chart bars only provide a price fallback; they
@@ -142,7 +227,7 @@ when a snapshot request fails.
 
 ## Persistence
 
-Lists, names, and order are stored in `ui.toml`:
+Lists, names, and **manual** order are stored in `ui.toml`:
 
 ```toml
 [[watchlists]]
@@ -153,6 +238,20 @@ symbols = ["SPY", "QQQ", "AAPL"]
 name = "Growth"
 symbols = ["NVDA", "AMD", "META"]
 ```
+
+The global sort is stored separately and never rewrites these arrays:
+
+```toml
+watch_sort = "rsi"
+watch_sort_descending = false
+```
+
+`watch_sort` accepts `manual`, `symbol`, `last_price`, `daily_change`,
+`extended_change`, `volume`, `average_volume`, `market_cap`,
+`relative_volume`, `rsi`, `sma50`, `sma200`, `macd`,
+`macd_histogram`, `return_1m`, `return_3m`, `return_6m`, and
+`return_1y`. A missing or unknown field falls back to `manual`; a missing
+direction defaults to DESC.
 
 The selected chart symbol is stored separately and may be outside every list.
 Old files with a single `watchlist = [...]` array are migrated to one list

@@ -51,6 +51,7 @@ fn round_trips_saved_screens() {
         LogoProvider::default(),
         WatchColumns::default(),
         true,
+        WatchSort::default(),
         &[],
         &NewsPrefs::default(),
         std::slice::from_ref(&screen),
@@ -58,6 +59,7 @@ fn round_trips_saved_screens() {
         FundamentalsSource::default(),
         crate::gui::chart_style::ChartStyle::default(),
         LayoutPrefs::default(),
+        0,
     )
     .unwrap();
     let state = load(&options);
@@ -110,6 +112,7 @@ fn saved_screens_are_capped_and_deduplicated() {
         LogoProvider::default(),
         WatchColumns::default(),
         true,
+        WatchSort::default(),
         &[],
         &NewsPrefs::default(),
         &screens,
@@ -117,6 +120,7 @@ fn saved_screens_are_capped_and_deduplicated() {
         FundamentalsSource::default(),
         crate::gui::chart_style::ChartStyle::default(),
         LayoutPrefs::default(),
+        0,
     )
     .unwrap();
     let state = load(&options);

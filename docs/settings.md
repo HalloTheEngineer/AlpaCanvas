@@ -26,7 +26,8 @@ before.
 The compact **Search settings** field matches individual setting titles,
 descriptions, categories, and section names. Suggestions keep keyboard focus in
 the field so consecutive typing is uninterrupted; clicking outside the field or
-results dismisses them. Results are ranked with exact and prefix title matches
+results dismisses them and clears any editor focus left on a non-focusable
+Settings surface. Results are ranked with exact and prefix title matches
 first. Choose a result or press **Enter** to open its category, scroll
 to the row, and highlight it briefly. **Esc** clears a non-empty search first;
 pressing it again closes Settings. While editing a keyboard binding, the first
@@ -45,6 +46,31 @@ The indented **Apply font to all text** toggle beneath **Font** is off by defaul
 When enabled, the interface family covers app-owned text while **Numeric font**
 continues to control prices, tables, and chart labels. Boolean controls use the
 same custom track/thumb or checkbox styling throughout the app.
+
+Selection dropdowns share the same custom styling. Hover a closed dropdown and
+scroll down/up to choose the next/previous option, wrapping at either end,
+without opening its menu. This also works on the TradingView watchlist picker
+and the overview symbol picker. Disabled controls do not cycle, and scrolling
+over an already-open custom menu keeps its normal menu behavior.
+The visible label and highlight follow the accumulated deltas immediately.
+Application state, persistence, and web requests commit only the final choice
+after a 150 ms pause, so a fast gesture does not replay intermediate selections.
+Mouse or keyboard input cancels the pending preview and restores the committed
+choice before that input is handled; clicks and keyboard selection stay immediate.
+
+### Motion
+
+**Appearance → Motion → Watchlist animations** is on by default. It controls
+the 160 ms slide between committed watchlist pages and the short row-easing
+transition after an explicit sort-field or ASC/DESC change. The preference is
+saved as `watchlist_animations` in the `[motion]` table in `ui.toml`. GTK's
+system **enable animations** setting is also honored: when either setting is
+off, list switches and sorting update immediately. Live-quote and metric-arrival
+re-sorts never wait for this transition.
+
+Quote flashes are independent. **Appearance → Logos & watchlist → Quote change
+flashes** controls the green/red price-update flash and remains saved as
+`watch_flash` at the root of `ui.toml`.
 
 ## News settings
 

@@ -7,7 +7,7 @@ use alpa_client::ResolveOptions;
 use chrono::Utc;
 use gtk4::gio::prelude::ApplicationExt as _;
 use gtk4::prelude::*;
-use gtk4::{glib, ApplicationWindow, Button, DropDown, Entry, Label, Orientation, ScrolledWindow};
+use gtk4::{glib, ApplicationWindow, Button, Entry, Label, Orientation, ScrolledWindow};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use tracing::warn;
@@ -133,7 +133,7 @@ pub fn open(parent: &ApplicationWindow, state: &Rc<RefCell<AppState>>, options: 
     let symbol_entry = Entry::new();
     symbol_entry.set_width_chars(8);
     symbol_entry.set_text(&state.borrow().selected);
-    let condition = DropDown::from_strings(&["Above", "Below"]);
+    let condition = crate::gui::widgets::custom_drop_down(&["Above", "Below"]);
     condition.set_valign(gtk4::Align::Center);
     let price_entry = Entry::new();
     price_entry.set_width_chars(12);

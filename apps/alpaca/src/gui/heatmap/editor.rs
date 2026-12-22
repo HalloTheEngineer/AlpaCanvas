@@ -144,7 +144,7 @@ fn open_editor_with(
     let mut watch_labels = vec!["Load from watchlist…".to_string()];
     watch_labels.extend(watchlists.iter().map(|list| list.name.clone()));
     let watch_refs = watch_labels.iter().map(String::as_str).collect::<Vec<_>>();
-    let watch = DropDown::from_strings(&watch_refs);
+    let watch = crate::gui::widgets::custom_drop_down(&watch_refs);
     watch.set_hexpand(true);
     let append = Button::with_label("Append");
     let watch_row = gtk4::Box::new(Orientation::Horizontal, 8);

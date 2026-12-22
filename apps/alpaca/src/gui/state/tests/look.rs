@@ -62,6 +62,7 @@ fn look_round_trips_through_ui_toml() {
         LogoProvider::default(),
         WatchColumns::default(),
         true,
+        WatchSort::default(),
         &[],
         &NewsPrefs::default(),
         &[],
@@ -69,6 +70,7 @@ fn look_round_trips_through_ui_toml() {
         FundamentalsSource::default(),
         crate::gui::chart_style::ChartStyle::default(),
         LayoutPrefs::default(),
+        0,
     )
     .unwrap();
 

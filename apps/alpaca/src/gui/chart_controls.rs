@@ -1,6 +1,7 @@
 //! Price/equity chart toolbar controls and their event wiring.
 
 use super::*;
+use crate::gui::chart_offset;
 
 pub(super) struct ChartControls {
     pub symbol_label: Label,
@@ -76,7 +77,7 @@ pub(super) fn build_chart_controls(
             }
             super::replay::exit_context(&mut state);
             state.timeframe = timeframe;
-            state.offset = 0;
+            state.offset = chart_offset::latest(state.chart_candle_offset);
             chart_widget::cancel_motion(&mut state);
             state.price_range = None;
             state.measure = None;
@@ -633,7 +634,7 @@ pub(super) fn build_chart_controls(
             }
             super::replay::exit_context(&mut state);
             state.chart_extended_hours = button.is_active();
-            state.offset = 0;
+            state.offset = chart_offset::latest(state.chart_candle_offset);
             super::chart_series::rebuild(&mut state);
             let _ = state.commands.try_send(Command::SetChartExtended {
                 extended: button.is_active(),

@@ -22,7 +22,8 @@ pub(crate) fn set_preview_family(label: &Label, family: Option<&str>) {
 }
 
 pub(crate) fn numeric_row(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -> gtk4::Box {
-    let dropdown = DropDown::from_strings(&ui_state::NumericFont::ALL.map(|font| font.label()));
+    let dropdown =
+        crate::gui::widgets::custom_drop_down(&ui_state::NumericFont::ALL.map(|font| font.label()));
     dropdown.set_valign(gtk4::Align::Center);
     dropdown.set_selected(
         ui_state::NumericFont::ALL

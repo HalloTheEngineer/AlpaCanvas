@@ -99,11 +99,24 @@ pub fn rebase_offset(old_len: usize, new_len: usize, visible: usize, offset: i64
 /// Offset for entering replay at a loaded bar. Visible selections preserve
 /// the current window; out-of-view selections put the cursor at the right edge.
 pub fn entry_offset(old_len: usize, index: usize, visible: usize, offset: i64) -> i64 {
+    entry_offset_with_default(old_len, index, visible, offset, 0)
+}
+
+/// Offset for entering replay with a configurable latest-bar position.
+/// Visible selections preserve the current window; out-of-view selections use
+/// `default_offset`, which is negative when right-side blank slots are requested.
+pub fn entry_offset_with_default(
+    old_len: usize,
+    index: usize,
+    visible: usize,
+    offset: i64,
+    default_offset: i64,
+) -> i64 {
     let visible = visible.max(1);
     let first = old_len as i128 - offset as i128 - visible as i128;
     let cursor = index as i128;
     if cursor < first || cursor >= first + visible as i128 {
-        0
+        default_offset
     } else {
         rebase_offset(old_len, index.saturating_add(1), visible, offset)
     }
@@ -151,6 +164,15 @@ mod tests {
         assert_eq!(entry_offset(261, 100, 140, 0), 0);
         let offset = entry_offset(261, 150, 140, 0);
         assert_eq!(first_slot(151, 140, offset), 121);
+    }
+
+    #[test]
+    fn out_of_view_entry_honors_the_configured_latest_offset() {
+        assert_eq!(entry_offset_with_default(261, 100, 140, 0, -10), -10);
+        assert_eq!(entry_offset(261, 100, 140, 0), 0);
+
+        let visible = entry_offset_with_default(261, 150, 140, -10, -10);
+        assert_eq!(first_slot(151, 140, visible), 131);
     }
 
     #[test]

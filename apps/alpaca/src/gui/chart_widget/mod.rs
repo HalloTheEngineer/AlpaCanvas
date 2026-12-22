@@ -35,8 +35,8 @@ pub(crate) use plot_paint::*;
 pub(crate) use price_series::draw_close_series;
 pub(crate) use render::*;
 pub(crate) use viewport::{
-    blend_auto_range, cancel_motion, fit, queue_chart_redraw, request_frames, start_momentum,
-    start_series_fade, view_slice,
+    blend_auto_range, cancel_motion, fit, queue_chart_redraw, request_frames, set_candle_offset,
+    start_momentum, start_series_fade, view_slice,
 };
 
 use super::drawings::{

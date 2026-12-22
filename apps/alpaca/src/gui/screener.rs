@@ -22,6 +22,14 @@ pub struct ScreenerState {
     pub updated: Option<DateTime<Utc>>,
     pub universe: Option<usize>,
     pub notice: Option<String>,
+    pub(crate) generation: u64,
+}
+
+impl ScreenerState {
+    fn begin_request(&mut self) -> u64 {
+        self.generation = self.generation.wrapping_add(1);
+        self.generation
+    }
 }
 
 /// Re-render the open screener dialog after a background scan.
@@ -34,6 +42,12 @@ pub(crate) fn refresh_open() {
 
 pub(crate) fn set_refresh(refresh: Option<Rc<dyn Fn()>>) {
     REFRESH.with(|slot| *slot.borrow_mut() = refresh);
+}
+
+pub(crate) fn invalidate(state: &Rc<RefCell<AppState>>) {
+    let mut state = state.borrow_mut();
+    state.screener.begin_request();
+    state.screener.loading = false;
 }
 
 /// Save the current query under a name, replacing an existing screen with the
@@ -80,6 +94,28 @@ struct ScanOutcome {
     result: ScreenResult,
     universe: Option<usize>,
     notice: Option<String>,
+}
+
+fn complete_scan(
+    state: &mut ScreenerState,
+    generation: u64,
+    outcome: Result<ScanOutcome, String>,
+) -> bool {
+    if state.generation != generation {
+        return false;
+    }
+    state.loading = false;
+    match outcome {
+        Ok(outcome) => {
+            state.result = Some(outcome.result);
+            state.universe = outcome.universe;
+            state.notice = outcome.notice;
+            state.error = None;
+        }
+        Err(error) => state.error = Some(error),
+    }
+    state.updated = Some(Utc::now());
+    true
 }
 
 const FINNHUB_URL: &str = "https://finnhub.io/api/v1";
@@ -164,6 +200,7 @@ fn local_message(error: alpa_screener::LocalError) -> String {
 /// Start a scan on a worker thread and apply the result on the main thread.
 pub fn run(state: &Rc<RefCell<AppState>>, options: &ResolveOptions, query: ScreenQuery) {
     let query = query.normalize();
+    let generation = state.borrow_mut().screener.begin_request();
     let (provider, feed, fundamentals_source) = {
         let state = state.borrow();
         (
@@ -350,25 +387,60 @@ pub fn run(state: &Rc<RefCell<AppState>>, options: &ResolveOptions, query: Scree
     });
     let state = state.clone();
     gtk4::glib::spawn_future_local(async move {
-        let Ok(outcome) = rx.recv().await else {
-            return;
-        };
-        {
-            let mut state = state.borrow_mut();
-            state.screener.loading = false;
-            match outcome {
-                Ok(outcome) => {
-                    state.screener.result = Some(outcome.result);
-                    state.screener.universe = outcome.universe;
-                    state.screener.notice = outcome.notice;
-                    state.screener.error = None;
-                }
-                Err(error) => {
-                    state.screener.error = Some(error);
-                }
-            }
-            state.screener.updated = Some(Utc::now());
+        let outcome = rx
+            .recv()
+            .await
+            .unwrap_or_else(|_| Err("scan worker stopped before returning data".to_string()));
+        let applied = complete_scan(&mut state.borrow_mut().screener, generation, outcome);
+        if applied {
+            refresh_open();
         }
-        refresh_open();
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn outcome(total: usize) -> Result<ScanOutcome, String> {
+        Ok(ScanOutcome {
+            result: ScreenResult {
+                total,
+                ..ScreenResult::default()
+            },
+            universe: Some(total),
+            notice: None,
+        })
+    }
+
+    #[test]
+    fn stale_scan_completion_cannot_replace_the_latest_result() {
+        let mut state = ScreenerState::default();
+        let stale = state.begin_request();
+        let latest = state.begin_request();
+        state.loading = true;
+
+        assert!(!complete_scan(&mut state, stale, outcome(1)));
+        assert!(state.loading);
+        assert!(state.result.is_none());
+        assert!(state.updated.is_none());
+
+        assert!(complete_scan(&mut state, latest, outcome(2)));
+        assert!(!state.loading);
+        assert_eq!(state.result.map(|result| result.total), Some(2));
+        assert_eq!(state.universe, Some(2));
+        assert!(state.updated.is_some());
+    }
+
+    #[test]
+    fn stale_error_does_not_clear_the_current_loading_state() {
+        let mut state = ScreenerState::default();
+        let stale = state.begin_request();
+        let _latest = state.begin_request();
+        state.loading = true;
+
+        assert!(!complete_scan(&mut state, stale, Err("old failure".into())));
+        assert!(state.loading);
+        assert!(state.error.is_none());
+    }
 }

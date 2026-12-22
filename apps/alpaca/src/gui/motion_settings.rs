@@ -70,6 +70,16 @@ pub(crate) fn appearance(
     );
     body.append(&page_fade);
 
+    let (watchlist, _) = switch_row(
+        state,
+        options,
+        "Watchlist animations",
+        "Slide between watchlists and ease symbol rows after explicit sort changes.",
+        current.watchlist_animations,
+        |prefs, value| prefs.watchlist_animations = value,
+    );
+    body.append(&watchlist);
+
     let hover = crate::gui::widgets::switch();
     hover.set_valign(gtk4::Align::Center);
     hover.set_active(current.hover);

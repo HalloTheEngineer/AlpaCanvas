@@ -39,6 +39,7 @@ fn local_fundamentals_default_to_off_and_round_trip() {
         LogoProvider::default(),
         WatchColumns::default(),
         true,
+        WatchSort::default(),
         &[],
         &NewsPrefs::default(),
         &[],
@@ -46,6 +47,7 @@ fn local_fundamentals_default_to_off_and_round_trip() {
         FundamentalsSource::TradingView,
         crate::gui::chart_style::ChartStyle::default(),
         LayoutPrefs::default(),
+        0,
     )
     .unwrap();
     let state = load(&options);

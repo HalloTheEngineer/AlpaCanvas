@@ -572,35 +572,7 @@ pub(super) async fn session(
                                     last_quotes = Instant::now();
                                 }
                             }
-                            Ok(Command::RefreshQuotes) => {
-                                let mut market = MarketRefresh {
-                                    source,
-                                    tv: &mut tv,
-                                };
-                                refresh_market_quotes(
-                                    &mut market,
-                                    client,
-                                    updates,
-                                    &mut quotes,
-                                    watchlist.as_slice(),
-                                    feed,
-                                    market_open,
-                                    &invalid_symbols,
-                                )
-                                .await;
-                                last_quotes = Instant::now();
-                                tv_live.apply(
-                                    updates,
-                                    Some(TvChartRequest {
-                    symbol: symbol.clone(),
-                    timeframe,
-                    extended: chart_extended,
-                }),
-                                    &quote_symbols(&symbol, watchlist),
-                                    source == MarketDataSource::TradingView,
-                                );
-                            }
-                            Ok(Command::RefreshNews { symbols }) => {
+                            Ok(Command::RefreshNews { symbols, generation }) => {
                                 last_news_articles = news::refresh(
                                     client,
                                     &mut tv,
@@ -611,6 +583,7 @@ pub(super) async fn session(
                                     &symbols,
                                     &news_prefs,
                                     &last_news_articles,
+                                    Some(generation),
                                 )
                                 .await;
                             }

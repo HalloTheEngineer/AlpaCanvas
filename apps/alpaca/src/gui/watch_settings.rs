@@ -20,7 +20,7 @@ pub(crate) fn appearance(state: &Rc<RefCell<AppState>>, options: &ResolveOptions
         });
     }
     settings::settings_row(
-        "Watchlist animations",
+        "Quote change flashes",
         "Flash a row green or red when its price or percentage changes.",
         &flash,
     )

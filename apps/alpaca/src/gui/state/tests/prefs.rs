@@ -126,6 +126,24 @@ fn watch_flash_defaults_on_and_persists_off() {
 }
 
 #[test]
+fn watchlist_animations_default_on_and_persist_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = options(dir.path());
+    assert!(load(&options).motion.watchlist_animations);
+
+    fs::write(
+        dir.path().join("ui.toml"),
+        "[motion]
+watchlist_animations = false
+",
+    )
+    .unwrap();
+    let state = load(&options);
+    assert!(!state.motion.watchlist_animations);
+    assert!(state.motion.page_fade);
+}
+
+#[test]
 fn display_preferences_round_trip_and_unknown_values_fall_back() {
     let dir = tempfile::tempdir().unwrap();
     let options = options(dir.path());
@@ -148,7 +166,10 @@ fn display_preferences_round_trip_and_unknown_values_fall_back() {
         true,
         false,
         true,
-        MotionPrefs::default(),
+        MotionPrefs {
+            watchlist_animations: false,
+            ..MotionPrefs::default()
+        },
         ChartView::Chart,
         EquityRange::default(),
         false,
@@ -165,6 +186,10 @@ fn display_preferences_round_trip_and_unknown_values_fall_back() {
         LogoProvider::TradingView,
         columns,
         false,
+        WatchSort {
+            field: WatchSortField::MarketCap,
+            descending: false,
+        },
         &[],
         &NewsPrefs::default(),
         &[],
@@ -172,6 +197,7 @@ fn display_preferences_round_trip_and_unknown_values_fall_back() {
         FundamentalsSource::default(),
         crate::gui::chart_style::ChartStyle::default(),
         LayoutPrefs::default(),
+        0,
     )
     .unwrap();
 
@@ -192,10 +218,14 @@ fn display_preferences_round_trip_and_unknown_values_fall_back() {
         }
     );
     assert!(!state.watch_flash);
+    assert!(!state.motion.watchlist_animations);
+    assert!(state.motion.page_fade);
+    assert_eq!(state.watch_sort.field, WatchSortField::MarketCap);
+    assert!(!state.watch_sort.descending);
 
     fs::write(
         dir.path().join("ui.toml"),
-        "font = \"comic\"\nnumeric_font = \"nope\"\nlogo_provider = \"nope\"\n[watch_columns]\nlast = 9999\nchg = 1\next = 50\n",
+        "font = \"comic\"\nnumeric_font = \"nope\"\nlogo_provider = \"nope\"\nwatch_sort = \"unknown\"\nwatch_sort_descending = false\n[watch_columns]\nlast = 9999\nchg = 1\next = 50\n",
     )
     .unwrap();
     let state = load(&options);
@@ -213,6 +243,8 @@ fn display_preferences_round_trip_and_unknown_values_fall_back() {
         }
     );
     assert!(state.watch_flash);
+    assert_eq!(state.watch_sort.field, WatchSortField::Manual);
+    assert!(!state.watch_sort.descending);
 }
 
 #[test]

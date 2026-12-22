@@ -21,6 +21,8 @@ pub struct MotionPrefs {
     pub auto_scale: bool,
     /// Crossfade between tab pages.
     pub page_fade: bool,
+    /// Slide between watchlists and ease rows after explicit sort changes.
+    pub watchlist_animations: bool,
     /// Animate hover and selection colours.
     pub hover: bool,
     /// Fade chart content when the series changes.
@@ -35,6 +37,7 @@ impl Default for MotionPrefs {
             momentum: true,
             auto_scale: true,
             page_fade: true,
+            watchlist_animations: true,
             hover: true,
             series_fade: true,
         }

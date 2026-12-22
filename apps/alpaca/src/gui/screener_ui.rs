@@ -59,10 +59,11 @@ pub(crate) fn build_panel(
     ));
     body.append(&warning);
 
-    let provider_dd = DropDown::from_strings(&[
+    let provider_dd = crate::gui::widgets::custom_drop_down(&[
         ScreenProvider::TradingView.label(),
         ScreenProvider::Local.label(),
     ]);
+    provider_dd.set_widget_name("screener-provider");
     provider_dd.set_valign(gtk4::Align::Center);
     provider_dd.set_selected(
         if state.borrow().screener.provider == ScreenProvider::Local {
@@ -131,17 +132,17 @@ pub(crate) fn build_panel(
     filter_scroll.set_child(Some(&filters));
     body.append(&filter_scroll);
 
-    let sector_dd = DropDown::from_strings(&SECTORS);
+    let sector_dd = crate::gui::widgets::custom_drop_down(&SECTORS);
     sector_dd.set_valign(gtk4::Align::Center);
     let sort_labels = SORT_FIELDS
         .iter()
         .map(|(_, label)| *label)
         .collect::<Vec<_>>();
-    let sort_dd = DropDown::from_strings(&sort_labels);
+    let sort_dd = crate::gui::widgets::custom_drop_down(&sort_labels);
     sort_dd.set_valign(gtk4::Align::Center);
-    let order_dd = DropDown::from_strings(&["Descending", "Ascending"]);
-    order_dd.set_valign(gtk4::Align::Center);
-    let trend_dd = DropDown::from_strings(&TRENDS);
+    let order_toggle = crate::gui::widgets::direction_toggle(true);
+    order_toggle.set_valign(gtk4::Align::Center);
+    let trend_dd = crate::gui::widgets::custom_drop_down(&TRENDS);
     trend_dd.set_valign(gtk4::Align::Center);
 
     let controls = gtk4::Box::new(Orientation::Horizontal, 8);
@@ -158,7 +159,7 @@ pub(crate) fn build_panel(
     trend_box.append(&trend_dd);
     controls.append(&trend_box);
     controls.append(&sort_dd);
-    controls.append(&order_dd);
+    controls.append(&order_toggle);
 
     let screen_button = Button::with_label("Screen");
     screen_button.add_css_class("suggested-action");
@@ -234,7 +235,7 @@ pub(crate) fn build_panel(
         let state = state.clone();
         let sector_dd = sector_dd.clone();
         let sort_dd = sort_dd.clone();
-        let order_dd = order_dd.clone();
+        let order_toggle = order_toggle.clone();
         let trend_dd = trend_dd.clone();
         let page_offset = page_offset.clone();
         move || {
@@ -261,7 +262,7 @@ pub(crate) fn build_panel(
                 sector: Some(sector.to_string()),
                 sort: ScreenSort {
                     field: sort_field,
-                    descending: order_dd.selected() == 0,
+                    descending: order_toggle.is_active(),
                 },
                 limit: PAGE_SIZE,
                 offset: page_offset.get(),
@@ -307,7 +308,7 @@ pub(crate) fn build_panel(
         let rsi_max = rsi_max.clone();
         let sector_dd = sector_dd.clone();
         let sort_dd = sort_dd.clone();
-        let order_dd = order_dd.clone();
+        let order_toggle = order_toggle.clone();
         let trend_dd = trend_dd.clone();
         let page_offset = page_offset.clone();
         move |query: &ScreenQuery| {
@@ -428,7 +429,7 @@ pub(crate) fn build_panel(
             {
                 sort_dd.set_selected(index as u32);
             }
-            order_dd.set_selected(if query.sort.descending { 0 } else { 1 });
+            crate::gui::widgets::set_direction_toggle(&order_toggle, query.sort.descending);
             page_offset.set(query.offset);
         }
     });
@@ -631,7 +632,7 @@ pub(crate) fn build_panel(
         let rsi_max = rsi_max.clone();
         let sector_dd = sector_dd.clone();
         let sort_dd = sort_dd.clone();
-        let order_dd = order_dd.clone();
+        let order_toggle = order_toggle.clone();
         let trend_dd = trend_dd.clone();
         let page_offset = page_offset.clone();
         let run_screen = run_screen.clone();
@@ -662,7 +663,7 @@ pub(crate) fn build_panel(
                 0
             };
             sort_dd.set_selected(sort_index as u32);
-            order_dd.set_selected(0);
+            crate::gui::widgets::set_direction_toggle(&order_toggle, true);
             page_offset.set(0);
             run_screen();
         });
@@ -770,8 +771,9 @@ pub(crate) fn build_panel(
     page
 }
 
-pub(crate) fn close_panel() {
+pub(crate) fn close_panel(state: &Rc<RefCell<AppState>>) {
     screener::set_refresh(None);
+    screener::invalidate(state);
 }
 
 /// Open the screener as a workspace tab.

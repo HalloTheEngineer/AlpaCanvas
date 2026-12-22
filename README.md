@@ -4,7 +4,7 @@ A native Alpaca trading dashboard built as a headless core plus thin shells.
 Linux-first, Rust, GTK4. The market UI is native; news stories render natively,
 with an embedded WebKit fallback for pages that cannot be extracted.
 
-**Status: v0.73.0.** Read-only by construction — there is no order-submission code
+**Status: v0.74.0.** Read-only by construction — there is no order-submission code
 in this workspace. Authentication (API keys or paper OAuth), REST reads,
 websocket smoke tests, a native candlestick chart with indicators and sandboxed
 Pine-like scripts, desktop sign-in, and an end-to-end access check are
@@ -63,8 +63,8 @@ Prebuilt Linux tarballs are published on
 
 ```bash
 # download both files from the release first
-sha256sum -c alpacanvas-0.73.0-x86_64-linux.tar.gz.sha256
-tar -xzf alpacanvas-0.73.0-x86_64-linux.tar.gz
+sha256sum -c alpacanvas-0.74.0-x86_64-linux.tar.gz.sha256
+tar -xzf alpacanvas-0.74.0-x86_64-linux.tar.gz
 cd alpacanvas
 ./install.sh
 alpa
@@ -168,13 +168,18 @@ On a headless machine, bare `alpa` prints the command list instead.
 - Compact, single-line watchlist rows in both looks: a round logo, symbol,
   last price, daily change, and extended-hours change under a single
   `Symbol / Last / Chg% / Ext` header
-- Drag the **Last**, **Chg%**, or **Ext** header label to resize that column;
-  widths are clamped and persisted in `ui.toml`
+- Drag the **Last | Chg%** and **Chg% | Ext** header boundaries to resize the
+  adjacent columns; widths are clamped and persisted in `ui.toml`
 - Watchlist quotes are seeded from a shared quote store so hidden lists are
   already populated when selected; changed values flash green or red and fade
   back
 - Drag watchlist rows to reorder within a list; press Delete or right-click to
   remove (see [`docs/watchlists.md`](docs/watchlists.md))
+- Sort every watchlist by symbol, live quote, volume, technical, or return
+  fields with ASC/DESC controls, independent manual orders, missing-value
+  handling, and optional list-switch and explicit-sort animations
+- Closed custom dropdowns and pickers preview scroll choices immediately and
+  commit the final choice after a 150 ms pause; clicks remain immediate
 - Remappable keyboard shortcuts with conflict detection and per-action
   reset; defaults include `Ctrl+F` or `/` search, `1`–`5` timeframes,
   `Ctrl+E` toggle Chart/Equity, `Ctrl+R` or `F5` refresh, `Ctrl+,` or
@@ -226,6 +231,9 @@ On a headless machine, bare `alpa` prints the command list instead.
   bars, Heikin Ashi, raw-close line, and raw-close area — with configurable
   series width, grid, and volume. Indicators and volume remain raw; HA
   crosshairs include both HA and raw OHLC
+- Configurable latest-candle offset (default 0) leaves X blank slots on the
+  right, preserves tab-relative pan/zoom positions, and is included in Fit and
+  Replay navigation
 - Thirteen native indicators — SMA, EMA, WMA, VWAP, RSI, MACD, Bollinger
   Bands, ATR, volume MA, Supertrend, Ichimoku, Williams Vix Fix, and the
   combined Ultimate suite — each with per-instance and per-plot color, width,

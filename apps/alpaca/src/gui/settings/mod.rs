@@ -10,6 +10,7 @@ mod system;
 
 use super::*;
 use crate::gui::dev_actions;
+use gtk4::prelude::ObjectExt;
 use std::cell::Cell;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -147,6 +148,7 @@ pub(crate) fn open_settings(
     let sidebar = navigation::sidebar(&stack);
     let settings_search = settings_search::build(&stack);
     settings_search.connect_outside_click(&dialog);
+    clear_focus_on_outside_click(&dialog);
 
     let navigation = gtk4::Box::new(Orientation::Horizontal, 0);
     navigation.set_vexpand(true);
@@ -226,6 +228,48 @@ pub(crate) fn open_settings(
     dialog.connect_destroy(|_| clear_dialog_refs());
 
     dialog.present();
+}
+
+/// Find the outermost editable control containing a focused child.
+fn editor_root(widget: &gtk4::Widget) -> Option<gtk4::Widget> {
+    let mut current = Some(widget.clone());
+    let mut root = None;
+    while let Some(widget) = current {
+        if widget.is::<gtk4::Editable>() {
+            root = Some(widget.clone());
+        }
+        current = widget.parent();
+    }
+    root
+}
+
+/// Clicking outside an editor must not leave it active on a Settings surface.
+/// Run after the clicked widget's normal focus handling so another control can
+/// take focus normally, then clear only a focus that was left behind.
+fn clear_focus_on_outside_click(dialog: &gtk4::Window) {
+    let click = gtk4::GestureClick::new();
+    click.set_propagation_phase(gtk4::PropagationPhase::Bubble);
+    click.connect_pressed(move |controller, _, x, y| {
+        let Some(dialog) = controller
+            .widget()
+            .and_then(|widget| widget.downcast::<gtk4::Window>().ok())
+        else {
+            return;
+        };
+        let Some(focused) = gtk4::prelude::GtkWindowExt::focus(&dialog) else {
+            return;
+        };
+        let Some(root) = editor_root(&focused) else {
+            return;
+        };
+        let inside = dialog
+            .pick(x, y, gtk4::PickFlags::DEFAULT)
+            .is_some_and(|picked| picked == root || picked.is_ancestor(&root));
+        if !inside {
+            gtk4::prelude::GtkWindowExt::set_focus(&dialog, None::<&gtk4::Widget>);
+        }
+    });
+    dialog.add_controller(click);
 }
 
 fn scroll_page(body: &gtk4::Box) -> gtk4::ScrolledWindow {

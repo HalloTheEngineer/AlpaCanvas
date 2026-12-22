@@ -4,6 +4,7 @@ use super::model::{ChartSession, TabKind, TabSet, MAX_CLOSED_TABS, MAX_TABS};
 use super::pages::TabPages;
 use super::strip::TabStrip;
 use super::workspace::{saved_tab, session_from_saved, WorkspaceFile};
+use crate::gui::chart_offset;
 use crate::gui::heatmap;
 use crate::gui::search::SearchActivation;
 use crate::gui::state::{self as ui_state, ChartView};
@@ -168,7 +169,7 @@ impl TabHost {
             symbol: state.selected.clone(),
             timeframe: state.timeframe,
             view: ChartView::Chart,
-            offset: saved.offset,
+            offset: chart_offset::relative(saved.offset, state.chart_candle_offset),
             visible: saved.visible,
             price_range: saved.price_range,
         }
@@ -348,7 +349,7 @@ impl TabHost {
         let _ = session.view;
         {
             let mut state = ctx.state.borrow_mut();
-            state.offset = session.offset;
+            state.offset = chart_offset::actual(session.offset, state.chart_candle_offset);
             state.visible = session.visible.max(1);
             state.price_range = session.price_range;
         }
@@ -489,7 +490,7 @@ impl TabHost {
                         state.selected.clone(),
                         state.timeframe,
                         state.view,
-                        saved.offset,
+                        chart_offset::relative(saved.offset, state.chart_candle_offset),
                         saved.visible,
                         saved.price_range,
                     )

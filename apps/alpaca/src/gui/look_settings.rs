@@ -13,7 +13,7 @@ pub(crate) fn appearance(
     body.append(&section_label("LAYOUT"));
 
     let labels = ui_state::Look::ALL.map(|look| look.label());
-    let look_dd = DropDown::from_strings(&labels);
+    let look_dd = crate::gui::widgets::custom_drop_down(&labels);
     look_dd.set_valign(gtk4::Align::Center);
     look_dd.set_selected(
         ui_state::Look::ALL

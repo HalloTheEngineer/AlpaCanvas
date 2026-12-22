@@ -1,6 +1,7 @@
 //! Wheel zoom, fit, pan momentum, and the shared animation frame loop.
 
 use super::*;
+use crate::gui::chart_offset;
 use crate::gui::history;
 use crate::gui::motion::{PanMomentum, RangeBlend, RangeZoom, SeriesFade, ViewAnim};
 use crate::gui::persist::persist;
@@ -93,6 +94,15 @@ pub(crate) fn blend_auto_range(state: &Rc<RefCell<AppState>>) {
 pub(crate) fn cancel_motion(state: &mut AppState) {
     state.view_anim = None;
     state.momentum = None;
+}
+
+/// Change the global latest-bar offset without losing the relative view.
+pub(crate) fn set_candle_offset(state: &mut AppState, value: i64) -> bool {
+    let changed = chart_offset::set(state, value);
+    if changed {
+        cancel_motion(state);
+    }
+    changed
 }
 
 /// Resolve the visible window, including blank padding around the data.
@@ -532,7 +542,15 @@ pub(crate) fn zoom_to_anchor_f64(
 
 /// Fit the loaded series into the window, optionally easing into it.
 pub(crate) fn fit(state: &Rc<RefCell<AppState>>) {
-    let (animated, sampled_visible, sampled_offset, sampled_range, target, target_range) = {
+    let (
+        animated,
+        sampled_visible,
+        sampled_offset,
+        sampled_range,
+        target,
+        target_offset,
+        target_range,
+    ) = {
         let mut st = state.borrow_mut();
         let key = (st.selected.clone(), st.timeframe);
         let Some(all) = series(&st, &key) else {
@@ -546,11 +564,12 @@ pub(crate) fn fit(state: &Rc<RefCell<AppState>>) {
             Some(anim) => (anim.visible, anim.offset),
             None => (st.visible as f64, st.offset as f64),
         };
-        let target = fit_window(all.len());
+        let target_offset = chart_offset::latest(st.chart_candle_offset);
+        let target = fit_window(chart_offset::fit_len(all.len(), st.chart_candle_offset));
         st.view_anim = None;
         st.momentum = None;
         st.visible = target;
-        st.offset = 0;
+        st.offset = target_offset;
         st.price_range = None;
         // Auto fits continuously. Manual mode captures this fit once and then
         // keeps the resulting range exact during later zoom and pan gestures.
@@ -562,6 +581,7 @@ pub(crate) fn fit(state: &Rc<RefCell<AppState>>) {
             sampled_offset,
             sampled_range,
             target,
+            target_offset,
             target_range,
         )
     };
@@ -570,7 +590,7 @@ pub(crate) fn fit(state: &Rc<RefCell<AppState>>) {
             sampled_visible,
             sampled_offset,
             target as f64,
-            0.0,
+            target_offset as f64,
             sampled_range,
             target_range,
         ));

@@ -11,6 +11,7 @@ use alpa_domain::{
     ScreenQuery, ScreenResult, ScreenRow, ScreenValue,
 };
 use serde_json::{json, Value};
+use std::collections::{HashMap, HashSet};
 
 pub const SCANNER_URL: &str = "https://scanner.tradingview.com/america/scan";
 const MAX_SCAN_BYTES: usize = 2 * 1024 * 1024;
@@ -282,6 +283,183 @@ pub fn parse_fundamentals(value: &Value) -> FundamentalsMap {
         map.insert(symbol, fundamentals);
     }
     map
+}
+
+/// Scanner columns for the watchlist's exact-symbol metric snapshot.
+const METRIC_COLUMNS: [&str; 17] = [
+    "name",
+    "description",
+    "close",
+    "change",
+    "volume",
+    "market_cap_basic",
+    "RSI",
+    "SMA50",
+    "SMA200",
+    "MACD.macd",
+    "MACD.signal",
+    "average_volume_10d_calc",
+    "relative_volume_10d_calc",
+    "Perf.1M",
+    "Perf.3M",
+    "Perf.6M",
+    "Perf.Y",
+];
+
+/// Load metrics for only the requested watchlist symbols. Plain tickers use
+/// the same primary-US-listing resolution as custom heatmaps; qualified
+/// tickers keep their exchange and crypto pairs use TradingView's CRYPTO
+/// symbols. Missing listings are absent rather than replaced with another
+/// provider's data.
+pub async fn metrics_for(symbols: &[String]) -> Result<ScanResponse> {
+    metrics_for_url(crate::heatmap::HEATMAP_URL, symbols).await
+}
+
+/// Explicit-url form used by offline tests.
+pub async fn metrics_for_url(url: &str, symbols: &[String]) -> Result<ScanResponse> {
+    let requested = crate::heatmap::requested_symbols(symbols);
+    if requested.is_empty() {
+        return Ok(ScanResponse {
+            result: ScreenResult {
+                total: 0,
+                rows: Vec::new(),
+                provider: ScreenProvider::TradingView,
+            },
+            url: url.to_string(),
+            status: 200,
+            bytes: 0,
+            elapsed_ms: 0,
+        });
+    }
+
+    let mut aliases = HashMap::new();
+    let mut plain = Vec::new();
+    let mut resolved = Vec::new();
+    for symbol in requested {
+        if symbol.contains(':') {
+            aliases.insert(symbol.to_ascii_uppercase(), symbol.clone());
+            resolved.push(symbol);
+        } else if alpa_domain::Market::from_symbol(&symbol).is_crypto() {
+            let qualified = format!("CRYPTO:{}", symbol.replace('/', ""));
+            aliases.insert(qualified.to_ascii_uppercase(), symbol);
+            resolved.push(qualified);
+        } else {
+            plain.push(symbol);
+        }
+    }
+
+    let mut status = 200;
+    let mut bytes = 0;
+    let mut elapsed_ms = 0;
+    if !plain.is_empty() {
+        let posted = crate::scanner::post(
+            url,
+            &crate::heatmap::resolve_request(&plain),
+            MAX_SCAN_BYTES,
+        )
+        .await?;
+        status = posted.status;
+        bytes += posted.bytes;
+        elapsed_ms += posted.elapsed_ms;
+        let mapping = crate::heatmap::resolve_plain(&posted.value, &plain);
+        for symbol in plain {
+            if let Some(found) = mapping.get(&symbol) {
+                aliases.insert(found.to_ascii_uppercase(), symbol);
+                resolved.push(found.clone());
+            }
+        }
+    }
+    let mut seen = HashSet::new();
+    resolved.retain(|symbol| seen.insert(symbol.clone()));
+
+    let mut rows = Vec::new();
+    for chunk in resolved.chunks(crate::heatmap::TICKERS_CHUNK) {
+        let posted = crate::scanner::post(url, &metrics_request(chunk), MAX_SCAN_BYTES).await?;
+        status = posted.status;
+        bytes += posted.bytes;
+        elapsed_ms += posted.elapsed_ms;
+        for mut row in parse_metrics(&posted.value) {
+            let key = row.symbol.to_ascii_uppercase();
+            let Some(original) = aliases.get(&key) else {
+                continue;
+            };
+            row.symbol = original.clone();
+            rows.push(row);
+        }
+    }
+    let total = rows.len();
+    Ok(ScanResponse {
+        result: ScreenResult {
+            total,
+            rows,
+            provider: ScreenProvider::TradingView,
+        },
+        url: url.to_string(),
+        status,
+        bytes,
+        elapsed_ms,
+    })
+}
+
+/// Build an exact-ticker scanner request. Exposed for request-schema tests.
+pub fn metrics_request(tickers: &[String]) -> Value {
+    json!({
+        "filter": [],
+        "options": { "lang": "en" },
+        "markets": [],
+        "symbols": {
+            "symbolset": [],
+            "query": { "types": [] },
+            "tickers": tickers,
+        },
+        "columns": METRIC_COLUMNS,
+        "sort": { "sortBy": "name", "sortOrder": "asc" },
+        "range": [0, tickers.len().max(1)],
+    })
+}
+
+fn parse_metrics(value: &Value) -> Vec<ScreenRow> {
+    value
+        .get("data")
+        .and_then(Value::as_array)
+        .map(|rows| rows.iter().filter_map(parse_metric_row).collect())
+        .unwrap_or_default()
+}
+
+fn parse_metric_row(value: &Value) -> Option<ScreenRow> {
+    let symbol = value
+        .get("s")
+        .and_then(Value::as_str)
+        .filter(|symbol| !symbol.is_empty())?
+        .to_string();
+    let data = value.get("d").and_then(Value::as_array);
+    let cell = |index: usize| data.and_then(|data| data.get(index));
+    let macd = cell(9).and_then(number_value);
+    let signal = cell(10).and_then(number_value);
+    let macd_histogram = match (macd, signal) {
+        (Some(macd), Some(signal)) => Some(macd - signal),
+        _ => None,
+    };
+    Some(ScreenRow {
+        symbol,
+        name: cell(1).and_then(text_value).unwrap_or_default(),
+        price: cell(2).and_then(number_value),
+        change: cell(3).and_then(number_value),
+        volume: cell(4).and_then(number_value),
+        market_cap: cell(5).and_then(number_value),
+        rsi: cell(6).and_then(number_value),
+        sma50: cell(7).and_then(number_value),
+        sma200: cell(8).and_then(number_value),
+        macd,
+        macd_histogram,
+        average_volume: cell(11).and_then(number_value),
+        relative_volume: cell(12).and_then(number_value),
+        return_1m: cell(13).and_then(number_value),
+        return_3m: cell(14).and_then(number_value),
+        return_6m: cell(15).and_then(number_value),
+        return_1y: cell(16).and_then(number_value),
+        ..ScreenRow::default()
+    })
 }
 
 fn parse_result(value: &Value) -> Result<ScreenResult> {

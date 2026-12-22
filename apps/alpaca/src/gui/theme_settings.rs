@@ -26,7 +26,10 @@ pub(crate) fn appearance(
         .collect::<Vec<_>>();
     let initial_refs = initial_names.iter().map(String::as_str).collect::<Vec<_>>();
     let theme_model = gtk4::StringList::new(&initial_refs);
-    let theme_dd = DropDown::new(Some(theme_model.clone()), None::<gtk4::Expression>);
+    let theme_dd = crate::gui::widgets::style_drop_down(&DropDown::new(
+        Some(theme_model.clone()),
+        None::<gtk4::Expression>,
+    ));
     theme_dd.set_valign(gtk4::Align::Center);
     theme_dd.set_hexpand(true);
     let selected = choices

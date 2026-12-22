@@ -20,7 +20,10 @@ pub(crate) struct SavedControls {
 
 pub(crate) fn build() -> SavedControls {
     let model = StringList::new(&["Saved screens"]);
-    let dropdown = DropDown::new(Some(model.clone()), None::<Expression>);
+    let dropdown = crate::gui::widgets::style_drop_down(&DropDown::new(
+        Some(model.clone()),
+        None::<Expression>,
+    ));
     dropdown.set_valign(gtk4::Align::Center);
     dropdown.set_hexpand(true);
     let name = Entry::new();

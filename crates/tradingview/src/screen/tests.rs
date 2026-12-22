@@ -265,6 +265,81 @@ async fn fundamentals_for_url_chunks_and_merges() {
     assert_eq!(map["BBB"].sector.as_deref(), Some("Finance"));
 }
 
+#[test]
+fn metric_request_uses_exact_global_tickers() {
+    let tickers = vec!["NASDAQ:AAPL".to_string(), "CRYPTO:BTCUSD".to_string()];
+    let request = metrics_request(&tickers);
+    assert_eq!(request["markets"], serde_json::json!([]));
+    assert_eq!(request["symbols"]["tickers"], serde_json::json!(tickers));
+    assert_eq!(request["range"], serde_json::json!([0, 2]));
+    let columns = request["columns"].as_array().unwrap();
+    assert!(columns.contains(&serde_json::json!("MACD.signal")));
+    assert!(columns.contains(&serde_json::json!("Perf.Y")));
+    assert!(columns.contains(&serde_json::json!("relative_volume_10d_calc")));
+}
+
+#[test]
+fn parses_watchlist_metrics_and_derives_macd_histogram() {
+    let value = serde_json::json!({
+        "data": [{
+            "s": "NASDAQ:AAPL",
+            "d": ["AAPL", "Apple", 200.0, 1.5, 1000.0, 3e12, 55.0, 190.0, 180.0, 2.5, 1.25, 800.0, 1.25, 4.0, 8.0, 12.0, 20.0]
+        }]
+    });
+    let rows = parse_metrics(&value);
+    assert_eq!(rows.len(), 1);
+    let row = &rows[0];
+    assert_eq!(row.market_cap, Some(3e12));
+    assert_eq!(row.rsi, Some(55.0));
+    assert_eq!(row.sma50, Some(190.0));
+    assert_eq!(row.sma200, Some(180.0));
+    assert_eq!(row.macd, Some(2.5));
+    assert_eq!(row.macd_histogram, Some(1.25));
+    assert_eq!(row.average_volume, Some(800.0));
+    assert_eq!(row.relative_volume, Some(1.25));
+    assert_eq!(row.return_1m, Some(4.0));
+    assert_eq!(row.return_3m, Some(8.0));
+    assert_eq!(row.return_6m, Some(12.0));
+    assert_eq!(row.return_1y, Some(20.0));
+}
+
+#[tokio::test]
+async fn metrics_for_url_preserves_requested_symbol_names() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let mut buffer = vec![0u8; 32768];
+        let read = socket.read(&mut buffer).await.unwrap();
+        let request = String::from_utf8_lossy(&buffer[..read]).to_string();
+        let body = r#"{"totalCount":2,"data":[{"s":"NASDAQ:AAPL","d":["AAPL","Apple",200,1,1000,3000,50,190,180,2,1,800,1.2,3,6,9,12]},{"s":"CRYPTO:BTCUSD","d":["BTCUSD","Bitcoin",60000,2,100,1000000,60,59000,58000,20,10,90,1.1,4,8,10,20]}]}"#;
+        let response = format!(
+            "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
+            body.len(),
+            body
+        );
+        socket.write_all(response.as_bytes()).await.unwrap();
+        socket.flush().await.ok();
+        request
+    });
+    let response = metrics_for_url(
+        &format!("http://{address}/scan"),
+        &["NASDAQ:AAPL".to_string(), "BTC/USD".to_string()],
+    )
+    .await
+    .unwrap();
+    let request = server.await.unwrap();
+    assert!(request.contains("NASDAQ:AAPL"), "{request}");
+    assert!(request.contains("CRYPTO:BTCUSD"), "{request}");
+    assert_eq!(response.result.total, 2);
+    assert_eq!(response.result.rows[0].symbol, "NASDAQ:AAPL");
+    assert_eq!(response.result.rows[1].symbol, "BTC/USD");
+    assert_eq!(response.result.rows[0].macd_histogram, Some(1.0));
+}
+
 #[tokio::test]
 async fn fundamentals_for_skips_empty_symbol_lists() {
     let map = fundamentals_for(&[]).await.unwrap();

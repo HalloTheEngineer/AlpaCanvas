@@ -12,8 +12,11 @@ pub(super) fn build(
     on_symbol: &Rc<dyn Fn(&str)>,
 ) -> gtk4::MenuButton {
     let button = gtk4::MenuButton::new();
+    button.set_widget_name("overview-symbol-picker");
     button.add_css_class("overview-picker");
-    button.set_tooltip_text(Some("Switch to a watchlist symbol"));
+    button.set_tooltip_text(Some(
+        "Switch to a watchlist symbol\nScroll to cycle symbols",
+    ));
 
     let content = gtk4::Box::new(Orientation::Horizontal, 6);
     let label = Label::new(Some(current));
@@ -149,6 +152,60 @@ pub(super) fn build(
             on_symbol(&symbol);
         });
     }
+    let scroll_state = state.clone();
+    let scroll_current = current.to_string();
+    let choice = Rc::new(move |delta: f64| {
+        let symbols =
+            crate::gui::watchlist_rows::watchlist_union(&scroll_state.borrow().watchlists);
+        if symbols.is_empty() {
+            return None;
+        }
+        let current = symbols
+            .iter()
+            .position(|symbol| symbol.eq_ignore_ascii_case(&scroll_current))
+            .unwrap_or(symbols.len());
+        let next = crate::gui::widgets::cycle_index(current, symbols.len(), delta);
+        Some(next.map_or_else(|| scroll_current.clone(), |index| symbols[index].clone()))
+    });
+    let weak = button.downgrade();
+    let preview_label = label.clone();
+    let preview_choice = choice.clone();
+    let preview = move |delta: f64| {
+        let Some(button) = weak.upgrade() else {
+            return false;
+        };
+        if delta != 0.0 && button.popover().is_some_and(|popover| popover.is_visible()) {
+            return false;
+        }
+        if let Some(symbol) = preview_choice(delta) {
+            preview_label.set_text(&symbol);
+            return true;
+        }
+        false
+    };
+    let weak = button.downgrade();
+    let scroll_symbol = on_symbol.clone();
+    let commit_current = current.to_string();
+    let commit = move |delta: f64| {
+        let Some(button) = weak.upgrade() else {
+            return;
+        };
+        if button.popover().is_some_and(|popover| popover.is_visible()) {
+            return;
+        }
+        if let Some(symbol) = choice(delta) {
+            if !symbol.eq_ignore_ascii_case(&commit_current) {
+                scroll_symbol(&symbol);
+            }
+        }
+    };
+    let cycle = crate::gui::widgets::scroll_to_cycle(&button, preview, commit);
+    button.connect_notify_local(Some("active"), move |button, _| {
+        if button.property::<bool>("active") {
+            cycle.cancel();
+        }
+    });
+
     rebuild("");
 
     button

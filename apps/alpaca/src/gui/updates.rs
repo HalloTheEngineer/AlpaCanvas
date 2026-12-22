@@ -94,7 +94,11 @@ pub(crate) fn apply_watch_price(state: &Rc<RefCell<AppState>>, symbol: &str, pri
     state.dirty_quotes.insert(symbol.to_string());
 }
 
-pub(crate) fn flush_watch_quotes(state: &Rc<RefCell<AppState>>, rows: &WatchRows) {
+pub(crate) fn flush_watch_quotes(
+    state: &Rc<RefCell<AppState>>,
+    rows: &WatchRows,
+    watches: &Rc<RefCell<HashMap<u64, WatchListUi>>>,
+) {
     let dirty = {
         let mut state = state.borrow_mut();
         if state.dirty_quotes.is_empty() {
@@ -131,6 +135,9 @@ pub(crate) fn flush_watch_quotes(state: &Rc<RefCell<AppState>>, rows: &WatchRows
                 feed,
             },
         );
+    }
+    if state.borrow().watch_sort.field.uses_quotes() {
+        watch_sort_ui::invalidate(watches);
     }
 }
 
@@ -460,7 +467,20 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
             articles,
             errors,
             at,
-        } => news::apply_update(state, &ui.options, articles, errors, at),
+            generation,
+        } => {
+            let current = {
+                let state = state.borrow();
+                news::update_generation_is_current(
+                    state.news_generation,
+                    state.news_loading,
+                    generation,
+                )
+            };
+            if current {
+                news::apply_update(state, &ui.options, articles, errors, at);
+            }
+        }
         Update::Snapshot(snapshot) => {
             {
                 let mut state = state.borrow_mut();

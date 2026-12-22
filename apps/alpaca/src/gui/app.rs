@@ -221,6 +221,7 @@ pub(crate) const PANED_HANDLE_WIDTH: i32 = 6;
 
 pub(crate) type RemoveWatch = Rc<dyn Fn(u64, &str)>;
 pub(crate) type MoveWatch = Rc<dyn Fn(u64, &str, &str)>;
+pub(crate) type WatchDrag = Rc<dyn Fn(bool)>;
 pub(crate) type WatchRows = Rc<RefCell<HashMap<(u64, String), WatchRow>>>;
 pub(crate) type NameValidator = Rc<dyn Fn(&str) -> Result<String, String>>;
 pub(crate) type NameAccept = Rc<dyn Fn(String)>;
@@ -233,6 +234,7 @@ pub struct AppState {
     pub news: Vec<alpa_domain::NewsArticle>,
     pub news_errors: Vec<String>,
     pub news_loading: bool,
+    pub news_generation: u64,
     pub news_updated: Option<chrono::DateTime<chrono::Utc>>,
     pub news_read: news::NewsStore,
     pub news_prefs: news::NewsPrefs,
@@ -240,6 +242,8 @@ pub struct AppState {
     pub screener: screener::ScreenerState,
     pub screens: Vec<alpa_domain::SavedScreen>,
     pub watchlists: Vec<ui_state::Watchlist>,
+    pub watch_sort: crate::gui::watch_sort::WatchSort,
+    pub watch_metrics: crate::gui::watch_sort::WatchMetricState,
     pub timeframe: Timeframe,
     pub assets: Vec<Asset>,
     pub positions: Vec<Position>,
@@ -293,6 +297,7 @@ pub struct AppState {
     /// Series key of the last chart frame, used to detect a series change.
     pub last_draw_key: std::cell::RefCell<Option<(String, Timeframe)>>,
     pub chart_extended_hours: bool,
+    pub chart_candle_offset: i64,
     pub chart_style: crate::gui::chart_style::ChartStyle,
     pub chart_bars: std::collections::HashMap<(String, Timeframe), Vec<Bar>>,
     pub price_range: Option<(f64, f64)>,

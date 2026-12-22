@@ -146,7 +146,7 @@ pub(crate) fn content(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -
         &notifications,
     ));
 
-    let poll = DropDown::from_strings(
+    let poll = crate::gui::widgets::custom_drop_down(
         &POLL_OPTIONS
             .iter()
             .map(|(_, text)| *text)
@@ -287,8 +287,10 @@ pub(crate) fn content(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -
 
     body.append(&section_label("SUBSCRIPTIONS"));
 
-    let scope =
-        DropDown::from_strings(&[NewsScope::Selected.label(), NewsScope::Watchlist.label()]);
+    let scope = crate::gui::widgets::custom_drop_down(&[
+        NewsScope::Selected.label(),
+        NewsScope::Watchlist.label(),
+    ]);
     scope.set_valign(gtk4::Align::Center);
     scope.set_selected(if prefs.borrow().scope == NewsScope::Watchlist {
         1

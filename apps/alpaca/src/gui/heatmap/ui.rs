@@ -98,13 +98,13 @@ pub(crate) fn build(
     header.append(&save);
 
     let controls = gtk4::Box::new(Orientation::Horizontal, 12);
-    let metric = DropDown::from_strings(&["Day"]);
-    let size = DropDown::from_strings(&["Market cap"]);
+    let metric = crate::gui::widgets::custom_drop_down(&["Day"]);
+    let size = crate::gui::widgets::custom_drop_down(&["Market cap"]);
     let scale_labels = std::iter::once("Auto".to_string())
         .chain(SCALES.iter().map(|value| format!("±{value:.0}%")))
         .collect::<Vec<_>>();
     let scale_refs = scale_labels.iter().map(String::as_str).collect::<Vec<_>>();
-    let scale = DropDown::from_strings(&scale_refs);
+    let scale = crate::gui::widgets::custom_drop_down(&scale_refs);
     let sectors = ToggleButton::with_label("Sectors");
     sectors.set_active(true);
     controls.append(&control("Colour", &metric));

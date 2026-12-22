@@ -21,7 +21,7 @@ export ALPACA_API_KEY=PKMOCK
 export ALPACA_SECRET_KEY=SKMOCK
 export ALPACA_BASE_URL=http://127.0.0.1:8765
 export ALPACA_DATA_URL=http://127.0.0.1:8765
-export ALPACA_STREAM_URL=ws://127.0.0.1:8766
+export ALPACA_STREAM_URL="${ALPACA_STREAM_URL:-ws://127.0.0.1:8766}"
 export ALPA_SECRET_BACKEND=file
 
 export UI_ACTION_DEST=markets.alphacanvas.AlpaCanvas

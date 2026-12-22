@@ -33,7 +33,9 @@ pub use measure::{
     MeasureSummary,
 };
 pub use panes::{pane_stack, PaneStack};
-pub use replay::{entry_offset, rebase_offset, ReplayCursor, ReplaySpeed};
+pub use replay::{
+    entry_offset, entry_offset_with_default, rebase_offset, ReplayCursor, ReplaySpeed,
+};
 pub use session::{
     bands_for, is_intraday, session_at, sessions_for, MarketSession, SessionBand, SessionMarker,
 };

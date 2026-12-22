@@ -6,12 +6,15 @@
 //! synthetic pointer input.
 
 use super::*;
+use crate::gui::chart_offset;
 use crate::gui::chart_style::CandleStyle;
 use alpa_indicators::{IndicatorConfig, IndicatorKind};
 use alpa_theme::{Color, Token};
 use std::path::Path;
 
+mod chart;
 mod helpers;
+mod watch;
 use helpers::{apply_theme, editor, refresh_settings};
 pub(crate) use helpers::{
     clear_editor, clear_settings, register_editor, register_search, register_settings,
@@ -332,6 +335,23 @@ pub(crate) fn install(
                 );
                 map.insert("ui_scale".to_string(), serde_json::json!(ui_scale));
                 map.insert("news".to_string(), news_ui::dev_status());
+                map.insert("dropdowns".to_string(), widgets::scroll_dev_status());
+                {
+                    let state = handles.state.borrow();
+                    map.insert(
+                        "screener".to_string(),
+                        serde_json::json!({
+                            "provider": state.screener.provider.as_str(),
+                            "loading": state.screener.loading,
+                            "generation": state.screener.generation,
+                            "updated": state.screener.updated,
+                        }),
+                    );
+                }
+                map.insert(
+                    "watch_sort".to_string(),
+                    crate::gui::watch_sort_ui::dev_status(),
+                );
                 if let Some(window) = tabs::heatmap_view() {
                     map.insert(
                         "heatmap".to_string(),
@@ -360,6 +380,10 @@ pub(crate) fn install(
                 let raw_last_time = raw.last().map(|bar| bar.time.to_rfc3339());
                 let raw_last_close = raw.last().map(|bar| alpa_chart::to_f64(bar.close));
                 let replay_status = replay::dev_status(&state);
+                let right_blank = crate::gui::chart_series::series(&state, &key).map(|all| {
+                    let (visible, offset) = chart_widget::viewport(&state, all.len());
+                    chart_widget::view_slice(all.len(), visible, offset).pad_end
+                });
                 let presentation_last =
                     crate::gui::chart_series::series(&state, &key).and_then(|bars| {
                         let presentation =
@@ -410,6 +434,12 @@ pub(crate) fn install(
                         "measuring": state.measure.is_some(),
                         "visible": state.visible,
                         "offset": state.offset,
+                        "candle_offset": state.chart_candle_offset,
+                        "relative_offset": chart_offset::relative(
+                            state.offset,
+                            state.chart_candle_offset,
+                        ),
+                        "right_blank": right_blank,
                         "animated": state.view_anim.is_some(),
                         "target_visible": state.view_anim.map(|anim| anim.target_visible),
                         "target_offset": state.view_anim.map(|anim| anim.target_offset),
@@ -698,42 +728,12 @@ pub(crate) fn install(
                 });
             }
             persist(&handles.options, &handles.state);
+            crate::gui::watch_sort_data::refresh_soon(true);
             theme::queue_redraw();
         });
     });
-    string_action(app, "dev-set-extended", |value| {
-        let on = !matches!(value.trim(), "off" | "false" | "0");
-        with_handles(|handles| {
-            {
-                let mut state = handles.state.borrow_mut();
-                if state.chart_extended_hours == on {
-                    return;
-                }
-                replay::exit_context(&mut state);
-                state.chart_extended_hours = on;
-                state.offset = 0;
-                super::chart_series::rebuild(&mut state);
-                let _ = state
-                    .commands
-                    .try_send(Command::SetChartExtended { extended: on });
-            }
-            persist(&handles.options, &handles.state);
-            theme::queue_redraw();
-        });
-    });
-    string_action(app, "dev-set-hover", |value| {
-        let hover = if value.trim() == "none" {
-            None
-        } else {
-            value
-                .split_once(',')
-                .and_then(|(x, y)| Some((x.trim().parse().ok()?, y.trim().parse().ok()?)))
-        };
-        with_handles(|handles| {
-            handles.state.borrow_mut().hover = hover;
-            theme::queue_redraw();
-        });
-    });
+    chart::register(app);
+    watch::register(app);
     simple_action(app, "dev-close-settings", || {
         let window = SETTINGS.with(|slot| slot.borrow().clone());
         clear_settings();

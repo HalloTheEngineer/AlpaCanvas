@@ -20,7 +20,7 @@ Bindings are stored in `ui.toml`.
 | Undo / redo drawings | `Ctrl+Z`, `Ctrl+Shift+Z`, `Ctrl+Y` |
 | Delete selected drawing | `Delete` |
 | Clear chart interaction | `Esc` |
-| Fit chart | `F` |
+| Fit chart, including the candle-offset margin | `F` |
 | Replay play / pause | `Space` |
 | Replay previous / next bar | `Left`, `Right` |
 | Chart timeframes | `1` 1m, `2` 5m, `3` 15m, `4` 1h, `5` 1D |

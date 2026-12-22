@@ -98,6 +98,7 @@ pub enum Update {
         articles: Vec<NewsArticle>,
         errors: Vec<String>,
         at: DateTime<Utc>,
+        generation: Option<u64>,
     },
     EquityLoading {
         range: EquityRange,
@@ -160,9 +161,9 @@ pub enum Command {
     SetWatchlist {
         symbols: Vec<String>,
     },
-    RefreshQuotes,
     RefreshNews {
         symbols: Vec<String>,
+        generation: u64,
     },
     SetNews {
         prefs: crate::gui::news::NewsPrefs,

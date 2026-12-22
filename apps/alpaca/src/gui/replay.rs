@@ -6,7 +6,8 @@ mod model;
 pub(crate) use model::{ReplaySession, ReplayView};
 
 use super::*;
-use alpa_chart::{entry_offset, ReplaySpeed};
+use crate::gui::chart_offset;
+use alpa_chart::{entry_offset_with_default, ReplaySpeed};
 use std::time::Instant;
 
 fn capture_view(state: &AppState) -> ReplayView {
@@ -93,7 +94,13 @@ pub(crate) fn start(state: &mut AppState, index: usize) -> bool {
     let Some(session) = ReplaySession::new(key, generation, snapshot, index, return_view) else {
         return false;
     };
-    state.offset = entry_offset(old_len, index, state.visible, state.offset);
+    state.offset = entry_offset_with_default(
+        old_len,
+        index,
+        state.visible,
+        state.offset,
+        chart_offset::latest(state.chart_candle_offset),
+    );
     state.replay = Some(session);
     state.replay_armed = false;
     finish_transition(state);

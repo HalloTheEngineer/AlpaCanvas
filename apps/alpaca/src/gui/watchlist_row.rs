@@ -85,9 +85,10 @@ pub(crate) fn add_watch_row(
     columns: ui_state::WatchColumns,
     on_remove: &RemoveWatch,
     on_move: &MoveWatch,
+    on_drag: &WatchDrag,
     on_overview: &Rc<dyn Fn(&str)>,
 ) -> WatchRow {
-    let row = ListBoxRow::new();
+    let row = super::watchlist_motion::AnimatedRow::new();
     row.set_widget_name(symbol);
     row.add_css_class("watch-row");
 
@@ -201,6 +202,10 @@ pub(crate) fn add_watch_row(
                 &drag_symbol.to_value(),
             ))
         });
+        let on_drag_begin = on_drag.clone();
+        source.connect_drag_begin(move |_, _| on_drag_begin(true));
+        let on_drag = on_drag.clone();
+        source.connect_drag_end(move |_, _, _| on_drag(false));
         row.add_controller(source);
 
         let target = gtk4::DropTarget::new(String::static_type(), gtk4::gdk::DragAction::MOVE);
@@ -228,7 +233,7 @@ pub(crate) fn add_watch_row(
     }
 
     WatchRow {
-        row,
+        row: row.upcast(),
         symbol: symbol.to_string(),
         symbol_label,
         price,

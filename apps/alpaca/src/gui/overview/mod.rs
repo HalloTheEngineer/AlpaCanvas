@@ -54,6 +54,7 @@ pub(super) struct Ctx {
     pub symbol: String,
     /// Rebind the tab to another symbol from the header picker or a peer chip.
     pub on_symbol: Rc<dyn Fn(&str)>,
+    pub is_current: Rc<dyn Fn() -> bool>,
 }
 
 #[derive(Clone)]
@@ -77,6 +78,7 @@ pub(crate) fn build_panel(
     watch: &WatchCtx,
     raw_symbol: &str,
     on_symbol: &Rc<dyn Fn(&str)>,
+    is_current: Rc<dyn Fn() -> bool>,
 ) -> gtk4::Box {
     let state = &watch.state;
     let options = &watch.options;
@@ -85,6 +87,7 @@ pub(crate) fn build_panel(
     let ctx = Ctx {
         symbol: symbol.clone(),
         on_symbol: on_symbol.clone(),
+        is_current,
     };
     let feed = state.borrow().feed;
     let body = gtk4::Box::new(Orientation::Vertical, 10);
@@ -188,6 +191,7 @@ pub(crate) fn build_panel(
                 let done_core = core.clone();
                 let done_data = company_data.clone();
                 spawn(
+                    ctx.is_current.clone(),
                     {
                         let options = options.clone();
                         let symbol = symbol.clone();
@@ -215,6 +219,7 @@ pub(crate) fn build_panel(
                 let done_pages = pages.clone();
                 let done_data = news_data.clone();
                 spawn(
+                    ctx.is_current.clone(),
                     {
                         let options = options.clone();
                         let symbol = symbol.clone();
@@ -238,6 +243,7 @@ pub(crate) fn build_panel(
                 let done_pages = pages.clone();
                 let done_data = earnings_data.clone();
                 spawn(
+                    ctx.is_current.clone(),
                     {
                         let options = options.clone();
                         let symbol = symbol.clone();
@@ -289,6 +295,7 @@ pub(crate) fn build_panel(
     let done_core = core.clone();
     let done_company = company_data.clone();
     spawn(
+        ctx.is_current.clone(),
         {
             let options = options.clone();
             let symbol = symbol.clone();
@@ -356,7 +363,7 @@ fn page(stack: &gtk4::Stack, name: &str) -> gtk4::Box {
 
 /// Run blocking work on a worker thread and deliver the result on the main
 /// loop. The overview uses one runtime per request, matching the screener.
-fn spawn<T, F, D>(work: F, done: D)
+fn spawn<T, F, D>(is_current: Rc<dyn Fn() -> bool>, work: F, done: D)
 where
     T: Send + 'static,
     F: FnOnce() -> T + Send + 'static,
@@ -368,7 +375,9 @@ where
     });
     glib::spawn_future_local(async move {
         if let Ok(value) = rx.recv().await {
-            done(value);
+            if is_current() {
+                done(value);
+            }
         }
     });
 }

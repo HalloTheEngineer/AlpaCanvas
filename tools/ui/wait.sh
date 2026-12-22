@@ -17,6 +17,7 @@ import sys
 import time
 
 here, expression, timeout = sys.argv[1], sys.argv[2], float(sys.argv[3])
+interval = float(os.environ.get("UI_WAIT_INTERVAL", "0.2"))
 deadline = time.time() + timeout
 last = None
 while time.time() < deadline:
@@ -25,16 +26,20 @@ while time.time() < deadline:
         status = json.loads(result.stdout)
     except json.JSONDecodeError:
         last = result.stdout or result.stderr
-        time.sleep(0.2)
+        time.sleep(interval)
         continue
     if eval(expression, {"s": status}):
+        capture = os.environ.get("UI_WAIT_STATUS_FILE")
+        if capture:
+            with open(capture, "w") as stream:
+                json.dump(status, stream)
         if os.environ.get("UI_WAIT_VERBOSE") == "1":
             print(json.dumps(status))
         else:
             print(f"ok: {expression}")
         sys.exit(0)
     last = status
-    time.sleep(0.2)
+    time.sleep(interval)
 print(f"timed out waiting for: {expression}", file=sys.stderr)
 print(last, file=sys.stderr)
 sys.exit(1)

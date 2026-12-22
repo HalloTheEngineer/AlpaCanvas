@@ -3,11 +3,16 @@
 use super::*;
 
 /// Flushes coalesced watchlist quotes collected by `apply_watch_quote`.
-pub(crate) fn start_watch_flush(state: &Rc<RefCell<AppState>>, rows: &WatchRows) {
+pub(crate) fn start_watch_flush(
+    state: &Rc<RefCell<AppState>>,
+    rows: &WatchRows,
+    watches: &Rc<RefCell<HashMap<u64, WatchListUi>>>,
+) {
     let state = state.clone();
     let rows = rows.clone();
+    let watches = watches.clone();
     glib::timeout_add_local(std::time::Duration::from_millis(150), move || {
-        flush_watch_quotes(&state, &rows);
+        flush_watch_quotes(&state, &rows, &watches);
         glib::ControlFlow::Continue
     });
 }

@@ -169,6 +169,7 @@
                         &symbols,
                         &news_prefs,
                         &last_news_articles,
+                        None,
                     )
                     .await;
                     last_news = Instant::now();

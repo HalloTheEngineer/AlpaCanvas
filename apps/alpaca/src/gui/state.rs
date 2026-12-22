@@ -4,6 +4,7 @@ use super::engine::{DEFAULT_SYMBOL, DEFAULT_TIMEFRAME};
 use super::keybinds::Keybinds;
 use super::motion::MotionPrefs;
 use super::news::NewsPrefs;
+use super::watch_sort::{WatchSort, WatchSortField};
 use alpa_client::{Paths, ResolveOptions};
 use alpa_domain::{
     EquityRange, Feed, PortfolioRange, SavedScreen, ScreenProvider, Timeframe, MAX_SAVED_SCREENS,
@@ -174,6 +175,7 @@ pub struct UiState {
     pub chart_auto_scale: bool,
     pub chart_log_scale: bool,
     pub chart_extended_hours: bool,
+    pub chart_candle_offset: i64,
     pub chart_style: super::chart_style::ChartStyle,
     pub motion: MotionPrefs,
     pub view: ChartView,
@@ -194,6 +196,7 @@ pub struct UiState {
     pub logo_provider: LogoProvider,
     pub watch_columns: WatchColumns,
     pub watch_flash: bool,
+    pub watch_sort: WatchSort,
     pub layout: LayoutPrefs,
     pub indicators: Vec<IndicatorConfig>,
     pub news: NewsPrefs,
@@ -217,6 +220,7 @@ impl Default for UiState {
             chart_auto_scale: true,
             chart_log_scale: false,
             chart_extended_hours: true,
+            chart_candle_offset: 0,
             chart_style: super::chart_style::ChartStyle::default(),
             motion: MotionPrefs::default(),
             view: ChartView::Chart,
@@ -237,6 +241,7 @@ impl Default for UiState {
             logo_provider: LogoProvider::default(),
             watch_columns: WatchColumns::default(),
             watch_flash: true,
+            watch_sort: WatchSort::default(),
             layout: LayoutPrefs::default(),
             indicators: Vec::new(),
             news: NewsPrefs::default(),

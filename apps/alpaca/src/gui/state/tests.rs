@@ -72,6 +72,7 @@ fn round_trips_watchlist_selection_and_timeframe() {
         LogoProvider::default(),
         WatchColumns::default(),
         true,
+        WatchSort::default(),
         &[],
         &NewsPrefs::default(),
         &[],
@@ -79,12 +80,14 @@ fn round_trips_watchlist_selection_and_timeframe() {
         FundamentalsSource::default(),
         crate::gui::chart_style::ChartStyle::default(),
         LayoutPrefs::default(),
+        12,
     )
     .unwrap();
 
     let state = load(&options);
     assert_eq!(state.watchlists[0].name, "Main");
     assert_eq!(state.watchlists[0].symbols, vec!["SPY", "QQQ", "AAPL"]);
+    assert_eq!(state.chart_candle_offset, 12);
     assert_eq!(state.selected, "QQQ");
     assert_eq!(state.timeframe, Timeframe::Hour1);
     assert_eq!(state.feed, Feed::Sip);
@@ -147,6 +150,7 @@ fn round_trips_multiple_named_watchlists() {
         LogoProvider::default(),
         WatchColumns::default(),
         true,
+        WatchSort::default(),
         &[],
         &NewsPrefs::default(),
         &[],
@@ -162,6 +166,7 @@ fn round_trips_multiple_named_watchlists() {
             volume_profile: Default::default(),
         },
         LayoutPrefs::default(),
+        0,
     )
     .unwrap();
     let raw = std::fs::read_to_string(dir.path().join("ui.toml")).unwrap();
@@ -183,6 +188,23 @@ fn round_trips_multiple_named_watchlists() {
     assert!(!state.chart_style.volume);
     assert_eq!(state.chart_style.volume_opacity, 50);
     assert_eq!(state.chart_style.extended_opacity, 30);
+}
+
+#[test]
+fn candle_offset_defaults_to_zero_and_rejects_negative_values() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = options(dir.path());
+    assert_eq!(load(&options).chart_candle_offset, 0);
+
+    std::fs::write(dir.path().join("ui.toml"), "chart_candle_offset = -9\n").unwrap();
+    assert_eq!(load(&options).chart_candle_offset, 0);
+
+    std::fs::write(
+        dir.path().join("ui.toml"),
+        "chart_candle_offset = 1000000\n",
+    )
+    .unwrap();
+    assert_eq!(load(&options).chart_candle_offset, 1_000_000);
 }
 
 #[test]
@@ -237,6 +259,7 @@ fn round_trips_custom_keybinds() {
         LogoProvider::default(),
         WatchColumns::default(),
         true,
+        WatchSort::default(),
         &[],
         &NewsPrefs::default(),
         &[],
@@ -244,6 +267,7 @@ fn round_trips_custom_keybinds() {
         FundamentalsSource::default(),
         crate::gui::chart_style::ChartStyle::default(),
         LayoutPrefs::default(),
+        0,
     )
     .unwrap();
     let state = load(&options);
@@ -307,6 +331,7 @@ fn empty_and_duplicate_list_names_are_dropped() {
         LogoProvider::default(),
         WatchColumns::default(),
         true,
+        WatchSort::default(),
         &[],
         &NewsPrefs::default(),
         &[],
@@ -314,6 +339,7 @@ fn empty_and_duplicate_list_names_are_dropped() {
         FundamentalsSource::default(),
         crate::gui::chart_style::ChartStyle::default(),
         LayoutPrefs::default(),
+        0,
     )
     .unwrap();
     let state = load(&options);
@@ -367,6 +393,7 @@ fn invalid_and_duplicate_symbols_are_dropped() {
         LogoProvider::default(),
         WatchColumns::default(),
         true,
+        WatchSort::default(),
         &[],
         &NewsPrefs::default(),
         &[],
@@ -374,6 +401,7 @@ fn invalid_and_duplicate_symbols_are_dropped() {
         FundamentalsSource::default(),
         crate::gui::chart_style::ChartStyle::default(),
         LayoutPrefs::default(),
+        0,
     )
     .unwrap();
     let state = load(&options);
@@ -414,6 +442,7 @@ fn legacy_crypto_dash_symbols_are_normalized() {
         LogoProvider::default(),
         WatchColumns::default(),
         true,
+        WatchSort::default(),
         &[],
         &NewsPrefs::default(),
         &[],
@@ -421,6 +450,7 @@ fn legacy_crypto_dash_symbols_are_normalized() {
         FundamentalsSource::default(),
         crate::gui::chart_style::ChartStyle::default(),
         LayoutPrefs::default(),
+        0,
     )
     .unwrap();
     let state = load(&options);
@@ -465,6 +495,7 @@ fn selection_outside_watchlists_is_preserved() {
         LogoProvider::default(),
         WatchColumns::default(),
         true,
+        WatchSort::default(),
         &[],
         &NewsPrefs::default(),
         &[],
@@ -472,6 +503,7 @@ fn selection_outside_watchlists_is_preserved() {
         FundamentalsSource::default(),
         crate::gui::chart_style::ChartStyle::default(),
         LayoutPrefs::default(),
+        0,
     )
     .unwrap();
     let state = load(&options);
@@ -512,6 +544,7 @@ fn invalid_selection_falls_back_to_first_symbol() {
         LogoProvider::default(),
         WatchColumns::default(),
         true,
+        WatchSort::default(),
         &[],
         &NewsPrefs::default(),
         &[],
@@ -519,6 +552,7 @@ fn invalid_selection_falls_back_to_first_symbol() {
         FundamentalsSource::default(),
         crate::gui::chart_style::ChartStyle::default(),
         LayoutPrefs::default(),
+        0,
     )
     .unwrap();
     let state = load(&options);
@@ -559,6 +593,7 @@ fn unsupported_timeframe_falls_back_to_default() {
         LogoProvider::default(),
         WatchColumns::default(),
         true,
+        WatchSort::default(),
         &[],
         &NewsPrefs::default(),
         &[],
@@ -566,6 +601,7 @@ fn unsupported_timeframe_falls_back_to_default() {
         FundamentalsSource::default(),
         crate::gui::chart_style::ChartStyle::default(),
         LayoutPrefs::default(),
+        0,
     )
     .unwrap();
     let state = load(&options);
@@ -657,6 +693,7 @@ fn state_file_is_owner_only() {
         LogoProvider::default(),
         WatchColumns::default(),
         true,
+        WatchSort::default(),
         &[],
         &NewsPrefs::default(),
         &[],
@@ -664,6 +701,7 @@ fn state_file_is_owner_only() {
         FundamentalsSource::default(),
         crate::gui::chart_style::ChartStyle::default(),
         LayoutPrefs::default(),
+        0,
     )
     .unwrap();
     let mode = std::fs::metadata(dir.path().join("ui.toml"))
@@ -721,6 +759,7 @@ fn round_trips_indicator_configs_and_skips_invalid_entries() {
         LogoProvider::default(),
         WatchColumns::default(),
         true,
+        WatchSort::default(),
         std::slice::from_ref(&indicator),
         &NewsPrefs::default(),
         &[],
@@ -728,6 +767,7 @@ fn round_trips_indicator_configs_and_skips_invalid_entries() {
         FundamentalsSource::default(),
         crate::gui::chart_style::ChartStyle::default(),
         LayoutPrefs::default(),
+        0,
     )
     .unwrap();
     let state = load(&options);

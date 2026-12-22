@@ -170,7 +170,7 @@ fn build_control(def: &InputDef, value: &ScriptInputValue) -> InputControl {
                 .map(|name| (*name).to_string())
                 .collect::<Vec<_>>();
             let refs = labels.iter().map(String::as_str).collect::<Vec<_>>();
-            let dropdown = gtk4::DropDown::from_strings(&refs);
+            let dropdown = crate::gui::widgets::custom_drop_down(&refs);
             let selected = INPUT_SOURCES
                 .iter()
                 .position(|name| name == value)

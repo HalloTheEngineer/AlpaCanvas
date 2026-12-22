@@ -57,6 +57,7 @@ pub(super) async fn refresh(
     symbols: &[String],
     prefs: &NewsPrefs,
     previous: &[NewsArticle],
+    generation: Option<u64>,
 ) -> Vec<NewsArticle> {
     let symbols = unique_symbols(symbols);
     let mut articles = previous.to_vec();
@@ -131,6 +132,7 @@ pub(super) async fn refresh(
             articles: articles.clone(),
             errors,
             at: Utc::now(),
+            generation,
         })
         .await;
     articles

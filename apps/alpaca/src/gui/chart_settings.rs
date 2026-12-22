@@ -6,6 +6,37 @@ use crate::gui::persist::persist;
 use crate::gui::settings::{section_label, settings_row};
 use crate::gui::theme;
 
+fn candle_offset_input(
+    state: &Rc<RefCell<AppState>>,
+    options: &ResolveOptions,
+) -> gtk4::SpinButton {
+    let spin = gtk4::SpinButton::with_range(0.0, i64::MAX as f64, 1.0);
+    spin.set_digits(0);
+    spin.set_numeric(true);
+    spin.set_alignment(0.5);
+    spin.set_width_chars(12);
+    spin.set_valign(gtk4::Align::Center);
+    spin.set_value(state.borrow().chart_candle_offset as f64);
+
+    let state = state.clone();
+    let options = options.clone();
+    spin.connect_value_changed(move |spin| {
+        // Float-to-int conversion saturates at the representation limits.
+        let value = spin.value().max(0.0) as i64;
+        let changed = {
+            let mut state = state.borrow_mut();
+            super::chart_widget::set_candle_offset(&mut state, value)
+        };
+        if !changed {
+            return;
+        }
+        persist(&options, &state);
+        super::chart_widget::blend_auto_range(&state);
+        super::chart_widget::queue_chart_redraw();
+    });
+    spin
+}
+
 pub(crate) fn appearance(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -> gtk4::Box {
     let body = gtk4::Box::new(Orientation::Vertical, 8);
     body.append(&section_label("PRICE SERIES & GRID"));
@@ -17,7 +48,7 @@ pub(crate) fn appearance(state: &Rc<RefCell<AppState>>, options: &ResolveOptions
         .iter()
         .map(|style| style.label())
         .collect::<Vec<_>>();
-    let candle = DropDown::from_strings(&labels);
+    let candle = crate::gui::widgets::custom_drop_down(&labels);
     candle.set_valign(gtk4::Align::Center);
     candle.set_selected(
         CandleStyle::ALL
@@ -53,7 +84,7 @@ pub(crate) fn appearance(state: &Rc<RefCell<AppState>>, options: &ResolveOptions
         .map(|width| format!("{width} px"))
         .collect::<Vec<_>>();
     let width_refs = widths.iter().map(String::as_str).collect::<Vec<_>>();
-    let wick = DropDown::from_strings(&width_refs);
+    let wick = crate::gui::widgets::custom_drop_down(&width_refs);
     wick.set_valign(gtk4::Align::Center);
     wick.set_selected(
         ChartStyle::WICK_WIDTHS
@@ -90,7 +121,7 @@ pub(crate) fn appearance(state: &Rc<RefCell<AppState>>, options: &ResolveOptions
         .iter()
         .map(|style| style.label())
         .collect::<Vec<_>>();
-    let grid = DropDown::from_strings(&labels);
+    let grid = crate::gui::widgets::custom_drop_down(&labels);
     grid.set_valign(gtk4::Align::Center);
     grid.set_selected(
         GridStyle::ALL
@@ -148,6 +179,13 @@ pub(crate) fn appearance(state: &Rc<RefCell<AppState>>, options: &ResolveOptions
         &log_scale,
     ));
 
+    body.append(&section_label("CHART LAYOUT"));
+    body.append(&settings_row(
+        "Candle offset",
+        "Blank slots right of the latest bar. Manual pan positions stay relative to this default.",
+        &candle_offset_input(state, options),
+    ));
+
     body.append(&section_label("VOLUME"));
 
     // Volume
@@ -179,7 +217,7 @@ pub(crate) fn appearance(state: &Rc<RefCell<AppState>>, options: &ResolveOptions
         .map(|opacity| format!("{opacity}%"))
         .collect::<Vec<_>>();
     let label_refs = labels.iter().map(String::as_str).collect::<Vec<_>>();
-    let opacity = DropDown::from_strings(&label_refs);
+    let opacity = crate::gui::widgets::custom_drop_down(&label_refs);
     opacity.set_valign(gtk4::Align::Center);
     opacity.set_selected(
         ChartStyle::OPACITIES
@@ -217,7 +255,7 @@ pub(crate) fn appearance(state: &Rc<RefCell<AppState>>, options: &ResolveOptions
         .map(|opacity| format!("{opacity}%"))
         .collect::<Vec<_>>();
     let label_refs = labels.iter().map(String::as_str).collect::<Vec<_>>();
-    let extended = DropDown::from_strings(&label_refs);
+    let extended = crate::gui::widgets::custom_drop_down(&label_refs);
     extended.set_valign(gtk4::Align::Center);
     extended.set_selected(
         ChartStyle::EXTENDED_OPACITIES

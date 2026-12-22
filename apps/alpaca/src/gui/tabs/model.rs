@@ -80,6 +80,7 @@ impl TabKind {
 }
 
 /// Chart state saved per tab. Drawings, indicators, and style stay global.
+/// Viewport offsets are relative to the global candle-offset preference.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ChartSession {
     pub symbol: String,

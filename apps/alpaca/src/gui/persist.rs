@@ -49,6 +49,7 @@ pub(crate) fn persist(options: &ResolveOptions, state: &Rc<RefCell<AppState>>) {
         state.logo_provider,
         state.watch_columns,
         state.watch_flash,
+        state.watch_sort,
         &state.indicators,
         &state.news_prefs,
         &state.screens,
@@ -56,6 +57,7 @@ pub(crate) fn persist(options: &ResolveOptions, state: &Rc<RefCell<AppState>>) {
         state.local_fundamentals,
         state.chart_style,
         state.layout.clone(),
+        state.chart_candle_offset,
     ) {
         tracing::warn!(%error, "saving desktop state failed");
     }

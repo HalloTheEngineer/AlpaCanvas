@@ -32,6 +32,7 @@ fn save_layout(options: &ResolveOptions, layout: LayoutPrefs) {
         LogoProvider::default(),
         WatchColumns::default(),
         true,
+        WatchSort::default(),
         &[],
         &NewsPrefs::default(),
         &[],
@@ -39,6 +40,7 @@ fn save_layout(options: &ResolveOptions, layout: LayoutPrefs) {
         FundamentalsSource::default(),
         crate::gui::chart_style::ChartStyle::default(),
         layout,
+        0,
     )
     .unwrap();
 }

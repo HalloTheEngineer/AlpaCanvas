@@ -109,7 +109,7 @@ fn run(state: &Rc<RefCell<AppState>>, options: &ResolveOptions, chart: &DrawingA
 
 fn dropdown(labels: &[String], selected: usize) -> DropDown {
     let labels = labels.iter().map(String::as_str).collect::<Vec<_>>();
-    let dropdown = DropDown::from_strings(&labels);
+    let dropdown = crate::gui::widgets::custom_drop_down(&labels);
     dropdown.set_selected(selected as u32);
     dropdown.set_hexpand(true);
     dropdown

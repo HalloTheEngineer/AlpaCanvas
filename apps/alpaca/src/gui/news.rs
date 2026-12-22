@@ -285,6 +285,17 @@ pub fn new_stories(
         .collect()
 }
 
+pub(crate) fn update_generation_is_current(
+    latest: u64,
+    loading: bool,
+    incoming: Option<u64>,
+) -> bool {
+    match incoming {
+        Some(generation) => loading && latest == generation,
+        None => !loading,
+    }
+}
+
 /// Apply a news update to shared state and refresh the open dialog.
 pub(crate) fn apply_update(
     state: &std::rc::Rc<std::cell::RefCell<AppState>>,
@@ -508,5 +519,18 @@ mod tests {
         let mut store = NewsStore::default();
         store.mark_seen_all([apple.id.as_str()]);
         assert!(new_stories(&store, &articles, &prefs, "AAPL", &[]).is_empty());
+    }
+
+    #[test]
+    fn stale_manual_news_updates_are_ignored() {
+        assert!(!update_generation_is_current(2, true, Some(1)));
+        assert!(update_generation_is_current(2, true, Some(2)));
+        assert!(!update_generation_is_current(2, false, Some(2)));
+    }
+
+    #[test]
+    fn periodic_news_updates_yield_to_a_pending_manual_refresh() {
+        assert!(!update_generation_is_current(2, true, None));
+        assert!(update_generation_is_current(2, false, None));
     }
 }

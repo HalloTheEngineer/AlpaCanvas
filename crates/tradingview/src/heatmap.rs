@@ -573,7 +573,7 @@ pub async fn symbols_heatmap_url(url: &str, symbols: &[String]) -> Result<Heatma
     })
 }
 
-fn requested_symbols(symbols: &[String]) -> Vec<String> {
+pub(crate) fn requested_symbols(symbols: &[String]) -> Vec<String> {
     let mut output = Vec::new();
     let mut seen = HashSet::new();
     for raw in symbols {

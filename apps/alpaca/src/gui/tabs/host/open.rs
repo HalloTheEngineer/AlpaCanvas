@@ -95,6 +95,8 @@ impl TabHost {
         let Some(symbol) = ui_state::clean_symbol(raw_symbol) else {
             return;
         };
+        // Inserting activates the new tab, so preserve the current chart first.
+        self.capture();
         let converted = {
             let mut set = self.set.borrow_mut();
             let Some(tab) = set.active_mut() else {

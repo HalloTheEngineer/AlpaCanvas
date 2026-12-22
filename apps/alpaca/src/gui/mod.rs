@@ -6,6 +6,7 @@ mod alerts;
 mod alerts_ui;
 mod app;
 mod chart_controls;
+mod chart_offset;
 mod chart_series;
 mod chart_settings;
 mod chart_style;
@@ -78,8 +79,13 @@ mod volume_profile;
 mod watch_columns;
 mod watch_panel;
 mod watch_settings;
+mod watch_sort;
+mod watch_sort_data;
+mod watch_sort_ui;
 mod watchlist;
 mod watchlist_dialogs;
+mod watchlist_motion;
+mod watchlist_picker;
 mod watchlist_row;
 mod watchlist_rows;
 mod widgets;
@@ -87,8 +93,8 @@ use self::alerts::AlertStore;
 use self::app::{refresh_now, Ui};
 pub use self::app::{AppState, GuiOptions, MeasureState, QuotePhase, QuoteState};
 use self::app::{
-    MoveWatch, NameAccept, NameValidator, OpenRightSlot, RemoveWatch, WatchRows, CHART_MIN_WIDTH,
-    PANED_HANDLE_WIDTH, RAIL_WIDTH, WINDOW_MIN_HEIGHT, WINDOW_MIN_WIDTH,
+    MoveWatch, NameAccept, NameValidator, OpenRightSlot, RemoveWatch, WatchDrag, WatchRows,
+    CHART_MIN_WIDTH, PANED_HANDLE_WIDTH, RAIL_WIDTH, WINDOW_MIN_HEIGHT, WINDOW_MIN_WIDTH,
 };
 use self::chart_controls::ChartControls;
 use self::custom_range::*;
@@ -123,7 +129,7 @@ use chrono::{Datelike, NaiveDate};
 use gtk4::prelude::*;
 use gtk4::{
     glib, pango, Application, ApplicationWindow, Button, DrawingArea, DropDown, Entry, Image,
-    Label, ListBox, ListBoxRow, Orientation, Paned, Stack, ToggleButton, WindowHandle,
+    Label, ListBox, ListBoxRow, MenuButton, Orientation, Paned, Stack, ToggleButton, WindowHandle,
 };
 use rust_decimal::Decimal;
 use std::cell::{Cell as StdCell, RefCell};
@@ -134,6 +140,7 @@ use std::rc::Rc;
 #[derive(Clone)]
 struct WatchListUi {
     list_box: ListBox,
+    motion: watchlist_motion::ListMotion,
     section: gtk4::Box,
     empty_label: Label,
     rail_button: ToggleButton,
@@ -236,6 +243,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         news: Vec::new(),
         news_errors: Vec::new(),
         news_loading: false,
+        news_generation: 0,
         news_updated: None,
         news_read: news::NewsStore::load(&login_options),
         news_prefs: ui_state.news.clone(),
@@ -246,6 +254,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         },
         screens: ui_state.screens.clone(),
         watchlists: ui_state.watchlists.clone(),
+        watch_sort: ui_state.watch_sort,
+        watch_metrics: crate::gui::watch_sort::WatchMetricState::default(),
         timeframe: initial_timeframe,
         assets,
         positions: Vec::new(),
@@ -260,7 +270,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         quotes: HashMap::new(),
         dirty_quotes: HashSet::new(),
         visible: 140,
-        offset: 0,
+        offset: chart_offset::latest(ui_state.chart_candle_offset),
         hover: None,
         measure: None,
         drawings,
@@ -291,6 +301,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         last_auto_range: std::cell::Cell::new(None),
         last_draw_key: std::cell::RefCell::new(None),
         chart_extended_hours: ui_state.chart_extended_hours,
+        chart_candle_offset: ui_state.chart_candle_offset,
         chart_style: ui_state.chart_style,
         chart_bars: HashMap::new(),
         price_range: None,
@@ -416,6 +427,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         add_ticker,
         watch_rail_entries,
         column_header,
+        sort_controls,
         selected_watch_id,
         right_open,
         open_right_slot,
@@ -463,7 +475,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         }
     });
 
-    let watch_ctx = WatchCtx {
+    let watch_ctx = Rc::new(WatchCtx {
         state: state.clone(),
         watches: watches.clone(),
         rows: rows.clone(),
@@ -475,29 +487,35 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         window: window.clone(),
         next_id: next_id.clone(),
         selected: selected_watch_id.clone(),
+        selecting_list: Rc::new(StdCell::new(false)),
+        dragging: Rc::new(StdCell::new(false)),
         header_dot: watch_header_dot.clone(),
         header_label: watch_header_label.clone(),
         header_name: watch_header_name.clone(),
         picker: watch_selector.clone(),
         add_ticker: add_ticker.clone(),
         column_header,
+        sort_controls: sort_controls.clone(),
         symbol_label: symbol_label.clone(),
         chart: chart.clone(),
         ensure_chart: ensure_chart.clone(),
         open_right: open_right_for_ctx.clone(),
         close_right: close_right_for_ctx,
         right_open: right_open.clone(),
-    };
+    });
     watch_ctx.install_column_drags();
 
     actions::wire(&alerts_button, &add_ticker, &watch_ctx);
+    watch_sort_ui::wire(&watch_ctx);
     for list in state.borrow().watchlists.clone() {
         watch_ctx.add_section(&list);
     }
     let initial_watch_id = selected_watch_id.get();
     watch_ctx.select_list(initial_watch_id, false);
+    watchlist_picker::install(&watch_ctx);
     watch_ctx.sync();
     select_symbol_rows(&initial_symbol, &watches, &rows);
+    watch_sort_data::install(&state, &login_options, &watches, &sort_controls);
     let focus_watch: Rc<dyn Fn()> = Rc::new({
         let ctx = watch_ctx.clone();
         move || ctx.focus_first()
@@ -603,7 +621,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         }
     });
 
-    start_watch_flush(&state, &rows);
+    start_watch_flush(&state, &rows, &watches);
     start_tick_timer(
         &state,
         &TickWidgets {
@@ -632,7 +650,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     });
 
     tabs::init(tabs::Shell {
-        ctx: watch_ctx.clone(),
+        ctx: watch_ctx.as_ref().clone(),
         stack: workspace,
         strip_slot: tab_slot,
         chart_view,

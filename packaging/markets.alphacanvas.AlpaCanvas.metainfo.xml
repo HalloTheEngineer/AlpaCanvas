@@ -9,9 +9,10 @@
     <p>AlpaCanvas is a native Linux dashboard for Alpaca accounts, built with GTK4 and Rust. It focuses on fast, keyboard-friendly market monitoring rather than order entry.</p>
     <p>It shows a live candlestick chart, positions, and open orders. Order entry is intentionally absent: the application is read-only.</p>
     <ul>
-      <li>Watchlist with symbol search</li>
+      <li>Multiple watchlists with live quotes, multi-field sorting, and optional transitions</li>
       <li>Filled, hollow, OHLC, Heikin Ashi, line, and area charts from one minute to one day, with volume</li>
       <li>Read-only Bar Replay and visible/fixed-range Volume Profile</li>
+      <li>Configurable latest-candle offset with tab-relative chart viewports</li>
       <li>Thirteen native indicators plus sandboxed Pine-like script indicators with overlays, stacked panes, and live updates</li>
       <li>Crosshair with raw OHLCV and dual Heikin Ashi readouts</li>
       <li>Live trades and one-minute bars over WebSocket</li>
@@ -31,6 +32,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.74.0" date="2026-12-23">
+      <description>
+        <p>Watchlists gain persisted multi-field sorting with ASC/DESC controls, asynchronous Alpaca or TradingView metrics, independent manual orders, and optional page slides plus explicit-sort row animations. Closed custom dropdowns and pickers preview scroll choices and commit only the final selection after 150 ms, preventing intermediate scans, feed refreshes, and overview loads in covered bursts. A configurable latest-candle offset preserves tab-relative chart views across Fit, live updates, and Replay. News, screener, and overview generations reject stale asynchronous results, and opening a new chart tab preserves the previous viewport.</p>
+      </description>
+    </release>
     <release version="0.73.0" date="2026-12-22">
       <description>
         <p>Read-only Bar Replay rehearses loaded chart history without exposing later live data. Volume Profile adds visible and fixed-range volume-at-price histograms with POC and value-area readouts. Heikin Ashi, raw-close Line, and raw-close Area join the persisted chart styles while indicators, drawings, Volume Profile, and last-price lines retain raw data.</p>

@@ -47,7 +47,7 @@ pub(crate) fn edit_indicator(
         .map(|kind| kind.label())
         .collect::<Vec<_>>();
     let kind_refs = kind_labels.clone();
-    let kind = DropDown::from_strings(&kind_refs);
+    let kind = crate::gui::widgets::custom_drop_down(&kind_refs);
     kind.set_selected(
         IndicatorKind::ALL
             .iter()

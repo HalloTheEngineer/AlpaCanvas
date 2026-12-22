@@ -19,6 +19,11 @@ Switching to Local disables market cap, P/E, dividend yield, and sector when no
 fundamentals source is enabled, clears those filters, and moves an unsupported
 sort to volume. Switching to TradingView disables and clears the local-only
 **Trend** filter and moves a local-only sort, such as 1M return, to volume.
+Scrolling the provider updates its visible label immediately but commits only
+the final accumulated choice after a 150 ms pause, so a fast gesture runs one
+scan rather than a scan for every intermediate provider. Mouse or keyboard
+input cancels the pending preview. A late scan cannot replace a newer query or
+a reopened tab's state.
 
 ## Local fundamentals (opt-in)
 
@@ -132,8 +137,9 @@ values it filters and sorts by are visible.
 Sort by market cap, price, change, volume, RSI, SMA50, SMA200, MACD, relative
 volume, P/E, dividend yield, or symbol. Local adds 1M, 3M, 6M, and 1Y returns,
 the four benchmark-relative windows, and the derived trend and 52-week fields.
-Paging is 100 rows at a time; the total match count is shown next to the page
-controls.
+Click the compact **DESC**/**ASC** toggle beside the sort field to change
+direction. Paging is 100 rows at a time; the total match count is shown next to
+the page controls.
 
 Technical values:
 

@@ -12,7 +12,7 @@ pub(crate) fn build(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -> 
 
     body.append(&section_label("SOURCE"));
 
-    let source_dd = DropDown::from_strings(&["Alpaca", "TradingView (unofficial)"]);
+    let source_dd = crate::gui::widgets::custom_drop_down(&["Alpaca", "TradingView (unofficial)"]);
     source_dd.set_valign(gtk4::Align::Center);
     source_dd.set_selected(if market_data == ui_state::MarketDataSource::TradingView {
         1
@@ -53,6 +53,7 @@ pub(crate) fn build(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -> 
             });
             drop(state);
             persist(&options, &st);
+            crate::gui::watch_sort_data::refresh_soon(true);
         });
     }
     body.append(&settings_row(
@@ -64,7 +65,7 @@ pub(crate) fn build(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -> 
     body.append(&section_label("FUNDAMENTALS"));
 
     let fundamentals_labels = ui_state::FundamentalsSource::ALL.map(|source| source.label());
-    let fundamentals_dd = DropDown::from_strings(&fundamentals_labels);
+    let fundamentals_dd = crate::gui::widgets::custom_drop_down(&fundamentals_labels);
     fundamentals_dd.set_valign(gtk4::Align::Center);
     fundamentals_dd.set_selected(
         ui_state::FundamentalsSource::ALL
@@ -93,6 +94,7 @@ pub(crate) fn build(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -> 
             state.local_fundamentals = next;
             drop(state);
             persist(&options, &st);
+            crate::gui::watch_sort_data::refresh_soon(true);
             key_status.set_text(&crate::fundamentals::status(&options));
         });
     }
@@ -127,6 +129,7 @@ pub(crate) fn build(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -> 
                 Ok(()) => {
                     entry.set_text("");
                     label.set_text(&crate::fundamentals::status(&options));
+                    crate::gui::watch_sort_data::refresh_soon(true);
                 }
                 Err(error) => label.set_text(&format!("Save failed: {error}")),
             }
@@ -140,6 +143,7 @@ pub(crate) fn build(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -> 
             Ok(()) => {
                 entry.set_text("");
                 label.set_text(&crate::fundamentals::status(&options));
+                crate::gui::watch_sort_data::refresh_soon(true);
             }
             Err(error) => label.set_text(&format!("Clear failed: {error}")),
         });
@@ -246,7 +250,7 @@ pub(crate) fn build(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -> 
         &account_controls,
     ));
 
-    let feed_dd = DropDown::from_strings(&["IEX", "SIP"]);
+    let feed_dd = crate::gui::widgets::custom_drop_down(&["IEX", "SIP"]);
     feed_dd.set_valign(gtk4::Align::Center);
     feed_dd.set_selected(if feed == Feed::Sip { 1 } else { 0 });
     {
@@ -280,6 +284,7 @@ pub(crate) fn build(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -> 
             });
             drop(state);
             persist(&options, &st);
+            crate::gui::watch_sort_data::refresh_soon(true);
         });
     }
     body.append(&settings_row(
@@ -290,8 +295,12 @@ pub(crate) fn build(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -> 
 
     body.append(&section_label("REFRESH"));
 
-    let refresh_dd =
-        DropDown::from_strings(&["10 seconds", "20 seconds", "30 seconds", "60 seconds"]);
+    let refresh_dd = crate::gui::widgets::custom_drop_down(&[
+        "10 seconds",
+        "20 seconds",
+        "30 seconds",
+        "60 seconds",
+    ]);
     refresh_dd.set_valign(gtk4::Align::Center);
     let refresh_index = ui_state::REFRESH_OPTIONS
         .iter()
@@ -337,7 +346,7 @@ pub(crate) fn build(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -> 
         let state = state.borrow();
         (state.account_refresh_secs, state.quote_refresh_secs)
     };
-    let account_dd = DropDown::from_strings(&[
+    let account_dd = crate::gui::widgets::custom_drop_down(&[
         "5 seconds",
         "10 seconds",
         "20 seconds",
@@ -386,7 +395,7 @@ pub(crate) fn build(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -> 
         &account_dd,
     ));
 
-    let quote_dd = DropDown::from_strings(&[
+    let quote_dd = crate::gui::widgets::custom_drop_down(&[
         "10 seconds",
         "15 seconds",
         "30 seconds",
