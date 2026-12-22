@@ -29,7 +29,10 @@ live chart engine.
 
 Chart tabs are price-only. Account owns the equity curve and performance view;
 `Ctrl+E` switches from the active Chart tab to Account and back to the last
-chart.
+chart. Changing tabs exits Bar Replay and clears Volume Profile's session-only
+fixed anchors while retaining its saved preferences. Replay is session-only,
+and workspace capture keeps the pre-replay live viewport rather than its
+temporary viewport.
 
 ## Opening and closing
 

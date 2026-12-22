@@ -446,6 +446,9 @@ pub(crate) fn draw_crosshair(
     painter: &Painter,
     layout: &ChartLayout,
     bars: &[alpa_domain::Bar],
+    all: &[alpa_domain::Bar],
+    presentation_all: &[alpa_domain::Bar],
+    view: &View,
     hover: &HoverSlot,
     state: &AppState,
     mouse_x: f64,
@@ -510,19 +513,30 @@ pub(crate) fn draw_crosshair(
     let Some(bar) = bar else {
         return;
     };
+    let profile_line = if price_point_contains(layout, mouse_x, mouse_y) {
+        super::volume_profile::crosshair_line(state, all, view, layout, layout.y_to_price(mouse_y))
+    } else {
+        None
+    };
     let line_one = format!("{} · {}", state.selected, state.timeframe.as_api());
-    let line_two = format!(
-        "O {}   H {}   L {}   C {}   V {}",
-        format_price(alpa_chart::to_f64(bar.open)),
-        format_price(alpa_chart::to_f64(bar.high)),
-        format_price(alpa_chart::to_f64(bar.low)),
-        format_price(alpa_chart::to_f64(bar.close)),
-        format_volume(bar.volume)
-    );
+    let ha_bar = hover
+        .bar
+        .and_then(|index| presentation_all.get(view.start + index));
+    let (line_two, raw_line) = super::crosshair::ohlc_lines(state.chart_style.candle, bar, ha_bar);
     let (w1, _) = painter.measure(&line_one, 10);
     let (w2, _) = painter.measure(&line_two, 10);
-    let box_width = f64::from(w1.max(w2)) + 22.0;
-    let box_height = 40.0;
+    let raw_width = raw_line
+        .as_ref()
+        .map(|line| painter.measure(line, 10).0)
+        .unwrap_or(0);
+    let profile_width = profile_line
+        .as_ref()
+        .map(|line| painter.measure(line, 10).0)
+        .unwrap_or(0);
+    let box_width = f64::from(w1.max(w2).max(raw_width).max(profile_width)) + 22.0;
+    let extra_lines = usize::from(raw_line.is_some()) + usize::from(profile_line.is_some());
+    let box_height = 40.0 + extra_lines as f64 * 15.0;
+    let has_raw_line = raw_line.is_some();
     let box_y = (layout.plot.y + 6.0 + legend_offset)
         .min((layout.plot.bottom() - box_height - 4.0).max(layout.plot.y + 6.0));
     fill(
@@ -564,6 +578,28 @@ pub(crate) fn draw_crosshair(
         10,
         Align::Left,
     );
+    if let Some(line) = raw_line {
+        painter.text(
+            cr,
+            layout.plot.x + 18.0,
+            box_y + 43.0,
+            &line,
+            dim(),
+            10,
+            Align::Left,
+        );
+    }
+    if let Some(line) = profile_line {
+        painter.text(
+            cr,
+            layout.plot.x + 18.0,
+            box_y + 43.0 + if has_raw_line { 15.0 } else { 0.0 },
+            &line,
+            theme::rgb(Token::AccentBright),
+            10,
+            Align::Left,
+        );
+    }
 
     let _ = mouse_x;
 }

@@ -21,6 +21,14 @@ pub(crate) fn register(state: &Rc<RefCell<AppState>>, area: &DrawingArea) {
     });
 }
 
+/// Queue the registered chart directly, including when no animation is running.
+pub(crate) fn queue_chart_redraw() {
+    let chart = CHART.with(|slot| slot.borrow().clone());
+    if let Some((_, area)) = chart {
+        area.queue_draw();
+    }
+}
+
 /// Start the shared 60 Hz frame loop if one is not already running.
 pub(crate) fn request_frames() {
     if FRAMES.get() {

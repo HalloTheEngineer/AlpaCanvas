@@ -79,6 +79,9 @@ pub(crate) fn zoom_page(len: usize, target_visible: f64, load: HistoryLoad) -> O
 
 /// Look up the loaded series and its oldest bar for a backfill request.
 fn series_bounds(state: &AppState) -> Option<((String, Timeframe), usize, DateTime<Utc>)> {
+    if state.replay.is_some() {
+        return None;
+    }
     let key = (state.selected.clone(), state.timeframe);
     let all = series(state, &key)?;
     let first = all.first()?;

@@ -8,7 +8,7 @@ use crate::gui::theme;
 
 pub(crate) fn appearance(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -> gtk4::Box {
     let body = gtk4::Box::new(Orientation::Vertical, 8);
-    body.append(&section_label("CANDLES & GRID"));
+    body.append(&section_label("PRICE SERIES & GRID"));
 
     let current = state.borrow().chart_style;
 
@@ -37,12 +37,13 @@ pub(crate) fn appearance(state: &Rc<RefCell<AppState>>, options: &ResolveOptions
             }
             state.borrow_mut().chart_style.candle = style;
             persist(&options, &state);
-            theme::queue_redraw();
+            super::chart_widget::blend_auto_range(&state);
+            super::chart_widget::queue_chart_redraw();
         });
     }
     body.append(&settings_row(
-        "Candles",
-        "Filled bodies, hollow outlines, or OHLC bars.",
+        "Chart style",
+        "Filled, hollow, OHLC, Heikin Ashi, close line, or close area. Indicators and volume stay raw.",
         &candle,
     ));
 
@@ -79,8 +80,8 @@ pub(crate) fn appearance(state: &Rc<RefCell<AppState>>, options: &ResolveOptions
         });
     }
     body.append(&settings_row(
-        "Wick width",
-        "Stroke width for wicks and OHLC bars.",
+        "Series width",
+        "Stroke width for wicks, OHLC bars, and line/area series.",
         &wick,
     ));
 
@@ -138,7 +139,7 @@ pub(crate) fn appearance(state: &Rc<RefCell<AppState>>, options: &ResolveOptions
             }
             persist(&options, &state);
             super::chart_widget::blend_auto_range(&state);
-            theme::queue_redraw();
+            super::chart_widget::queue_chart_redraw();
         });
     }
     body.append(&settings_row(

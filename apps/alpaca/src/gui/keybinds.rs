@@ -52,6 +52,9 @@ pub enum Action {
     DeleteDrawing,
     ClearInteraction,
     FitChart,
+    ReplayToggle,
+    ReplayBackward,
+    ReplayForward,
     TimeframeMin1,
     TimeframeMin5,
     TimeframeMin15,
@@ -91,6 +94,9 @@ pub const ALL_ACTIONS: &[Action] = &[
     Action::DeleteDrawing,
     Action::ClearInteraction,
     Action::FitChart,
+    Action::ReplayToggle,
+    Action::ReplayBackward,
+    Action::ReplayForward,
     Action::TimeframeMin1,
     Action::TimeframeMin5,
     Action::TimeframeMin15,
@@ -135,6 +141,9 @@ impl Action {
             Self::DeleteDrawing => "chart.delete_drawing",
             Self::ClearInteraction => "chart.clear_interaction",
             Self::FitChart => "chart.fit",
+            Self::ReplayToggle => "chart.replay_toggle",
+            Self::ReplayBackward => "chart.replay_backward",
+            Self::ReplayForward => "chart.replay_forward",
             Self::TimeframeMin1 => "timeframe.1min",
             Self::TimeframeMin5 => "timeframe.5min",
             Self::TimeframeMin15 => "timeframe.15min",
@@ -156,7 +165,7 @@ impl Action {
         match self {
             Self::Search => "Focus symbol search",
             Self::Settings => "Open settings",
-            Self::Refresh => "Refresh chart and quotes",
+            Self::Refresh => "Rerender and refresh chart and quotes",
             Self::ToggleView => "Toggle chart / equity view",
             Self::NewTab => "New tab",
             Self::CloseTab => "Close tab",
@@ -176,6 +185,9 @@ impl Action {
             Self::DeleteDrawing => "Delete selected drawing",
             Self::ClearInteraction => "Clear chart interaction",
             Self::FitChart => "Fit chart to loaded bars",
+            Self::ReplayToggle => "Replay: play / pause",
+            Self::ReplayBackward => "Replay: previous bar",
+            Self::ReplayForward => "Replay: next bar",
             Self::TimeframeMin1 => "Chart: 1 minute",
             Self::TimeframeMin5 => "Chart: 5 minutes",
             Self::TimeframeMin15 => "Chart: 15 minutes",
@@ -220,6 +232,9 @@ impl Action {
             | Self::ToolRectangle
             | Self::ToolFibonacci
             | Self::FitChart
+            | Self::ReplayToggle
+            | Self::ReplayBackward
+            | Self::ReplayForward
             | Self::TimeframeMin1
             | Self::TimeframeMin5
             | Self::TimeframeMin15
@@ -258,6 +273,9 @@ impl Action {
             Self::DeleteDrawing => &["Delete"],
             Self::ClearInteraction => &["Escape"],
             Self::FitChart => &["F"],
+            Self::ReplayToggle => &["Space"],
+            Self::ReplayBackward => &["Left"],
+            Self::ReplayForward => &["Right"],
             Self::TimeframeMin1 => &["1"],
             Self::TimeframeMin5 => &["2"],
             Self::TimeframeMin15 => &["3"],

@@ -199,6 +199,14 @@ pub(crate) fn percent_markup(value: Decimal) -> String {
     format!("<span foreground=\"{color}\">{sign}{value:.2}%</span>")
 }
 
+pub(crate) fn redraw_live_chart(ui: &Ui, state: &Rc<RefCell<AppState>>) {
+    if state.borrow().replay.is_some() {
+        return;
+    }
+    chart_widget::blend_auto_range(state);
+    ui.chart.queue_draw();
+}
+
 pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Update) {
     let state_rc = state.clone();
     match update {
@@ -330,10 +338,11 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
         } => {
             let count = bars.len();
             let last_price = bars.last().map(|last| last.close);
-            let (current, chart_view, status_text) = {
+            let (current, chart_view, replay_active, status_text) = {
                 let mut state = state.borrow_mut();
                 let current = state.selected == symbol && state.timeframe == timeframe;
                 let chart_view = state.view == ui_state::ChartView::Chart;
+                let replay_active = current && state.replay.is_some();
                 let key = (symbol.clone(), timeframe);
                 // Keep a live tail that is newer than the REST snapshot; otherwise
                 // the 20s reconciliation would erase the forming candle.
@@ -357,7 +366,7 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
                 let display_count = series(&state, &key).map(|bars| bars.len()).unwrap_or(count);
                 if current {
                     state.loading = false;
-                    if chart_view {
+                    if chart_view && !replay_active {
                         state.status = if cached {
                             format!(
                                 "{display_count} bars · cached · updated {} ET",
@@ -371,7 +380,7 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
                         };
                     }
                 }
-                (current, chart_view, state.status.clone())
+                (current, chart_view, replay_active, state.status.clone())
             };
             if current {
                 if chart_view {
@@ -379,8 +388,10 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
                 }
                 let view = state.borrow().view;
                 ui.chart_stack.set_visible_child_name(chart_page(view));
-                chart_widget::blend_auto_range(state);
-                ui.chart.queue_draw();
+                if !replay_active {
+                    chart_widget::blend_auto_range(state);
+                    ui.chart.queue_draw();
+                }
             }
             if let Some(price) = last_price {
                 // Chart bars are a price fallback only. They must not drive the
@@ -488,9 +499,8 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
                 refresh_key(&mut state, &(symbol.clone(), Timeframe::Min1));
             }
             drop(state);
-            chart_widget::blend_auto_range(&state_rc);
             alerts_ui::check(ui, &state_rc, &symbol, alpa_chart::to_f64(price));
-            ui.chart.queue_draw();
+            redraw_live_chart(ui, &state_rc);
         }
         Update::TvBar { symbol, bar } => {
             let mut state = state.borrow_mut();
@@ -510,8 +520,7 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
             }
             refresh_key(&mut state, &(symbol.clone(), timeframe));
             drop(state);
-            chart_widget::blend_auto_range(&state_rc);
-            ui.chart.queue_draw();
+            redraw_live_chart(ui, &state_rc);
         }
         Update::LiveBar { symbol, bar } => {
             let mut state = state.borrow_mut();
@@ -535,8 +544,7 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
                 refresh_key(&mut state, &(symbol.clone(), Timeframe::Min1));
             }
             drop(state);
-            chart_widget::blend_auto_range(&state_rc);
-            ui.chart.queue_draw();
+            redraw_live_chart(ui, &state_rc);
         }
         Update::SymbolNotFound { symbol, message } => {
             let current = {

@@ -678,7 +678,11 @@ fn slot_bar(time: &str) -> alpa_domain::Bar {
 }
 
 fn slot_clock(timeframe: Timeframe, crypto: bool) -> SeriesClock {
-    SeriesClock { timeframe, crypto }
+    SeriesClock {
+        timeframe,
+        crypto,
+        replay: false,
+    }
 }
 
 #[test]
@@ -702,6 +706,23 @@ fn blank_slots_extrapolate_intraday_times() {
     for index in -4..=6 {
         assert_eq!(slot_of_time(&bars, clock, at(index)), Some(index));
     }
+}
+
+#[test]
+fn replay_clock_rejects_future_slots_and_times() {
+    let bars = [
+        slot_bar("2026-12-01T13:30:00Z"),
+        slot_bar("2026-12-01T13:35:00Z"),
+    ];
+    let clock = SeriesClock {
+        replay: true,
+        ..slot_clock(Timeframe::Min5, false)
+    };
+    assert_eq!(slot_time(&bars, clock, 1), Some(bars[1].time));
+    assert_eq!(slot_time(&bars, clock, 2), None);
+    assert!(slot_time(&bars, clock, -1).is_some());
+    let future = slot_time(&bars, slot_clock(Timeframe::Min5, false), 2).unwrap();
+    assert_eq!(slot_of_time(&bars, clock, future), None);
 }
 
 #[test]

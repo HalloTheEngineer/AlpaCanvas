@@ -11,7 +11,7 @@ Bindings are stored in `ui.toml`.
 |---|---|
 | Focus symbol search | `Ctrl+F`, `/` |
 | Open settings | `Ctrl+,`, `F1` |
-| Refresh chart and quotes | `Ctrl+R`, `F5` |
+| Rerender and refresh chart and quotes | `Ctrl+R`, `F5` |
 | Toggle chart / equity view | `Ctrl+E` |
 | Open developer panel | `Ctrl+Shift+D` |
 | Open price alerts | `A` |
@@ -21,6 +21,8 @@ Bindings are stored in `ui.toml`.
 | Delete selected drawing | `Delete` |
 | Clear chart interaction | `Esc` |
 | Fit chart | `F` |
+| Replay play / pause | `Space` |
+| Replay previous / next bar | `Left`, `Right` |
 | Chart timeframes | `1` 1m, `2` 5m, `3` 15m, `4` 1h, `5` 1D |
 | Equity ranges | `1` 1D, `2` 1W, `3` 1M, `4` 3M, `5` 1Y, `6` ALL |
 | Toggle positions/orders pane | `Ctrl+Shift+P` |
@@ -57,6 +59,10 @@ All bindings require a non-modifier key. Modifier-only presses are ignored.
 - `Delete` removes the focused watchlist row when the watchlist has focus and
   removes the selected drawing when the chart has focus. Both actions are
   remappable and can share a key.
+- `Esc` cancels an armed Volume Profile fixed-range selection, then cancels
+  replay start selection or exits active replay, before clearing other chart
+  interactions. Replay playback shortcuts are handled only while replay is
+  active; outside replay, Space and arrow keys keep their normal GTK behavior.
 - `Esc` closes every dialog from the shared dialog helper. Sign-in, the
   keybind capture, and the theme editor keep their own Escape behavior.
 - Wheel gestures remain pointer input and are not remappable. Plain scroll

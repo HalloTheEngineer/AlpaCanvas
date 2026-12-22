@@ -31,6 +31,21 @@ pub(crate) struct Ui {
     pub(crate) options: ResolveOptions,
 }
 
+/// Rerender current state immediately, then refresh market data.
+pub(crate) fn refresh_now(
+    state: &Rc<RefCell<AppState>>,
+    charts: &[&gtk4::DrawingArea],
+    refresh_stack: &gtk4::Stack,
+    refresh_spinner: &gtk4::Spinner,
+) {
+    spin_refresh(refresh_stack, refresh_spinner);
+    state.borrow_mut().loading = true;
+    for chart in charts {
+        chart.queue_draw();
+    }
+    let _ = state.borrow().commands.try_send(Command::Refresh);
+}
+
 pub struct GuiOptions {
     pub profile: Option<String>,
     pub config_dir: Option<PathBuf>,
@@ -231,6 +246,10 @@ pub struct AppState {
     pub orders: Vec<Order>,
     pub positions_visible: bool,
     pub bars: HashMap<(String, Timeframe), Vec<Bar>>,
+    pub(crate) replay: Option<replay::ReplaySession>,
+    pub(crate) replay_armed: bool,
+    pub(crate) replay_generation: u64,
+    pub(crate) volume_profile: volume_profile::VolumeProfileSession,
     /// Per-series history backfill state (loading/exhausted).
     pub history: HashMap<(String, Timeframe), crate::gui::history::HistoryLoad>,
     pub quotes: HashMap<String, QuoteState>,

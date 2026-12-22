@@ -60,10 +60,12 @@ pub(crate) fn install(handles: Handles) {
                 glib::Propagation::Stop
             }
             keybinds::Action::Refresh => {
-                spin_refresh(&refresh_stack, &refresh_spinner);
-                let mut state = state.borrow_mut();
-                state.loading = true;
-                let _ = state.commands.try_send(Command::Refresh);
+                refresh_now(
+                    &state,
+                    &[&chart, &equity_chart],
+                    &refresh_stack,
+                    &refresh_spinner,
+                );
                 glib::Propagation::Stop
             }
             keybinds::Action::ToggleView => {
@@ -154,6 +156,19 @@ pub(crate) fn install(handles: Handles) {
             }
             keybinds::Action::ClearInteraction => {
                 let mut state = state.borrow_mut();
+                if volume_profile::cancel_armed(&mut state) {
+                    volume_profile::controls::sync(&state);
+                    drop(state);
+                    chart.queue_draw();
+                    equity_chart.queue_draw();
+                    return glib::Propagation::Stop;
+                }
+                if replay::exit(&mut state) {
+                    drop(state);
+                    chart.queue_draw();
+                    equity_chart.queue_draw();
+                    return glib::Propagation::Stop;
+                }
                 let draft = state.drawing_draft.take().is_some();
                 let measure = state.measure.take().is_some();
                 let selection = state.selected_drawing.take().is_some();
@@ -175,6 +190,26 @@ pub(crate) fn install(handles: Handles) {
                 if changed {
                     chart.queue_draw();
                     equity_chart.queue_draw();
+                    glib::Propagation::Stop
+                } else {
+                    glib::Propagation::Proceed
+                }
+            }
+            keybinds::Action::ReplayToggle
+            | keybinds::Action::ReplayBackward
+            | keybinds::Action::ReplayForward => {
+                let command = match action {
+                    keybinds::Action::ReplayToggle => "toggle",
+                    keybinds::Action::ReplayBackward => "backward",
+                    _ => "forward",
+                };
+                let changed = {
+                    let mut state = state.borrow_mut();
+                    replay::command(&mut state, command)
+                };
+                replay::controls::sync(&state.borrow());
+                if changed {
+                    chart.queue_draw();
                     glib::Propagation::Stop
                 } else {
                     glib::Propagation::Proceed

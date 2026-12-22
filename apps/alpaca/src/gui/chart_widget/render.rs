@@ -1,7 +1,7 @@
 //! Candles, grid, axes, and shared paint helpers.
 
 use super::*;
-use crate::gui::chart_series::series;
+use crate::gui::chart_series::{presentation, series};
 use crate::gui::chart_style::GridStyle;
 use crate::gui::theme;
 use alpa_domain::Market;
@@ -83,7 +83,10 @@ pub(crate) fn draw(
         }
     }
 
-    let Some((view, layout)) = chart_view(state, all, width, height) else {
+    let presentation = presentation(state.chart_style.candle, all);
+    let Some((view, layout)) =
+        chart_view_with_presentation(state, all, presentation.as_ref(), width, height)
+    else {
         return;
     };
     let bars = &all[view.start..view.start + view.data_len];
@@ -115,7 +118,11 @@ pub(crate) fn draw(
     if fading {
         cr.push_group();
     }
-    draw_candles(cr, &layout, state.chart_style);
+    if state.chart_style.candle.is_close_series() {
+        draw_close_series(cr, &layout, bars, state.chart_style);
+    } else {
+        draw_candles(cr, &layout, state.chart_style);
+    }
     if view.data_len > 0 {
         draw_indicator_series(
             Canvas {
@@ -141,6 +148,7 @@ pub(crate) fn draw(
     // Volume bars sit above the full-height price layers without a backdrop.
     // Crosshair, measure, and feedback are painted afterwards for readability.
     draw_volume(cr, &layout, state.chart_style);
+    super::volume_profile::draw_volume_profile(cr, &painter, &layout, &view, all, state);
     if fading {
         let _ = cr.pop_group_to_source();
         let _ = cr.paint_with_alpha(fade);
@@ -153,6 +161,9 @@ pub(crate) fn draw(
                 &painter,
                 &layout,
                 bars,
+                all,
+                presentation.as_ref(),
+                &view,
                 &hover,
                 state,
                 mouse_x,
@@ -164,7 +175,7 @@ pub(crate) fn draw(
     }
 
     draw_measure(cr, &painter, &layout, all, state);
-    draw_feedback(cr, &painter, &layout, state, all, &view);
+    draw_feedback(cr, &painter, &layout, state, presentation.as_ref(), &view);
 }
 
 pub(crate) fn draw_session_bands(cr: &cairo::Context, layout: &ChartLayout, bottom: f64) {
@@ -460,14 +471,14 @@ fn draw_price_tag(
     line(cr, layout.plot.x, y, layout.plot.right(), y, color, 1.0);
     cr.set_dash(&[], 0.0);
 
-    let countdown = candle_countdown(state);
+    let countdown = state.replay.is_none().then(|| candle_countdown(state));
     tag_with_note(
         cr,
         painter,
         layout.plot.right() + 2.0,
         y,
         &label,
-        Some(&countdown),
+        countdown.as_deref(),
         color,
         foreground,
     );
@@ -503,6 +514,9 @@ fn market_session(phase: crate::gui::QuotePhase) -> alpa_chart::MarketSession {
 
 /// Live extended-hours price that should be visible on the chart, if any.
 pub(super) fn extended_live_price(state: &AppState, latest: &alpa_domain::Bar) -> Option<f64> {
+    if state.replay.is_some() {
+        return None;
+    }
     let close = alpa_chart::to_f64(latest.close);
     let phase = current_phase(state);
     if !matches!(
@@ -559,7 +573,7 @@ pub(crate) fn draw_position_levels(
     layout: &ChartLayout,
     state: &AppState,
 ) {
-    if !state.positions_visible {
+    if !state.positions_visible || state.replay.is_some() {
         return;
     }
     let symbol = state.selected.as_str();

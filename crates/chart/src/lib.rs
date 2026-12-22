@@ -8,11 +8,14 @@ pub mod bars;
 mod calendar;
 mod empty;
 pub mod equity;
+pub mod heikin_ashi;
 pub mod measure;
 pub mod panes;
+pub mod replay;
 mod scale;
 pub mod session;
 mod time;
+pub mod volume_profile;
 
 pub use scale::{zoom_price_range, PriceScale};
 
@@ -24,15 +27,21 @@ pub use equity::{
     axis_money, detailed_time_label as equity_detailed_time_label, layout as equity_layout, money,
     percent, signed_money, EquityLayout,
 };
+pub use heikin_ashi::compute as compute_heikin_ashi;
 pub use measure::{
     format_duration as format_measure_duration, summarize as summarize_measure, MeasurePoint,
     MeasureSummary,
 };
 pub use panes::{pane_stack, PaneStack};
+pub use replay::{entry_offset, rebase_offset, ReplayCursor, ReplaySpeed};
 pub use session::{
     bands_for, is_intraday, session_at, sessions_for, MarketSession, SessionBand, SessionMarker,
 };
 pub use time::{time_ticks, time_ticks_for_times};
+pub use volume_profile::{
+    compute as compute_volume_profile, compute_fixed as compute_fixed_volume_profile, ProfileRow,
+    VolumeProfile, MAX_PROFILE_ROWS,
+};
 
 use alpa_domain::{Bar, Timeframe};
 use chrono::{DateTime, Utc};

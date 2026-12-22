@@ -32,6 +32,7 @@ pub(crate) fn build(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -> 
             if state.market_data == next {
                 return;
             }
+            crate::gui::replay::exit_context(&mut state);
             state.market_data = next;
             state.loading = true;
             state.measure = None;
@@ -261,6 +262,7 @@ pub(crate) fn build(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -> 
             if state.feed == next {
                 return;
             }
+            crate::gui::replay::exit_context(&mut state);
             state.feed = next;
             state.loading = true;
             state.measure = None;

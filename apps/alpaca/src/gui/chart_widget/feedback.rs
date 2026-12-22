@@ -2,6 +2,7 @@
 //! backfill progress without covering the series.
 
 use super::*;
+use crate::gui::chart_series::presentation;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 fn reset_rect(layout: &ChartLayout) -> Rect {
@@ -18,11 +19,16 @@ fn outside_range(lo: f64, hi: f64, range: (f64, f64)) -> bool {
     lo.is_finite() && hi.is_finite() && (hi < range.0 || lo > range.1)
 }
 
-fn reset_visible(state: &AppState, all: &[Bar], view: &View, layout: &ChartLayout) -> bool {
+fn reset_visible(
+    state: &AppState,
+    presentation: &[Bar],
+    view: &View,
+    layout: &ChartLayout,
+) -> bool {
     if state.auto_scale || view.data_len == 0 {
         return false;
     }
-    let bars = &all[view.start..view.start + view.data_len];
+    let bars = &presentation[view.start..view.start + view.data_len];
     let mut lo = f64::INFINITY;
     let mut hi = f64::NEG_INFINITY;
     for bar in bars {
@@ -38,10 +44,14 @@ pub(crate) fn reset_view_hit(state: &AppState, width: f64, height: f64, x: f64, 
     let Some(all) = series(state, &key) else {
         return false;
     };
-    let Some((view, layout)) = chart_view(state, all, width, height) else {
+    let presentation = presentation(state.chart_style.candle, all);
+    let Some((view, layout)) =
+        chart_view_with_presentation(state, all, presentation.as_ref(), width, height)
+    else {
         return false;
     };
-    reset_visible(state, all, &view, &layout) && reset_rect(&layout).contains(x, y)
+    reset_visible(state, presentation.as_ref(), &view, &layout)
+        && reset_rect(&layout).contains(x, y)
 }
 
 fn draw_history_loading(
@@ -50,6 +60,9 @@ fn draw_history_loading(
     layout: &ChartLayout,
     state: &AppState,
 ) {
+    if state.replay.is_some() {
+        return;
+    }
     let key = (state.selected.clone(), state.timeframe);
     if !state.history.get(&key).is_some_and(|load| load.loading) {
         return;
@@ -110,6 +123,39 @@ fn draw_reset(
     );
 }
 
+fn draw_replay_badge(
+    cr: &cairo::Context,
+    painter: &Painter,
+    layout: &ChartLayout,
+    state: &AppState,
+) {
+    let text = if state.replay.is_some() {
+        "REPLAY · chart only"
+    } else if state.replay_armed {
+        "CLICK A LOADED BAR"
+    } else {
+        return;
+    };
+    let width: f64 = if state.replay_armed { 176.0 } else { 154.0 };
+    let rect = Rect {
+        x: layout.plot.x + 8.0,
+        y: layout.plot.y + 8.0,
+        w: width.min((layout.plot.w - 16.0).max(40.0)),
+        h: 26.0,
+    };
+    fill_alpha(cr, rect, theme::rgb(Token::Accent), 0.94);
+    stroke(cr, rect, theme::rgb(Token::AccentBright), 1.0);
+    painter.text(
+        cr,
+        rect.x + rect.w / 2.0,
+        rect.y + rect.h / 2.0,
+        text,
+        theme::rgb(Token::OnAccent),
+        10,
+        Align::Center,
+    );
+}
+
 /// Draw transient feedback above the chart content and crosshair.
 pub(crate) fn draw_feedback(
     cr: &cairo::Context,
@@ -121,6 +167,7 @@ pub(crate) fn draw_feedback(
 ) {
     draw_history_loading(cr, painter, layout, state);
     draw_reset(cr, painter, layout, state, all, view);
+    draw_replay_badge(cr, painter, layout, state);
 }
 
 #[cfg(test)]

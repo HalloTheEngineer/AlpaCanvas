@@ -159,6 +159,7 @@ fn round_trips_multiple_named_watchlists() {
             volume: false,
             volume_opacity: 50,
             extended_opacity: 30,
+            volume_profile: Default::default(),
         },
         LayoutPrefs::default(),
     )

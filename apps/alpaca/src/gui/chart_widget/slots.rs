@@ -8,6 +8,7 @@ use chrono::{DateTime, Datelike, Duration, Months, Utc};
 pub(crate) struct SeriesClock {
     pub timeframe: Timeframe,
     pub crypto: bool,
+    pub replay: bool,
 }
 
 impl SeriesClock {
@@ -15,6 +16,7 @@ impl SeriesClock {
         Self {
             timeframe: state.timeframe,
             crypto: Market::from_symbol(&state.selected).is_crypto(),
+            replay: state.replay.is_some(),
         }
     }
 }
@@ -33,6 +35,9 @@ pub(crate) fn slot_time(bars: &[Bar], clock: SeriesClock, index: isize) -> Optio
         }
         let index = isize::try_from(index).ok()?;
         let len = isize::try_from(bars.len()).ok()?;
+        if clock.replay && index >= len {
+            return None;
+        }
         let steps = index.checked_sub(len)?.checked_add(1)?;
         return step_time(last, clock, steps);
     }
@@ -46,6 +51,9 @@ pub(crate) fn slot_time(bars: &[Bar], clock: SeriesClock, index: isize) -> Optio
 pub(crate) fn slot_of_time(bars: &[Bar], clock: SeriesClock, time: DateTime<Utc>) -> Option<isize> {
     let first = bars.first()?.time;
     let last = bars.last()?.time;
+    if clock.replay && time > last {
+        return None;
+    }
     if let Some(index) = bars.iter().position(|bar| bar.time == time) {
         return Some(index as isize);
     }

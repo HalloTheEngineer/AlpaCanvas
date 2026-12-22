@@ -1,7 +1,7 @@
 //! Chart geometry, hit testing, and visible-window helpers.
 
 use super::*;
-use crate::gui::chart_series::series;
+use crate::gui::chart_series::{presentation, series};
 pub(crate) use alpa_chart::zoom_price_range;
 use alpa_domain::Market;
 use chrono::{DateTime, Utc};
@@ -90,7 +90,19 @@ pub(crate) fn chart_view(
     width: f64,
     height: f64,
 ) -> Option<(View, ChartLayout)> {
-    if all.is_empty() {
+    let presentation = presentation(state.chart_style.candle, all);
+    chart_view_with_presentation(state, all, presentation.as_ref(), width, height)
+}
+
+/// Lay out raw analytical bars and their presentation-only price geometry.
+pub(crate) fn chart_view_with_presentation(
+    state: &AppState,
+    all: &[Bar],
+    presentation: &[Bar],
+    width: f64,
+    height: f64,
+) -> Option<(View, ChartLayout)> {
+    if all.is_empty() || all.len() != presentation.len() {
         return None;
     }
     let (visible, offset) = viewport(state, all.len());
@@ -103,11 +115,14 @@ pub(crate) fn chart_view(
     view.start = slice.start;
     view.data_len = slice.data_len;
     view.first = slice.first.round() as i64;
-    let bars = &all[view.start..view.start + view.data_len];
+    let end = view.start + view.data_len;
+    let bars = &presentation[view.start..end];
+    let raw_bars = &all[view.start..end];
     let extra = super::indicator_cache::overlay_bounds(state, all, view.start, view.data_len);
     let mut layout = layout_for(
         state,
         bars,
+        raw_bars,
         extra,
         slice.pad_start,
         slice.pad_end,
@@ -193,6 +208,7 @@ pub(crate) fn pane_stack_for(state: &AppState, width: f64, height: f64) -> alpa_
 pub(crate) fn layout_for(
     state: &AppState,
     bars: &[Bar],
+    raw_bars: &[Bar],
     extra: Option<(f64, f64)>,
     pad_start: f64,
     pad_end: f64,
@@ -203,6 +219,7 @@ pub(crate) fn layout_for(
     let mut base = build_layout(
         state,
         bars,
+        raw_bars,
         extra,
         pad_start,
         pad_end,
@@ -235,6 +252,7 @@ pub(crate) fn layout_for(
                     build_layout(
                         state,
                         bars,
+                        raw_bars,
                         extra,
                         pad_start,
                         pad_end,
@@ -265,11 +283,15 @@ pub(crate) fn price_range_target(state: &AppState) -> Option<(f64, f64)> {
         return None;
     }
     let slice = super::viewport::window_slice(state, all.len());
-    let bars = &all[slice.start..slice.start + slice.data_len];
+    let presentation = presentation(state.chart_style.candle, all);
+    let end = slice.start + slice.data_len;
+    let bars = &presentation.as_ref()[slice.start..end];
+    let raw_bars = &all[slice.start..end];
     let extra = super::indicator_cache::overlay_bounds(state, all, slice.start, slice.data_len);
     let layout = build_layout(
         state,
         bars,
+        raw_bars,
         extra,
         slice.pad_start,
         slice.pad_end,
@@ -284,6 +306,7 @@ pub(crate) fn price_range_target(state: &AppState) -> Option<(f64, f64)> {
 fn build_layout(
     state: &AppState,
     bars: &[Bar],
+    raw_bars: &[Bar],
     extra: Option<(f64, f64)>,
     pad_start: f64,
     pad_end: f64,
@@ -293,7 +316,9 @@ fn build_layout(
 ) -> ChartLayout {
     let stack = pane_stack_for(state, width, height);
     let mark = if state.auto_scale {
-        bars.last().and_then(|bar| extended_live_price(state, bar))
+        raw_bars
+            .last()
+            .and_then(|bar| extended_live_price(state, bar))
     } else {
         None
     };
@@ -302,7 +327,7 @@ fn build_layout(
     } else {
         range
     };
-    alpa_chart::layout_with_pads_volume_scale(
+    let mut layout = alpa_chart::layout_with_pads_volume_scale(
         bars,
         width,
         stack.layout_height,
@@ -319,7 +344,11 @@ fn build_layout(
         } else {
             alpa_chart::PriceScale::Linear
         },
-    )
+    );
+    for (volume, raw) in layout.volume_bars.iter_mut().zip(raw_bars) {
+        volume.up = raw.close >= raw.open;
+    }
+    layout
 }
 
 /// Wheel direction: scrolling up zooms in, down zooms out.
@@ -460,9 +489,7 @@ pub(crate) fn snap_drawing_point(
 ) -> DrawingPoint {
     let price = if snap {
         let key = (state.selected.clone(), state.timeframe);
-        state
-            .bars
-            .get(&key)
+        series(state, &key)
             .and_then(|all| all.iter().find(|bar| bar.time == point.time))
             .map(|bar| {
                 [bar.open, bar.high, bar.low, bar.close]

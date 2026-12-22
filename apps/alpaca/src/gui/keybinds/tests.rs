@@ -199,6 +199,35 @@ fn limits_and_rejects_conflicting_bindings() {
 }
 
 #[test]
+fn replay_defaults_resolve_only_in_chart_context() {
+    let keybinds = Keybinds::default();
+    assert_eq!(keybinds.display(Action::ReplayToggle), "Space");
+    assert_eq!(keybinds.display(Action::ReplayBackward), "Left");
+    assert_eq!(keybinds.display(Action::ReplayForward), "Right");
+    let left = Key::from_name("Left").expect("left key");
+    assert_eq!(
+        resolve(
+            &keybinds,
+            left,
+            ModifierType::empty(),
+            false,
+            ChartView::Chart,
+        ),
+        Some(Action::ReplayBackward)
+    );
+    assert_eq!(
+        resolve(
+            &keybinds,
+            left,
+            ModifierType::empty(),
+            false,
+            ChartView::Equity,
+        ),
+        None
+    );
+}
+
+#[test]
 fn pane_and_watchlist_defaults_resolve() {
     let keybinds = Keybinds::default();
     assert_eq!(keybinds.display(Action::PaneToggleTable), "Ctrl+Shift+P");

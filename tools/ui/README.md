@@ -26,6 +26,26 @@ tools/ui/stop.sh
 natively, the short fixture falls back to WebKit, and both font settings
 persist. It is safe to run without network access.
 
+`tools/ui/replay-smoke.sh` verifies Bar Replay cursor and native/script
+indicator cutoffs, keyboard stepping and playback, raw-update and refresh
+isolation, log scaling, exact manual-view restoration, session-only workspace
+persistence, every context exit, and out-of-view entry using offline fixtures.
+It also writes wide and narrow replay screenshots under `$UI_RUN_DIR`.
+
+`tools/ui/volume-profile-smoke.sh` verifies the real VP popover and two-click
+fixed-range selection, cancellation, calculations, viewport and log/manual
+scaling updates, fixed-range replay blocking, visible-prefix isolation across
+raw updates and refreshes, context cleanup, and restart persistence with
+session-only anchors. It writes popover, visible, fixed, replay-blocked, and
+real 900×600 narrow-window screenshots under `$UI_RUN_DIR`.
+
+`tools/ui/chart-styles-smoke.sh` verifies the real Settings style selector,
+HA formulas and replay-prefix stability, raw indicator/last-price invariance,
+dual crosshair rendering, fixed Volume Profile stability, log/manual scaling,
+navigation, drawings, measuring, extended hours, restart persistence for all
+six styles, and real 900×600 narrow layouts. Screenshots are written under
+`$UI_RUN_DIR`.
+
 State lives in `$UI_RUN_DIR` (default `/tmp/opencode/alpacanvas-ui`);
 override it with `UI_RUN_DIR` to keep multiple configurations around.
 

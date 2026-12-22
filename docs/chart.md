@@ -75,6 +75,112 @@ charts, and 300 for intraday. Older bars are fetched while you browse.
 - A periodic refresh merges the newest bars into the loaded series, so extended
   history survives the five-minute refresh and restarts from the disk cache.
 
+## Bar Replay
+
+Bar Replay rehearses historical chart analysis without exposing later bars. It
+is read-only and does not simulate orders or change account data.
+
+### Start and control replay
+
+1. Click **Replay** in the row below the chart toolbar.
+2. Click a loaded bar. That bar becomes the newest visible bar and replay starts
+   paused. **Esc** cancels before a bar is chosen.
+3. Use the replay row to step backward or forward, play/pause, change speed
+   (**0.5×**, **1×**, **2×**, or **4×**), and **Exit**. Playback advances one bar
+   per second at **1×** and pauses at either loaded-history boundary.
+
+**Space** toggles playback and **Left**/**Right** step one bar while replay is
+active. These bindings are remappable; outside replay they retain their normal
+GTK behavior. **Esc** exits active replay before applying the usual clear
+interaction behavior.
+
+### Data and viewport isolation
+
+- Entry snapshots the currently loaded display series, including the active
+  extended-hours filter. Subsequent WebSocket trades, REST refreshes, and older
+  history responses update the underlying live series but cannot mutate the
+  snapshot.
+- Candles, volume, native indicators, Pine-like scripts, drawings, measuring,
+  crosshair values, and automatic price scaling use only bars through the
+  cursor. Blank slots after the cursor do not expose extrapolated future times.
+- Zoom, pan, **Auto**, manual price ranges, and logarithmic scaling continue to
+  work. Older-history backfill is suspended during replay.
+- The last-price line uses the cursor close. Live extended-price lines, candle
+  countdowns, and current position/order levels are hidden. A **REPLAY · chart
+  only** badge distinguishes the chart from the still-live watchlist, account,
+  and alerts.
+- **F5**, **Ctrl+R**, and toolbar refresh still rerender and fetch data, but do
+  not change the replay cursor, snapshot, indicator output, or viewport.
+- **Exit** restores the pre-replay offset, visible bar count, and manual price
+  range using current live data. Changing symbol, timeframe, extended hours,
+  market-data source, or tab exits replay; the destination keeps its own normal
+  view.
+
+Replay is session-only. Its cursor, snapshot, and temporary viewport are not
+written to `workspace.toml`; tab persistence keeps the pre-replay live view.
+The initial release uses the existing loaded-history limit (up to 5,000 bars per
+symbol and timeframe), with no synchronized multi-chart replay or automatic
+history expansion during playback.
+
+## Volume Profile
+
+Volume Profile is a read-only volume-at-price histogram on the right side of
+the price plot. Open the **VP** toolbar popover to enable it and choose its
+range, rows, value area, up/down split, opacity, and maximum width. It starts
+disabled with 40 rows, a 70% value area, up/down colors, 75% opacity, and a
+width of 20% of the price plot.
+
+### Visible and fixed ranges
+
+- **Visible Range** follows the rendered bar window, including partially
+  visible edge bars, and the current rendered price bounds. Panning, zooming,
+  manual or logarithmic price scaling, and display-series updates recalculate
+  it. Volume outside explicit viewport price bounds is excluded, so its total
+  can be lower than the selected bars' full volume.
+- **Fixed Range** derives its price bounds from the selected bars' lows and
+  highs. Choose **Choose fixed range** (or **Reselect fixed range**), then click
+  two loaded bars in either order. Both endpoint bars are included. **Esc**
+  cancels an incomplete selection. Dashed markers identify the two anchors.
+- Fixed anchors are session-only. Changing symbol, timeframe, extended hours,
+  feed/data source, or tab clears them without clearing the saved preferences.
+  If Fixed Range remains selected, the chart asks for a new range instead of
+  reusing anchors from another context.
+
+The popover offers 12/24/40/60/80/120 rows, 50/68/70/80/90/95% value areas,
+and 15/20/25/30% maximum widths. **POC** marks the point of control; **VAH**
+and **VAL** mark the value-area high and low. Hovering over the price plot adds
+the row's volume and percentage of profile volume to the OHLCV crosshair box,
+with up/down volumes when the split is enabled.
+
+### Calculation and data resolution
+
+OHLCV bars do not record the prices at which each individual trade occurred.
+AlpaCanvas therefore approximates volume at price by allocating each bar's
+volume proportionally to its overlap with every price row intersecting that
+bar's high–low range. A bar with `close >= open` contributes to up volume;
+otherwise it contributes to down volume. Tick history and automatic
+lower-timeframe reconstruction are out of scope, so the histogram is an
+allocation estimate, not exact executed volume at each price.
+
+The POC is the row with the greatest allocated volume; ties choose the lower
+price row. The value area starts at the POC and repeatedly adds the adjacent
+lower or upper row with more volume until the requested percentage is covered.
+Equal-volume expansion ties choose the upper row. Empty or zero-volume input
+produces no profile, and a zero-width price range collapses to one row.
+
+Preferences persist in `ui.toml` under `[chart_style.volume_profile]`;
+fixed anchors and incomplete selections never persist to `ui.toml` or
+`workspace.toml`.
+
+### Volume Profile during Bar Replay
+
+Visible Range uses only replay's display prefix, so raw live updates and
+refreshes cannot introduce later volume. A fixed range whose inclusive end is
+after the replay cursor is hidden in full and labeled **VP · OUTSIDE REPLAY**;
+it is not silently clipped to the cursor. It reappears when the cursor reaches
+its end bar. Fixed-range calculations otherwise remain independent of panning
+and zooming.
+
 ## Price scaling
 
 - **Auto** is enabled by default. The Y axis fits the visible candles,
@@ -182,14 +288,15 @@ option is persisted in `ui.toml` under `[chart_style]`.
 
 ![Hollow candles, a dashed grid, and dimmed volume](chart-style.png)
 
-- **Candles** — **Filled** bodies with an outline, **Hollow** bodies that show
-  only the border, or **OHLC bars** with open and close ticks. Hollow falls back
-  to filled when a body is narrower than 2 px; wicks are drawn in every style.
-- **Wick width** — 1, 2, or 3 px, also used for OHLC bars.
+- **Chart style** — **Filled candles**, **Hollow candles**, **OHLC bars**,
+  **Heikin Ashi**, **Line**, or **Area**. Hollow falls back to filled when a
+  body is narrower than 2 px. Line and area use raw closes; Heikin Ashi uses
+  the derived OHLC series below.
+- **Series width** — 1, 2, or 3 px for wicks, OHLC bars, and line/area strokes.
 - **Grid** — **Solid**, **Dashed**, or **Dotted** price and time lines. Session
   and day separators stay solid.
 - **Volume** — bars anchored to the bottom of the full-height price canvas,
-  with no pane background or separator. Candles, indicators, and drawings
+  with no pane background or separator. Price series, indicators, and drawings
   remain fully visible behind them. The strip shares the price canvas hit
   region, so the crosshair, measuring, dragging, and wheel gestures work there
   too. Turning volume off hides the bars without changing the price scale.
@@ -197,8 +304,8 @@ option is persisted in `ui.toml` under `[chart_style]`.
 - **Volume opacity** — 25, 50, 75, or 100% scaling for the volume bars.
   Extended-hours volume keeps its stronger dimming.
 - **Extended-hours dimming** — 15, 30, 45, or 55% opacity for pre- and
-  post-market candles when **Ext** is on. The default 45% matches earlier
-  releases.
+  post-market candles or line/area segments when **Ext** is on. The default 45%
+  matches earlier releases.
 
 ```toml
 [chart_style]
@@ -210,9 +317,45 @@ volume_opacity = 75
 extended_opacity = 45
 ```
 
-`candle` accepts `filled`, `hollow`, or `bars`; `grid` accepts `solid`,
-`dashed`, or `dotted`. Unknown names and out-of-range numbers fall back to the
-defaults instead of discarding the rest of `ui.toml`.
+`candle` accepts `filled`, `hollow`, `bars`, `heikin-ashi`, `line`, or `area`;
+`grid` accepts `solid`, `dashed`, or `dotted`. Unknown names and out-of-range
+numbers fall back to the defaults instead of discarding the rest of `ui.toml`.
+The field name remains `candle` for configuration compatibility.
+
+### Heikin Ashi
+
+Heikin Ashi is a presentation transform, not a replacement for the analytical
+bar series. For each raw bar, HA close is `(open + high + low + close) / 4`.
+The first HA open is `(open + close) / 2`; every later HA open averages the
+previous HA open and close. HA high and low include the raw extremes plus the
+derived HA open and close.
+
+The transform runs across the full loaded display prefix before viewport
+slicing, so panning does not reseed it and replay prefixes match a truncated
+live series. Live updates recompute changed content without altering earlier
+prefix values. Auto-scaling uses rendered HA bounds plus raw indicator overlays;
+manual and logarithmic ranges keep their existing exact behavior.
+
+Indicators, Pine-like scripts, volume bars and direction, Volume Profile, and
+last-price lines continue using raw data. The crosshair shows an **HA** OHLC
+line and a **RAW** OHLCV line together. Fixed Volume Profile results therefore
+stay identical across styles; Visible Range still follows the rendered price
+bounds and can clip differently when those bounds change.
+
+![Heikin Ashi candles with raw indicators and dual HA/raw crosshair values](heikin-ashi.png)
+
+### Line and area
+
+Line and area connect raw close points without connecting blank padding. Their
+auto-scale bounds retain raw highs and lows plus indicator overlays. Area fills
+to the lower viewport price bound, not zero, so ordinary price variation stays
+visible and logarithmic/manual scales retain their meaning. A single visible
+close renders as a dot. Extended-hours segments use the existing dimming
+preference, and the crosshair retains raw OHLCV.
+
+![Raw-close line chart](line-chart.png)
+
+![Raw-close area chart with a viewport baseline](area-chart.png)
 
 ## Measure
 
@@ -231,7 +374,7 @@ The overlay shows:
 - number of bars in the selected range
 - elapsed wall-clock time
 
-The x position snaps to the nearest candle or equity point. The y position uses
+The x position snaps to the nearest bar or equity point. The y position uses
 the pointer price, so the measurement can start and end between bar closes.
 
 Measurements are ephemeral. They are not persisted and are not written to the

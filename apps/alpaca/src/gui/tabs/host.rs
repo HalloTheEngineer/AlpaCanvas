@@ -163,13 +163,14 @@ impl TabHost {
 
     fn current_session(&self) -> ChartSession {
         let state = self.ctx.state.borrow();
+        let saved = crate::gui::replay::workspace_view(&state);
         ChartSession {
             symbol: state.selected.clone(),
             timeframe: state.timeframe,
             view: ChartView::Chart,
-            offset: state.offset,
-            visible: state.visible,
-            price_range: state.price_range,
+            offset: saved.offset,
+            visible: saved.visible,
+            price_range: saved.price_range,
         }
     }
 
@@ -230,7 +231,11 @@ impl TabHost {
             gtk4::StackTransitionType::None
         });
         self.stack.set_transition_duration(140);
-        crate::gui::chart_widget::cancel_motion(&mut self.ctx.state.borrow_mut());
+        {
+            let mut state = self.ctx.state.borrow_mut();
+            crate::gui::replay::exit_context(&mut state);
+            crate::gui::chart_widget::cancel_motion(&mut state);
+        }
         if kind == TabKind::Chart {
             self.last_chart.set(Some(id));
         }
@@ -479,13 +484,14 @@ impl TabHost {
             TabKind::Chart => {
                 let (symbol, timeframe, view, offset, visible, price_range) = {
                     let state = self.ctx.state.borrow();
+                    let saved = crate::gui::replay::workspace_view(&state);
                     (
                         state.selected.clone(),
                         state.timeframe,
                         state.view,
-                        state.offset,
-                        state.visible,
-                        state.price_range,
+                        saved.offset,
+                        saved.visible,
+                        saved.price_range,
                     )
                 };
                 if let Some(tab) = self.set.borrow_mut().active_mut() {

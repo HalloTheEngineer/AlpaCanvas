@@ -2,17 +2,21 @@
 
 mod auto_scale;
 mod candles;
+mod crosshair;
 mod feedback;
 mod geometry;
 mod gestures;
 mod indicator_cache;
 mod indicator_render;
+mod overlay_input;
 mod overlays;
 mod plot_paint;
+mod price_series;
 mod render;
 mod script_objects;
 mod slots;
 mod viewport;
+mod volume_profile;
 
 use crate::gui::chart_series::series;
 use crate::gui::history;
@@ -22,15 +26,17 @@ pub(crate) use candles::*;
 pub(crate) use feedback::*;
 pub(crate) use geometry::*;
 pub(crate) use gestures::*;
+pub(crate) use indicator_cache::with_outputs;
 pub(crate) use indicator_render::{
     draw_backgrounds, draw_indicator_series, overlay_legend_height, Canvas, SeriesView,
 };
 pub(crate) use overlays::*;
 pub(crate) use plot_paint::*;
+pub(crate) use price_series::draw_close_series;
 pub(crate) use render::*;
 pub(crate) use viewport::{
-    blend_auto_range, cancel_motion, fit, request_frames, start_momentum, start_series_fade,
-    view_slice,
+    blend_auto_range, cancel_motion, fit, queue_chart_redraw, request_frames, start_momentum,
+    start_series_fade, view_slice,
 };
 
 use super::drawings::{
@@ -662,6 +668,10 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
         click.connect_pressed(move |gesture, _n_press, x, y| {
             area_click.grab_focus();
             let (x, y) = pointer(x, y);
+            if overlay_input::click(&state, &area_click, x, y) {
+                gesture.set_state(gtk4::EventSequenceState::Claimed);
+                return;
+            }
             let shift = gesture
                 .current_event_state()
                 .contains(gtk4::gdk::ModifierType::SHIFT_MASK);

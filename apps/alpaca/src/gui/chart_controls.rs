@@ -74,6 +74,7 @@ pub(super) fn build_chart_controls(
             if state.timeframe == timeframe {
                 return;
             }
+            super::replay::exit_context(&mut state);
             state.timeframe = timeframe;
             state.offset = 0;
             chart_widget::cancel_motion(&mut state);
@@ -630,6 +631,7 @@ pub(super) fn build_chart_controls(
             if state.chart_extended_hours == button.is_active() {
                 return;
             }
+            super::replay::exit_context(&mut state);
             state.chart_extended_hours = button.is_active();
             state.offset = 0;
             super::chart_series::rebuild(&mut state);

@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.73.0 — 2026-12-22
+
+### Added
+
+- **Read-only Bar Replay.** Choose a loaded bar, step or play at four speeds,
+  and restore the exact pre-replay live viewport on exit. Replay snapshots
+  isolate candles, indicators, scripts, drawings, measuring, crosshair values,
+  and scaling from subsequent live updates and refreshes.
+- **Volume Profile.** Visible and two-anchor fixed ranges provide configurable
+  volume-at-price histograms, up/down splits, POC/value-area levels, and
+  crosshair row readouts. Fixed anchors are session-only and respect Replay.
+- **Heikin Ashi, Line, and Area charts.** Six persisted price presentations now
+  include smoothed HA candles and raw-close line/area series alongside filled,
+  hollow, and OHLC styles.
+- **Expanded offline UI verification.** Permanent Replay, Volume Profile, and
+  chart-style suites cover real GTK controls, prefix isolation, persistence,
+  navigation, scaling, drawings, extended hours, and narrow layouts.
+
+### Improved
+
+- **Raw analysis across every presentation.** Indicators, volume direction,
+  Volume Profile, drawings, and last-price lines keep using raw bars. HA
+  crosshairs show both HA and raw OHLC values; Line and Area retain raw closes
+  and high–low auto-scale bounds, with Area filling to the viewport baseline.
+- **Context-safe chart state.** Symbol, timeframe, extended-hours, data-source,
+  and tab changes exit Replay and clear fixed VP anchors without discarding
+  saved preferences. Fixed VP results remain stable across chart styles.
+- **Documented calculation limits.** Replay uses the existing loaded-history
+  limit, and Volume Profile documents its OHLCV allocation estimate rather than
+  implying unavailable tick-level precision.
+
 ## 0.70.0 — 2026-12-21
 
 ### Added

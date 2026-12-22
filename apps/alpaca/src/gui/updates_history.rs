@@ -17,10 +17,11 @@ pub(crate) fn bars_older(
     exhausted: bool,
 ) {
     let count = bars.len();
-    let (current, chart_view, status_text) = {
+    let (current, chart_view, replay_active, status_text) = {
         let mut state = state.borrow_mut();
         let current = state.selected == symbol && state.timeframe == timeframe;
         let chart_view = state.view == ui_state::ChartView::Chart;
+        let replay_active = current && state.replay.is_some();
         let key = (symbol.clone(), timeframe);
         // Keep a live tail that is newer than the REST snapshot, the same way
         // a full snapshot update does.
@@ -51,17 +52,18 @@ pub(crate) fn bars_older(
             "{display_count} bars · history extended · {} ET",
             alpa_chart::et_hms(Utc::now())
         );
-        if current && chart_view {
+        if current && chart_view && !replay_active {
             state.status = status.clone();
         }
-        (current, chart_view, status)
+        (current, chart_view, replay_active, state.status.clone())
     };
     if current {
         if chart_view {
             ui.status.set_text(&status_text);
         }
-        super::chart_widget::blend_auto_range(state);
-        ui.chart.queue_draw();
+        if !replay_active {
+            super::updates::redraw_live_chart(ui, state);
+        }
     }
 }
 

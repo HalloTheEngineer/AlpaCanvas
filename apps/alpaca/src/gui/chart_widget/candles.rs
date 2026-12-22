@@ -27,6 +27,7 @@ pub(crate) fn body_shape(style: CandleStyle, body_width: f64) -> BodyShape {
         CandleStyle::Hollow if body_width >= HOLLOW_MIN_WIDTH => BodyShape::Hollow,
         CandleStyle::Hollow => BodyShape::Fill,
         CandleStyle::Bars => BodyShape::Bars,
+        CandleStyle::HeikinAshi | CandleStyle::Line | CandleStyle::Area => BodyShape::Fill,
     }
 }
 

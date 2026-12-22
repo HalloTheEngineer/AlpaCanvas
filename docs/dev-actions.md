@@ -49,7 +49,7 @@ method: org.gtk.Actions.Activate
 | `dev-set-font-apply-all` | `on` or `off` | Apply the interface font to all non-numeric app text |
 | `dev-set-ui-scale` | `100`, `125`, `150`, `175`, or `200` | Apply and persist whole-app UI scaling |
 | `dev-set-numeric-font` | numeric font id | Apply and persist a numeric font |
-| `dev-status` | file path | Write a JSON snapshot of tabs, fonts, font override, text/UI scales, news, Settings open/page/search state, chart viewport and price state (visible bars, offset, animation targets and eased range, Auto and toggle state, manual range, history loading, bar/volume counts), plus heatmap zoom and pan when open |
+| `dev-status` | file path | Write a JSON snapshot of tabs, fonts, font override, text/UI scales, news, Settings open/page/search state, chart viewport and price state (visible bars, offset, animation targets and eased range, Auto/Log state, manual range, history loading, bar/volume counts), raw versus replay display series, cursor/playback state, active chart style and presentation values, drawing/measuring state, Volume Profile preferences/calculations, and indicator output counts/last values, plus heatmap zoom and pan when open |
 | `dev-open-news-settings` | none | Open standalone News settings, or focus the embedded News page when Settings is open |
 | `dev-close-settings` | none | Close the Settings dialog |
 | `dev-open-theme-editor` | `new` or a theme ID | Open the color editor |
@@ -67,6 +67,10 @@ method: org.gtk.Actions.Activate
 | `dev-clear-indicators` | none | Remove every indicator and persist `ui.toml` |
 | `dev-set-hover` | `x,y` or `none` | Place or clear the chart crosshair |
 | `dev-set-extended` | `on` or `off` | Toggle the chart **Ext** preference and persist it |
+| `dev-set-chart-style` | `filled`, `hollow`, `bars`, `heikin-ashi`, `line`, or `area` | Select and persist the price presentation through the shared auto-range/redraw path |
+| `dev-set-log` | `on` or `off` | Toggle logarithmic price scaling through the shared redraw path |
+| `dev-replay` | `arm`, `start:N`, `forward`, `backward`, `play`, `pause`, `toggle`, `speed:LABEL`, or `exit` | Drive Bar Replay; `N` is a zero-based loaded-bar index and speed labels are `0.5×`, `1×`, `2×`, `4×` |
+| `dev-volume-profile` | `on`, `off`, `visible`, `fixed`, `arm`, `cancel`, `clear`, `range:FIRST:SECOND`, `rows:N`, `value-area:N`, `split:on` or `split:off`, `opacity:N`, or `width:N` | Drive Volume Profile; range indices are zero-based loaded-bar positions and numeric choices match the toolbar popover |
 | `dev-set-market-data` | `alpaca` or `tradingview` | Switch the chart/watchlist data source and persist it |
 | `dev-search` | query | Type a query into symbol search and show results |
 | `dev-activate-search` | none | Activate the first search result after results load |

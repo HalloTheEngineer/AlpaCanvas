@@ -50,6 +50,7 @@ pub(crate) fn build_layout(
     ensure_chart: &Rc<dyn Fn()>,
     symbol_label: &Label,
     chart: &DrawingArea,
+    equity_chart: &DrawingArea,
     options: &ResolveOptions,
     rows: &WatchRows,
     focus_watch: &Rc<dyn Fn()>,
@@ -62,12 +63,7 @@ pub(crate) fn build_layout(
     settings_button: &Button,
     devtools_button: &Button,
 ) -> LayoutParts {
-    let chart_stack = chart_stack.clone();
     let _ = view_box;
-    let price_controls = price_controls.clone();
-    let equity_controls = equity_controls.clone();
-    let spacer = spacer.clone();
-    let hint = hint.clone();
     let watch_panel = watch_panel.clone();
     let watch_scroll = watch_scroll.clone();
     let watch_rail_entries = watch_rail_entries.clone();
@@ -78,6 +74,7 @@ pub(crate) fn build_layout(
     let strip = strip.clone();
     let symbol_label = symbol_label.clone();
     let chart = chart.clone();
+    let equity_chart = equity_chart.clone();
     let refresh_stack = refresh_stack.clone();
     let refresh_spinner = refresh_spinner.clone();
     let refresh = refresh.clone();
@@ -89,23 +86,18 @@ pub(crate) fn build_layout(
     let tradingview = look == ui_state::Look::TradingView;
     let layout = state.borrow().layout.clone();
 
-    let toolbar = gtk4::Box::new(Orientation::Horizontal, 6);
-    toolbar.set_margin_top(8);
-    toolbar.set_margin_bottom(4);
-    toolbar.set_margin_start(8);
-    toolbar.set_margin_end(8);
-    toolbar.append(&price_controls);
-    toolbar.append(&equity_controls);
-    toolbar.append(&spacer);
-    toolbar.append(&hint);
-
-    let chart_panel = gtk4::Box::new(Orientation::Vertical, 0);
-    chart_panel.add_css_class("chart-panel");
-    toolbar.add_css_class("chart-toolbar");
-    hint.add_css_class("chart-hint");
-    chart_panel.append(&toolbar);
-    chart_panel.append(&chart_stack);
-    chart_panel.append(&performance.panel);
+    let chart_panel = layout_chart::build(
+        state,
+        &chart,
+        chart_stack,
+        performance,
+        price_controls,
+        equity_controls,
+        spacer,
+        hint,
+        &status,
+        options,
+    );
 
     let table_pane::TablePane {
         panel: table_panel,
@@ -663,10 +655,7 @@ pub(crate) fn build_layout(
         let stack = refresh_stack.clone();
         let spinner = refresh_spinner.clone();
         refresh.connect_clicked(move |_| {
-            spin_refresh(&stack, &spinner);
-            let mut state = st.borrow_mut();
-            state.loading = true;
-            let _ = state.commands.try_send(Command::Refresh);
+            refresh_now(&st, &[&chart, &equity_chart], &stack, &spinner);
         });
     }
 

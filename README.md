@@ -4,7 +4,7 @@ A native Alpaca trading dashboard built as a headless core plus thin shells.
 Linux-first, Rust, GTK4. The market UI is native; news stories render natively,
 with an embedded WebKit fallback for pages that cannot be extracted.
 
-**Status: v0.70.0.** Read-only by construction — there is no order-submission code
+**Status: v0.73.0.** Read-only by construction — there is no order-submission code
 in this workspace. Authentication (API keys or paper OAuth), REST reads,
 websocket smoke tests, a native candlestick chart with indicators and sandboxed
 Pine-like scripts, desktop sign-in, and an end-to-end access check are
@@ -63,8 +63,8 @@ Prebuilt Linux tarballs are published on
 
 ```bash
 # download both files from the release first
-sha256sum -c alpacanvas-0.70.0-x86_64-linux.tar.gz.sha256
-tar -xzf alpacanvas-0.70.0-x86_64-linux.tar.gz
+sha256sum -c alpacanvas-0.73.0-x86_64-linux.tar.gz.sha256
+tar -xzf alpacanvas-0.73.0-x86_64-linux.tar.gz
 cd alpacanvas
 ./install.sh
 alpa
@@ -222,8 +222,10 @@ On a headless machine, bare `alpa` prints the command list instead.
 - Symbol search loads a chart without changing any watchlist; add it with the
   list's **+** button
 - Candlesticks and volume for 1Min / 5Min / 15Min / 1Hour / 1Day
-- Chart style settings for filled, hollow, or OHLC bars, wick width, a
-  solid/dashed/dotted grid, and an optional volume strip with its own opacity
+- Six persisted price presentations — filled candles, hollow candles, OHLC
+  bars, Heikin Ashi, raw-close line, and raw-close area — with configurable
+  series width, grid, and volume. Indicators and volume remain raw; HA
+  crosshairs include both HA and raw OHLC
 - Thirteen native indicators — SMA, EMA, WMA, VWAP, RSI, MACD, Bollinger
   Bands, ATR, volume MA, Supertrend, Ichimoku, Williams Vix Fix, and the
   combined Ultimate suite — each with per-instance and per-plot color, width,
@@ -238,7 +240,16 @@ On a headless machine, bare `alpa` prints the command list instead.
   live updates, and persistence in `ui.toml`
   (see [`docs/indicators.md`](docs/indicators.md) and
   [`docs/pine.md`](docs/pine.md))
-- Crosshair with OHLCV readout and price/time tags
+- Crosshair with raw OHLCV readout, dual HA/raw values in Heikin Ashi mode,
+  Volume Profile rows, and price/time tags
+- Session-only **Bar Replay** with loaded-bar start selection, stepping,
+  play/pause, four speeds, and exact live-view restoration. Replay snapshots
+  isolate candles, indicators, scripts, and refreshes from future live data
+  (see [`docs/chart.md`](docs/chart.md))
+- **Volume Profile** with visible or two-anchor fixed ranges, approximate
+  OHLCV volume-at-price allocation, up/down histograms, POC/value-area levels,
+  crosshair row readouts, persisted preferences, and replay-cursor isolation
+  (see [`docs/chart.md`](docs/chart.md))
 - Scroll to zoom, drag to pan, `F` to fit all loaded bars. With **Auto** off,
   **Ctrl+scroll** zooms around the pointer on both axes. The **Auto** button
   turns off automatic Y scaling; drag the right-hand price axis to stretch or

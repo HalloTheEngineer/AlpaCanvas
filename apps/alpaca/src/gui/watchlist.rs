@@ -749,6 +749,7 @@ pub(crate) fn apply_symbol(
     if st.selected == symbol {
         return;
     }
+    super::replay::exit_context(&mut st);
     st.selected = symbol.clone();
     st.offset = 0;
     crate::gui::chart_widget::cancel_motion(&mut st);

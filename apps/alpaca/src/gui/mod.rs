@@ -30,6 +30,7 @@ mod keybind_editor;
 mod keybinds;
 mod layout;
 mod layout_actions;
+mod layout_chart;
 mod layout_chrome;
 mod layout_rows;
 mod login;
@@ -47,6 +48,7 @@ mod overview;
 mod performance;
 mod persist;
 mod prefs;
+mod replay;
 mod screener;
 mod screener_saved;
 mod screener_ui;
@@ -72,6 +74,7 @@ mod ui_scale;
 mod updates;
 mod updates_equity;
 mod updates_history;
+mod volume_profile;
 mod watch_columns;
 mod watch_panel;
 mod watch_settings;
@@ -81,7 +84,7 @@ mod watchlist_row;
 mod watchlist_rows;
 mod widgets;
 use self::alerts::AlertStore;
-use self::app::Ui;
+use self::app::{refresh_now, Ui};
 pub use self::app::{AppState, GuiOptions, MeasureState, QuotePhase, QuoteState};
 use self::app::{
     MoveWatch, NameAccept, NameValidator, OpenRightSlot, RemoveWatch, WatchRows, CHART_MIN_WIDTH,
@@ -104,6 +107,7 @@ use self::theme::app_icon_name;
 use self::timers::{start_tick_timer, start_watch_flush, TickWidgets};
 use self::topbar::Topbar;
 use self::updates::*;
+use self::volume_profile::VolumeProfileSession;
 pub(crate) use self::watch_columns::WatchColumnHeader;
 use self::watch_panel::WatchPanelParts;
 use self::watchlist::*;
@@ -248,6 +252,10 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         orders: Vec::new(),
         positions_visible: true,
         bars: HashMap::new(),
+        replay: None,
+        replay_armed: false,
+        replay_generation: 0,
+        volume_profile: VolumeProfileSession::default(),
         history: HashMap::new(),
         quotes: HashMap::new(),
         dirty_quotes: HashSet::new(),
@@ -541,6 +549,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         &ensure_chart,
         &symbol_label,
         &chart,
+        &equity_chart,
         &login_options,
         &rows,
         &focus_watch,

@@ -10,9 +10,10 @@
     <p>It shows a live candlestick chart, positions, and open orders. Order entry is intentionally absent: the application is read-only.</p>
     <ul>
       <li>Watchlist with symbol search</li>
-      <li>Candles from one minute to one day, with volume</li>
+      <li>Filled, hollow, OHLC, Heikin Ashi, line, and area charts from one minute to one day, with volume</li>
+      <li>Read-only Bar Replay and visible/fixed-range Volume Profile</li>
       <li>Thirteen native indicators plus sandboxed Pine-like script indicators with overlays, stacked panes, and live updates</li>
-      <li>Crosshair with OHLCV readout</li>
+      <li>Crosshair with raw OHLCV and dual Heikin Ashi readouts</li>
       <li>Live trades and one-minute bars over WebSocket</li>
       <li>Account equity, day P&amp;L, buying power, and market clock</li>
       <li>API-key or paper OAuth sign-in</li>
@@ -30,6 +31,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.73.0" date="2026-12-22">
+      <description>
+        <p>Read-only Bar Replay rehearses loaded chart history without exposing later live data. Volume Profile adds visible and fixed-range volume-at-price histograms with POC and value-area readouts. Heikin Ashi, raw-close Line, and raw-close Area join the persisted chart styles while indicators, drawings, Volume Profile, and last-price lines retain raw data.</p>
+      </description>
+    </release>
     <release version="0.70.0" date="2026-12-21">
       <description>
         <p>Positions and Orders now appear only on Account in both looks, preserving pane state and top statistics while other tabs reclaim space. Chart price-axis zoom keeps its pointer anchor through smooth linear and logarithmic animations, the volume overlay stays interactive, Settings search preserves typing focus, and bounded heatmap caches reduce rendering CPU.</p>

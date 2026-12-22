@@ -15,6 +15,7 @@ struct Key {
     symbol: String,
     timeframe: Timeframe,
     extended: bool,
+    replay: Option<u64>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -89,6 +90,7 @@ impl Cache {
             symbol: state.selected.clone(),
             timeframe: state.timeframe,
             extended: state.chart_extended_hours,
+            replay: state.replay.as_ref().map(|session| session.generation),
         };
         let fingerprint = fingerprint(bars);
         let same_key = self.key.as_ref() == Some(&key);

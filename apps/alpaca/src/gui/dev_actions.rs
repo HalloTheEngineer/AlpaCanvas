@@ -6,9 +6,17 @@
 //! synthetic pointer input.
 
 use super::*;
+use crate::gui::chart_style::CandleStyle;
 use alpa_indicators::{IndicatorConfig, IndicatorKind};
 use alpa_theme::{Color, Token};
 use std::path::Path;
+
+mod helpers;
+use helpers::{apply_theme, editor, refresh_settings};
+pub(crate) use helpers::{
+    clear_editor, clear_settings, register_editor, register_search, register_settings,
+    set_settings_refresh,
+};
 
 thread_local! {
     static HANDLES: RefCell<Option<Handles>> = const { RefCell::new(None) };
@@ -88,6 +96,70 @@ pub(crate) fn install(
                 Ok(count) => eprintln!("network events exported: {count}"),
                 Err(error) => tracing::warn!(%error, "network export failed"),
             }
+        });
+    });
+    string_action(app, "dev-set-chart-style", |value| {
+        let Some(style) = CandleStyle::from_id(value.trim()) else {
+            tracing::warn!(%value, "unknown chart style");
+            return;
+        };
+        with_handles(|handles| {
+            {
+                let mut state = handles.state.borrow_mut();
+                if state.chart_style.candle == style {
+                    return;
+                }
+                state.chart_style.candle = style;
+            }
+            persist(&handles.options, &handles.state);
+            chart_widget::blend_auto_range(&handles.state);
+            chart_widget::queue_chart_redraw();
+        });
+    });
+    string_action(app, "dev-set-log", |value| {
+        with_handles(|handles| {
+            let active = match value {
+                "on" => true,
+                "off" => false,
+                _ => return,
+            };
+            {
+                let mut state = handles.state.borrow_mut();
+                if state.log_scale == active {
+                    return;
+                }
+                state.log_scale = active;
+            }
+            persist(&handles.options, &handles.state);
+            chart_widget::blend_auto_range(&handles.state);
+            chart_widget::queue_chart_redraw();
+        });
+    });
+    string_action(app, "dev-replay", |value| {
+        with_handles(|handles| {
+            let changed = {
+                let mut state = handles.state.borrow_mut();
+                replay::command(&mut state, value)
+            };
+            replay::controls::sync(&handles.state.borrow());
+            volume_profile::controls::sync(&handles.state.borrow());
+            if changed {
+                chart_widget::queue_chart_redraw();
+            }
+        });
+    });
+    string_action(app, "dev-volume-profile", |value| {
+        with_handles(|handles| {
+            let changed = {
+                let mut state = handles.state.borrow_mut();
+                volume_profile::command(&mut state, value)
+            };
+            if changed {
+                persist(&handles.options, &handles.state);
+            }
+            volume_profile::controls::sync(&handles.state.borrow());
+            replay::controls::sync(&handles.state.borrow());
+            chart_widget::queue_chart_redraw();
         });
     });
     string_action(app, "dev-search", |value| {
@@ -271,21 +343,71 @@ pub(crate) fn install(
                 }
                 let state = handles.state.borrow();
                 let key = (state.selected.clone(), state.timeframe);
-                let (bars, last_volume, max_volume) =
+                let (bars, last_volume, max_volume, last_time, last_close) =
                     crate::gui::chart_series::series(&state, &key)
                         .map(|bars| {
                             (
                                 bars.len(),
                                 bars.last().map(|bar| bar.volume),
                                 bars.iter().map(|bar| bar.volume).max(),
+                                bars.last().map(|bar| bar.time.to_rfc3339()),
+                                bars.last().map(|bar| alpa_chart::to_f64(bar.close)),
                             )
                         })
-                        .unwrap_or((0, None, None));
+                        .unwrap_or((0, None, None, None, None));
+                let raw = state.bars.get(&key).map(Vec::as_slice).unwrap_or(&[]);
+                let raw_bars = raw.len();
+                let raw_last_time = raw.last().map(|bar| bar.time.to_rfc3339());
+                let raw_last_close = raw.last().map(|bar| alpa_chart::to_f64(bar.close));
+                let replay_status = replay::dev_status(&state);
+                let presentation_last =
+                    crate::gui::chart_series::series(&state, &key).and_then(|bars| {
+                        let presentation =
+                            crate::gui::chart_series::presentation(state.chart_style.candle, bars);
+                        presentation.as_ref().last().map(|bar| {
+                            serde_json::json!({
+                                "time": bar.time.to_rfc3339(),
+                                "open": alpa_chart::to_f64(bar.open),
+                                "high": alpa_chart::to_f64(bar.high),
+                                "low": alpa_chart::to_f64(bar.low),
+                                "close": alpa_chart::to_f64(bar.close),
+                                "volume": bar.volume,
+                            })
+                        })
+                    });
+                let (indicator_last_values, indicator_points) =
+                    crate::gui::chart_series::series(&state, &key)
+                        .map(|bars| {
+                            chart_widget::with_outputs(&state, bars, |outputs| {
+                                let last = outputs
+                                    .iter()
+                                    .map(|output| {
+                                        output
+                                            .lines
+                                            .iter()
+                                            .map(|line| line.values.last().copied().flatten())
+                                            .collect::<Vec<_>>()
+                                    })
+                                    .collect::<Vec<_>>();
+                                let points = outputs
+                                    .iter()
+                                    .map(|output| {
+                                        output.lines.first().map(|line| line.values.len())
+                                    })
+                                    .collect::<Vec<_>>();
+                                (last, points)
+                            })
+                        })
+                        .unwrap_or_default();
                 map.insert(
                     "chart".to_string(),
                     serde_json::json!({
                         "symbol": state.selected,
                         "timeframe": state.timeframe.as_api(),
+                        "style": state.chart_style.candle.as_id(),
+                        "presentation_last": presentation_last,
+                        "drawing_count": state.drawings.get(&state.selected, state.timeframe).len(),
+                        "measuring": state.measure.is_some(),
                         "visible": state.visible,
                         "offset": state.offset,
                         "animated": state.view_anim.is_some(),
@@ -300,7 +422,18 @@ pub(crate) fn install(
                         "bars": bars,
                         "last_volume": last_volume,
                         "max_volume": max_volume,
+                        "last_time": last_time,
+                        "last_close": last_close,
+                        "raw_bars": raw_bars,
+                        "raw_last_time": raw_last_time,
+                        "raw_last_close": raw_last_close,
+                        "replay": replay_status,
+                        "volume_profile": volume_profile::dev_status(&state),
+                        "indicator_last_values": indicator_last_values,
+                        "indicator_points": indicator_points,
                         "auto_scale": state.auto_scale,
+                        "log_scale": state.log_scale,
+                        "extended": state.chart_extended_hours,
                         "auto_toggle_active": crate::gui::chart_widget::auto_scale_toggle_active(),
                         "price_range": state.price_range,
                         "range": crate::gui::chart_widget::current_price_range(&state),
@@ -544,6 +677,7 @@ pub(crate) fn install(
                 if state.market_data == next {
                     return;
                 }
+                replay::exit_context(&mut state);
                 state.market_data = next;
                 state.loading = true;
                 state.measure = None;
@@ -575,6 +709,7 @@ pub(crate) fn install(
                 if state.chart_extended_hours == on {
                     return;
                 }
+                replay::exit_context(&mut state);
                 state.chart_extended_hours = on;
                 state.offset = 0;
                 super::chart_series::rebuild(&mut state);
@@ -630,71 +765,4 @@ fn string_action(app: &Application, name: &str, callback: impl Fn(&str) + 'stati
         }
     });
     app.add_action(&action);
-}
-
-fn apply_theme(options: &ResolveOptions, state: &Rc<RefCell<AppState>>, id: &str) {
-    if id.is_empty() {
-        return;
-    }
-    let selected = theme::load(options, id);
-    theme::install_for(&selected, &state.borrow());
-    state.borrow_mut().theme = id.to_string();
-    persist(options, state);
-    theme::queue_redraw();
-    refresh_settings();
-}
-
-fn refresh_settings() {
-    SETTINGS_REFRESH.with(|slot| {
-        if let Some(refresh) = slot.borrow().as_ref() {
-            refresh();
-        }
-    });
-}
-
-pub(crate) fn register_search(entry: &gtk4::Entry) {
-    SEARCH.with(|slot| *slot.borrow_mut() = Some(entry.clone()));
-}
-
-pub(crate) fn register_settings(window: gtk4::Window, stack: gtk4::Stack) {
-    if !enabled() {
-        return;
-    }
-    SETTINGS.with(|slot| *slot.borrow_mut() = Some(window));
-    SETTINGS_STACK.with(|slot| *slot.borrow_mut() = Some(stack));
-}
-
-pub(crate) fn clear_settings() {
-    SETTINGS.with(|slot| *slot.borrow_mut() = None);
-    SETTINGS_STACK.with(|slot| *slot.borrow_mut() = None);
-    SETTINGS_REFRESH.with(|slot| *slot.borrow_mut() = None);
-}
-
-pub(crate) fn set_settings_refresh(refresh: Rc<dyn Fn()>) {
-    if !enabled() {
-        return;
-    }
-    SETTINGS_REFRESH.with(|slot| *slot.borrow_mut() = Some(refresh));
-}
-
-pub(crate) fn register_editor(handle: EditorHandle) {
-    if !enabled() {
-        return;
-    }
-    EDITOR.with(|slot| *slot.borrow_mut() = Some(handle));
-}
-
-pub(crate) fn clear_editor() {
-    EDITOR.with(|slot| *slot.borrow_mut() = None);
-}
-
-fn editor() -> Option<EditorHandle> {
-    EDITOR.with(|slot| {
-        slot.borrow().as_ref().map(|handle| EditorHandle {
-            window: handle.window.clone(),
-            set_token: handle.set_token.clone(),
-            save: handle.save.clone(),
-            cancel: handle.cancel.clone(),
-        })
-    })
 }
