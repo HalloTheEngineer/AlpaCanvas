@@ -37,10 +37,18 @@ temporary viewport.
 
 ## Opening and closing
 
-The strip above the workspace shows tabs in order. Each tab has a **×** button
-that closes it. The **+** button and `Ctrl+T` open the launcher, where you can
-search a symbol or pick a view. Closing the last tab replaces it with the
-launcher instead of closing the window.
+The strip above the workspace shows tabs in order. The **+** button sits
+immediately after the last tab in the scrolling strip. The button and `Ctrl+T`
+open the launcher, where you can search a symbol or pick a view. Each tab also
+has a **×** button; middle-click anywhere on a tab to close it without activating
+it first. Closing the last tab replaces it with the launcher instead of closing
+the window.
+
+Scroll down/up over the strip to cycle through workspace tabs, wrapping at either
+end. A short burst is accumulated and committed once after a 150 ms pause, so
+intermediate pages are not activated. Clicking or pressing a key cancels a
+pending wheel commit; horizontal trackpad scrolling still moves an overflowing
+strip without changing the active tab.
 
 | Shortcut | Action |
 |---|---|
@@ -51,8 +59,23 @@ launcher instead of closing the window.
 | `Ctrl+Shift+Tab` | Previous tab |
 | `Ctrl+E` | Switch between the active Chart tab and Account |
 
+**Settings → Shortcuts → Recent tab switching** (off by default) changes the
+two Tab shortcuts to full, session-only recently used navigation. Hold Ctrl and
+press Tab repeatedly to walk the history; Ctrl+Shift+Tab reverses, and releasing
+Ctrl commits only the final target with one workspace save. Previews do not
+reorder history or save the workspace. Escape or focus loss restores the
+original tab, direct activation records the chosen tab, and closed tabs are
+pruned. History resets on launch; the tab-bar order itself never changes. See
+[Shortcut settings](settings.md#shortcut-settings) for persistence details.
+
 Up to 24 tabs are kept, and the eight most recently closed tabs can be
 reopened.
+
+Middle-click a watchlist row, symbol search result, screener row, Positions or
+Orders row, heatmap tile, or launcher recent symbol to open that symbol in a new
+Chart tab and activate it. An empty launcher is adopted instead of being left
+blank. Primary clicks keep their existing Chart selection behavior. At the
+24-tab limit, a symbol middle-click leaves the workspace unchanged.
 
 ## Persistence
 
@@ -64,6 +87,6 @@ malformed file falls back to one Chart tab. Watchlists, selection, display
 preferences, and the window and pane layout (`[layout]`) still live in
 `ui.toml`.
 
-Clicking a heatmap tile or a screener row, choosing a watchlist row, or using
-the symbol search targets a Chart tab and switches to it from other tab types,
+Primary-clicking a heatmap tile or a screener row, choosing a watchlist row, or
+using the symbol search targets a Chart tab and switches to it from other tab types,
 leaving the source tab open.

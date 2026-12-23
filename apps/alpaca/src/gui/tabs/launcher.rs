@@ -1,6 +1,7 @@
 //! New-tab launcher: symbol field, view cards, and recent symbols.
 
 use super::{open_account, open_chart, open_heatmap, open_news, open_overview, open_screener};
+use crate::gui::scroll_window;
 use crate::gui::watchlist::WatchCtx;
 use gtk4::prelude::*;
 use gtk4::{Box as GtkBox, Button, Entry, Image, Label, Orientation};
@@ -144,15 +145,21 @@ pub(crate) fn build(ctx: &WatchCtx, recents: &[String]) -> Launcher {
         for symbol in symbols {
             let chip = Button::with_label(&symbol);
             chip.add_css_class("launcher-chip");
-            chip.set_tooltip_text(Some(&format!("Open {symbol}")));
-            chip.connect_clicked(move |_| open_chart(&symbol));
+            chip.set_tooltip_text(Some(&format!("Open {symbol} in a new tab")));
+            let primary_symbol = symbol.clone();
+            chip.connect_clicked(move |_| {
+                open_chart(&primary_symbol);
+            });
+            crate::gui::widgets::on_middle_click(&chip, move |_, _| {
+                open_chart(&symbol);
+            });
             chips.append(&chip);
         }
     }
     recent_box.append(&chips);
     content.append(&recent_box);
 
-    let scroll = gtk4::ScrolledWindow::new();
+    let scroll = scroll_window();
     scroll.set_policy(gtk4::PolicyType::Automatic, gtk4::PolicyType::Automatic);
     scroll.set_min_content_width(0);
     scroll.set_min_content_height(0);
@@ -220,7 +227,9 @@ fn card_button(spec: &CardSpec, selected: &str) -> Button {
     let title = spec.title;
     let symbol = selected.to_string();
     button.connect_clicked(move |_| match title {
-        "Chart" => open_chart(&symbol),
+        "Chart" => {
+            open_chart(&symbol);
+        }
         "Account" => open_account(),
         "Heatmap" => open_heatmap(),
         "Screener" => open_screener(),

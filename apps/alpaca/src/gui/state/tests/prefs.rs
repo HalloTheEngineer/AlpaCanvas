@@ -126,20 +126,33 @@ fn watch_flash_defaults_on_and_persists_off() {
 }
 
 #[test]
-fn watchlist_animations_default_on_and_persist_off() {
+fn recent_tab_switching_defaults_off_and_loads_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = options(dir.path());
+    assert!(!load(&options).recent_tab_switching);
+
+    fs::write(dir.path().join("ui.toml"), "recent_tab_switching = true\n").unwrap();
+    assert!(load(&options).recent_tab_switching);
+}
+
+#[test]
+fn motion_preferences_default_on_and_persist_off() {
     let dir = tempfile::tempdir().unwrap();
     let options = options(dir.path());
     assert!(load(&options).motion.watchlist_animations);
+    assert!(load(&options).motion.scroll);
 
     fs::write(
         dir.path().join("ui.toml"),
         "[motion]
 watchlist_animations = false
+scroll = false
 ",
     )
     .unwrap();
     let state = load(&options);
     assert!(!state.motion.watchlist_animations);
+    assert!(!state.motion.scroll);
     assert!(state.motion.page_fade);
 }
 
@@ -168,6 +181,7 @@ fn display_preferences_round_trip_and_unknown_values_fall_back() {
         true,
         MotionPrefs {
             watchlist_animations: false,
+            scroll: false,
             ..MotionPrefs::default()
         },
         ChartView::Chart,
@@ -179,6 +193,7 @@ fn display_preferences_round_trip_and_unknown_values_fall_back() {
         150,
         EquityViewPrefs::default(),
         &Keybinds::default(),
+        true,
         "dark",
         Look::Classic,
         FontPreset::JetBrainsMono,
@@ -219,7 +234,9 @@ fn display_preferences_round_trip_and_unknown_values_fall_back() {
     );
     assert!(!state.watch_flash);
     assert!(!state.motion.watchlist_animations);
+    assert!(!state.motion.scroll);
     assert!(state.motion.page_fade);
+    assert!(state.recent_tab_switching);
     assert_eq!(state.watch_sort.field, WatchSortField::MarketCap);
     assert!(!state.watch_sort.descending);
 

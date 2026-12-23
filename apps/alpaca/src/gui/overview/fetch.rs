@@ -195,7 +195,20 @@ fn keyed_service(options: &ResolveOptions) -> Result<Service, String> {
     let key = crate::fundamentals::load_key(options)
         .map_err(|error| format!("Finnhub key: {error}"))?
         .ok_or_else(|| MISSING_KEY.to_string())?;
-    Service::discover(key).map_err(|error| format!("Finnhub client: {error}"))
+    // Only the developer-action harness may redirect Finnhub to loopback fixtures.
+    let fixture_base = (std::env::var("ALPA_DEV_ACTIONS").as_deref() == Ok("1"))
+        .then(|| std::env::var("FINNHUB_BASE_URL").ok())
+        .flatten();
+    let client = match fixture_base {
+        Some(base) => alpa_finnhub::Client::with_base(key, &base)
+            .map(|client| client.with_interval(std::time::Duration::ZERO)),
+        None => alpa_finnhub::Client::new(key),
+    }
+    .map_err(|error| format!("Finnhub client: {error}"))?;
+    Ok(Service::with_client(
+        client,
+        alpa_finnhub::Cache::discover(),
+    ))
 }
 
 fn current() -> Result<tokio::runtime::Runtime, String> {

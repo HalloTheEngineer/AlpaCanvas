@@ -105,7 +105,8 @@ pub(crate) fn table_page(columns: &[Cell]) -> (gtk4::Box, ListBox, gtk4::Box) {
     list.set_selection_mode(gtk4::SelectionMode::Single);
     list.set_activate_on_single_click(true);
 
-    let scroll = gtk4::ScrolledWindow::new();
+    let scroll = scroll_window();
+    crate::gui::scroll_motion::probe(&scroll, "table-vertical");
     scroll.set_child(Some(&list));
     scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
     scroll.set_min_content_width(0);
@@ -119,7 +120,8 @@ pub(crate) fn table_page(columns: &[Cell]) -> (gtk4::Box, ListBox, gtk4::Box) {
     container.append(&separator);
     container.append(&scroll);
 
-    let horizontal = gtk4::ScrolledWindow::new();
+    let horizontal = scroll_window();
+    crate::gui::scroll_motion::probe(&horizontal, "table-horizontal");
     horizontal.set_policy(gtk4::PolicyType::Automatic, gtk4::PolicyType::Never);
     horizontal.set_min_content_width(0);
     horizontal.set_min_content_height(0);

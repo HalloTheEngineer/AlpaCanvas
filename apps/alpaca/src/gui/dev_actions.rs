@@ -14,12 +14,14 @@ use std::path::Path;
 
 mod chart;
 mod helpers;
+mod scroll;
+mod search;
 mod watch;
 use helpers::{apply_theme, editor, refresh_settings};
 pub(crate) use helpers::{
-    clear_editor, clear_settings, register_editor, register_search, register_settings,
-    set_settings_refresh,
+    clear_editor, clear_settings, register_editor, register_settings, set_settings_refresh,
 };
+pub(crate) use search::{register_search, SearchHandle};
 
 thread_local! {
     static HANDLES: RefCell<Option<Handles>> = const { RefCell::new(None) };
@@ -27,7 +29,6 @@ thread_local! {
     static SETTINGS: RefCell<Option<gtk4::Window>> = const { RefCell::new(None) };
     static SETTINGS_STACK: RefCell<Option<gtk4::Stack>> = const { RefCell::new(None) };
     static SETTINGS_REFRESH: RefCell<Option<Rc<dyn Fn()>>> = const { RefCell::new(None) };
-    static SEARCH: RefCell<Option<gtk4::Entry>> = const { RefCell::new(None) };
     static SCREENER: RefCell<Option<SearchActivation>> = const { RefCell::new(None) };
     static HEATMAP: RefCell<Option<Rc<dyn Fn()>>> = const { RefCell::new(None) };
     static WATCH_PICKER: RefCell<Option<gtk4::MenuButton>> = const { RefCell::new(None) };
@@ -165,24 +166,6 @@ pub(crate) fn install(
             chart_widget::queue_chart_redraw();
         });
     });
-    string_action(app, "dev-search", |value| {
-        SEARCH.with(|slot| {
-            if let Some(entry) = slot.borrow().as_ref() {
-                entry.set_text(value);
-                entry.grab_focus();
-            }
-        });
-    });
-    simple_action(app, "dev-activate-search", || {
-        SEARCH.with(|slot| {
-            if let Some(entry) = slot.borrow().as_ref() {
-                let entry = entry.clone();
-                glib::timeout_add_local_once(std::time::Duration::from_millis(1_500), move || {
-                    entry.emit_by_name::<()>("activate", &[]);
-                });
-            }
-        });
-    });
     simple_action(app, "dev-open-settings", || {
         with_handles(|handles| {
             settings::open_settings(&handles.window, &handles.state, &handles.options)
@@ -210,6 +193,24 @@ pub(crate) fn install(
     simple_action(app, "dev-reopen-tab", tabs::reopen_closed);
     simple_action(app, "dev-next-tab", tabs::next_tab);
     simple_action(app, "dev-previous-tab", tabs::previous_tab);
+    string_action(app, "dev-set-recent-tab-switching", |value| {
+        let enabled = match value.trim() {
+            "on" | "true" | "1" => true,
+            "off" | "false" | "0" => false,
+            _ => {
+                tracing::warn!(%value, "invalid recent-tab switching setting");
+                return;
+            }
+        };
+        with_handles(|handles| {
+            handles.state.borrow_mut().recent_tab_switching = enabled;
+            if !enabled {
+                tabs::cancel_recent();
+            }
+            persist(&handles.options, &handles.state);
+            refresh_settings();
+        });
+    });
     simple_action(app, "dev-toggle-account", tabs::toggle_account);
     string_action(app, "dev-activate-tab", |value| {
         tabs::activate_by_title(value);
@@ -335,7 +336,10 @@ pub(crate) fn install(
                 );
                 map.insert("ui_scale".to_string(), serde_json::json!(ui_scale));
                 map.insert("news".to_string(), news_ui::dev_status());
+                map.insert("overview".to_string(), overview::dev_status());
                 map.insert("dropdowns".to_string(), widgets::scroll_dev_status());
+                map.insert("asset_search".to_string(), search::status());
+                map.insert("scroll_motion".to_string(), scroll_motion::dev_status());
                 {
                     let state = handles.state.borrow();
                     map.insert(
@@ -733,6 +737,8 @@ pub(crate) fn install(
         });
     });
     chart::register(app);
+    search::register(app);
+    scroll::register(app);
     watch::register(app);
     simple_action(app, "dev-close-settings", || {
         let window = SETTINGS.with(|slot| slot.borrow().clone());

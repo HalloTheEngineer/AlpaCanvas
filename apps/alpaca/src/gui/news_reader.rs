@@ -100,7 +100,7 @@ impl NewsReader {
         native_body.set_margin_bottom(18);
         native_body.set_margin_start(16);
         native_body.set_margin_end(16);
-        let native_scroll = ScrolledWindow::new();
+        let native_scroll = scroll_window();
         native_scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
         native_scroll.set_child(Some(&native_body));
         native_scroll.set_vexpand(true);

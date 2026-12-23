@@ -91,6 +91,9 @@ pub(crate) fn add_watch_row(
     let row = super::watchlist_motion::AnimatedRow::new();
     row.set_widget_name(symbol);
     row.add_css_class("watch-row");
+    row.set_tooltip_text(Some(
+        "Click to show on a Chart\nMiddle-click to open a new Chart tab\nRight-click for watchlist actions",
+    ));
 
     let grid = super::watch_columns::column_grid();
     grid.set_margin_top(3);

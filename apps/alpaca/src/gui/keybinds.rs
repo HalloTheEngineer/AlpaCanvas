@@ -357,6 +357,13 @@ impl Binding {
     }
 
     pub fn from_event(key: Key, modifiers: ModifierType) -> Option<Self> {
+        // X11 reports Shift+Tab as ISO_Left_Tab; keep it on the same
+        // remappable Tab binding as the unshifted key.
+        let key = if key == Key::ISO_Left_Tab {
+            Key::Tab
+        } else {
+            key
+        };
         if is_modifier_key(key) {
             return None;
         }

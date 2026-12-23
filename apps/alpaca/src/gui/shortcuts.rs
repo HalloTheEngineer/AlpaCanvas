@@ -6,7 +6,7 @@ pub(crate) struct Handles {
     pub(crate) window: ApplicationWindow,
     pub(crate) state: Rc<RefCell<AppState>>,
     pub(crate) options: ResolveOptions,
-    pub(crate) search: Entry,
+    pub(crate) open_search: Rc<dyn Fn()>,
     pub(crate) timeframe_buttons: Vec<(Timeframe, ToggleButton)>,
     pub(crate) range_buttons: Vec<(PortfolioRange, ToggleButton)>,
     pub(crate) chart: DrawingArea,
@@ -25,7 +25,7 @@ pub(crate) fn install(handles: Handles) {
         window,
         state,
         options,
-        search,
+        open_search,
         timeframe_buttons,
         range_buttons,
         chart,
@@ -42,6 +42,9 @@ pub(crate) fn install(handles: Handles) {
     keys.set_propagation_phase(gtk4::PropagationPhase::Capture);
     let key_window = window.clone();
     keys.connect_key_pressed(move |_, key, _, modifiers| {
+        if key == gtk4::gdk::Key::Escape && tabs::cancel_recent() {
+            return glib::Propagation::Stop;
+        }
         let text_focus = keybinds::text_focus(&key_window);
         let action = {
             let state = state.borrow();
@@ -52,7 +55,7 @@ pub(crate) fn install(handles: Handles) {
         };
         match action {
             keybinds::Action::Search => {
-                search.grab_focus();
+                open_search();
                 glib::Propagation::Stop
             }
             keybinds::Action::Settings => {
@@ -244,6 +247,11 @@ pub(crate) fn install(handles: Handles) {
                 glib::Propagation::Stop
             }
             _ => glib::Propagation::Proceed,
+        }
+    });
+    keys.connect_key_released(move |_, key, _, _| {
+        if matches!(key, gtk4::gdk::Key::Control_L | gtk4::gdk::Key::Control_R) {
+            tabs::finish_recent();
         }
     });
     window.add_controller(keys);

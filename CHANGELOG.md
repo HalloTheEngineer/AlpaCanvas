@@ -1,5 +1,70 @@
 # Changelog
 
+## 0.75.0 — 2026-12-23
+
+### Added
+
+- **Tab wheel navigation.** Scrolling over the workspace strip or overview
+  section bar cycles with wrapping after a short burst. Click or keyboard input
+  cancels a pending commit, and overview lazy loads only the final section.
+- **Watchlist picker reordering.** TradingView picker entries can be dragged
+  before or after another list, with saved order controlling picker scrolling
+  and the Classic rail while preserving selection.
+- **Recent tab switching.** An optional Ctrl+Tab mode walks full session-only
+  MRU history while Ctrl is held, supports Shift reversal, and commits only the
+  final target when Ctrl is released.
+- **Middle-click navigation.** Middle-click a tab to close it, or a symbol row,
+  search result, screener/Account row, heatmap tile, launcher recent, and
+  Overview picker/peer chip to open or focus the appropriate tab. Primary-click
+  behavior is unchanged, and the 24-tab limit cannot rebind a Chart
+  accidentally.
+- **Custom dropdown styling.** Shared CSS replaces native popup margins, frames,
+  row fills, selection, and check treatment for static and model-backed
+  dropdowns in Dark and Light themes, including narrow windows.
+- **Smooth scrolling.** Mouse-wheel and trackpad movement in every scroll
+  container now eases toward an accumulated target with native-compatible
+  delta scaling. Nested scrollers and custom wheel handlers keep priority,
+  boundary input propagates, and scrollbar, keyboard, programmatic, chart, and
+  heatmap interactions remain native. Disabling the default-on **Smooth
+  scrolling** preference or GTK animations restores immediate movement.
+- **Centered asset search.** The top-bar button and configurable shortcuts open
+  a responsive modal with supported category filters, rich provider metadata,
+  cache-only logos or monograms, chart-destination deduplication, and up to 50
+  ranked results. Enter/click, middle-click, keyboard scrolling, Clear, and
+  focus restoration preserve the existing Chart and tab behavior.
+- **Expanded real-GTK verification.** Eighteen offline suites now cover
+  asset-search geometry and shortcuts, discrete-wheel scroll animation and
+  reduced motion, tab and symbol middle-clicks, recent-tab navigation, dropdown
+  style, Overview fixtures and layouts, and watchlist ordering alongside the
+  existing coverage.
+
+### Changed
+
+- **Compact asset-search trigger.** The top-bar control is now a fixed-width
+  icon, **Search**, and `/` button instead of a wide text entry. Its tooltip,
+  configurable shortcuts, centered modal, and result behavior are unchanged.
+- **Tab strip placement.** The **+** button now sits immediately after the last
+  tab inside the scrolling strip, including overflowing and restored workspaces.
+- **Automatic watchlist motion.** Live-quote and metric-arrival updates that
+  change sorted positions now reuse row easing when animations are enabled.
+  Hidden lists, active drags, Manual mode, and disabled motion stay immediate.
+- **Stock overview redesign.** All six overview sections now use responsive,
+  theme-aware cards with a full-width company header, wrapping metric grids,
+  analyst and 52-week-range visuals, wider tables, stacked narrow dashboards,
+  and wrapping card grids. Existing providers, lazy loading, navigation, and
+  data fields remain available.
+
+### Fixed
+
+- **Watchlist width persistence.** Startup and hidden-workspace allocations no
+  longer overwrite the saved divider position, and the final visible width is
+  captured when the window closes.
+- **Picker callback lifetime.** The tab host retains the shared watch context,
+  so weak picker references cannot expire while the workspace is in use.
+- **Tab-limit and post-drag clicks.** A failed new-Chart request at the 24-tab
+  limit cannot fall through to row-selection rebinding, and the next genuine
+  press anywhere in the watchlist picker clears drag-click suppression.
+
 ## 0.74.0 — 2026-12-23
 
 ### Added

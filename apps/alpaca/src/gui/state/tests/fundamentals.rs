@@ -32,6 +32,7 @@ fn local_fundamentals_default_to_off_and_round_trip() {
         100,
         EquityViewPrefs::default(),
         &Keybinds::default(),
+        false,
         "dark",
         Look::Classic,
         FontPreset::default(),

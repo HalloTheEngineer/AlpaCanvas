@@ -101,7 +101,7 @@ pub(crate) fn open(parent: &ApplicationWindow, state: &Rc<RefCell<AppState>>) {
     requests_page.append(&request_controls);
     let requests_list = ListBox::new();
     requests_list.set_selection_mode(gtk4::SelectionMode::Single);
-    let requests_scroll = gtk4::ScrolledWindow::new();
+    let requests_scroll = scroll_window();
     requests_scroll.set_policy(gtk4::PolicyType::Automatic, gtk4::PolicyType::Automatic);
     requests_scroll.set_child(Some(&requests_list));
     requests_scroll.set_vexpand(true);
@@ -121,7 +121,7 @@ pub(crate) fn open(parent: &ApplicationWindow, state: &Rc<RefCell<AppState>>) {
     ws_page.append(&ws_controls);
     let ws_list = ListBox::new();
     ws_list.set_selection_mode(gtk4::SelectionMode::Single);
-    let ws_scroll = gtk4::ScrolledWindow::new();
+    let ws_scroll = scroll_window();
     ws_scroll.set_policy(gtk4::PolicyType::Automatic, gtk4::PolicyType::Automatic);
     ws_scroll.set_child(Some(&ws_list));
     ws_scroll.set_vexpand(true);

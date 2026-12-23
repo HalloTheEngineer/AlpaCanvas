@@ -314,6 +314,7 @@ pub struct AppState {
     pub equity_percent_view: bool,
     pub equity_benchmark: bool,
     pub keybinds: crate::gui::keybinds::Keybinds,
+    pub recent_tab_switching: bool,
     pub theme: String,
     pub look: crate::gui::state::Look,
     pub font: ui_state::FontPreset,

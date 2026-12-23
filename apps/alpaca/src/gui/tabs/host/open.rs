@@ -91,16 +91,16 @@ impl TabHost {
         self.open_view(kind, "");
     }
 
-    pub(super) fn open_chart(self: &Rc<Self>, raw_symbol: &str) {
+    pub(super) fn open_chart(self: &Rc<Self>, raw_symbol: &str) -> bool {
         let Some(symbol) = ui_state::clean_symbol(raw_symbol) else {
-            return;
+            return false;
         };
         // Inserting activates the new tab, so preserve the current chart first.
         self.capture();
         let converted = {
             let mut set = self.set.borrow_mut();
             let Some(tab) = set.active_mut() else {
-                return;
+                return false;
             };
             if tab.kind == TabKind::Launcher {
                 let mut session = self.current_session();
@@ -121,10 +121,10 @@ impl TabHost {
             self.rebuild_strip();
             self.apply_active();
             self.save();
-            return;
+            return true;
         }
         if self.set.borrow().len() >= MAX_TABS {
-            return;
+            return false;
         }
         let mut tab = self.set.borrow_mut().new_tab(TabKind::Chart);
         let mut session = self.current_session();
@@ -140,6 +140,7 @@ impl TabHost {
         self.rebuild_strip();
         self.apply_active();
         self.save();
+        true
     }
 
     pub(super) fn open_overview(self: &Rc<Self>, raw_symbol: &str) {

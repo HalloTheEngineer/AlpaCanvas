@@ -46,7 +46,7 @@ pub(crate) fn build_performance_panel() -> PerformanceWidgets {
     let title = Label::new(Some("MONTHLY RETURNS"));
     title.add_css_class("stat-label");
     title.set_xalign(0.0);
-    let scroll = gtk4::ScrolledWindow::new();
+    let scroll = scroll_window();
     scroll.set_policy(gtk4::PolicyType::Automatic, gtk4::PolicyType::Never);
     scroll.set_min_content_height(46);
     let monthly = gtk4::Box::new(Orientation::Horizontal, 8);

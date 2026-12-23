@@ -50,6 +50,19 @@ pub(crate) fn appearance(
     );
     body.append(&momentum);
 
+    let (scroll, _) = switch_row(
+        state,
+        options,
+        "Smooth scrolling",
+        "Ease wheel and trackpad movement in lists, tables, and other scroll containers.",
+        current.scroll,
+        |prefs, value| {
+            prefs.scroll = value;
+            crate::gui::scroll_motion::set_enabled(value);
+        },
+    );
+    body.append(&scroll);
+
     let (auto_scale, _) = switch_row(
         state,
         options,
@@ -74,7 +87,7 @@ pub(crate) fn appearance(
         state,
         options,
         "Watchlist animations",
-        "Slide between watchlists and ease symbol rows after explicit sort changes.",
+        "Slide between watchlists and ease symbol rows when sorting changes their order.",
         current.watchlist_animations,
         |prefs, value| prefs.watchlist_animations = value,
     );

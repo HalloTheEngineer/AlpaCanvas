@@ -14,6 +14,7 @@ pub(crate) struct LayoutParts {
     pub(crate) table_title: Label,
     pub(crate) table_tab: Rc<StdCell<TableTab>>,
     pub(crate) refresh_search: Rc<dyn Fn()>,
+    pub(crate) open_search: Rc<dyn Fn()>,
     pub(crate) toggle_table: Rc<dyn Fn() -> glib::Propagation>,
     pub(crate) toggle_watchlist: Rc<dyn Fn() -> glib::Propagation>,
     pub(crate) restore_layout: Rc<dyn Fn()>,
@@ -53,12 +54,11 @@ pub(crate) fn build_layout(
     equity_chart: &DrawingArea,
     options: &ResolveOptions,
     rows: &WatchRows,
-    focus_watch: &Rc<dyn Fn()>,
     refresh_stack: &Stack,
     refresh_spinner: &gtk4::Spinner,
     refresh: &Button,
     topbar: &gtk4::Box,
-    search: &gtk4::Entry,
+    search: &Button,
     sign_in: &Button,
     settings_button: &Button,
     devtools_button: &Button,
@@ -221,7 +221,7 @@ pub(crate) fn build_layout(
         let st = state.clone();
         let opts = options.clone();
         outer_paned.connect_position_notify(move |paned| {
-            if open.get() && !animating.get() && pane.is_visible() {
+            if open.get() && !animating.get() && pane.is_mapped() {
                 if !live.get() {
                     return;
                 }
@@ -277,7 +277,7 @@ pub(crate) fn build_layout(
         let st = state.clone();
         let opts = options.clone();
         inner_paned.connect_position_notify(move |paned| {
-            if open.get() && !animating.get() && pane.is_visible() {
+            if live.get() && open.get() && !animating.get() && pane.is_mapped() {
                 let _ = &paned;
                 let pane = pane.clone();
                 let width = width.clone();
@@ -285,7 +285,7 @@ pub(crate) fn build_layout(
                 let st = st.clone();
                 let opts = opts.clone();
                 glib::idle_add_local_once(move || {
-                    if pane.is_visible() && live.get() {
+                    if pane.is_mapped() && live.get() {
                         let actual = pane.width();
                         if actual > 0 {
                             width.set(actual);
@@ -565,17 +565,7 @@ pub(crate) fn build_layout(
     *open_right_slot.borrow_mut() = Some(open_right.clone());
     *close_right_slot.borrow_mut() = Some(close_right.clone());
 
-    if tradingview {
-        let selector = watch_selector.clone();
-        let gesture = gtk4::GestureClick::new();
-        gesture.set_button(1);
-        gesture.set_propagation_phase(gtk4::PropagationPhase::Capture);
-        gesture.connect_released(move |_, _, _, _| {
-            let selector = selector.clone();
-            glib::idle_add_local_once(move || selector.popdown());
-        });
-        watch_selector_body.add_controller(gesture);
-    }
+    watchlist_order::install_picker(watch_ctx, &watch_selector_body);
 
     let new_list = watch_ctx.new_list_button(tradingview);
 
@@ -601,7 +591,7 @@ pub(crate) fn build_layout(
         left_rail.set_vexpand(true);
         left_rail.append(&positions_tab);
         left_rail.append(&orders_tab);
-        let rail_entries_scroll = gtk4::ScrolledWindow::new();
+        let rail_entries_scroll = scroll_window();
         rail_entries_scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
         rail_entries_scroll.set_child(Some(&watch_rail_entries));
         rail_entries_scroll.set_vexpand(true);
@@ -637,23 +627,12 @@ pub(crate) fn build_layout(
         options,
     );
 
-    let refresh_search = search_ui::build_search_ui(
-        &overlay,
-        &search,
-        state,
-        options,
-        &chart,
-        &symbol_label,
-        ensure_chart,
-        watches,
-        rows,
-        window,
-        focus_watch,
-    );
     {
         let st = state.clone();
         let stack = refresh_stack.clone();
         let spinner = refresh_spinner.clone();
+        let chart = chart.clone();
+        let equity_chart = equity_chart.clone();
         refresh.connect_clicked(move |_| {
             refresh_now(&st, &[&chart, &equity_chart], &stack, &spinner);
         });
@@ -681,7 +660,20 @@ pub(crate) fn build_layout(
         root.set_margin_start(6);
         root.set_margin_end(6);
     }
-    window.set_child(Some(&root));
+    let search_controls = search_ui::build_search_ui(
+        window,
+        &root,
+        &search,
+        state,
+        options,
+        &chart,
+        &symbol_label,
+        ensure_chart,
+        watches,
+        rows,
+    );
+    let refresh_search = search_controls.refresh;
+    let open_search = search_controls.open;
     if borderless {
         chrome::install_resize(window.upcast_ref::<gtk4::Window>());
     }
@@ -715,7 +707,15 @@ pub(crate) fn build_layout(
         });
     }
 
-    layout_actions::install_close_capture(window, state, options, &state.borrow().commands);
+    layout_actions::install_persistence(
+        window,
+        state,
+        options,
+        &state.borrow().commands,
+        &watch_panel,
+        right_open,
+        &restored,
+    );
 
     let (restore_layout, set_account_active, account_active) = layout_actions::build_restore(
         tradingview,
@@ -779,6 +779,7 @@ pub(crate) fn build_layout(
         table_title,
         table_tab,
         refresh_search,
+        open_search,
         toggle_table,
         toggle_watchlist,
         restore_layout,

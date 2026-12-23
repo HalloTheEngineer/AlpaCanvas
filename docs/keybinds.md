@@ -9,7 +9,7 @@ Bindings are stored in `ui.toml`.
 
 | Action | Default |
 |---|---|
-| Focus symbol search | `Ctrl+F`, `/` |
+| Open asset search | `Ctrl+F`, `/` |
 | Open settings | `Ctrl+,`, `F1` |
 | Rerender and refresh chart and quotes | `Ctrl+R`, `F5` |
 | Toggle chart / equity view | `Ctrl+E` |
@@ -64,7 +64,8 @@ All bindings require a non-modifier key. Modifier-only presses are ignored.
   interactions. Replay playback shortcuts are handled only while replay is
   active; outside replay, Space and arrow keys keep their normal GTK behavior.
 - `Esc` closes every dialog from the shared dialog helper. Sign-in, the
-  keybind capture, and the theme editor keep their own Escape behavior.
+  keybind capture, and the theme editor keep their own Escape behavior. Esc
+  also closes the asset-search modal and restores the previously focused widget.
 - Wheel gestures remain pointer input and are not remappable. Plain scroll
   zooms the time axis, **Shift+scroll** pans horizontally (including trackpad
   swipes), **Ctrl+scroll** free-zooms both axes, and **Alt+scroll** zooms only

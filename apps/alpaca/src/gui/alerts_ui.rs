@@ -2,12 +2,12 @@
 
 use super::alerts::{self, AlertCondition, AlertEvent};
 use super::{chrome, AppState};
-use crate::gui::theme;
+use crate::gui::{scroll_window, theme};
 use alpa_client::ResolveOptions;
 use chrono::Utc;
 use gtk4::gio::prelude::ApplicationExt as _;
 use gtk4::prelude::*;
-use gtk4::{glib, ApplicationWindow, Button, Entry, Label, Orientation, ScrolledWindow};
+use gtk4::{glib, ApplicationWindow, Button, Entry, Label, Orientation};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use tracing::warn;
@@ -157,7 +157,7 @@ pub fn open(parent: &ApplicationWindow, state: &Rc<RefCell<AppState>>, options: 
 
     body.append(&super::section_label("ACTIVE"));
     let active_list = gtk4::Box::new(Orientation::Vertical, 4);
-    let active_scroll = ScrolledWindow::new();
+    let active_scroll = scroll_window();
     active_scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
     active_scroll.set_min_content_height(110);
     active_scroll.set_child(Some(&active_list));
@@ -165,7 +165,7 @@ pub fn open(parent: &ApplicationWindow, state: &Rc<RefCell<AppState>>, options: 
 
     body.append(&super::section_label("TRIGGERED"));
     let history_list = gtk4::Box::new(Orientation::Vertical, 4);
-    let history_scroll = ScrolledWindow::new();
+    let history_scroll = scroll_window();
     history_scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
     history_scroll.set_min_content_height(150);
     history_scroll.set_child(Some(&history_list));

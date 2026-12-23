@@ -1,7 +1,7 @@
 # Ticker logos
 
-Ticker logos appear beside symbols in the watchlist, positions, orders, and
-their tables. Two providers are available:
+Ticker logos appear beside symbols in asset search, the watchlist, positions,
+orders, and their tables. Two providers are available:
 
 | Provider | Default | Format | Attribution |
 |---|---|---|---|
@@ -12,9 +12,9 @@ Pick one under **Settings → Appearance → Ticker logos**. The change applies 
 rows already on screen; each provider keeps its own local cache, so switching
 back and forth does not re-download anything.
 
-Logos are drawn in a circular clip, 16 px in the watchlist and 18 px in the
-positions/orders tables. The same widget and silhouette are used for both
-providers. A colored monogram with the ticker's first letters stands in when a
+Logos are drawn in a circular clip, 16 px in the watchlist, 18 px in the
+positions/orders tables, and 36 px in asset search. The same widget and
+silhouette are used for both providers. A colored monogram with the ticker's first letters stands in when a
 logo is missing, still loading, or cannot be decoded.
 
 ## Elbstream
@@ -55,9 +55,11 @@ Both providers use the same rules:
 - Cached logos load immediately on startup; downloads happen on a background
   worker so the UI stays responsive
 - A newly downloaded logo replaces the monogram without a restart
+- Asset-search rows use loaded textures and the disk cache only; uncached
+  symbols keep their monogram instead of launching a fetch for every result
 
 Clearing `$XDG_CACHE_HOME/alpacanvas/logos/` forces a fresh fetch on the next
-row build.
+watchlist, positions, or orders row build.
 
 ## Attribution
 

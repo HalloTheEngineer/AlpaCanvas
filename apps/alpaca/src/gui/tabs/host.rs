@@ -12,12 +12,15 @@ use crate::gui::table_tab::short_timeframe;
 use crate::gui::watchlist::{apply_symbol, WatchCtx};
 use alpa_domain::Timeframe;
 use gtk4::prelude::*;
-use gtk4::{glib, Box as GtkBox, Button, Stack, ToggleButton};
+use gtk4::{glib, Box as GtkBox, Stack, ToggleButton};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use tracing::warn;
 
+mod navigation;
 mod open;
+mod recent;
+mod scroll;
 
 thread_local! {
     static HOST: RefCell<Option<Rc<TabHost>>> = const { RefCell::new(None) };
@@ -26,6 +29,8 @@ thread_local! {
 /// Handles the tabs need from the main window.
 pub(crate) struct Shell {
     pub(crate) ctx: WatchCtx,
+    /// Keep the `Rc` allocation alive for pickers holding `Weak<WatchCtx>`.
+    pub(crate) ctx_owner: Rc<WatchCtx>,
     pub(crate) stack: Stack,
     pub(crate) strip_slot: GtkBox,
     pub(crate) chart_view: ToggleButton,
@@ -44,6 +49,7 @@ struct ClosedTab {
 
 pub(crate) struct TabHost {
     ctx: WatchCtx,
+    _ctx_owner: Rc<WatchCtx>,
     stack: Stack,
     chart_view: ToggleButton,
     equity_view: ToggleButton,
@@ -52,6 +58,8 @@ pub(crate) struct TabHost {
     set: RefCell<TabSet>,
     closed: RefCell<Vec<ClosedTab>>,
     recent: RefCell<Vec<String>>,
+    recent_tabs: RefCell<recent::RecentTabs>,
+    workspace_revision: Cell<u64>,
     last_chart: Cell<Option<u64>>,
     strip: TabStrip,
     pages: TabPages,
@@ -63,6 +71,7 @@ pub(crate) fn init(shell: Shell) {
     let strip = TabStrip::new(shell.strip_slot.clone());
     let host = Rc::new(TabHost {
         ctx: shell.ctx,
+        _ctx_owner: shell.ctx_owner,
         stack: shell.stack,
         chart_view: shell.chart_view,
         equity_view: shell.equity_view,
@@ -71,18 +80,22 @@ pub(crate) fn init(shell: Shell) {
         set: RefCell::new(TabSet::new()),
         closed: RefCell::new(Vec::new()),
         recent: RefCell::new(Vec::new()),
+        recent_tabs: RefCell::new(recent::RecentTabs::default()),
+        workspace_revision: Cell::new(0),
         last_chart: Cell::new(None),
         strip,
         pages,
     });
     HOST.with(|slot| *slot.borrow_mut() = Some(host.clone()));
-    host.mount_strip();
+    host.mount_scroll();
     host.restore();
+    host.mount_recent();
     host.start_title_timer();
 
     let weak = Rc::downgrade(&host);
     host.ctx.window.connect_close_request(move |_| {
         if let Some(host) = weak.upgrade() {
+            host.cancel_recent();
             host.save();
         }
         glib::Propagation::Proceed
@@ -100,20 +113,6 @@ fn with_host(callback: impl FnOnce(&Rc<TabHost>)) {
 }
 
 impl TabHost {
-    fn mount_strip(self: &Rc<Self>) {
-        let plus = Button::from_icon_name("list-add-symbolic");
-        plus.add_css_class("flat");
-        plus.add_css_class("tab-plus");
-        plus.set_tooltip_text(Some("New tab (Ctrl+T)"));
-        let weak = Rc::downgrade(self);
-        plus.connect_clicked(move |_| {
-            if let Some(host) = weak.upgrade() {
-                host.open_launcher();
-            }
-        });
-        self.strip.slot().append(&plus);
-    }
-
     fn restore(self: &Rc<Self>) {
         let file = WorkspaceFile::load(&self.ctx.options);
         let mut set = TabSet::new();
@@ -157,6 +156,7 @@ impl TabHost {
         let target = file.active.min(set.len().saturating_sub(1));
         set.set_active(target);
         self.recent.replace(file.recent_symbols);
+        self.recent_tabs.borrow_mut().restore(&set);
         *self.set.borrow_mut() = set;
         self.rebuild_strip();
         self.apply_active();
@@ -207,7 +207,16 @@ impl TabHost {
                 }
             }
         });
-        self.strip.rebuild(&tabs, active, &activate, &close);
+        let new_tab: Rc<dyn Fn()> = Rc::new({
+            let weak = Rc::downgrade(self);
+            move || {
+                if let Some(host) = weak.upgrade() {
+                    host.open_launcher();
+                }
+            }
+        });
+        self.strip
+            .rebuild(&tabs, active, &activate, &close, &new_tab);
     }
 
     fn apply_active(self: &Rc<Self>) {
@@ -280,7 +289,15 @@ impl TabHost {
                         });
                     }
                 });
-                let page = self.pages.overview_page(id, &symbol, &rebind);
+                let open_new: Rc<dyn Fn(&str)> = Rc::new({
+                    let weak = Rc::downgrade(self);
+                    move |symbol| {
+                        if let Some(host) = weak.upgrade() {
+                            host.open_overview(symbol);
+                        }
+                    }
+                });
+                let page = self.pages.overview_page(id, &symbol, &rebind, &open_new);
                 self.stack.set_visible_child(&page);
             }
             TabKind::Launcher => {
@@ -356,46 +373,8 @@ impl TabHost {
         ctx.chart.queue_draw();
     }
 
-    fn activate_index(self: &Rc<Self>, index: usize) {
-        let previous = {
-            let set = self.set.borrow();
-            if index >= set.len() || index == set.active_index() {
-                return;
-            }
-            set.active().map(|tab| tab.kind)
-        };
-        self.capture();
-        if previous == Some(TabKind::Heatmap) {
-            if let Some(view) = self.pages.heatmap_view() {
-                view.set_active(false);
-            }
-        }
-        if !self.set.borrow_mut().set_active(index) {
-            return;
-        }
-        self.rebuild_strip();
-        self.apply_active();
-        self.save();
-    }
-
-    fn cycle(self: &Rc<Self>, delta: isize) {
-        let previous = self.set.borrow().active().map(|tab| tab.kind);
-        self.capture();
-        if previous == Some(TabKind::Heatmap) {
-            if let Some(view) = self.pages.heatmap_view() {
-                view.set_active(false);
-            }
-        }
-        let changed = self.set.borrow_mut().cycle(delta);
-        if !changed {
-            return;
-        }
-        self.rebuild_strip();
-        self.apply_active();
-        self.save();
-    }
-
     fn close_index(self: &Rc<Self>, index: usize) {
+        self.recent_tabs.borrow_mut().end_session();
         let was_active = {
             let set = self.set.borrow();
             if set.get(index).is_none() {
@@ -544,8 +523,11 @@ impl TabHost {
 
     fn save(&self) {
         self.capture();
+        self.workspace_revision
+            .set(self.workspace_revision.get().wrapping_add(1));
         let (tabs, active, recent) = {
             let set = self.set.borrow();
+            self.recent_tabs.borrow_mut().record(&set);
             let tabs = set.tabs().iter().map(saved_tab).collect::<Vec<_>>();
             (tabs, set.active_index(), self.recent.borrow().clone())
         };
@@ -584,8 +566,10 @@ pub(crate) fn open_launcher() {
     with_host(|host| host.open_launcher());
 }
 
-pub(crate) fn open_chart(symbol: &str) {
-    with_host(|host| host.open_chart(symbol));
+pub(crate) fn open_chart(symbol: &str) -> bool {
+    let mut opened = false;
+    with_host(|host| opened = host.open_chart(symbol));
+    opened
 }
 
 pub(crate) fn open_account() {
@@ -651,7 +635,13 @@ pub(crate) fn tab_status() -> serde_json::Value {
         serde_json::json!({
             "active_index": set.active_index(),
             "active_title": set.active().map(|tab| tab.title()).unwrap_or_default(),
+            "active_id": set.active().map(|tab| tab.id),
             "tabs": set.tabs().iter().map(|tab| tab.title()).collect::<Vec<_>>(),
+            "tab_ids": set.tabs().iter().map(|tab| tab.id).collect::<Vec<_>>(),
+            "recent_tab_switching": host.ctx.state.borrow().recent_tab_switching,
+            "recent_tabs": host.recent_tabs.borrow().status(),
+            "tab_strip": host.strip.status(),
+            "workspace_revision": host.workspace_revision.get(),
         })
     })
 }
@@ -697,6 +687,16 @@ pub(crate) fn next_tab() {
 
 pub(crate) fn previous_tab() {
     with_host(|host| host.cycle(-1));
+}
+
+pub(crate) fn finish_recent() {
+    with_host(|host| host.finish_recent());
+}
+
+pub(crate) fn cancel_recent() -> bool {
+    let mut cancelled = false;
+    with_host(|host| cancelled = host.cancel_recent());
+    cancelled
 }
 
 pub(crate) fn reopen_closed() {

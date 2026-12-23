@@ -415,7 +415,7 @@ equity cache. If one endpoint scrolls out of view, the overlay is hidden until
 both endpoints are visible again.
 
 The price chart hint shows the current shortcuts. The same shortcuts apply
-while the Search field is not focused.
+while the asset-search modal is closed.
 
 ## Position and order levels
 
@@ -463,16 +463,27 @@ price toolbar, or use the keyboard:
 - **Esc** cancels a draft or measurement, clears the selection, and returns to
   the Select tool when a drawing tool is active.
 
-Symbol search uses Alpaca's active US-equity asset list. It suggests watchlist
-symbols first, then matches symbol prefixes and company names, and shows the
-full company name. The list is cached for 24 hours and falls back to a small
-built-in catalog when unavailable. Press Enter or click a suggestion to load
-that symbol on the chart. Search never changes a watchlist; use the **+**
-button on a list to append the current chart symbol. The suggestion popup is
-sized from the widest row in the current result set, capped to one viewport, so
-its width does not jump to the longest asset name in the full catalog.
+![Centered asset search with category filters and rich results](asset-search.png)
 
-Ticker logos in the watchlist, positions, and orders come from
+The compact top-bar **Search** button (with its `/` hint), `Ctrl+F`, or `/`
+opens a centered modal with its own input and supported category filters: All,
+Stocks, Crypto, and Funds when TradingView provider metadata is available.
+Results include the ticker, full name, kind, exchange, provider, and a cached
+logo or monogram.
+Alpaca searches active US-equity and crypto assets, ranking watchlist matches
+first; TradingView supports stocks/DRs, funds, and crypto/spot assets while
+omitting unsupported classes. Duplicate chart destinations are deduplicated,
+category filtering happens before the 50-result cap, and the Alpaca asset list
+is cached for 24 hours with a small built-in fallback.
+
+Press Enter or click a result to load it on the current Chart. Middle-click
+opens a new Chart tab. Up/Down wrap and scroll through results immediately,
+while wheel and trackpad movement ease through the result list. Clear empties
+only the query, and Escape or an outside click closes the modal and restores
+focus. Search never changes a watchlist; use the **+** button on a list to
+append the current chart symbol.
+
+Ticker logos in asset search, the watchlist, positions, and orders come from
 Elbstream. See [`docs/logos.md`](logos.md).
 
 Drawings are stored per symbol and timeframe in

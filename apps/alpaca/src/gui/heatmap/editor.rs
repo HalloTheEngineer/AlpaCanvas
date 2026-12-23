@@ -124,7 +124,7 @@ fn open_editor_with(
     text.set_wrap_mode(gtk4::WrapMode::WordChar);
     text.add_css_class("monospace");
     text.buffer().set_text(&symbols.join("\n"));
-    let scroll = gtk4::ScrolledWindow::new();
+    let scroll = scroll_window();
     scroll.set_min_content_height(260);
     scroll.set_vexpand(true);
     scroll.set_policy(gtk4::PolicyType::Automatic, gtk4::PolicyType::Automatic);

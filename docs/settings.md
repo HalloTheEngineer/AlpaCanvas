@@ -12,7 +12,7 @@ has its own scroll position, grouped controls, and a fixed **Done** button.
 | **Chart** | Candles & grid, Price scale, Volume |
 | **Market data** | Source, Fundamentals, Account & feed, Refresh |
 | **News** | Notifications, Subscriptions, Feeds |
-| **Shortcuts** | Custom shortcuts, Fixed shortcuts |
+| **Shortcuts** | Custom shortcuts, Tab navigation, Fixed shortcuts |
 | **System** | Cache, Window |
 
 Settings remembers the last selected category for the running app session and
@@ -61,16 +61,39 @@ choice before that input is handled; clicks and keyboard selection stay immediat
 ### Motion
 
 **Appearance → Motion → Watchlist animations** is on by default. It controls
-the 160 ms slide between committed watchlist pages and the short row-easing
-transition after an explicit sort-field or ASC/DESC change. The preference is
-saved as `watchlist_animations` in the `[motion]` table in `ui.toml`. GTK's
-system **enable animations** setting is also honored: when either setting is
-off, list switches and sorting update immediately. Live-quote and metric-arrival
-re-sorts never wait for this transition.
+the 160 ms slide between committed watchlist pages and row easing after explicit
+sort-field or ASC/DESC changes and live-quote or metric-arrival updates that
+change sorted positions. The preference is saved as `watchlist_animations` in
+the `[motion]` table in `ui.toml`. GTK's system **enable animations** setting
+is also honored: when either setting is off, list switches and all sorting update
+immediately. Hidden lists, Manual mode, and active drags also update immediately,
+and unchanged updates leave active row motion running.
+
+**Appearance → Motion → Smooth scrolling** is also on by default and is saved
+as `scroll` in the `[motion]` table. It eases mouse-wheel and trackpad movement
+in lists, tables, Settings, search results, and every other scroll container,
+using native-compatible wheel and surface delta scaling. Nested scrollers and
+existing custom wheel handlers get first priority, and outward input at a
+child's boundary propagates to its parent. Scrollbar dragging, keyboard and
+programmatic scroll-to-row movement, and custom Chart/heatmap gestures remain
+native. Turning this preference off or disabling GTK animations cancels active
+easing immediately and restores native scrolling.
 
 Quote flashes are independent. **Appearance → Logos & watchlist → Quote change
 flashes** controls the green/red price-update flash and remains saved as
 `watch_flash` at the root of `ui.toml`.
+
+## Shortcut settings
+
+**Shortcuts → Tab navigation → Recent tab switching** is off by default. When
+enabled, holding Ctrl and pressing Tab walks the full recently used tab order;
+repeated presses continue through the history, Ctrl+Shift+Tab reverses, and
+releasing Ctrl commits only the final target. Previews do not reorder history or
+save the workspace. Escape or focus loss restores the original tab; direct
+activation ends the preview and records the chosen tab. History is session-only
+and rebuilt on launch, while the preference persists as `recent_tab_switching`
+at the root of `ui.toml`. When off, Ctrl+Tab and Ctrl+Shift+Tab retain tab-bar
+order.
 
 ## News settings
 

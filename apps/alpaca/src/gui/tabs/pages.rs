@@ -122,6 +122,7 @@ impl TabPages {
         id: u64,
         symbol: &str,
         on_symbol: &Rc<dyn Fn(&str)>,
+        on_symbol_new: &Rc<dyn Fn(&str)>,
     ) -> GtkBox {
         if let Some(page) = self.overviews.borrow().get(&id) {
             return page.clone();
@@ -130,7 +131,7 @@ impl TabPages {
         let generations = self.overview_generations.clone();
         let is_current: Rc<dyn Fn() -> bool> =
             Rc::new(move || generations.borrow().is_current(id, generation));
-        let page = overview::build_panel(&self.ctx, symbol, on_symbol, is_current);
+        let page = overview::build_panel(&self.ctx, symbol, on_symbol, on_symbol_new, is_current);
         let name = format!("overview:{id}");
         self.stack.add_named(&page, Some(&name));
         self.overviews.borrow_mut().insert(id, page.clone());

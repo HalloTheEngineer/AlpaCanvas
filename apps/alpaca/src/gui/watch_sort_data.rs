@@ -159,7 +159,7 @@ pub(crate) fn request(
         })
     });
     controls.sync(&state.borrow());
-    watch_sort_ui::invalidate(watches);
+    watch_sort_automatic::invalidate(state, watches);
 
     let network = state.borrow().network.clone();
     let options = options.clone();
@@ -230,7 +230,7 @@ pub(crate) fn request(
         };
         COMPLETED.with(|slot| *slot.borrow_mut() = Some(completed));
         controls.sync(&state.borrow());
-        watch_sort_ui::invalidate(&watches);
+        watch_sort_automatic::invalidate(&state, &watches);
     });
 }
 

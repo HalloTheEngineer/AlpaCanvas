@@ -2,19 +2,31 @@
 
 use super::*;
 
-/// Remember the window geometry when the user closes it.
-pub(crate) fn install_close_capture(
+/// Persist pane geometry, including the final watchlist width at close.
+pub(crate) fn install_persistence(
     window: &ApplicationWindow,
     state: &Rc<RefCell<AppState>>,
     options: &ResolveOptions,
     commands: &async_channel::Sender<Command>,
+    watch_panel: &gtk4::Box,
+    watch_open: &Rc<StdCell<bool>>,
+    restored: &Rc<StdCell<bool>>,
 ) {
     let commands = commands.clone();
-    let options = options.clone();
-    let st = state.clone();
+    let close_options = options.clone();
+    let close_state = state.clone();
+    let close_panel = watch_panel.clone();
+    let close_open = watch_open.clone();
+    let close_restored = restored.clone();
     window.connect_close_request(move |window| {
         {
-            let mut state = st.borrow_mut();
+            let mut state = close_state.borrow_mut();
+            if close_restored.get() && close_open.get() && close_panel.is_mapped() {
+                let width = close_panel.width();
+                if width > 0 {
+                    state.layout.watch_width = width;
+                }
+            }
             state.layout.window_maximized = window.is_maximized();
             if !window.is_maximized() && !window.is_fullscreen() {
                 // The surface size matches what the window was restored with;
@@ -32,7 +44,7 @@ pub(crate) fn install_close_capture(
             }
         }
         persist::cancel_scheduled();
-        persist(&options, &st);
+        persist(&close_options, &close_state);
         let _ = commands.try_send(Command::Stop);
         glib::Propagation::Proceed
     });

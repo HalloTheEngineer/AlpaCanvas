@@ -10,12 +10,13 @@ pub(super) fn build(
     current: &str,
     state: &Rc<RefCell<AppState>>,
     on_symbol: &Rc<dyn Fn(&str)>,
+    on_symbol_new: &Rc<dyn Fn(&str)>,
 ) -> gtk4::MenuButton {
     let button = gtk4::MenuButton::new();
     button.set_widget_name("overview-symbol-picker");
     button.add_css_class("overview-picker");
     button.set_tooltip_text(Some(
-        "Switch to a watchlist symbol\nScroll to cycle symbols",
+        "Click a row to rebind this Overview\nMiddle-click a row to open its Overview tab\nScroll to cycle symbols",
     ));
 
     let content = gtk4::Box::new(Orientation::Horizontal, 6);
@@ -37,7 +38,7 @@ pub(super) fn build(
     let list = ListBox::new();
     list.set_selection_mode(gtk4::SelectionMode::None);
     list.add_css_class("overview-picker-list");
-    let scroll = gtk4::ScrolledWindow::new();
+    let scroll = scroll_window();
     scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
     crate::gui::ui_scale::size_request(&scroll, -1, 320);
     scroll.set_child(Some(&list));
@@ -150,6 +151,18 @@ pub(super) fn build(
             }
             popover.popdown();
             on_symbol(&symbol);
+        });
+    }
+    {
+        let popover = popover.clone();
+        let on_symbol_new = on_symbol_new.clone();
+        crate::gui::widgets::on_list_middle_click(&list, move |row| {
+            let symbol = row.widget_name().to_string();
+            if symbol.is_empty() {
+                return;
+            }
+            popover.popdown();
+            on_symbol_new(&symbol);
         });
     }
     let scroll_state = state.clone();

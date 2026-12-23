@@ -55,6 +55,7 @@ fn look_round_trips_through_ui_toml() {
         100,
         EquityViewPrefs::default(),
         &Keybinds::default(),
+        false,
         "tradingview",
         Look::TradingView,
         FontPreset::default(),

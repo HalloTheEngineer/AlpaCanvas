@@ -109,7 +109,7 @@ pub(super) fn build(stack: &Stack) -> SettingsSearch {
     popover.set_can_focus(false);
     popover.set_focus_on_click(false);
     popover.add_css_class("settings-search-popover");
-    let scroll = gtk4::ScrolledWindow::new();
+    let scroll = scroll_window();
     scroll.set_can_focus(false);
     scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
     crate::gui::ui_scale::size_request(&scroll, 440, -1);

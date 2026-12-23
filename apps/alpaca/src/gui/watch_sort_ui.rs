@@ -18,7 +18,7 @@ pub(crate) struct WatchSortControls {
 type StatusCallback = Rc<dyn Fn() -> serde_json::Value>;
 type SetCallback = Rc<dyn Fn(WatchSort)>;
 type MoveCallback = Rc<dyn Fn(u64, &str, &str)>;
-type QuoteCallback = Rc<dyn Fn(&str, Decimal)>;
+type QuoteCallback = Rc<dyn Fn(&str, Decimal, bool)>;
 type PopoverCallback = Rc<dyn Fn(bool)>;
 type SelectListCallback = Rc<dyn Fn(&str) -> bool>;
 
@@ -304,7 +304,7 @@ pub(crate) fn wire(ctx: &WatchCtx) {
     });
     DEV_QUOTE.with(|slot| {
         let ctx = ctx.clone();
-        *slot.borrow_mut() = Some(Rc::new(move |symbol, price| {
+        *slot.borrow_mut() = Some(Rc::new(move |symbol, price, flush| {
             apply_watch_quote(
                 &ctx.state,
                 symbol,
@@ -317,6 +317,9 @@ pub(crate) fn wire(ctx: &WatchCtx) {
                     direct_change: None,
                 },
             );
+            if flush {
+                flush_watch_quotes(&ctx.state, &ctx.rows, &ctx.watches);
+            }
         }));
     });
     DEV_STATUS.with(|slot| {
@@ -454,15 +457,24 @@ pub(crate) fn dev_move(value: &str) -> bool {
 }
 
 pub(crate) fn dev_quote(value: &str) -> bool {
-    let Some((symbol, price)) = value.trim().split_once('|') else {
+    let mut parts = value.trim().split('|');
+    let (Some(symbol), Some(price)) = (parts.next(), parts.next()) else {
         return false;
     };
     let Ok(price) = price.trim().parse::<Decimal>() else {
         return false;
     };
+    let flush = match parts.next() {
+        None => false,
+        Some("now") => true,
+        _ => return false,
+    };
+    if parts.next().is_some() {
+        return false;
+    }
     let callback = DEV_QUOTE.with(|slot| slot.borrow().clone());
     if let Some(callback) = callback {
-        callback(symbol.trim(), price);
+        callback(symbol.trim(), price, flush);
         true
     } else {
         false
@@ -542,6 +554,7 @@ fn status_json(ctx: &WatchCtx) -> serde_json::Value {
         "gtk_animations_enabled": gtk4::Settings::default()
             .is_some_and(|settings| settings.is_gtk_enable_animations()),
         "watch_transition_running": ctx.watch_body.is_transition_running(),
+        "watch_order": watchlist_order::status_json(ctx),
         "watch_visible_list": ctx.watch_body.visible_child_name().map(|name| name.to_string()),
         "lists": lists,
     })

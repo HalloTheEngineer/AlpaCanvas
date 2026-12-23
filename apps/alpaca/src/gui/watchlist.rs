@@ -2,6 +2,7 @@
 
 use super::watchlist_dialogs::{confirm_delete_watchlist, prompt_watchlist_name};
 use super::watchlist_row::{add_watch_row, watchlist_color};
+use super::watchlist_rows::install_new_tab_middle_click;
 use super::*;
 
 #[derive(Clone)]
@@ -19,6 +20,7 @@ pub(crate) struct WatchCtx {
     pub(crate) selected: Rc<StdCell<u64>>,
     pub(crate) selecting_list: Rc<StdCell<bool>>,
     pub(crate) dragging: Rc<StdCell<bool>>,
+    pub(crate) list_drag: Rc<RefCell<watchlist_order::DragState>>,
     pub(crate) header_dot: Label,
     pub(crate) header_label: Label,
     pub(crate) header_name: Label,
@@ -202,7 +204,11 @@ impl WatchCtx {
         {
             let ctx = self.clone();
             let id = list.id;
-            rail_button.connect_clicked(move |_| ctx.toggle_list(id));
+            rail_button.connect_clicked(move |_| {
+                if !watchlist_order::click_suppressed(&ctx) {
+                    ctx.toggle_list(id);
+                }
+            });
         }
         {
             let popover = gtk4::Popover::new();
@@ -256,6 +262,7 @@ impl WatchCtx {
             });
             rail_button.add_controller(gesture);
         }
+        watchlist_order::install(self, &rail_button, list.id);
         self.rail_entries.append(&rail_button);
 
         self.watches.borrow_mut().insert(
@@ -263,6 +270,7 @@ impl WatchCtx {
             WatchListUi {
                 list_box: list_box.clone(),
                 motion: watchlist_motion::ListMotion::default(),
+                dragging: self.dragging.clone(),
                 section,
                 empty_label,
                 rail_button,
@@ -299,6 +307,7 @@ impl WatchCtx {
                 );
             });
         }
+        install_new_tab_middle_click(&list_box, &self.watches, &self.rows);
 
         {
             let ctx = self.clone();

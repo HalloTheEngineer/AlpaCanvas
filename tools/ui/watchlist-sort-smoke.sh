@@ -65,15 +65,15 @@ PY
 # click, wraps in both directions, and leaves an already-open menu unchanged.
 "$here/action.sh" dev-open-overview SPY
 "$here/wait.sh" 's["active_title"] == "SPY overview"' 10 >/dev/null
-"$here/scroll.sh" 125 198 up 1
+"$here/scroll.sh" 125 224 up 1
 "$here/wait.sh" 's["active_title"] == "META overview"' 10 >/dev/null
-"$here/scroll.sh" 125 198 down 1
+"$here/scroll.sh" 125 224 down 1
 "$here/wait.sh" 's["active_title"] == "SPY overview"' 10 >/dev/null
-"$here/scroll.sh" 125 198 down 1
+"$here/scroll.sh" 125 224 down 1
 "$here/wait.sh" 's["active_title"] == "QQQ overview"' 10 >/dev/null
-"$here/click.sh" 125 198
+"$here/click.sh" 125 224
 sleep 0.3
-"$here/scroll.sh" 125 198 down 1
+"$here/scroll.sh" 125 224 down 1
 sleep 0.3
 "$here/wait.sh" 's["active_title"] == "QQQ overview"' 2 >/dev/null
 "$here/key.sh" Escape

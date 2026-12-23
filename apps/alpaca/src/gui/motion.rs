@@ -17,11 +17,13 @@ pub struct MotionPrefs {
     pub fit: bool,
     /// Keep panning briefly after a drag is released.
     pub momentum: bool,
+    /// Ease wheel and trackpad movement in scroll containers.
+    pub scroll: bool,
     /// Ease automatic price range changes.
     pub auto_scale: bool,
     /// Crossfade between tab pages.
     pub page_fade: bool,
-    /// Slide between watchlists and ease rows after explicit sort changes.
+    /// Slide between watchlists and ease rows when sorting changes their order.
     pub watchlist_animations: bool,
     /// Animate hover and selection colours.
     pub hover: bool,
@@ -35,6 +37,7 @@ impl Default for MotionPrefs {
             zoom: true,
             fit: true,
             momentum: true,
+            scroll: true,
             auto_scale: true,
             page_fade: true,
             watchlist_animations: true,

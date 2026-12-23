@@ -137,7 +137,7 @@ pub(crate) fn flush_watch_quotes(
         );
     }
     if state.borrow().watch_sort.field.uses_quotes() {
-        watch_sort_ui::invalidate(watches);
+        watch_sort_automatic::invalidate(state, watches);
     }
 }
 

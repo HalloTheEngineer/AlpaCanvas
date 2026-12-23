@@ -144,7 +144,8 @@ pub(crate) fn build_watch_panel(
         }
     });
 
-    let watch_scroll = gtk4::ScrolledWindow::new();
+    let watch_scroll = scroll_window();
+    crate::gui::scroll_motion::probe(&watch_scroll, "watchlist");
     watch_scroll.set_child(Some(&watch_body));
     watch_scroll.set_policy(gtk4::PolicyType::Automatic, gtk4::PolicyType::Automatic);
     watch_scroll.set_vexpand(true);

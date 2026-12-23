@@ -175,7 +175,7 @@ marker="$(wc -l < "$UI_RUN_DIR/mock.log")"
 "$here/wait.sh" 's["active_title"] == "SPY overview"' 10 >/dev/null
 wait_mock_overview_requests "$marker" SPY
 marker="$(wc -l < "$UI_RUN_DIR/mock.log")"
-"$here/scroll-probe.sh" 125 198 down 6 "$UI_RUN_DIR/scroll-overview-preview-status.json"
+"$here/scroll-probe.sh" 125 224 down 6 "$UI_RUN_DIR/scroll-overview-preview-status.json"
 python3 - "$UI_RUN_DIR/scroll-overview-preview-status.json" "$marker" "$UI_RUN_DIR/mock.log" <<'PY'
 import json
 import sys
@@ -208,7 +208,7 @@ PY
 
 # The custom picker has the same immediate-click cancellation guarantee.
 cancel_marker="$(wc -l < "$UI_RUN_DIR/mock.log")"
-"$here/scroll-probe.sh" 125 198 down 1 "$UI_RUN_DIR/scroll-overview-cancel-click.json" click
+"$here/scroll-probe.sh" 125 224 down 1 "$UI_RUN_DIR/scroll-overview-cancel-click.json" click
 sleep 0.35
 "$here/status.sh" "$UI_RUN_DIR/scroll-overview-cancel-after.json" >/dev/null
 python3 - "$UI_RUN_DIR/scroll-overview-cancel-click.json" "$UI_RUN_DIR/scroll-overview-cancel-after.json" "$cancel_marker" "$UI_RUN_DIR/mock.log" <<'PY'

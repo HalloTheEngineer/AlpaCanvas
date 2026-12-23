@@ -279,7 +279,8 @@ fn scroll_page(body: &gtk4::Box) -> gtk4::ScrolledWindow {
     body.set_margin_start(20);
     body.set_margin_end(20);
 
-    let scroll = gtk4::ScrolledWindow::new();
+    let scroll = scroll_window();
+    crate::gui::scroll_motion::probe(&scroll, "settings-page");
     scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
     scroll.set_min_content_width(0);
     scroll.set_min_content_height(0);

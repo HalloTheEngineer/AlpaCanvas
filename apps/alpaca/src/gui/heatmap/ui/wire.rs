@@ -147,6 +147,9 @@ pub(super) fn wire(window: &Rc<HeatmapWindow>) {
         });
         window.drawing.add_controller(motion);
     }
+    window.drawing.set_tooltip_text(Some(
+        "Click a tile to show it on a Chart\nMiddle-click a tile to open a new Chart tab",
+    ));
     let press_point = Rc::new(std::cell::Cell::new((0.0_f64, 0.0_f64)));
     let press_valid = Rc::new(std::cell::Cell::new(false));
     let dragged = Rc::new(std::cell::Cell::new(false));
@@ -200,6 +203,18 @@ pub(super) fn wire(window: &Rc<HeatmapWindow>) {
             }
         });
         window.drawing.add_controller(click);
+    }
+    {
+        let weak = Rc::downgrade(window);
+        crate::gui::widgets::on_middle_click(&window.drawing, move |x, y| {
+            let Some(window) = weak.upgrade() else {
+                return;
+            };
+            let (x, y) = crate::gui::ui_scale::logical_point(x, y, theme::ui_factor());
+            if let Some(index) = view::hit_test(&window, x, y) {
+                activate_tile_in_new_tab(&window, index);
+            }
+        });
     }
     {
         let scroll = gtk4::EventControllerScroll::new(gtk4::EventControllerScrollFlags::VERTICAL);

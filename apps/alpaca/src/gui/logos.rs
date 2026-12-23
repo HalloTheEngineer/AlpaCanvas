@@ -122,7 +122,7 @@ pub(crate) fn set_provider(next: LogoProvider) {
             };
             stack.set_visible_child_name("fallback");
             if let Some(view) = stack.child_by_name("logo").and_downcast::<LogoView>() {
-                attach(symbol, next, &stack, &view);
+                attach(symbol, next, &stack, &view, true);
             }
             true
         });
@@ -190,6 +190,17 @@ fn enqueue_job(provider: LogoProvider, symbol: &str) {
 }
 
 pub fn widget(symbol: &str, size: i32) -> Stack {
+    widget_inner(symbol, size, true)
+}
+
+/// Build a logo from loaded textures and disk cache only. Search results use
+/// this to avoid launching a fetch for every row; uncached symbols keep their
+/// monogram fallback until a later result rebuild.
+pub fn cached_widget(symbol: &str, size: i32) -> Stack {
+    widget_inner(symbol, size, false)
+}
+
+fn widget_inner(symbol: &str, size: i32, fetch: bool) -> Stack {
     init();
     let stack = Stack::new();
     crate::gui::ui_scale::size_request(&stack, size, size);
@@ -210,16 +221,18 @@ pub fn widget(symbol: &str, size: i32) -> Stack {
     stack.add_named(&fallback, Some("fallback"));
     stack.add_named(&image, Some("logo"));
     stack.set_visible_child_name("fallback");
-    REGISTRY.with(|registry| {
-        registry
-            .borrow_mut()
-            .push((logo_symbol.clone(), stack.downgrade()));
-    });
-    attach(&logo_symbol, provider(), &stack, &image);
+    if fetch {
+        REGISTRY.with(|registry| {
+            registry
+                .borrow_mut()
+                .push((logo_symbol.clone(), stack.downgrade()));
+        });
+    }
+    attach(&logo_symbol, provider(), &stack, &image, fetch);
     stack
 }
 
-fn attach(symbol: &str, provider: LogoProvider, stack: &Stack, view: &LogoView) {
+fn attach(symbol: &str, provider: LogoProvider, stack: &Stack, view: &LogoView, fetch: bool) {
     let cache_key = key(provider, symbol);
     if let Some(texture) = TEXTURES.with(|cache| cache.borrow().get(&cache_key).cloned()) {
         apply(stack, view, &texture);
@@ -236,13 +249,15 @@ fn attach(symbol: &str, provider: LogoProvider, stack: &Stack, view: &LogoView) 
                     .insert(cache_key.clone(), texture.clone());
             });
             apply(stack, view, &texture);
-            if !fresh(&path, TTL) {
+            if fetch && !fresh(&path, TTL) {
                 enqueue(provider, symbol, stack, view);
             }
             return;
         }
     }
-    enqueue(provider, symbol, stack, view);
+    if fetch {
+        enqueue(provider, symbol, stack, view);
+    }
 }
 
 fn enqueue(provider: LogoProvider, symbol: &str, stack: &Stack, view: &LogoView) {

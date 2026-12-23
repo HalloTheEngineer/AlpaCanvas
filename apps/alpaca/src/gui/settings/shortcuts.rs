@@ -1,7 +1,7 @@
 //! Keyboard shortcut settings.
 
 use super::super::*;
-use super::{section_label, shortcut_row};
+use super::{section_label, settings_row, shortcut_row};
 use crate::gui::keybind_editor::{self, KeybindEditor};
 
 pub(crate) fn build(
@@ -10,6 +10,38 @@ pub(crate) fn build(
 ) -> (gtk4::Box, KeybindEditor) {
     let body = gtk4::Box::new(Orientation::Vertical, 8);
     let editor = keybind_editor::build(&body, state, options);
+
+    body.append(&section_label("TAB NAVIGATION"));
+    let recent = crate::gui::widgets::switch();
+    recent.set_valign(gtk4::Align::Center);
+    recent.set_active(state.borrow().recent_tab_switching);
+    {
+        let state = state.clone();
+        let options = options.clone();
+        recent.connect_active_notify(move |control| {
+            let enabled = control.is_active();
+            let changed = {
+                let mut state = state.borrow_mut();
+                if state.recent_tab_switching == enabled {
+                    false
+                } else {
+                    state.recent_tab_switching = enabled;
+                    true
+                }
+            };
+            if changed && !enabled {
+                crate::gui::tabs::cancel_recent();
+            }
+            if changed {
+                persist(&options, &state);
+            }
+        });
+    }
+    body.append(&settings_row(
+        "Recent tab switching",
+        "Hold Ctrl and press Tab to walk recently used tabs; release Ctrl to commit. Ctrl+Shift+Tab reverses. When off, Tab shortcuts follow tab-bar order.",
+        &recent,
+    ));
 
     body.append(&section_label("FIXED SHORTCUTS"));
     for (keys, action) in [("Esc", "Close dialogs"), ("Scroll", "Zoom the price chart")] {

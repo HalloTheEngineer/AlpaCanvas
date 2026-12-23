@@ -42,6 +42,7 @@ pub(crate) fn persist(options: &ResolveOptions, state: &Rc<RefCell<AppState>>) {
             benchmark: state.equity_benchmark,
         },
         &state.keybinds,
+        state.recent_tab_switching,
         &state.theme,
         state.look,
         state.font,

@@ -81,7 +81,7 @@ pub(crate) fn edit_indicator(
     script_view.set_bottom_margin(6);
     script_view.set_left_margin(8);
     script_view.set_right_margin(8);
-    let script_scroll = gtk4::ScrolledWindow::new();
+    let script_scroll = scroll_window();
     script_scroll.set_policy(gtk4::PolicyType::Automatic, gtk4::PolicyType::Automatic);
     script_scroll.set_min_content_height(150);
     script_scroll.set_hexpand(true);
@@ -330,7 +330,7 @@ pub(crate) fn edit_indicator(
         });
     }
 
-    let scroll = gtk4::ScrolledWindow::new();
+    let scroll = scroll_window();
     scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
     scroll.set_propagate_natural_height(true);
     crate::gui::ui_scale::max_content_height(&scroll, 540);

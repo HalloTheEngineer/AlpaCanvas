@@ -54,6 +54,7 @@ mod screener;
 mod screener_saved;
 mod screener_ui;
 mod screener_view;
+mod scroll_motion;
 mod search;
 mod search_tv;
 mod search_ui;
@@ -80,11 +81,13 @@ mod watch_columns;
 mod watch_panel;
 mod watch_settings;
 mod watch_sort;
+mod watch_sort_automatic;
 mod watch_sort_data;
 mod watch_sort_ui;
 mod watchlist;
 mod watchlist_dialogs;
 mod watchlist_motion;
+mod watchlist_order;
 mod watchlist_picker;
 mod watchlist_row;
 mod watchlist_rows;
@@ -104,6 +107,7 @@ use self::engine::{Command, Snapshot, StreamState, Update};
 use self::layout::LayoutParts;
 use self::performance::{build_performance_panel, PerformanceWidgets};
 use self::persist::*;
+use self::scroll_motion::scrolled_window as scroll_window;
 use self::search::*;
 use self::settings::{open_settings, section_label};
 use self::state as ui_state;
@@ -141,6 +145,7 @@ use std::rc::Rc;
 struct WatchListUi {
     list_box: ListBox,
     motion: watchlist_motion::ListMotion,
+    dragging: Rc<StdCell<bool>>,
     section: gtk4::Box,
     empty_label: Label,
     rail_button: ToggleButton,
@@ -198,6 +203,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     window.set_decorated(!borderless);
     window.add_css_class("app-window");
     motion_settings::apply_hover(&window, ui_state.motion.hover);
+    scroll_motion::set_enabled(ui_state.motion.scroll);
 
     let initial_symbol = ui_state.selected.clone();
     let initial_timeframe = ui_state.timeframe;
@@ -318,6 +324,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         equity_percent_view: ui_state.equity_percent_view,
         equity_benchmark: ui_state.equity_benchmark,
         keybinds: ui_state.keybinds.clone(),
+        recent_tab_switching: ui_state.recent_tab_switching,
         theme: ui_state.theme.clone(),
         look: ui_state.look,
         font: ui_state.font,
@@ -489,6 +496,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         selected: selected_watch_id.clone(),
         selecting_list: Rc::new(StdCell::new(false)),
         dragging: Rc::new(StdCell::new(false)),
+        list_drag: Rc::new(RefCell::new(watchlist_order::DragState::default())),
         header_dot: watch_header_dot.clone(),
         header_label: watch_header_label.clone(),
         header_name: watch_header_name.clone(),
@@ -513,6 +521,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     let initial_watch_id = selected_watch_id.get();
     watch_ctx.select_list(initial_watch_id, false);
     watchlist_picker::install(&watch_ctx);
+    watchlist_order::register_dev(&watch_ctx);
     watch_ctx.sync();
     select_symbol_rows(&initial_symbol, &watches, &rows);
     watch_sort_data::install(&state, &login_options, &watches, &sort_controls);
@@ -533,6 +542,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         table_title,
         table_tab,
         refresh_search,
+        open_search,
         toggle_table,
         toggle_watchlist,
         restore_layout,
@@ -570,7 +580,6 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         &equity_chart,
         &login_options,
         &rows,
-        &focus_watch,
         &refresh_stack,
         &refresh_spinner,
         &refresh,
@@ -635,7 +644,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         window: window.clone(),
         state: state.clone(),
         options: login_options.clone(),
-        search,
+        open_search,
         timeframe_buttons: tf_buttons.clone(),
         range_buttons: range_buttons.clone(),
         chart: key_chart,
@@ -651,6 +660,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
 
     tabs::init(tabs::Shell {
         ctx: watch_ctx.as_ref().clone(),
+        ctx_owner: watch_ctx.clone(),
         stack: workspace,
         strip_slot: tab_slot,
         chart_view,

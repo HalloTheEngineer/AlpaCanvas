@@ -9,7 +9,7 @@ pub(crate) struct Topbar {
     pub(crate) badge: Label,
     pub(crate) warning: Label,
     pub(crate) connection: Label,
-    pub(crate) search: gtk4::Entry,
+    pub(crate) search: Button,
     pub(crate) refresh: Button,
     pub(crate) refresh_stack: Stack,
     pub(crate) refresh_spinner: gtk4::Spinner,
@@ -72,17 +72,28 @@ pub(crate) fn build_topbar(
         market,
     );
 
-    let search = gtk4::Entry::new();
+    let search = Button::new();
+    search.set_widget_name("asset-search-trigger");
     search.add_css_class("symbol-search");
-    search.set_placeholder_text(Some("Search symbol  ·  /"));
-    search.set_tooltip_text(Some("Focus with / or Ctrl+F"));
-    search.set_width_chars(16);
-    search.set_max_width_chars(24);
-    search.set_icon_from_icon_name(
-        gtk4::EntryIconPosition::Primary,
-        Some("system-search-symbolic"),
-    );
-    search.set_icon_tooltip_text(gtk4::EntryIconPosition::Primary, Some("Ticker search"));
+    search.add_css_class("asset-search-trigger");
+    search.set_hexpand(false);
+    search.set_halign(gtk4::Align::Center);
+    search.set_valign(gtk4::Align::Center);
+    search.set_tooltip_text(Some("Search assets (Ctrl+F or /)"));
+    let search_content = gtk4::Box::new(Orientation::Horizontal, 8);
+    let search_icon = Image::from_icon_name("system-search-symbolic");
+    crate::gui::ui_scale::pixel_size(&search_icon, 16);
+    search_content.append(&search_icon);
+    let search_label = Label::new(Some("Search"));
+    search_label.set_xalign(0.0);
+    search_label.set_hexpand(false);
+    search_label.set_ellipsize(pango::EllipsizeMode::End);
+    search_content.append(&search_label);
+    let search_shortcut = Label::new(Some("/"));
+    search_shortcut.add_css_class("asset-search-trigger-key");
+    search_content.append(&search_shortcut);
+    search.set_child(Some(&search_content));
+    crate::gui::ui_scale::width_request(&search, 160);
 
     let refresh_icon = Image::from_icon_name("view-refresh-symbolic");
     let refresh_spinner = gtk4::Spinner::new();

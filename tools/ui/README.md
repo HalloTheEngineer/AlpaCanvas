@@ -27,6 +27,50 @@ tools/ui/stop.sh
 natively, the short fixture falls back to WebKit, and both font settings
 persist. It is safe to run without network access.
 
+`tools/ui/overview-smoke.sh` verifies all six stock-overview tabs against
+loopback-only Alpaca and Finnhub fixtures. It checks every fixture route and
+lazy-render revision, captures full-data pages at 1200×900, and restarts at a
+real 900×600 narrow size. The dummy Finnhub endpoint is gated by developer
+actions; normal application use is unchanged.
+
+`tools/ui/overview-middle-click-smoke.sh` verifies real Overview picker and
+peer-chip middle-clicks, opening separate symbol tabs, focusing an existing
+Overview without duplication, and preserving primary-click current-tab rebinding.
+
+`tools/ui/layout-smoke.sh` checks watchlist width across startup, chart/overview
+switches, a real divider drag followed by close, and restart. It seeds a known
+width to catch transient GTK allocations being written back to `ui.toml`.
+
+`tools/ui/tab-scroll-smoke.sh` checks workspace and overview wheel cycling,
+wrapping, multi-notch burst coalescing, lazy-page isolation, and click
+cancellation. Both suites use the isolated offline harness.
+
+`tools/ui/tab-recent-smoke.sh` verifies real Ctrl/Shift key events for
+default-off tab-bar order, full MRU traversal and reversal, one-save Ctrl-release
+commit, Escape and focus-loss cancellation, direct activation, closed-tab
+pruning, preference persistence, and session-only history reset on restart.
+
+`tools/ui/tab-middle-click-smoke.sh` checks **+** placement beside the last
+tab, exact middle-click tab closing, last-tab launcher replacement, and new Chart
+tabs from watchlists, search, Screener, heatmap, Positions, Orders, and launcher
+recents. It also covers source-tab preservation, empty-launcher adoption, the
+24-tab no-rebind limit, overflowing strip geometry, and restart persistence.
+
+`tools/ui/asset-search-smoke.sh` verifies the centered global search modal
+with offline data: trigger and configurable shortcuts, focus restoration,
+Clear, supported categories, wrapping/scrolling, Enter and middle-click
+activation, outside-click dismissal, Dark/Light rendering, a real 900×600
+layout, and the TradingView look. It also asserts the compact trigger at 100%
+and every supported UI scale in both looks. It writes four screenshots under
+`$UI_RUN_DIR`.
+`tools/ui/scroll-motion-smoke.sh` verifies shared scrolling with real GTK
+input: intermediate and final frames, native wheel steps, reverse accumulation,
+programmatic interruption, Motion/GTK reduced-motion fallback, Settings and
+watchlist containers, nested boundary propagation, and horizontal/Shift+wheel
+routing. It uses offline search, watchlist, and local Screener fixtures. The
+harness injects discrete X11 wheel events; smooth touchpad/trackpoint delta
+normalization is covered by unit tests, not physical trackpad hardware.
+
 `tools/ui/replay-smoke.sh` verifies Bar Replay cursor and native/script
 indicator cutoffs, keyboard stepping and playback, raw-update and refresh
 isolation, log scaling, exact manual-view restoration, session-only workspace
@@ -53,6 +97,11 @@ above 100, exact right-side padding, Fit with all loaded bars, manual-pan
 rebasing, tab-relative restoration, restart persistence, live updates, Replay
 entry/step/exit, and all six price presentations.
 
+`tools/ui/watchlist-order-smoke.sh` verifies real TradingView picker dragging,
+held-drag model/selection/popover stability, drop reordering, post-drag click
+suppression, restart persistence with selection restored by name, and picker
+scrolling in the reordered vector.
+
 `tools/ui/watchlist-sort-smoke.sh` verifies the real gear and sort popovers,
 the ASC/DESC toggle and Manual sensitivity, closed-dropdown and custom-picker
 scroll cycling/wrapping (including overview symbols), open-menu guards,
@@ -64,13 +113,15 @@ and real 900×600 layouts in both looks. It uses REST-only mock
 data for deterministic quote hooks and writes wide/narrow screenshots under
 `$UI_RUN_DIR`.
 
-`tools/ui/watchlist-motion-smoke.sh` verifies explicit-sort start/finish and
-rapid generation replacement, unchanged and hidden-list orders, live-quote and
-metric-arrival immediate sorting, real held-drag/drag-to-Manual behavior, 160 ms
-watchlist stack transitions and rapid retargeting, initial/same-list/open-menu
-guards, chart and selection preservation, GTK reduced motion, and persistence
-of the default-on **Watchlist animations** preference. It writes real mid-transition
-screenshots under `$UI_RUN_DIR`.
+`tools/ui/watchlist-motion-smoke.sh` verifies explicit-sort and automatic
+live-quote/metric-arrival row animation, pair swaps, rapid generation replacement
+and visual retargeting, unchanged-flush continuity, hidden-list and active-drag
+immediacy, and disabled-preference automatic swaps. It also covers real
+held-drag/drag-to-Manual behavior, 160 ms watchlist stack transitions and rapid
+retargeting, initial/same-list/open-menu guards, chart and selection
+preservation, GTK reduced motion, and persistence of the default-on **Watchlist
+animations** preference. It writes real mid-transition screenshots under
+`$UI_RUN_DIR`.
 
 `tools/ui/dropdown-scroll-smoke.sh` drives real multi-notch bursts over the
 screener provider, news scope, and overview symbol picker. It checks immediate
@@ -81,6 +132,10 @@ sorting suite covers the same preview boundary for the custom watchlist picker.
 `scroll-probe.sh` reads status in the input process to avoid shell timing races;
 its optional `click` argument injects an immediate primary click. Local fixtures
 are used where possible, and a loopback-only proxy blocks external HTTPS requests.
+
+`tools/ui/dropdown-style-smoke.sh` captures static and model-backed dropdowns
+in Dark and Light themes, selects them by keyboard, checks a real 900×600 narrow
+window, and guards the popup edges against native black margin/corner artifacts.
 
 `wait.sh` polls every 0.2 seconds by default. Set `UI_WAIT_INTERVAL` to a
 smaller number for short animation windows, and set `UI_WAIT_STATUS_FILE` to

@@ -69,6 +69,35 @@ pub(crate) fn activate_symbol(
     select_symbol_rows(&symbol, watches, rows);
 }
 
+/// Open a symbol in a workspace Chart tab instead of rebinding the current one.
+pub(crate) fn activate_symbol_in_new_tab(
+    symbol: &str,
+    watches: &Rc<RefCell<HashMap<u64, WatchListUi>>>,
+    rows: &WatchRows,
+) {
+    let Some(symbol) = ui_state::clean_symbol(symbol) else {
+        return;
+    };
+    if super::tabs::open_chart(&symbol) {
+        select_symbol_rows(&symbol, watches, rows);
+    }
+}
+
+pub(crate) fn install_new_tab_middle_click(
+    list: &ListBox,
+    watches: &Rc<RefCell<HashMap<u64, WatchListUi>>>,
+    rows: &WatchRows,
+) {
+    let watches = watches.clone();
+    let rows = rows.clone();
+    crate::gui::widgets::on_list_middle_click(list, move |row| {
+        let symbol = row.widget_name().to_string();
+        if !symbol.is_empty() {
+            activate_symbol_in_new_tab(&symbol, &watches, &rows);
+        }
+    });
+}
+
 pub(crate) fn watchlist_union(lists: &[ui_state::Watchlist]) -> Vec<String> {
     let mut symbols = Vec::new();
     for list in lists {

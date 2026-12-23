@@ -39,6 +39,31 @@ impl ScrollCycle {
     }
 }
 
+/// Handle a middle-click without also activating the widget's primary action.
+pub(crate) fn on_middle_click(
+    widget: &impl IsA<gtk4::Widget>,
+    callback: impl Fn(f64, f64) + 'static,
+) {
+    let gesture = gtk4::GestureClick::new();
+    gesture.set_button(2);
+    gesture.set_propagation_phase(gtk4::PropagationPhase::Capture);
+    gesture.connect_pressed(move |gesture, _, x, y| {
+        gesture.set_state(gtk4::EventSequenceState::Claimed);
+        callback(x, y);
+    });
+    widget.add_controller(gesture);
+}
+
+/// Resolve a middle-click to a list row before GTK can select or activate it.
+pub(crate) fn on_list_middle_click(list: &ListBox, callback: impl Fn(&ListBoxRow) + 'static) {
+    let callback_list = list.clone();
+    on_middle_click(list, move |_, y| {
+        if let Some(row) = callback_list.row_at_y(y as i32) {
+            callback(&row);
+        }
+    });
+}
+
 /// Preview a selection immediately, then commit its accumulated delta once
 /// after a short pause. Mouse and keyboard input cancel the pending preview so
 /// their own selection remains immediate and cannot be overwritten by a timer.
@@ -305,6 +330,113 @@ pub(crate) fn style_drop_down(dropdown: &DropDown) -> DropDown {
     dropdown.clone()
 }
 
+/// Cycle a tab selection after a short scroll burst.
+///
+/// The accumulated delta is committed once the pointer pauses, so intermediate
+/// selections do not trigger page switches or lazy data requests. Clicking or
+/// pressing a key cancels a pending commit in favor of the direct input.
+pub(crate) fn scroll_to_tabs(widget: &impl IsA<gtk4::Widget>, select: impl Fn(f64) + 'static) {
+    let weak = widget.as_ref().downgrade();
+    let pending = Rc::new(StdCell::new(0.0));
+    let timer: Rc<RefCell<Option<glib::SourceId>>> = Rc::new(RefCell::new(None));
+    let select = Rc::new(select);
+    let cancel = {
+        let pending = pending.clone();
+        let timer = timer.clone();
+        Rc::new(move || {
+            if let Some(source) = timer.borrow_mut().take() {
+                source.remove();
+            }
+            pending.set(0.0);
+        })
+    };
+
+    let scroll = gtk4::EventControllerScroll::new(gtk4::EventControllerScrollFlags::VERTICAL);
+    let cancel_scroll = cancel.clone();
+    scroll.connect_scroll(move |_, _, dy| {
+        if dy == 0.0 || !dy.is_finite() {
+            return glib::Propagation::Proceed;
+        }
+        let Some(widget) = weak.upgrade() else {
+            return glib::Propagation::Proceed;
+        };
+        if !widget.is_sensitive() {
+            cancel_scroll();
+            return glib::Propagation::Proceed;
+        }
+        if let Some(source) = timer.borrow_mut().take() {
+            source.remove();
+        }
+        let total = pending.get() + dy;
+        if !total.is_finite() {
+            pending.set(0.0);
+            return glib::Propagation::Stop;
+        }
+        pending.set(total);
+
+        let weak = weak.clone();
+        let pending = pending.clone();
+        let done_timer = timer.clone();
+        let done_select = select.clone();
+        let source = glib::timeout_add_local_once(SCROLL_COMMIT_DELAY, move || {
+            *done_timer.borrow_mut() = None;
+            let total = pending.replace(0.0);
+            let steps = total.trunc();
+            if steps.abs() < SCROLL_STEP_DELTA {
+                pending.set(total);
+                return;
+            }
+            // Keep a fractional trackpad delta for the next burst.
+            pending.set(total - steps);
+            if weak.upgrade().is_some_and(|widget| widget.is_sensitive()) {
+                done_select(steps);
+            }
+        });
+        *timer.borrow_mut() = Some(source);
+        glib::Propagation::Stop
+    });
+    widget.add_controller(scroll);
+
+    // Capture direct input at the window so a click or key anywhere wins over
+    // an older pending wheel commit, matching the dropdown scroll behavior.
+    let wired_root: Rc<RefCell<Option<glib::WeakRef<gtk4::Window>>>> = Rc::new(RefCell::new(None));
+    let install = Rc::new(move |widget: &gtk4::Widget| {
+        let Some(root) = widget
+            .root()
+            .and_then(|root| root.downcast::<gtk4::Window>().ok())
+        else {
+            return;
+        };
+        if wired_root
+            .borrow()
+            .as_ref()
+            .and_then(|weak| weak.upgrade())
+            .is_some_and(|current| current == root)
+        {
+            return;
+        }
+        let click = gtk4::GestureClick::new();
+        click.set_propagation_phase(gtk4::PropagationPhase::Capture);
+        let cancel_click = cancel.clone();
+        click.connect_pressed(move |_, _, _, _| cancel_click());
+        root.add_controller(click);
+        let key = gtk4::EventControllerKey::new();
+        key.set_propagation_phase(gtk4::PropagationPhase::Capture);
+        let cancel_key = cancel.clone();
+        key.connect_key_pressed(move |_, _, _, _| {
+            cancel_key();
+            glib::Propagation::Proceed
+        });
+        root.add_controller(key);
+        *wired_root.borrow_mut() = Some(root.downgrade());
+    });
+    let install_realize = install.clone();
+    widget.connect_realize(move |widget| install_realize(widget.as_ref()));
+    if widget.is_realized() {
+        install(widget.as_ref());
+    }
+}
+
 /// Return the next wrapping index for a vertical scroll delta.
 pub(crate) fn cycle_index(current: usize, len: usize, delta: f64) -> Option<usize> {
     if len == 0 || !delta.is_finite() {
@@ -349,21 +481,6 @@ pub(crate) fn set_direction_toggle(button: &ToggleButton, descending: bool) {
 
 fn update_direction_toggle(button: &ToggleButton) {
     button.set_label(if button.is_active() { "DESC" } else { "ASC" });
-}
-
-/// Centre `child` as a content-sized column. Labels wrap and ellipsize at
-/// their own limits, so the column keeps a readable width instead of stretching
-/// edge to edge on a wide window.
-pub(crate) fn centered(child: &impl IsA<gtk4::Widget>) -> gtk4::Box {
-    let outer = gtk4::Box::new(Orientation::Vertical, 0);
-    outer.set_hexpand(true);
-    outer.set_halign(gtk4::Align::Fill);
-    let inner = gtk4::Box::new(Orientation::Vertical, 0);
-    inner.set_halign(gtk4::Align::Center);
-    inner.set_hexpand(false);
-    inner.append(child);
-    outer.append(&inner);
-    outer
 }
 
 pub(crate) fn stat(label: &str) -> (gtk4::Box, Label) {

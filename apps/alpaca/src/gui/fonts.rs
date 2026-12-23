@@ -173,8 +173,8 @@ pub(crate) fn css(preset: FontPreset, numeric: NumericFont, apply_all: bool) -> 
         NumericFont::GeistMono => "\"Geist Mono\", \"DejaVu Sans Mono\", monospace".to_string(),
     };
     css.push_str(&format!(
-        ".monospace, .stat-value, .search-result, .watch-price, .watch-change, .watch-ext,\n\
-         .settings-path, .shortcut-key, .benchmark-line, .month-value, .overview-price {{\n\
+        ".monospace, .stat-value, .asset-search-symbol, .watch-price, .watch-change, .watch-ext,\n\
+         .settings-path, .shortcut-key, .benchmark-line, .month-value, .overview-price, .overview-number {{\n\
              font-family: {family};\n\
              font-feature-settings: \"tnum\";\n\
          }}\n"

@@ -25,6 +25,11 @@ See [`docs/layout.md`](layout.md) for pane resizing and window chrome.
   animate. Switching lists preserves the chart symbol and row selection and
   does not force a quote refresh because symbols in every list remain
   subscribed.
+- In the TradingView-style picker, drag one watchlist entry onto another.
+  Dropping in the target's upper or lower half inserts before or after it, with
+  a drop indicator showing the insertion side. The saved order controls picker
+  scrolling and the Classic rail. Selection stays on the same list during
+  reordering and is restored by name after restart.
 - Right-click an entry to **Rename** or **Delete** the list.
 - The **+** at the bottom of the Classic rail, or the **New watchlist** row at
   the bottom of the TradingView-style picker menu, creates a new watchlist.
@@ -33,16 +38,19 @@ See [`docs/layout.md`](layout.md) for pane resizing and window chrome.
 
 ## Adding and removing symbols
 
-- Click a row to load that symbol on the chart.
+- Click a row to show that symbol on a Chart. Middle-click to open a separate
+  Chart tab and leave the source tab open.
 - Use the **+** in the pane header to append the symbol currently shown on the
   chart to the selected list. If the list already contains it, the status bar
   says so and nothing changes.
-- Drag rows within a list to reorder them. While a sorted field is active,
-  dragging first switches the global setting back to **Manual order**.
+- Drag rows within a list to reorder them. Ending a drag while a sorted field
+  is active returns the global setting to **Manual order**; a successful
+  reorder also updates that list's saved manual order.
 - Press **Delete** while a row is focused, or right-click a row and choose
   **Remove**, to remove it from that list only. A symbol can appear in several
   lists.
-- Symbol search loads the chart and never changes a watchlist.
+- Symbol search loads the chart and never changes a watchlist. Middle-click a
+  result to open a separate Chart tab.
 - Crypto pairs use Alpaca's slash form, for example `BTC/USD`. Legacy
   `BTC-USD` entries are converted when the watchlist is loaded.
 
@@ -120,11 +128,13 @@ the popover to change direction; it is disabled in Manual mode. Escape or an
 outside click closes the popover. Sorting changes only the displayed rows, not the saved symbol
 arrays, and row selection, removal, quote flashes, and chart activation continue
 to work on the same row widgets. Explicit field and ASC/DESC changes apply the
-new model order immediately, then ease the visible rows from their old positions
-for up to 180 ms (a 120 ms ease with a bounded 60 ms stagger). Only the mapped
-list is drawn in motion. Live-quote updates and arriving metric snapshots
-re-sort immediately without starting this effect, and newer invalidations
-cancel older frames.
+new model order immediately, then ease visible rows from their old positions for
+120 ms. Larger reshuffles add bounded stagger of up to 60 ms; direct pair swaps
+have none. Live-quote updates and arriving metric snapshots use the same effect
+only when they actually change sorted positions. Only the mapped list is drawn
+in motion; hidden lists, Manual mode, active drags, and disabled animations
+apply the final order immediately. Unchanged invalidations preserve the active
+generation, while newer order changes retarget from current visual positions.
 
 Available fields are:
 
@@ -218,7 +228,8 @@ Turn the effect off without losing price updates in **Settings → Appearance �
 Logos & watchlist → Quote change flashes**. The switch applies immediately and
 is saved as `watch_flash` in `ui.toml`; a missing value defaults to on. This
 is independent of **Motion → Watchlist animations**, which controls list slides
-and explicit-sort row motion and is saved as `motion.watchlist_animations`.
+and sorted-row motion after explicit or automatic order changes and is saved as
+`motion.watchlist_animations`.
 
 Regular-session closes are read from the final minute of each session and
 cached by New York trading date. Chart bars only provide a price fallback; they

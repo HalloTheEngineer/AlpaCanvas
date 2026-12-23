@@ -62,6 +62,8 @@ pub(super) struct UiFile {
     #[serde(default)]
     keybinds: Option<std::collections::BTreeMap<String, Vec<String>>>,
     #[serde(default)]
+    recent_tab_switching: Option<bool>,
+    #[serde(default)]
     theme: Option<String>,
     #[serde(default)]
     look: Option<String>,
@@ -234,6 +236,7 @@ pub fn load(options: &ResolveOptions) -> UiState {
     if let Some(keybinds) = file.keybinds.as_ref() {
         state.keybinds = Keybinds::from_map(keybinds);
     }
+    state.recent_tab_switching = file.recent_tab_switching.unwrap_or(false);
     if let Some(theme) = file.theme.filter(|value| !value.trim().is_empty()) {
         state.theme = theme;
     }
@@ -319,6 +322,7 @@ pub fn save(
     ui_scale: u16,
     equity_view: EquityViewPrefs,
     keybinds: &Keybinds,
+    recent_tab_switching: bool,
     theme: &str,
     look: Look,
     font: FontPreset,
@@ -419,6 +423,7 @@ pub fn save(
         equity_percent_view: Some(equity_view.percent),
         equity_benchmark: Some(equity_view.benchmark),
         keybinds: Some(keybinds.to_map()),
+        recent_tab_switching: Some(recent_tab_switching),
         theme: Some(theme.to_string()),
         look: Some(look.as_str().to_string()),
         font: Some(font.as_str().to_string()),

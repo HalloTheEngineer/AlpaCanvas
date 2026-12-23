@@ -173,27 +173,229 @@ stackswitcher button {
     margin-bottom: 4px;
 }
 
-.search-menu {
-    background-color: @panel;
-    border: 1px solid @border;
-    border-radius: 8px;
-    padding: 4px;
-    box-shadow: 0 8px 24px alpha(black, 0.35);
+/* Global asset search is a window-level modal, not a top-bar popup. */
+button.asset-search-scrim {
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background-color: alpha(black, 0.58);
+    background-image: none;
+    box-shadow: none;
 }
 
-.search-menu scrolledwindow,
-.search-menu viewport,
-.search-menu list {
+button.asset-search-scrim:hover,
+button.asset-search-scrim:active,
+button.asset-search-scrim:checked {
+    background-color: alpha(black, 0.58);
+    background-image: none;
+    border: 0;
+    box-shadow: none;
+}
+
+box.asset-search-panel {
+    padding: 18px;
+    background-color: @panel;
+    border: 1px solid @border_strong;
+    border-radius: 14px;
+    box-shadow: 0 24px 80px alpha(black, 0.48);
+}
+
+button.asset-search-trigger {
+    min-height: 30px;
+    padding: 4px 9px;
+    background-color: @panel2;
+    border: 1px solid @border;
+    border-radius: 7px;
+    color: @muted;
+    font-size: 11px;
+    box-shadow: none;
+}
+
+button.asset-search-trigger:hover {
+    background-color: alpha(@accent, 0.08);
+    border-color: alpha(@accent, 0.55);
+    color: @text;
+}
+
+.asset-search-trigger-key {
+    padding: 1px 5px;
+    background-color: alpha(@text, 0.04);
+    border: 1px solid @border;
+    border-radius: 4px;
+    color: @muted;
+    font-family: "DejaVu Sans Mono", monospace;
+    font-size: 10px;
+}
+
+entry.asset-search-input {
+    min-height: 42px;
+    padding: 7px 12px;
+    background-color: @panel2;
+    border: 1px solid @border_strong;
+    border-radius: 9px;
+    color: @text;
+    font-size: 15px;
+    box-shadow: none;
+}
+
+entry.asset-search-input:focus {
+    border-color: @accent;
+    box-shadow: 0 0 0 2px alpha(@accent, 0.18);
+}
+
+.asset-search-clear,
+.asset-search-keyboard {
+    color: @muted;
+    font-size: 11px;
+    box-shadow: none;
+}
+
+.asset-search-categories,
+.asset-search-categories flowboxchild {
     background-color: transparent;
 }
 
-.search-menu list row {
-    border-radius: 6px;
+.asset-search-categories flowboxchild {
+    padding: 0;
 }
 
-.search-menu list row:hover,
-.search-menu list row:selected {
-    background-color: alpha(@accent, 0.14);
+button.asset-search-category {
+    min-height: 28px;
+    padding: 3px 12px;
+    background-color: transparent;
+    border: 1px solid @border;
+    border-radius: 999px;
+    color: @muted;
+    font-size: 11px;
+    font-weight: 600;
+    box-shadow: none;
+}
+
+button.asset-search-category:hover {
+    background-color: alpha(@accent, 0.07);
+    border-color: alpha(@accent, 0.45);
+    color: @text;
+}
+
+button.asset-search-category:checked,
+button.asset-search-category:checked:hover {
+    background-color: alpha(@accent, 0.16);
+    border-color: alpha(@accent, 0.75);
+    color: @accent_bright;
+}
+
+.asset-search-status {
+    color: @muted;
+    font-size: 13px;
+}
+
+.asset-search-scroll,
+.asset-search-scroll viewport,
+.asset-search-results {
+    background-color: transparent;
+}
+
+.asset-search-results row.asset-search-row {
+    padding: 0;
+    border-bottom: 1px solid alpha(@border, 0.45);
+    border-radius: 8px;
+    color: @text;
+}
+
+.asset-search-results row.asset-search-row:hover {
+    background-color: alpha(@text, 0.04);
+}
+
+.asset-search-results row.asset-search-row:selected,
+.asset-search-results row.asset-search-row:selected:hover {
+    background-color: alpha(@accent, 0.13);
+    box-shadow: inset 2px 0 0 @accent;
+}
+
+.asset-search-row-content {
+    padding: 10px 12px;
+}
+
+.asset-search-symbol {
+    color: @text;
+    font-family: "DejaVu Sans Mono", monospace;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.asset-search-name {
+    color: @muted;
+    font-size: 12px;
+}
+
+.asset-search-results row:selected .asset-search-name,
+.asset-search-results row:selected .asset-search-exchange {
+    color: @text;
+}
+
+.asset-search-kind {
+    padding: 2px 5px;
+    background-color: alpha(@accent, 0.12);
+    border-radius: 4px;
+    color: @accent;
+    font-size: 8px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+}
+
+.asset-search-exchange {
+    color: @text;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.asset-search-provider {
+    color: @muted;
+    font-size: 9px;
+}
+
+.asset-search-row .ticker-logo-fallback {
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.asset-search-footer {
+    padding-top: 10px;
+    border-top: 1px solid alpha(@border, 0.55);
+    color: @muted;
+    font-size: 10px;
+}
+
+popover.asset-search-shortcuts-popover > contents {
+    padding: 0;
+    background-color: @panel2;
+    border: 1px solid @border_strong;
+    border-radius: 8px;
+}
+
+.asset-search-shortcuts {
+    padding: 12px 14px;
+    color: @text;
+    font-size: 11px;
+}
+
+.asset-search-panel.compact {
+    padding: 12px;
+    border-radius: 10px;
+}
+
+.asset-search-panel.compact .asset-search-row-content {
+    padding: 8px;
+}
+
+.asset-search-panel.compact .asset-search-provider {
+    font-size: 0;
+}
+
+.asset-search-panel.compact .asset-search-footer {
+    font-size: 9px;
 }
 
 dropdown.custom-dropdown > button {
@@ -202,40 +404,99 @@ dropdown.custom-dropdown > button {
     border-radius: 6px;
 }
 
+/* Keep both the closed button and its popup out of Adwaita's native
+   selection painting. The popup retains GTK's keyboard and scrolling behavior
+   while using the same calm, rounded surfaces as the app-owned pickers. */
+dropdown.custom-dropdown > button row,
+dropdown.custom-dropdown > button row:hover,
+dropdown.custom-dropdown > button row:selected {
+    background-color: transparent;
+    background-image: none;
+    box-shadow: none;
+    color: @text;
+}
+
+/* The opaque outer surface avoids transparent-corner artifacts on X11;
+   the contents owns the visible rounded frame. */
+dropdown.custom-dropdown popover {
+    background-color: @panel2;
+    background-image: none;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    margin: 0;
+    outline: none;
+    padding: 0;
+}
+
 dropdown.custom-dropdown popover > contents {
-    background-color: @panel;
+    background-color: @panel2;
+    background-image: none;
     border: 1px solid @border;
-    border-radius: 8px;
-    padding: 4px;
+    border-radius: 10px;
+    box-shadow: none;
+    outline: none;
+    padding: 5px;
+}
+
+dropdown.custom-dropdown popover > arrow {
+    background: none;
+    border: none;
+    box-shadow: none;
+    margin: 0;
+    min-width: 0;
+    min-height: 0;
+    outline: none;
+    padding: 0;
+}
+
+dropdown.custom-dropdown popover listview,
+dropdown.custom-dropdown popover listview > row {
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    box-shadow: none;
+    color: @text;
+    outline: none;
+}
+
+dropdown.custom-dropdown popover listview {
+    margin: 0;
 }
 
 dropdown.custom-dropdown popover listview > row {
-    min-height: 28px;
-    padding: 3px 8px;
+    min-height: 30px;
+    margin: 1px 0;
+    padding: 4px 8px;
     border-radius: 6px;
 }
 
-dropdown.custom-dropdown popover listview > row:selected {
-    background-color: alpha(@accent, 0.18);
-    color: @text;
-}
-
-/* GTK's dropdown button embeds a list row behind its label; the base theme
-   paints that activatable row with the selection color on hover. */
-dropdown.custom-dropdown > button row:hover {
-    background-color: transparent;
-    background-image: none;
-    box-shadow: none;
-    color: @text;
-}
-
-/* Adwaita paints a hover fill behind dropdown rows; keep the menu calm and
-   leave only the selected row highlighted. */
 dropdown.custom-dropdown popover listview > row:hover {
-    background-color: transparent;
+    background-color: alpha(@text, 0.07);
+}
+
+dropdown.custom-dropdown popover listview > row:selected,
+dropdown.custom-dropdown popover listview > row:selected:hover {
+    background-color: alpha(@accent, 0.16);
     background-image: none;
-    box-shadow: none;
+    box-shadow: inset 2px 0 0 @accent;
     color: @text;
+}
+
+dropdown.custom-dropdown popover listview > row image,
+dropdown.custom-dropdown popover listview > row checkmark {
+    color: @muted;
+}
+
+dropdown.custom-dropdown popover listview > row:selected image,
+dropdown.custom-dropdown popover listview > row:selected checkmark {
+    color: @accent;
+    opacity: 1;
+}
+
+dropdown.custom-dropdown popover listview > row:disabled {
+    color: @muted;
+    opacity: 0.55;
 }
 
 popover.context-menu button,
@@ -630,6 +891,14 @@ menubutton.watch-sort-button.watch-sort-active > button {
     min-height: 30px;
 }
 
+.watch-rail-button.watch-list-drop-before {
+    box-shadow: inset 0 2px 0 @accent;
+}
+
+.watch-rail-button.watch-list-drop-after {
+    box-shadow: inset 0 -2px 0 @accent;
+}
+
 .watch-empty {
     padding: 4px 12px 10px 12px;
     font-size: 11px;
@@ -659,11 +928,6 @@ list.navigation-sidebar.watch-list {
     border-bottom: 1px solid @border;
 }
 
-.search-result {
-    font-family: "DejaVu Sans Mono", monospace;
-    font-size: 12px;
-    color: @text;
-}
 
 .sidebar-heading {
     font-size: 9px;
@@ -1593,8 +1857,8 @@ button.peer-chip:active {
 
 .overview-price {
     font-family: "DejaVu Sans Mono", monospace;
-    font-size: 18px;
-    font-weight: 600;
+    font-size: 26px;
+    font-weight: 700;
     color: @text;
 }
 
@@ -1647,6 +1911,234 @@ button.overview-tab:checked {
 .overview-news-summary {
     color: @muted;
     font-size: 12px;
+}
+
+.overview-shell,
+.overview-page,
+.overview-page-scroll {
+    background-color: @bg;
+}
+
+.overview-header {
+    background-color: @panel;
+    background-image: linear-gradient(135deg, alpha(@accent, 0.11), alpha(@panel, 0) 58%);
+    border: 1px solid @border;
+    border-radius: 12px;
+    padding: 15px 18px;
+}
+
+.overview-logo {
+    margin-right: 2px;
+}
+
+.overview-company-name {
+    color: @text;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.overview-company-meta,
+.overview-quote-label {
+    color: @muted;
+    font-size: 10px;
+}
+
+.overview-quote-label {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 1px;
+}
+
+.overview-change {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.overview-footer {
+    color: @muted;
+    font-size: 10px;
+    margin-top: 2px;
+}
+
+.overview-page-intro {
+    color: @muted;
+    font-size: 11px;
+    margin-bottom: 2px;
+}
+
+.overview-card {
+    background-color: @panel;
+    background-image: none;
+    border: 1px solid @border;
+    border-radius: 10px;
+    box-shadow: none;
+    padding: 14px;
+}
+
+.overview-card-title {
+    color: @muted;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+}
+
+.overview-card-subtitle,
+.overview-chart-meta,
+.overview-empty {
+    color: @muted;
+    font-size: 11px;
+}
+
+.overview-card-grid,
+.overview-dashboard-grid,
+.overview-metric-flow,
+.overview-return-grid,
+.overview-peer-grid,
+.overview-rating-legend-grid,
+.overview-metric-grid,
+.overview-detail-grid,
+.overview-table {
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    padding: 0;
+}
+
+.overview-card-grid flowboxchild,
+.overview-dashboard-grid flowboxchild,
+.overview-metric-flow flowboxchild,
+.overview-return-grid flowboxchild,
+.overview-peer-grid flowboxchild,
+.overview-rating-legend-grid flowboxchild {
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    border-radius: 0;
+    padding: 0;
+}
+
+.overview-dashboard-column {
+    background-color: transparent;
+}
+
+.overview-metric-tile,
+.overview-return-tile {
+    background-color: alpha(@text, 0.025);
+    border: 1px solid alpha(@border, 0.65);
+    border-radius: 7px;
+    padding: 9px 10px;
+}
+
+.overview-metric-label {
+    color: @muted;
+    font-size: 10px;
+}
+
+.overview-metric-value {
+    color: @text;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.overview-number {
+    font-feature-settings: "tnum";
+}
+
+.overview-detail-label {
+    color: @muted;
+    font-size: 12px;
+}
+
+.overview-detail-value {
+    color: @text;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.overview-return-value {
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.overview-consensus {
+    color: @text;
+    font-size: 18px;
+    font-weight: 700;
+}
+
+.overview-ratings-bar {
+    background-color: @panel2;
+    border-radius: 6px;
+    min-height: 14px;
+}
+
+.overview-rating-legend {
+    color: @muted;
+    font-size: 11px;
+}
+
+.overview-range-bar {
+    min-height: 34px;
+}
+
+.overview-table {
+    margin-top: 3px;
+}
+
+.overview-table-header {
+    color: @muted;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+}
+
+.overview-table-cell {
+    color: @text;
+    font-size: 12px;
+}
+
+.overview-news-card {
+    min-height: 132px;
+}
+
+button.overview-news-headline,
+button.overview-website {
+    background: transparent;
+    background-image: none;
+    border: none;
+    box-shadow: none;
+    padding: 0;
+}
+
+button.overview-news-headline:hover,
+button.overview-website:hover {
+    background-color: alpha(@accent, 0.07);
+}
+
+.overview-news-headline {
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.overview-earnings-entry {
+    border-bottom: 1px solid alpha(@border, 0.65);
+    padding-bottom: 10px;
+}
+
+.overview-earnings-quarter {
+    color: @text;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.overview-notice-error {
+    background-color: alpha(@danger, 0.06);
+    border-color: alpha(@danger, 0.45);
+}
+
+.overview-skeleton {
+    background-color: alpha(@text, 0.06);
+    border-radius: 4px;
 }
 
 .error-text {

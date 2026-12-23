@@ -125,7 +125,8 @@ pub(crate) fn build_panel(
     row_two.append(&field("RSI min", &rsi_min));
     row_two.append(&field("max", &rsi_max));
     filters.append(&row_two);
-    let filter_scroll = gtk4::ScrolledWindow::new();
+    let filter_scroll = scroll_window();
+    crate::gui::scroll_motion::probe(&filter_scroll, "screener-filters");
     filter_scroll.set_policy(gtk4::PolicyType::Automatic, gtk4::PolicyType::Never);
     filter_scroll.set_min_content_width(0);
     filter_scroll.set_min_content_height(0);
@@ -739,17 +740,7 @@ pub(crate) fn build_panel(
             }
         });
     }
-    {
-        let activation = activation.clone();
-        list.connect_row_activated(move |_, row| {
-            let symbol = row.widget_name().to_string();
-            let plain = symbol.rsplit(':').next().unwrap_or(&symbol).to_string();
-            if plain.is_empty() {
-                return;
-            }
-            activation.activate(&plain);
-        });
-    }
+    crate::gui::search::install_screener_activation(&list, activation);
 
     apply_provider(state.borrow().screener.provider);
     render();
@@ -757,7 +748,8 @@ pub(crate) fn build_panel(
     if !has_result {
         run_screen();
     }
-    let page_scroll = gtk4::ScrolledWindow::new();
+    let page_scroll = scroll_window();
+    crate::gui::scroll_motion::probe(&page_scroll, "screener-page");
     page_scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
     page_scroll.set_min_content_width(0);
     page_scroll.set_min_content_height(0);

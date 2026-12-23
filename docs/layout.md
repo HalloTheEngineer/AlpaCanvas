@@ -76,7 +76,8 @@ labels at narrow widths so the chart can shrink cleanly.
 Window size, maximized state, and every pane choice survive a restart. They
 live in a `[layout]` table in `ui.toml`. AlpaCanvas writes them three
 quarters of a second after the last drag or resize and again when the window
-closes.
+closes. Restore-time and hidden-workspace allocations do not overwrite the
+saved watchlist width; the final visible width is also captured at close.
 
 | Key | Meaning |
 |---|---|

@@ -1,10 +1,11 @@
 //! Per-symbol overview window opened from a watchlist row.
 //!
-//! The window is deliberately non-modal: it can stay open next to the chart
-//! while the user works through a watchlist. Each open symbol gets its own
-//! window; opening the same symbol again raises the existing one.
+//! The overview is deliberately non-modal: it stays open in a workspace tab
+//! next to the chart while the user works through a watchlist. Each symbol
+//! normally gets its own tab; opening the same symbol again focuses that tab.
 
 mod fetch;
+mod geometry;
 mod picker;
 mod render;
 mod sparkline;
@@ -31,8 +32,42 @@ const PAGES: [&str; 6] = [
 
 type TabSwitch = Rc<dyn Fn(&str)>;
 
+#[derive(Default)]
+struct DevStatus {
+    symbol: String,
+    tab: String,
+    loaded: bool,
+    revision: u64,
+}
+
 thread_local! {
     static SWITCH: RefCell<Option<TabSwitch>> = const { RefCell::new(None) };
+    static DEV_STATUS: RefCell<DevStatus> = RefCell::new(DevStatus::default());
+}
+
+pub(crate) fn dev_status() -> serde_json::Value {
+    DEV_STATUS.with(|slot| {
+        let status = slot.borrow();
+        serde_json::json!({
+            "symbol": status.symbol,
+            "tab": status.tab,
+            "loaded": status.loaded,
+            "revision": status.revision,
+            "layout": geometry::status(),
+        })
+    })
+}
+
+fn mark_rendered() {
+    DEV_STATUS.with(|slot| slot.borrow_mut().revision += 1);
+}
+
+fn mark_core_rendered() {
+    DEV_STATUS.with(|slot| {
+        let mut status = slot.borrow_mut();
+        status.loaded = true;
+        status.revision += 1;
+    });
 }
 
 /// Close every open overview tab.
@@ -54,6 +89,8 @@ pub(super) struct Ctx {
     pub symbol: String,
     /// Rebind the tab to another symbol from the header picker or a peer chip.
     pub on_symbol: Rc<dyn Fn(&str)>,
+    /// Open or focus another symbol's Overview tab on middle-click.
+    pub on_symbol_new: Rc<dyn Fn(&str)>,
     pub is_current: Rc<dyn Fn() -> bool>,
 }
 
@@ -78,44 +115,72 @@ pub(crate) fn build_panel(
     watch: &WatchCtx,
     raw_symbol: &str,
     on_symbol: &Rc<dyn Fn(&str)>,
+    on_symbol_new: &Rc<dyn Fn(&str)>,
     is_current: Rc<dyn Fn() -> bool>,
 ) -> gtk4::Box {
     let state = &watch.state;
     let options = &watch.options;
     let symbol = raw_symbol.trim().to_ascii_uppercase();
+    DEV_STATUS.with(|slot| {
+        let mut status = slot.borrow_mut();
+        status.symbol = symbol.clone();
+        status.tab = PAGES[0].to_string();
+        status.loaded = false;
+    });
 
     let ctx = Ctx {
         symbol: symbol.clone(),
         on_symbol: on_symbol.clone(),
+        on_symbol_new: on_symbol_new.clone(),
         is_current,
     };
     let feed = state.borrow().feed;
-    let body = gtk4::Box::new(Orientation::Vertical, 10);
-    body.add_css_class("settings-body");
+    let body = gtk4::Box::new(Orientation::Vertical, 12);
+    body.add_css_class("overview-shell");
     body.set_margin_top(14);
-    body.set_margin_bottom(10);
-    body.set_margin_start(16);
-    body.set_margin_end(16);
+    body.set_margin_bottom(12);
+    body.set_margin_start(18);
+    body.set_margin_end(18);
+    body.set_hexpand(true);
+    body.set_vexpand(true);
 
-    let header = gtk4::Box::new(Orientation::Horizontal, 12);
-    let identity = gtk4::Box::new(Orientation::Vertical, 0);
+    let header = gtk4::Box::new(Orientation::Horizontal, 14);
+    header.add_css_class("overview-header");
+    let logo = crate::gui::logos::widget(&symbol, 42);
+    logo.add_css_class("overview-logo");
+    logo.set_valign(gtk4::Align::Center);
+    header.append(&logo);
+    let identity = gtk4::Box::new(Orientation::Vertical, 3);
     identity.set_hexpand(true);
-    let picker = picker::build(&symbol, state, &ctx.on_symbol);
+    identity.set_valign(gtk4::Align::Center);
+    let picker = picker::build(&symbol, state, &ctx.on_symbol, &ctx.on_symbol_new);
     picker.set_halign(gtk4::Align::Start);
-    let name_label = Label::new(Some("Loading…"));
-    name_label.add_css_class("settings-row-detail");
+    let name_label = Label::new(Some("Loading company…"));
+    name_label.add_css_class("overview-company-name");
     name_label.set_xalign(0.0);
     name_label.set_ellipsize(pango::EllipsizeMode::End);
+    let meta_label = Label::new(None);
+    meta_label.add_css_class("overview-company-meta");
+    meta_label.set_xalign(0.0);
+    meta_label.set_ellipsize(pango::EllipsizeMode::End);
+    meta_label.set_visible(false);
     identity.append(&picker);
     identity.append(&name_label);
-    let quote_box = gtk4::Box::new(Orientation::Vertical, 0);
+    identity.append(&meta_label);
+    let quote_box = gtk4::Box::new(Orientation::Vertical, 2);
     quote_box.set_halign(gtk4::Align::End);
+    quote_box.set_valign(gtk4::Align::Center);
+    let quote_caption = Label::new(Some("LAST PRICE"));
+    quote_caption.add_css_class("overview-quote-label");
+    quote_caption.set_xalign(1.0);
     let price_label = Label::new(Some("—"));
     price_label.add_css_class("overview-price");
     price_label.set_xalign(1.0);
     let change_label = Label::new(None);
     change_label.set_xalign(1.0);
     change_label.add_css_class("watch-change");
+    change_label.add_css_class("overview-change");
+    quote_box.append(&quote_caption);
     quote_box.append(&price_label);
     quote_box.append(&change_label);
     header.append(&identity);
@@ -124,12 +189,14 @@ pub(crate) fn build_panel(
 
     let tabs = gtk4::Box::new(Orientation::Horizontal, 2);
     tabs.add_css_class("overview-tabs");
+    tabs.set_hexpand(true);
     let stack = gtk4::Stack::new();
     stack.set_vexpand(true);
     let mut buttons = Vec::new();
     for (index, label) in TABS.iter().enumerate() {
         let button = ToggleButton::with_label(label);
         button.add_css_class("overview-tab");
+        button.set_hexpand(true);
         if index > 0 {
             button.set_group(Some(&buttons[0]));
         }
@@ -147,11 +214,12 @@ pub(crate) fn build_panel(
         earnings: page(&stack, PAGES[5]),
     };
     body.append(&stack);
+    geometry::register(&body, &stack);
 
     let footer = Label::new(Some(
-        "Alpaca bars and Finnhub fundamentals. Finnhub is the free plan and may be delayed; data is cached after the first load. Use the ticker above to switch this tab to another watchlist symbol.",
+        "Alpaca bars · Finnhub fundamentals (may be delayed) · profiles/metrics cached · read-only",
     ));
-    footer.add_css_class("settings-row-detail");
+    footer.add_css_class("overview-footer");
     footer.set_xalign(0.0);
     footer.set_wrap(true);
     body.append(&footer);
@@ -204,9 +272,13 @@ pub(crate) fn build_panel(
                                 (done_data.borrow().as_ref(), done_core.borrow().as_ref())
                             {
                                 render::company(&done_ctx, &done_pages.company, company, core);
+                                mark_rendered();
                             }
                         }
-                        Err(error) => render::error(&done_pages.company, &error),
+                        Err(error) => {
+                            render::error(&done_pages.company, &error);
+                            mark_rendered();
+                        }
                     },
                 );
             }
@@ -229,8 +301,12 @@ pub(crate) fn build_panel(
                         Ok(items) => {
                             render::news(&done_pages.news, &items);
                             *done_data.borrow_mut() = Some(items);
+                            mark_rendered();
                         }
-                        Err(error) => render::error(&done_pages.news, &error),
+                        Err(error) => {
+                            render::error(&done_pages.news, &error);
+                            mark_rendered();
+                        }
                     },
                 );
             }
@@ -253,8 +329,12 @@ pub(crate) fn build_panel(
                         Ok(data) => {
                             render::earnings(&done_pages.earnings, &data);
                             *done_data.borrow_mut() = Some(data);
+                            mark_rendered();
                         }
-                        Err(error) => render::error(&done_pages.earnings, &error),
+                        Err(error) => {
+                            render::error(&done_pages.earnings, &error);
+                            mark_rendered();
+                        }
                     },
                 );
             }
@@ -273,11 +353,25 @@ pub(crate) fn build_panel(
                     return;
                 }
                 stack.set_visible_child_name(PAGES[index]);
+                DEV_STATUS.with(|slot| slot.borrow_mut().tab = PAGES[index].to_string());
                 ensure(index);
             });
         }
         buttons[0].set_active(true);
         stack.set_visible_child_name(PAGES[0]);
+    }
+
+    {
+        let buttons = buttons.clone();
+        crate::gui::widgets::scroll_to_tabs(&tabs, move |delta| {
+            let current = buttons
+                .iter()
+                .position(|button| button.is_active())
+                .unwrap_or(0);
+            if let Some(next) = crate::gui::widgets::cycle_index(current, buttons.len(), delta) {
+                buttons[next].set_active(true);
+            }
+        });
     }
 
     {
@@ -302,12 +396,26 @@ pub(crate) fn build_panel(
             move || fetch::load_core(&options, &symbol, feed)
         },
         move |loaded| {
-            if let Some(name) = loaded
-                .snapshot
-                .as_ref()
-                .and_then(|snapshot| snapshot.profile.name.as_deref())
-            {
-                name_label.set_text(name);
+            if let Some(profile) = loaded.snapshot.as_ref().map(|snapshot| &snapshot.profile) {
+                if let Some(name) = profile.name.as_deref() {
+                    name_label.set_text(name);
+                } else {
+                    name_label.set_text("Company profile unavailable");
+                }
+                let metadata = [
+                    profile.exchange.as_deref(),
+                    profile.industry.as_deref(),
+                    profile.country.as_deref(),
+                ]
+                .into_iter()
+                .flatten()
+                .filter(|value| !value.trim().is_empty())
+                .collect::<Vec<_>>()
+                .join(" · ");
+                meta_label.set_text(&metadata);
+                meta_label.set_visible(!metadata.is_empty());
+            } else {
+                name_label.set_text("Company profile unavailable");
             }
             if let Some(row) = loaded.metrics.as_ref() {
                 price_label.set_text(&alpa_domain::format_price(row.price));
@@ -330,9 +438,10 @@ pub(crate) fn build_panel(
             {
                 render::company(&done_ctx, &done_pages.company, company, core);
             }
+            mark_core_rendered();
         },
     );
-    super::widgets::centered(&body)
+    body
 }
 
 /// Open an overview as a workspace tab.
@@ -346,15 +455,20 @@ pub(crate) fn open(
 }
 
 fn page(stack: &gtk4::Stack, name: &str) -> gtk4::Box {
-    let content = gtk4::Box::new(Orientation::Vertical, 6);
-    content.set_margin_top(12);
-    content.set_margin_bottom(12);
+    let content = gtk4::Box::new(Orientation::Vertical, 14);
+    content.add_css_class("overview-page");
+    content.set_margin_top(14);
+    content.set_margin_bottom(14);
     content.set_margin_start(2);
     content.set_margin_end(2);
     content.set_hexpand(true);
     content.set_valign(gtk4::Align::Start);
-    let scroll = gtk4::ScrolledWindow::new();
-    scroll.set_policy(gtk4::PolicyType::Automatic, gtk4::PolicyType::Automatic);
+    let scroll = scroll_window();
+    scroll.add_css_class("overview-page-scroll");
+    scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
+    scroll.set_min_content_width(0);
+    scroll.set_min_content_height(0);
+    scroll.set_hexpand(true);
     scroll.set_vexpand(true);
     scroll.set_child(Some(&content));
     stack.add_named(&scroll, Some(name));

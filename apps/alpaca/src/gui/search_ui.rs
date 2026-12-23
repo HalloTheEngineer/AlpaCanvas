@@ -1,11 +1,39 @@
-//! Symbol search popup and activation wiring.
+//! Centered asset-search modal and its interaction state.
 
 use super::*;
 
+mod panel;
+mod results;
+
+use panel::PanelWidgets;
+
+pub(crate) struct SearchUi {
+    pub(crate) refresh: Rc<dyn Fn()>,
+    pub(crate) open: Rc<dyn Fn()>,
+}
+
+struct Modal {
+    overlay: gtk4::Overlay,
+    window: ApplicationWindow,
+    widgets: PanelWidgets,
+    trigger: Button,
+    previous_focus: RefCell<Option<gtk4::Widget>>,
+    state: Rc<RefCell<AppState>>,
+    activation: SearchActivation,
+    hits: RefCell<Vec<SearchHit>>,
+    index: StdCell<usize>,
+    category: StdCell<SearchCategory>,
+    visible: StdCell<bool>,
+    generation: StdCell<u64>,
+    loading: StdCell<bool>,
+    syncing_chips: StdCell<bool>,
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn build_search_ui(
-    overlay: &gtk4::Overlay,
-    search: &gtk4::Entry,
+    window: &ApplicationWindow,
+    root: &gtk4::Box,
+    search: &Button,
     state: &Rc<RefCell<AppState>>,
     options: &ResolveOptions,
     chart: &DrawingArea,
@@ -13,224 +41,538 @@ pub(crate) fn build_search_ui(
     ensure_chart: &Rc<dyn Fn()>,
     watches: &Rc<RefCell<HashMap<u64, WatchListUi>>>,
     rows: &WatchRows,
-    window: &ApplicationWindow,
-    focus_watch: &Rc<dyn Fn()>,
-) -> Rc<dyn Fn()> {
-    crate::gui::dev_actions::register_search(search);
-    let search_menu = gtk4::Box::new(Orientation::Vertical, 0);
-    search_menu.add_css_class("search-menu");
-    search_menu.set_halign(gtk4::Align::Start);
-    search_menu.set_valign(gtk4::Align::Start);
-    search_menu.set_margin_start(640);
-    search_menu.set_margin_top(4);
-    search_menu.set_visible(false);
-    let search_results = ListBox::new();
-    search_results.set_selection_mode(gtk4::SelectionMode::Single);
-    search_results.set_activate_on_single_click(true);
-    search_results.set_can_focus(false);
-    search_results.set_focus_on_click(false);
-    search_results.add_css_class("search-results");
-    let search_scroll = gtk4::ScrolledWindow::new();
-    search_scroll.set_can_focus(false);
-    search_scroll.set_focus_on_click(false);
-    search_scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
-    crate::gui::ui_scale::max_content_height(&search_scroll, 320);
-    search_scroll.set_propagate_natural_height(true);
-    search_scroll.set_child(Some(&search_results));
-    search_menu.append(&search_scroll);
-    overlay.add_overlay(&search_menu);
-    let search_hits: Rc<RefCell<Vec<SearchHit>>> = Rc::new(RefCell::new(Vec::new()));
-    let search_index = Rc::new(StdCell::new(0usize));
-
-    let tv_search = Rc::new(crate::gui::search_tv::TvSearchState::default());
-    let refresh_search: Rc<dyn Fn()> = Rc::new({
-        let entry = search.clone();
-        let menu = search_menu.clone();
-        let overlay = overlay.clone();
-        let list = search_results.clone();
-        let hits = search_hits.clone();
-        let index = search_index.clone();
-        let tv_search = tv_search.clone();
-        let st = state.clone();
-        move || {
-            let state = st.borrow();
-            if state.market_data == ui_state::MarketDataSource::TradingView {
-                crate::gui::search_tv::schedule(
-                    tv_search.clone(),
-                    entry.clone(),
-                    menu.clone(),
-                    overlay.clone(),
-                    list.clone(),
-                    hits.clone(),
-                    index.clone(),
-                    state.network.clone(),
-                );
-            } else {
-                refresh_search_results(
-                    &entry,
-                    &menu,
-                    &overlay,
-                    &list,
-                    &hits,
-                    &index,
-                    &state.assets,
-                    &state.watchlists,
-                );
-            }
-        }
+) -> SearchUi {
+    let overlay = gtk4::Overlay::new();
+    overlay.set_child(Some(root));
+    overlay.set_vexpand(true);
+    window.set_child(Some(&overlay));
+    let widgets = panel::build(&overlay);
+    let activation = SearchActivation {
+        state: state.clone(),
+        symbol_label: symbol_label.clone(),
+        chart: chart.clone(),
+        ensure_chart: ensure_chart.clone(),
+        watches: watches.clone(),
+        rows: rows.clone(),
+        options: options.clone(),
+    };
+    let modal = Rc::new(Modal {
+        overlay: overlay.clone(),
+        window: window.clone(),
+        widgets,
+        trigger: search.clone(),
+        previous_focus: RefCell::new(None),
+        state: state.clone(),
+        activation,
+        hits: RefCell::new(Vec::new()),
+        index: StdCell::new(0),
+        category: StdCell::new(SearchCategory::All),
+        visible: StdCell::new(false),
+        generation: StdCell::new(0),
+        loading: StdCell::new(false),
+        syncing_chips: StdCell::new(false),
     });
+    modal.sync_chips();
+
     {
-        let refresh_search = refresh_search.clone();
-        search.connect_changed(move |_| refresh_search());
+        let weak = Rc::downgrade(&modal);
+        search.connect_clicked(move |_| {
+            if let Some(modal) = weak.upgrade() {
+                modal.open();
+            }
+        });
     }
-
     {
-        let activation = SearchActivation {
-            state: state.clone(),
-            symbol_label: symbol_label.clone(),
-            chart: chart.clone(),
-            ensure_chart: ensure_chart.clone(),
-            watches: watches.clone(),
-            rows: rows.clone(),
-            options: options.clone(),
-        };
-        let entry = search.clone();
-        let menu = search_menu.clone();
-        search_results.connect_row_activated(move |_, row| {
-            let symbol = row.widget_name().to_string();
-            if symbol.is_empty() {
-                return;
+        let weak = Rc::downgrade(&modal);
+        modal.widgets.scrim.connect_clicked(move |_| {
+            if let Some(modal) = weak.upgrade() {
+                modal.close();
             }
-            menu.set_visible(false);
-            entry.set_text("");
-            activation.activate(&symbol);
         });
-
-        let activation = SearchActivation {
-            state: state.clone(),
-            symbol_label: symbol_label.clone(),
-            chart: chart.clone(),
-            ensure_chart: ensure_chart.clone(),
-            watches: watches.clone(),
-            rows: rows.clone(),
-            options: options.clone(),
-        };
-        let menu = search_menu.clone();
-        let list = search_results.clone();
-        let hits = search_hits.clone();
-        search.connect_activate(move |entry| {
-            let picked = if menu.is_visible() {
-                list.selected_row()
-                    .map(|row| row.widget_name().to_string())
-                    .or_else(|| hits.borrow().first().map(|hit| hit.symbol.clone()))
-            } else {
-                None
+    }
+    {
+        let weak = Rc::downgrade(&modal);
+        modal.widgets.clear.connect_clicked(move |_| {
+            if let Some(modal) = weak.upgrade() {
+                modal.clear_query();
+            }
+        });
+    }
+    for (category, button, _) in &modal.widgets.chips {
+        let weak = Rc::downgrade(&modal);
+        let category = *category;
+        button.connect_toggled(move |button| {
+            let Some(modal) = weak.upgrade() else {
+                return;
             };
-            let symbol = picked.unwrap_or_else(|| {
-                entry
-                    .text()
-                    .trim()
-                    .to_ascii_uppercase()
-                    .split_whitespace()
-                    .next()
-                    .unwrap_or("")
-                    .to_string()
-            });
-            tracing::debug!(%symbol, text = %entry.text(), "search activate");
-            if symbol.is_empty() {
+            if modal.syncing_chips.get() {
                 return;
             }
-            menu.set_visible(false);
-            entry.set_text("");
-            activation.activate(&symbol);
+            if !button.is_active() {
+                modal.sync_chips();
+                return;
+            }
+            modal.category.set(category);
+            modal.sync_chips();
+            modal.refresh();
+            modal.widgets.entry.grab_focus();
         });
-
-        let entry = search.clone();
-        let menu = search_menu.clone();
-        let list = search_results.clone();
-        let hits = search_hits.clone();
-        let index = search_index.clone();
-        let focus_watch = focus_watch.clone();
+    }
+    {
+        let weak = Rc::downgrade(&modal);
+        modal.widgets.entry.connect_changed(move |entry| {
+            if let Some(modal) = weak.upgrade() {
+                modal.widgets.clear.set_sensitive(!entry.text().is_empty());
+                modal.refresh();
+            }
+        });
+    }
+    {
+        let weak = Rc::downgrade(&modal);
+        modal.widgets.entry.connect_activate(move |_| {
+            if let Some(modal) = weak.upgrade() {
+                modal.activate_primary();
+            }
+        });
+    }
+    {
+        let weak = Rc::downgrade(&modal);
+        modal.widgets.list.connect_row_activated(move |_, row| {
+            if let Some(modal) = weak.upgrade() {
+                modal.activate_row(row, false);
+            }
+        });
+    }
+    {
+        let weak = Rc::downgrade(&modal);
+        crate::gui::widgets::on_list_middle_click(&modal.widgets.list, move |row| {
+            if let Some(modal) = weak.upgrade() {
+                modal.activate_row(row, true);
+            }
+        });
+    }
+    {
+        let weak = Rc::downgrade(&modal);
         let keys = gtk4::EventControllerKey::new();
         keys.set_propagation_phase(gtk4::PropagationPhase::Capture);
-        keys.connect_key_pressed(move |_, key, _, _| match key {
-            gtk4::gdk::Key::Escape => {
-                entry.set_text("");
-                menu.set_visible(false);
-                focus_watch();
-                glib::Propagation::Stop
+        keys.connect_key_pressed(move |_, key, _, _| {
+            let Some(modal) = weak.upgrade() else {
+                return glib::Propagation::Proceed;
+            };
+            match key {
+                gtk4::gdk::Key::Escape => {
+                    modal.close();
+                    glib::Propagation::Stop
+                }
+                gtk4::gdk::Key::Down => {
+                    results::step(
+                        &modal.widgets.list,
+                        &modal.widgets.scroll,
+                        &modal.hits,
+                        &modal.index,
+                        1,
+                    );
+                    glib::Propagation::Stop
+                }
+                gtk4::gdk::Key::Up => {
+                    results::step(
+                        &modal.widgets.list,
+                        &modal.widgets.scroll,
+                        &modal.hits,
+                        &modal.index,
+                        -1,
+                    );
+                    glib::Propagation::Stop
+                }
+                _ => glib::Propagation::Proceed,
             }
-            gtk4::gdk::Key::Down => {
-                step_search_selection(&list, &hits, &index, 1);
-                glib::Propagation::Stop
-            }
-            gtk4::gdk::Key::Up => {
-                step_search_selection(&list, &hits, &index, -1);
-                glib::Propagation::Stop
-            }
-            _ => glib::Propagation::Proceed,
         });
-        search.add_controller(keys);
+        modal.widgets.panel.add_controller(keys);
     }
-
     {
-        let menu = search_menu.clone();
-        let entry = search.clone();
-        let window_for_focus = window.clone();
-        let focus = gtk4::EventControllerFocus::new();
-        focus.connect_leave(move |_| {
-            let menu = menu.clone();
-            let entry = entry.clone();
-            let window = window_for_focus.clone();
-            glib::timeout_add_local_once(std::time::Duration::from_millis(120), move || {
-                let entry_widget = entry.clone().upcast::<gtk4::Widget>();
-                let keep = gtk4::prelude::GtkWindowExt::focus(&window).is_some_and(|focused| {
-                    focused == entry_widget || widget_has_ancestor(&focused, &entry_widget)
-                });
-                if !keep {
-                    menu.set_visible(false);
+        let weak = Rc::downgrade(&modal);
+        window.connect_is_active_notify(move |window| {
+            if !window.is_active() {
+                if let Some(modal) = weak.upgrade() {
+                    modal.close();
+                }
+            }
+        });
+    }
+    {
+        let weak = Rc::downgrade(&modal);
+        window.connect_realize(move |window| {
+            let Some(surface) = window.surface() else {
+                return;
+            };
+            let weak_width = weak.clone();
+            surface.connect_width_notify(move |_| {
+                if let Some(modal) = weak_width.upgrade() {
+                    modal.fit();
+                }
+            });
+            let weak_height = weak.clone();
+            surface.connect_height_notify(move |_| {
+                if let Some(modal) = weak_height.upgrade() {
+                    modal.fit();
                 }
             });
         });
-        search.add_controller(focus);
     }
-    {
-        let menu = search_menu.clone();
-        window.connect_is_active_notify(move |window| {
-            if !window.is_active() {
-                menu.set_visible(false);
-            }
+
+    if crate::gui::dev_actions::enabled() {
+        let open_modal = modal.clone();
+        let close_modal = modal.clone();
+        let clear_modal = modal.clone();
+        let category_modal = modal.clone();
+        let status_modal = modal.clone();
+        crate::gui::dev_actions::register_search(crate::gui::dev_actions::SearchHandle {
+            entry: modal.widgets.entry.clone(),
+            open: Rc::new(move || open_modal.open()),
+            close: Rc::new(move || close_modal.close()),
+            clear: Rc::new(move || clear_modal.clear_query()),
+            set_category: Rc::new(move |category| category_modal.set_category(category)),
+            status: Rc::new(move || status_modal.status()),
         });
     }
 
-    {
-        let entry = search.clone();
-        let menu = search_menu.clone();
-        let window_for_click = window.clone();
-        let click = gtk4::GestureClick::new();
-        click.set_propagation_phase(gtk4::PropagationPhase::Capture);
-        click.connect_pressed(move |_, _, x, y| {
-            if !menu.is_visible() {
-                return;
-            }
-            let inside = |widget: &gtk4::Widget| {
-                widget
-                    .compute_bounds(&window_for_click)
-                    .map(|bounds| {
-                        x >= f64::from(bounds.x())
-                            && x <= f64::from(bounds.x() + bounds.width())
-                            && y >= f64::from(bounds.y())
-                            && y <= f64::from(bounds.y() + bounds.height())
-                    })
-                    .unwrap_or(true)
-            };
-            let entry = entry.clone().upcast::<gtk4::Widget>();
-            let menu = menu.clone().upcast::<gtk4::Widget>();
-            if !inside(&entry) && !inside(&menu) {
-                menu.set_visible(false);
-            }
-        });
-        window.add_controller(click);
+    let refresh_modal = modal.clone();
+    let open_modal = modal.clone();
+    SearchUi {
+        refresh: Rc::new(move || refresh_modal.refresh()),
+        open: Rc::new(move || open_modal.open()),
     }
-    refresh_search
+}
+
+fn bounds(widget: &impl IsA<gtk4::Widget>, overlay: &gtk4::Overlay) -> Option<serde_json::Value> {
+    widget.compute_bounds(overlay).map(|bounds| {
+        serde_json::json!({
+            "x": bounds.x(),
+            "y": bounds.y(),
+            "width": bounds.width(),
+            "height": bounds.height(),
+        })
+    })
+}
+
+fn focus_name(window: &ApplicationWindow) -> Option<String> {
+    let mut current = gtk4::prelude::GtkWindowExt::focus(window);
+    let mut fallback = None;
+    while let Some(widget) = current {
+        let name = widget.widget_name().to_string();
+        if name.starts_with("asset-search-") {
+            return Some(name);
+        }
+        if fallback.is_none() && !name.is_empty() {
+            fallback = Some(name);
+        }
+        current = widget.parent();
+    }
+    fallback
+}
+
+impl Modal {
+    fn fit(&self) {
+        panel::fit(&self.overlay, &self.widgets.panel);
+    }
+
+    fn invalidate(&self) -> u64 {
+        let generation = self.generation.get().wrapping_add(1);
+        self.generation.set(generation);
+        generation
+    }
+
+    fn is_current(&self, generation: u64, query: &str) -> bool {
+        self.visible.get()
+            && self.generation.get() == generation
+            && self.widgets.entry.text().trim() == query
+    }
+
+    fn sync_chips(&self) {
+        let tradingview =
+            self.state.borrow().market_data == ui_state::MarketDataSource::TradingView;
+        if self.category.get() == SearchCategory::Funds && !tradingview {
+            self.category.set(SearchCategory::All);
+        }
+        self.syncing_chips.set(true);
+        for (category, button, child) in &self.widgets.chips {
+            let supported = *category != SearchCategory::Funds || tradingview;
+            child.set_visible(supported);
+            button.set_visible(supported);
+            button.set_active(*category == self.category.get());
+        }
+        self.syncing_chips.set(false);
+    }
+
+    fn set_category(self: &Rc<Self>, category: SearchCategory) {
+        let tradingview =
+            self.state.borrow().market_data == ui_state::MarketDataSource::TradingView;
+        if category == SearchCategory::Funds && !tradingview {
+            return;
+        }
+        self.category.set(category);
+        self.sync_chips();
+        self.refresh();
+    }
+
+    fn clear_query(&self) {
+        self.widgets.entry.set_text("");
+        self.widgets.entry.grab_focus();
+    }
+
+    fn show_message(&self, message: &str) {
+        self.widgets.status.set_text(message);
+        self.widgets.status.set_visible(true);
+        self.widgets.scroll.set_visible(false);
+    }
+
+    fn clear_results(&self) {
+        results::clear(
+            &self.widgets.list,
+            &self.widgets.scroll,
+            &self.hits,
+            &self.index,
+        );
+    }
+
+    fn open(&self) {
+        self.fit();
+        if self.visible.get() {
+            self.widgets.entry.grab_focus();
+            return;
+        }
+        self.previous_focus
+            .replace(gtk4::prelude::GtkWindowExt::focus(&self.window));
+        self.visible.set(true);
+        self.invalidate();
+        if let Some(background) = self.overlay.child() {
+            background.set_sensitive(false);
+        }
+        self.widgets.scrim.set_visible(true);
+        self.widgets.panel.set_visible(true);
+        self.category.set(SearchCategory::All);
+        self.sync_chips();
+        self.widgets.entry.set_text("");
+        self.clear_results();
+        self.show_message("Type a symbol or company name");
+        self.widgets.clear.set_sensitive(false);
+        self.widgets.entry.grab_focus();
+    }
+
+    fn close(&self) {
+        if !self.visible.get() {
+            return;
+        }
+        self.visible.set(false);
+        self.invalidate();
+        self.loading.set(false);
+        self.widgets.scrim.set_visible(false);
+        self.widgets.panel.set_visible(false);
+        if let Some(background) = self.overlay.child() {
+            background.set_sensitive(true);
+        }
+        self.widgets.entry.set_text("");
+        self.clear_results();
+        self.category.set(SearchCategory::All);
+        self.sync_chips();
+        self.widgets.clear.set_sensitive(false);
+        self.show_message("Type a symbol or company name");
+        let restored = self.previous_focus.take().is_some_and(|widget| {
+            widget.is_visible() && widget.is_sensitive() && widget.grab_focus()
+        });
+        if !restored {
+            self.trigger.grab_focus();
+        }
+    }
+
+    fn refresh(self: &Rc<Self>) {
+        if !self.visible.get() {
+            return;
+        }
+        self.sync_chips();
+        let generation = self.invalidate();
+        self.loading.set(false);
+        self.clear_results();
+        let query = self.widgets.entry.text().trim().to_string();
+        if query.is_empty() {
+            self.show_message("Type a symbol or company name");
+            return;
+        }
+        let category = self.category.get();
+        let tradingview =
+            self.state.borrow().market_data == ui_state::MarketDataSource::TradingView;
+        if tradingview {
+            self.loading.set(true);
+            self.show_message("Searching…");
+            let network = self.state.borrow().network.clone();
+            let weak = Rc::downgrade(self);
+            glib::timeout_add_local_once(std::time::Duration::from_millis(180), move || {
+                let Some(modal) = weak.upgrade() else {
+                    return;
+                };
+                if !modal.is_current(generation, &query) {
+                    return;
+                }
+                let rx = crate::gui::search_tv::schedule(query.clone(), network, category);
+                let weak = Rc::downgrade(&modal);
+                glib::spawn_future_local(async move {
+                    let Ok(matches) = rx.recv().await else {
+                        return;
+                    };
+                    let Some(modal) = weak.upgrade() else {
+                        return;
+                    };
+                    if !modal.is_current(generation, &query) {
+                        return;
+                    }
+                    modal.loading.set(false);
+                    modal.show_results(matches);
+                });
+            });
+        } else {
+            let matches = {
+                let state = self.state.borrow();
+                search_hits_filtered(
+                    &query,
+                    &state.assets,
+                    &state.watchlists,
+                    category,
+                    SEARCH_RESULT_LIMIT,
+                )
+            };
+            self.show_results(matches);
+        }
+    }
+
+    fn show_results(&self, matches: Vec<SearchHit>) {
+        let category = self.category.get();
+        let matches: Vec<SearchHit> = matches
+            .into_iter()
+            .filter(|hit| category.matches(hit))
+            .take(SEARCH_RESULT_LIMIT)
+            .collect();
+        if matches.is_empty() {
+            let query = self.widgets.entry.text();
+            self.show_message(&format!("No results for “{query}”"));
+            return;
+        }
+        results::show(
+            &self.widgets.list,
+            &self.widgets.scroll,
+            &self.hits,
+            &self.index,
+            matches,
+        );
+        self.widgets.status.set_visible(false);
+        self.widgets.scroll.set_visible(true);
+    }
+
+    fn selected_symbol(&self) -> Option<String> {
+        self.widgets
+            .list
+            .selected_row()
+            .map(|row| row.widget_name().to_string())
+            .or_else(|| self.hits.borrow().first().map(|hit| hit.symbol.clone()))
+    }
+
+    fn activate_primary(&self) {
+        let query = self.widgets.entry.text().trim().to_ascii_uppercase();
+        let symbol = self
+            .selected_symbol()
+            .unwrap_or_else(|| query.split_whitespace().next().unwrap_or("").to_string());
+        if symbol.is_empty() {
+            return;
+        }
+        self.close();
+        self.activation.activate(&symbol);
+    }
+
+    fn activate_row(&self, row: &ListBoxRow, new_tab: bool) {
+        let symbol = row.widget_name().to_string();
+        if symbol.is_empty() {
+            return;
+        }
+        self.close();
+        if new_tab {
+            self.activation.activate_new_tab(&symbol);
+        } else {
+            self.activation.activate(&symbol);
+        }
+    }
+
+    fn status(&self) -> serde_json::Value {
+        let panel = bounds(&self.widgets.panel, &self.overlay);
+        let trigger = bounds(&self.trigger, &self.overlay);
+        let entry = bounds(&self.widgets.entry, &self.overlay);
+        let first_row = self
+            .widgets
+            .list
+            .row_at_index(0)
+            .and_then(|row| bounds(&row, &self.overlay));
+        let selected_row = self
+            .widgets
+            .list
+            .selected_row()
+            .and_then(|row| bounds(&row, &self.overlay));
+        let scroll = bounds(&self.widgets.scroll, &self.overlay);
+        let focus = focus_name(&self.window);
+        let symbols: Vec<String> = self
+            .hits
+            .borrow()
+            .iter()
+            .map(|hit| hit.symbol.clone())
+            .collect();
+        let selected = self
+            .hits
+            .borrow()
+            .get(self.index.get())
+            .map(|hit| hit.symbol.clone());
+        let categories: Vec<&str> = self
+            .widgets
+            .chips
+            .iter()
+            .filter(|(_, button, _)| button.is_visible())
+            .map(|(category, _, _)| category.as_id())
+            .collect();
+        let chip_rects: serde_json::Map<String, serde_json::Value> = self
+            .widgets
+            .chips
+            .iter()
+            .filter(|(_, button, _)| button.is_visible())
+            .map(|(category, button, _)| {
+                (
+                    category.as_id().to_string(),
+                    bounds(button, &self.overlay).unwrap_or(serde_json::Value::Null),
+                )
+            })
+            .collect();
+        serde_json::json!({
+            "visible": self.visible.get(),
+            "scrim_visible": self.widgets.scrim.is_visible(),
+            "compact": self.widgets.panel.has_css_class("compact"),
+            "background_sensitive": self.overlay.child().map(|widget| widget.is_sensitive()),
+            "focus": focus,
+            "trigger": trigger,
+            "entry": entry,
+            "first_row": first_row,
+            "selected_row": selected_row,
+            "scroll": scroll,
+            "scroll_value": self.widgets.scroll.vadjustment().value(),
+            "query": self.widgets.entry.text().to_string(),
+            "category": self.category.get().as_id(),
+            "categories": categories,
+            "chip_rects": chip_rects,
+            "hits": symbols.len(),
+            "symbols": symbols,
+            "selected": selected,
+            "selected_index": self.index.get(),
+            "loading": self.loading.get(),
+            "generation": self.generation.get(),
+            "panel": panel,
+            "overlay": {
+                "width": self.overlay.width(),
+                "height": self.overlay.height(),
+            },
+        })
+    }
 }

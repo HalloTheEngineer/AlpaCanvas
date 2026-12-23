@@ -221,7 +221,7 @@ pub(crate) fn open(
     actions.append(&save);
     body.append(&actions);
 
-    let scroll = gtk4::ScrolledWindow::new();
+    let scroll = scroll_window();
     scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
     scroll.set_child(Some(&body));
     scroll.set_vexpand(true);

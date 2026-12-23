@@ -742,13 +742,10 @@ pub(crate) fn tile_chart_symbol(tile: &HeatmapTile) -> String {
 
 pub(crate) use dev::{dev_activate, dev_close, dev_open_editor, dev_select};
 
-/// Load a clicked tile on the main chart and keep the heatmap open.
-pub(crate) fn activate_tile(window: &HeatmapWindow, index: usize) {
+fn activation_symbol(window: &HeatmapWindow, index: usize) -> Option<String> {
     let (symbol, market_data) = {
         let state = window.state.borrow();
-        let Some(tile) = state.data.as_ref().and_then(|data| data.tiles.get(index)) else {
-            return;
-        };
+        let tile = state.data.as_ref().and_then(|data| data.tiles.get(index))?;
         (
             tile_chart_symbol(tile),
             window.ctx.state.borrow().market_data,
@@ -758,8 +755,16 @@ pub(crate) fn activate_tile(window: &HeatmapWindow, index: usize) {
         window.status.set_text(&format!(
             "{symbol} needs the TradingView market-data source"
         ));
-        return;
+        return None;
     }
+    Some(symbol)
+}
+
+/// Load a clicked tile on the main chart and keep the heatmap open.
+pub(crate) fn activate_tile(window: &HeatmapWindow, index: usize) {
+    let Some(symbol) = activation_symbol(window, index) else {
+        return;
+    };
     let ctx = &window.ctx;
     activate_symbol(
         &symbol,
@@ -771,6 +776,15 @@ pub(crate) fn activate_tile(window: &HeatmapWindow, index: usize) {
         &ctx.rows,
         &ctx.options,
     );
+}
+
+/// Open a clicked tile in a new Chart tab and keep the heatmap open.
+pub(crate) fn activate_tile_in_new_tab(window: &HeatmapWindow, index: usize) {
+    let Some(symbol) = activation_symbol(window, index) else {
+        return;
+    };
+    let ctx = &window.ctx;
+    super::watchlist_rows::activate_symbol_in_new_tab(&symbol, &ctx.watches, &ctx.rows);
 }
 
 #[cfg(test)]

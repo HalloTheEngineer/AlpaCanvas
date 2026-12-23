@@ -1,5 +1,5 @@
 use super::string_action;
-use crate::gui::watch_sort_ui;
+use crate::gui::{watch_sort_ui, watchlist_order};
 
 pub(super) fn register(app: &gtk4::Application) {
     string_action(app, "dev-set-watch-sort", |value| {
@@ -25,6 +25,11 @@ pub(super) fn register(app: &gtk4::Application) {
     string_action(app, "dev-select-watch-list", |value| {
         if !watch_sort_ui::dev_select_list(value) {
             tracing::warn!(%value, "invalid watchlist selection");
+        }
+    });
+    string_action(app, "dev-reorder-watch-list", |value| {
+        if !watchlist_order::dev_reorder(value) {
+            tracing::warn!(%value, "invalid or unchanged watchlist reorder");
         }
     });
     string_action(app, "dev-set-gtk-animations", |value| {

@@ -206,9 +206,13 @@ pub(crate) fn capture(watches: &Rc<RefCell<HashMap<u64, WatchListUi>>>) -> SortP
                     continue;
                 }
                 let symbol = row.widget_name().to_string();
+                let offset = row
+                    .downcast_ref::<AnimatedRow>()
+                    .map(AnimatedRow::offset)
+                    .unwrap_or(0.0);
                 position
                     .y
-                    .insert(symbol.clone(), row.allocation().y() as f64);
+                    .insert(symbol.clone(), row.allocation().y() as f64 + offset);
                 position.order.push(symbol);
             }
         }
@@ -223,7 +227,8 @@ fn reorder_offset(delta: f64, elapsed: Duration) -> f64 {
 }
 
 fn row_stagger(len: usize) -> Duration {
-    if len < 2 {
+    // A direct pair swap is one gesture; larger reshuffles get bounded stagger.
+    if len <= 2 {
         return Duration::ZERO;
     }
     let nanos = (MAX_STAGGER_TOTAL.as_nanos() / (len - 1) as u128).min(MAX_ROW_STAGGER.as_nanos());
@@ -245,7 +250,6 @@ struct Animation {
 }
 
 fn animate_list(list: &ListBox, motion: &ListMotion, before: ListPositions) {
-    cancel(list, motion);
     let current_order = rows(list)
         .iter()
         .map(|row| row.widget_name().to_string())
@@ -253,6 +257,8 @@ fn animate_list(list: &ListBox, motion: &ListMotion, before: ListPositions) {
     if before.order.is_empty() || before.order == current_order || !list.is_mapped() {
         return;
     }
+    // Only a real order change supersedes the previous visual generation.
+    cancel(list, motion);
     let generation = motion.begin();
     let state = Rc::new(RefCell::new(Animation::default()));
     let motion = motion.clone();
@@ -387,6 +393,7 @@ mod tests {
     fn stagger_is_bounded_for_short_and_long_lists() {
         assert_eq!(row_stagger(0), Duration::ZERO);
         assert_eq!(row_stagger(1), Duration::ZERO);
+        assert_eq!(row_stagger(2), Duration::ZERO);
         assert!(row_stagger(8) > Duration::ZERO);
         assert!(row_stagger(8) * 7 <= MAX_STAGGER_TOTAL);
         assert!(row_stagger(100) * 99 <= MAX_STAGGER_TOTAL);

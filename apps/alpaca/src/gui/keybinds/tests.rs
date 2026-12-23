@@ -85,6 +85,16 @@ fn tab_shortcuts_stay_available_while_typing() {
         ),
         Some(Action::PreviousTab)
     );
+    assert_eq!(
+        resolve(
+            &keybinds,
+            Key::ISO_Left_Tab,
+            ModifierType::CONTROL_MASK | ModifierType::SHIFT_MASK,
+            true,
+            ChartView::Chart
+        ),
+        Some(Action::PreviousTab)
+    );
     let t = Key::from_name("t").expect("t key");
     assert_eq!(
         resolve(

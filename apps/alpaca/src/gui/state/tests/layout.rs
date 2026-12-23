@@ -25,6 +25,7 @@ fn save_layout(options: &ResolveOptions, layout: LayoutPrefs) {
         100,
         EquityViewPrefs::default(),
         &Keybinds::default(),
+        false,
         "dark",
         Look::Classic,
         FontPreset::default(),

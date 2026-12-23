@@ -36,7 +36,7 @@ pub(crate) fn open(
     body.append(&detail);
 
     let list = gtk4::Box::new(Orientation::Vertical, 5);
-    let scroll = gtk4::ScrolledWindow::new();
+    let scroll = scroll_window();
     scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
     scroll.set_child(Some(&list));
     scroll.set_vexpand(true);

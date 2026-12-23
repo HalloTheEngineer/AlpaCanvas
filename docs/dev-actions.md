@@ -34,6 +34,7 @@ method: org.gtk.Actions.Activate
 | `dev-reopen-tab` | none | Reopen the most recently closed tab |
 | `dev-next-tab` | none | Activate the next tab |
 | `dev-previous-tab` | none | Activate the previous tab |
+| `dev-set-recent-tab-switching` | `on` or `off` | Enable or disable recently used Ctrl+Tab navigation and persist the preference |
 | `dev-toggle-account` | none | Switch between the active Chart tab and Account |
 | `dev-activate-tab` | tab title or index | Activate a tab by title fragment or zero-based index |
 | `dev-open-tab` | `chart:SYMBOL`, `overview:SYMBOL`, `heatmap`, `screener`, `news`, `account`, or `launcher` | Open or focus a tab |
@@ -46,11 +47,12 @@ method: org.gtk.Actions.Activate
 | `dev-open-watch-picker` | none | Open the TradingView watchlist picker |
 | `dev-close-watch-picker` | none | Close the watchlist picker |
 | `dev-select-watch-list` | zero-based index or exact list name | Commit a watchlist page selection through the real selection handler |
+| `dev-reorder-watch-list` | `SOURCE_ID\|TARGET_ID\|before/after` | Move a picker entry through the real reorder handler while preserving selection |
 | `dev-set-font` | preset id | Apply and persist an interface font |
 | `dev-set-font-apply-all` | `on` or `off` | Apply the interface font to all non-numeric app text |
 | `dev-set-ui-scale` | `100`, `125`, `150`, `175`, or `200` | Apply and persist whole-app UI scaling |
 | `dev-set-numeric-font` | numeric font id | Apply and persist a numeric font |
-| `dev-status` | file path | Write a JSON snapshot of tabs, fonts, font override, text/UI scales, news, Settings open/page/search state, chart viewport and price state (visible bars, actual/relative offsets, configured candle offset, right blank slots, animation targets and eased range, Auto/Log state, manual range, history loading, bar/volume counts), raw versus replay display series, cursor/playback state, active chart style and presentation values, drawing/measuring state, Volume Profile preferences/calculations, and indicator output counts/last values, watchlist field/direction and popover visibility, manual versus displayed row order, selection and drag state, per-row motion offsets/generations, stack transition state, app/GTK animation flags, metric snapshots, generations and loading/errors, screener provider/loading/generation, news generation, visible dropdown labels/selected indexes under `dropdowns`, plus heatmap zoom and pan when open |
+| `dev-status` | file path | Write a JSON snapshot of tabs, recent-tab preference/MRU navigation, tab-strip plus-button geometry (tab_strip), fonts, font override, text/UI scales, news, Settings open/page/search state, chart viewport and price state (visible bars, actual/relative offsets, configured candle offset, right blank slots, animation targets and eased range, Auto/Log state, manual range, history loading, bar/volume counts), raw versus replay display series, cursor/playback state, active chart style and presentation values, drawing/measuring state, Volume Profile preferences/calculations, and indicator output counts/last values, watchlist field/direction, picker order/drag state and popover visibility, manual versus displayed row order, selection and drag state, per-row motion offsets/generations, stack transition state, app/GTK animation flags, shared scroll targets/values/geometry under `scroll_motion`, metric snapshots, generations and loading/errors, screener provider/loading/generation, news generation, overview symbol/active tab/core loaded/render revision, visible dropdown labels/selected indexes under `dropdowns`, asset-search visibility/focus/categories/results/geometry/scroll under `asset_search`, plus heatmap zoom and pan when open |
 | `dev-open-news-settings` | none | Open standalone News settings, or focus the embedded News page when Settings is open |
 | `dev-close-settings` | none | Close the Settings dialog |
 | `dev-open-theme-editor` | `new` or a theme ID | Open the color editor |
@@ -77,10 +79,14 @@ method: org.gtk.Actions.Activate
 | `dev-set-watch-sort` | `FIELD:asc` or `FIELD:desc` | Apply the global watchlist sort through the same handler as the gear popover controls; field IDs are listed in [`watchlists.md`](watchlists.md) |
 | `dev-watch-sort-popover` | `on` or `off` | Open or close the watchlist sorting gear popover |
 | `dev-move-watch-row` | `LIST_ID\|FROM_SYMBOL\|TO_SYMBOL` | Invoke the real row-move handler, including drag-to-Manual behavior |
-| `dev-set-watch-quote` | `SYMBOL\|PRICE` | Inject a deterministic regular/extended watchlist quote for live re-sort tests |
+| `dev-set-watch-quote` | `SYMBOL\|PRICE` or `SYMBOL\|PRICE\|now` | Inject a deterministic regular/extended watchlist quote; `now` flushes and re-sorts synchronously |
+| `dev-set-scroll-motion` | `on` or `off` | Apply and persist **Smooth scrolling**; disabling cancels active easing immediately |
 | `dev-set-gtk-animations` | `on` or `off` | Set GTK's system animation property for reduced-motion UI tests; does not change the saved app preference |
-| `dev-search` | query | Type a query into symbol search and show results |
-| `dev-activate-search` | none | Activate the first search result after results load |
+| `dev-search` | query | Open the asset-search modal, type a query, and show results |
+| `dev-activate-search` | none | Activate the selected search result after results load |
+| `dev-clear-search` | none | Clear only the modal query, preserving its category and open state |
+| `dev-close-search` | none | Close the asset-search modal and restore focus |
+| `dev-search-category` | `all`, `stocks`, `funds`, or `crypto` | Select a supported asset-search category |
 | `dev-open-overview` | symbol | Open the stock overview tab for that symbol |
 | `dev-overview-tab` | tab name | Switch the open overview to `overview`, `fundamentals`, `technicals`, `company`, `news`, or `earnings` |
 | `dev-close-overview` | none | Close every overview tab |

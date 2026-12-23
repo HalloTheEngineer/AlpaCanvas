@@ -2,7 +2,7 @@
 
 use super::news::{self, NewsProviderFilter, NewsScope};
 use super::*;
-use gtk4::{Entry, ListBox, ListBoxRow, ScrolledWindow};
+use gtk4::{Entry, ListBox, ListBoxRow};
 use std::collections::HashMap;
 
 thread_local! {
@@ -99,7 +99,7 @@ pub(crate) fn build_panel(ctx: &WatchCtx) -> gtk4::Box {
     list.add_css_class("news-list");
     list.set_hexpand(true);
     list.set_selection_mode(gtk4::SelectionMode::Single);
-    let scroll = ScrolledWindow::new();
+    let scroll = scroll_window();
     scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
     scroll.set_min_content_width(0);
     scroll.set_min_content_height(0);

@@ -20,10 +20,6 @@ pub(super) fn refresh_settings() {
     });
 }
 
-pub(crate) fn register_search(entry: &gtk4::Entry) {
-    SEARCH.with(|slot| *slot.borrow_mut() = Some(entry.clone()));
-}
-
 pub(crate) fn register_settings(window: gtk4::Window, stack: gtk4::Stack) {
     if !enabled() {
         return;

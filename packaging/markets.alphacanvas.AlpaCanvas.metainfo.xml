@@ -32,6 +32,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.75.0" date="2026-12-23">
+      <description>
+        <p>Asset search gains a centered, category-filtered modal with rich provider results and a compact top-bar trigger. Wheel and trackpad scrolling is now animated across scroll containers with a persisted reduced-motion-aware preference. Tabs and symbol pickers gain wheel navigation, optional recent-tab switching, middle-click actions, and draggable watchlist ordering, while custom dropdowns receive consistent styling. Stock Overview pages are redesigned for wide and narrow layouts, automatic watchlist motion is expanded, and saved watchlist widths are preserved reliably.</p>
+      </description>
+    </release>
     <release version="0.74.0" date="2026-12-23">
       <description>
         <p>Watchlists gain persisted multi-field sorting with ASC/DESC controls, asynchronous Alpaca or TradingView metrics, independent manual orders, and optional page slides plus explicit-sort row animations. Closed custom dropdowns and pickers preview scroll choices and commit only the final selection after 150 ms, preventing intermediate scans, feed refreshes, and overview loads in covered bursts. A configurable latest-candle offset preserves tab-relative chart views across Fit, live updates, and Replay. News, screener, and overview generations reject stale asynchronous results, and opening a new chart tab preserves the previous viewport.</p>
