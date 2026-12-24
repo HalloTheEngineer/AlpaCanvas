@@ -28,8 +28,9 @@ finished steps stay clickable, the active step shows the symbol
    click. Continue only validates the symbol; it starts nothing.
 2. **Run** — choose a saved run for that symbol or start a new one. Saved runs
    show status, rating, score, date, and model. The engine line summarises
-   provider, model, and credential state; **Edit engine** discloses the
-   provider, model, and credential settings, which most runs never change.
+   provider, model, and credential state; **Edit engine** discloses the same
+   settings as stacked fields (label above control, full-width inputs) so they
+   stay readable in the narrow run card.
    Horizon offers `90 days`, `180 days`, and `365 days` presets above the
    numeric field, and **Start research** is the primary action at the bottom of
    the card. An empty history explains that the symbol has no saved runs yet
@@ -243,6 +244,21 @@ compact pill beside the title; its full text is in the tooltip and at the top of
 the deterministic factor contributions. **Evidence** holds the filterable
 explorer, where each item exposes its ID, kind, source, title, timestamps,
 summary, original URL when supplied, and raw metadata.
+
+### Citations
+
+Research narratives cite evidence inline. Instead of printing the raw ID
+(`[finnhub:profile]`, `[web:380eaacb3d7c590a]`), each citation is numbered in
+first-appearance order and rendered as a small raised link, so a paragraph with
+ten sources stays readable. Back-to-back citations are comma-separated.
+
+Clicking a number opens a popover with the evidence title, source, kind,
+publication date, summary, and original URL. **Open in Evidence** switches to
+the Evidence tab, filters to that one item, highlights it, and shows a
+clearable **Showing citation …** marker; changing the evidence filters clears
+that focus. A citation the model invented is numbered in the warning tone and
+is not clickable, which keeps hallucinated references visible without pretending
+they resolve.
 
 **Inline citation matched** means the evidence ID occurs in the report narrative
 and matches a local evidence item. It does **not** mean the underlying source or

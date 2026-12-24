@@ -86,6 +86,12 @@ watchlists, drawings, and provider selectors keep their own modules.
 Tones (`Tone::Neutral`, `Accent`, `Warning`, `Danger`) map to both badge and
 notice classes, so state styling changes in one place.
 
+Spacing follows one scale: **4, 8, 12, 16**. Cards pad 16 and space their
+rows 12, card headers gap 8, fields sit 6 below their label, and text buttons
+share the `.ui-button-text` shape (30px minimum height, 5/14 padding). Icon
+buttons keep the theme's square padding through `.ui-button`. Never add a
+per-screen padding value when one of these fits.
+
 `clamp(max)` returns a one-child container. It reports the cap as its natural
 width and centres the child, so a page fills up to the cap and the window can
 still shrink below it. GTK has no CSS `max-width`, and a `GtkBox` subclass

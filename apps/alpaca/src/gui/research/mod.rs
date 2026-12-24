@@ -6,6 +6,7 @@ mod controller;
 mod evidence;
 mod helpers;
 mod history;
+mod narrative;
 mod panel;
 mod price_model;
 mod report;
@@ -17,8 +18,8 @@ mod steps;
 pub(crate) use controller::{Command, ResearchController, StartRequest, WorkerEvent};
 pub(crate) use history::ActivityHistory;
 pub(crate) use panel::{
-    dev_config, dev_events, dev_load, dev_open, dev_overlay, dev_scroll, dev_start, dev_status,
-    dev_step, dev_tab, ResearchPanel,
+    dev_citation, dev_citation_focus, dev_config, dev_events, dev_load, dev_open, dev_overlay,
+    dev_scroll, dev_start, dev_status, dev_step, dev_tab, ResearchPanel,
 };
 pub(crate) use report::ReportView;
 pub(crate) use state::protected_run;

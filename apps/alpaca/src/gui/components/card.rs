@@ -6,7 +6,7 @@ use gtk4::{pango, Box as GtkBox, Label, Orientation};
 
 /// Shared surface container.
 pub(crate) fn card() -> GtkBox {
-    let widget = GtkBox::new(Orientation::Vertical, 10);
+    let widget = GtkBox::new(Orientation::Vertical, 12);
     widget.add_css_class("ui-card");
     widget.set_hexpand(true);
     widget.set_halign(gtk4::Align::Fill);
@@ -24,10 +24,10 @@ pub(crate) fn card_class(extra: &str) -> GtkBox {
 /// Card with a heading row; returns the card and its body container.
 pub(crate) fn card_with_header(title: &str, subtitle: Option<&str>) -> (GtkBox, GtkBox) {
     let widget = card();
-    let body = GtkBox::new(Orientation::Vertical, 10);
+    let body = GtkBox::new(Orientation::Vertical, 12);
     body.add_css_class("ui-card-body");
     body.set_hexpand(true);
-    let header = GtkBox::new(Orientation::Horizontal, 10);
+    let header = GtkBox::new(Orientation::Horizontal, 8);
     header.set_hexpand(true);
     let title_label = label(title, "ui-card-title");
     title_label.set_hexpand(true);

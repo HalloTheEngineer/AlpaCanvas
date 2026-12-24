@@ -34,6 +34,9 @@ pub(crate) fn wrapped(class: &str) -> Label {
     widget.set_wrap(true);
     widget.set_wrap_mode(pango::WrapMode::WordChar);
     widget.set_selectable(true);
+    // Selectable text stays copyable with the mouse without joining the Tab
+    // order, where focusing a label would paint its whole text as selected.
+    widget.set_can_focus(false);
     widget
 }
 

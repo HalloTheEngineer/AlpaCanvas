@@ -113,10 +113,7 @@ impl PanelState {
             report: None,
             context: None,
             events: Vec::new(),
-            notices: vec![
-                "Offline fixture uses invented data. Cloud mode sends public research data to the configured provider."
-                    .to_string(),
-            ],
+            notices: Vec::new(),
             status: "Choose a symbol to begin research.".to_string(),
             busy: false,
             follow_active: true,

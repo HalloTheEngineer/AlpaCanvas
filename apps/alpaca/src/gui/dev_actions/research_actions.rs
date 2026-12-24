@@ -41,6 +41,16 @@ pub(super) fn register(app: &Application) {
             tracing::warn!(%value, "dev-research-tab was rejected");
         }
     });
+    string_action(app, "dev-research-citation", |value| {
+        if !research::dev_citation(value) {
+            tracing::warn!(%value, "dev-research-citation was rejected");
+        }
+    });
+    string_action(app, "dev-research-citation-focus", |value| {
+        if !research::dev_citation_focus(value) {
+            tracing::warn!(%value, "dev-research-citation-focus was rejected");
+        }
+    });
     string_action(app, "dev-research-overlay", |value| {
         if !research::dev_overlay(value) {
             tracing::warn!(%value, "dev-research-overlay found no disclosure");

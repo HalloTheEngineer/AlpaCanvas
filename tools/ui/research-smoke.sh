@@ -109,6 +109,12 @@ for run in runs:
 print("reload, duration, report metadata, price model, and persistence ok")
 PY
 
+# Capture the clean result before the interaction checks, letting the tab
+# crossfade settle first.
+sleep 0.6
+"$here/shot.sh" "$UI_RUN_DIR/research-doc.png" 1200x760+0+0 >/dev/null
+cp "$UI_RUN_DIR/research-doc.png" "$here/../../docs/research.png"
+
 # Result tabs, score gauge, price-scenario bar, disclosures, and the overlay.
 "$here/action.sh" dev-research-tab details
 "$here/wait.sh" 's["research"]["result_tab"] == "details"' 5 >/dev/null
@@ -132,11 +138,32 @@ sleep 0.4
 "$here/action.sh" dev-research-tab overview
 "$here/wait.sh" 's["research"]["result_tab"] == "overview"' 5 >/dev/null
 
-# Capture the clean result before injecting developer-only scroll events. The
-# tab stack crossfades, so let the animation settle first.
-sleep 0.6
-"$here/shot.sh" "$UI_RUN_DIR/research-doc.png" 1200x760+0+0 >/dev/null
-cp "$UI_RUN_DIR/research-doc.png" "$here/../../docs/research.png"
+# Citations are numbered, open a source popover, and focus the Evidence tab.
+"$here/action.sh" dev-research-tab thesis
+"$here/wait.sh" 's["research"]["result_tab"] == "thesis"' 5 >/dev/null
+"$here/action.sh" dev-research-citation fixture:earnings
+"$here/wait.sh" 's["research"]["citation_popover"] == "fixture:earnings"' 5 >/dev/null
+"$here/key.sh" Escape
+sleep 0.3
+"$here/action.sh" dev-research-citation-focus fixture:earnings
+"$here/wait.sh" 's["research"]["evidence_explorer"]["focused"] == "fixture:earnings"' 5 >/dev/null
+snapshot "$UI_RUN_DIR/research-citation.json"
+python3 - "$UI_RUN_DIR/research-citation.json" <<'PY'
+import json
+import sys
+status = json.load(open(sys.argv[1]))["research"]
+citations = status["report_citations"]
+assert citations["citations"] > 0 and citations["known"] > 0
+assert status["result_tab"] == "evidence"
+assert status["evidence_explorer"]["focused"] == "fixture:earnings"
+assert status["evidence_explorer"]["visible"] == 1
+print("citations, popover, and evidence focus ok")
+PY
+"$here/action.sh" dev-research-citation-focus ""
+"$here/wait.sh" 's["research"]["evidence_explorer"]["focused"] is None and s["research"]["evidence_explorer"]["visible"] == s["research"]["evidence_explorer"]["loaded"]' 5 >/dev/null
+"$here/action.sh" dev-research-tab overview
+"$here/wait.sh" 's["research"]["result_tab"] == "overview"' 5 >/dev/null
+
 
 # Step 2: saved runs and filters.
 "$here/action.sh" dev-research-step run

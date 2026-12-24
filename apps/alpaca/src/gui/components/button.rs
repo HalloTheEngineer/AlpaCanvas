@@ -44,6 +44,9 @@ impl ButtonTone {
 pub(crate) fn button(text: &str, tone: ButtonTone) -> Button {
     let widget = Button::with_label(text);
     widget.add_css_class("ui-button");
+    // Text buttons own the shared shape; icon buttons keep the theme's square
+    // padding so header and toolbar icons do not grow.
+    widget.add_css_class("ui-button-text");
     widget.add_css_class(tone.class());
     if let Some(class) = tone.style_class() {
         widget.add_css_class(class);

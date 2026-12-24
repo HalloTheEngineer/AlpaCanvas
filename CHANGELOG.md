@@ -2,8 +2,22 @@
 
 ## Unreleased
 
+### Fixed
+
+- **Squeezed cards.** The max-width container now reports height-for-width, so
+  wrapped content gets the height it needs; recent runs no longer overlap or
+  clip. Recent-run metadata ellipsizes instead of forcing the row wider.
+- **Badge width.** The Cloud + Finnhub pill and the report status hug their text
+  instead of reserving fixed character widths.
+- **Provider settings.** The Research engine disclosure uses stacked fields, and
+  settings rows top-align their controls, so no entry stretches to the height of
+  its description.
+
 ### Changed
 
+- **One spacing scale.** Cards pad 16 and space rows 12, fields gap 6, and text
+  buttons share one shape through the component system. The nested bordered
+  panels inside Research cards are gone.
 - **Research layout.** Page content is centred in a capped column instead of
   stretching across ultrawide monitors. The stepper is a connected progress bar
   with clickable finished steps and the active symbol in the pill.
@@ -25,6 +39,9 @@
 
 ### Added
 
+- **Clickable citations.** Narrative citations render as numbered superscript
+  links instead of raw evidence IDs; clicking one opens a source popover with an
+  **Open in Evidence** action. Unknown citations keep the warning tone.
 - **Result visuals.** A -100 to +100 score gauge and a low/current/target/high
   price-range bar, both drawn from the active theme.
 

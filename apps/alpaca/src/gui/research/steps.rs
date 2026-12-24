@@ -113,8 +113,10 @@ impl SymbolStep {
             );
             meta.set_hexpand(true);
             meta.set_halign(Align::End);
+            meta.set_width_chars(1);
             meta.set_ellipsize(gtk4::pango::EllipsizeMode::End);
             row.append(&meta);
+            button.set_hexpand(true);
             button.set_child(Some(&row));
             button.set_tooltip_text(Some(&format!(
                 "Open the {} run for {} ({})",

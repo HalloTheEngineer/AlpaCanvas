@@ -2385,13 +2385,16 @@ menubutton.overview-picker > button {
 
 /* Shared component primitives. Screens compose these instead of repeating
    card, metric, notice, and form styling. */
+/* Spacing scale used by the shared components: 4, 8, 12, 16.
+   Cards pad 16 and space their rows 12; fields sit 6 below their label and
+   buttons share one 6/14 shape so pills and actions line up. */
 .ui-card {
     background-color: @panel;
     background-image: none;
     border: 1px solid @border;
     border-radius: 10px;
     box-shadow: none;
-    padding: 12px;
+    padding: 16px;
 }
 
 .ui-card-title {
@@ -2445,7 +2448,7 @@ menubutton.overview-picker > button {
     background-color: @panel;
     border: 1px solid @border;
     border-radius: 8px;
-    padding: 10px 12px;
+    padding: 12px;
 }
 
 .ui-row-title,
@@ -2461,9 +2464,14 @@ menubutton.overview-picker > button {
 }
 
 /* Tone colours come from suggested-action, destructive-action, and flat, so
-   .ui-button itself only needs the shared shape. */
+   .ui-button itself owns only the shared shape. */
+.ui-button-text {
+    min-height: 30px;
+    padding: 5px 14px;
+}
+
 .ui-actions {
-    margin-top: 2px;
+    margin-top: 4px;
 }
 
 .ui-search,
@@ -2842,17 +2850,8 @@ menubutton.overview-picker > button {
     color: @down;
 }
 
-.research-config-content,
-.research-history-content,
-.research-execution {
-    background-color: @panel;
-    border: 1px solid @border;
-    border-radius: 12px;
-    padding: 12px;
-}
-
 .research-history {
-    padding: 2px;
+    padding: 0;
 }
 
 .research-run-list {
@@ -3025,4 +3024,48 @@ button.research-new-events {
 
 .ui-range-legend {
     margin-top: 2px;
+}
+
+/* Citation popover and evidence focus. */
+.research-citation-popover {
+    background-color: @panel;
+    border: 1px solid @border_strong;
+    border-radius: 10px;
+}
+
+.research-citation-body {
+    padding: 12px 14px;
+}
+
+.research-citation-title {
+    color: @text;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.research-citation-meta {
+    color: @muted;
+    font-size: 11px;
+}
+
+.research-citation-summary {
+    color: @text;
+    font-size: 13px;
+}
+
+.research-evidence-focused {
+    border-color: @accent;
+}
+
+.research-focus-row {
+    background-color: alpha(@accent, 0.12);
+    border: 1px solid @accent;
+    border-radius: 8px;
+    padding: 4px 8px;
+}
+
+.research-focus-label {
+    color: @accent_bright;
+    font-size: 12px;
+    font-weight: 600;
 }

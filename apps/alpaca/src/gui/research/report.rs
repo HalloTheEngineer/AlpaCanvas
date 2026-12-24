@@ -3,6 +3,7 @@ use super::helpers::{
     card, format_duration_ms, format_score, is_fixture_model, mode_label, section_heading,
     set_rating, text_label, watch_rating,
 };
+use super::narrative::{CitationIndex, CitationUi};
 use super::price_model::PriceModelView;
 use super::scoring::ScoringView;
 use crate::gui::components::{self, Disclosure, OverlaySpec, Tone};
@@ -43,6 +44,7 @@ pub(crate) struct ReportView {
     warnings: Label,
     model_output: Label,
     output_disclosure: Disclosure,
+    citations: CitationUi,
     scoring: ScoringView,
     price: PriceModelView,
     evidence: Rc<EvidenceExplorer>,
@@ -104,11 +106,9 @@ impl ReportView {
         title_row.append(&title);
         let status = text_label("ui-status");
         status.set_halign(gtk4::Align::End);
-        status.set_width_chars(12);
         title_row.append(&status);
         let mode_badge = components::badge("", Tone::Neutral, "research-mode-badge");
         mode_badge.set_halign(gtk4::Align::End);
-        mode_badge.set_width_chars(20);
         title_row.append(&mode_badge);
         header.append(&title_row);
 
@@ -163,10 +163,12 @@ impl ReportView {
         overview.append(&price.root);
 
         // Thesis tab.
+        let citations = CitationUi::new();
         let thesis_card = card("research-thesis");
         thesis_card.append(&section_heading("Investment thesis"));
         let summary = text_label("ui-body");
         summary.set_max_width_chars(100);
+        citations.attach(&summary);
         thesis_card.append(&summary);
         thesis.append(&thesis_card);
 
@@ -176,6 +178,7 @@ impl ReportView {
         let bull = text_label("ui-body");
         bull.set_width_chars(24);
         bull.set_max_width_chars(72);
+        citations.attach(&bull);
         bull_card.append(&bull);
         cases.append(&bull_card);
         let bear_card = pair_card("research-bear-case");
@@ -183,6 +186,7 @@ impl ReportView {
         let bear = text_label("ui-body");
         bear.set_width_chars(24);
         bear.set_max_width_chars(72);
+        citations.attach(&bear);
         bear_card.append(&bear);
         cases.append(&bear_card);
         thesis.append(&cases);
@@ -193,6 +197,7 @@ impl ReportView {
         let catalysts = text_label("ui-body");
         catalysts.set_width_chars(24);
         catalysts.set_max_width_chars(72);
+        citations.attach(&catalysts);
         catalyst_card.append(&catalysts);
         risks_and_catalysts.append(&catalyst_card);
         let risk_card = pair_card("research-risks");
@@ -200,6 +205,7 @@ impl ReportView {
         let risks = text_label("ui-body");
         risks.set_width_chars(24);
         risks.set_max_width_chars(72);
+        citations.attach(&risks);
         risk_card.append(&risks);
         risks_and_catalysts.append(&risk_card);
         thesis.append(&risks_and_catalysts);
@@ -330,6 +336,7 @@ impl ReportView {
             warnings,
             model_output,
             output_disclosure,
+            citations,
             scoring,
             price,
             evidence,
@@ -351,6 +358,13 @@ impl ReportView {
             self.gauge.set_score(None);
             self.model_output.set_text("");
             self.status_reason.set_visible(false);
+            self.citations.set_index(CitationIndex::default());
+            self.summary.set_text("");
+            self.bull.set_text("");
+            self.bear.set_text("");
+            self.catalysts.set_text("");
+            self.risks.set_text("");
+            self.evidence.set_focus(None);
             return;
         };
         self.empty.set_visible(false);
@@ -396,11 +410,17 @@ impl ReportView {
         self.metric_values[4].set_text(&format_duration_ms(report.metrics.duration_ms));
         self.metric_values[5].set_text(&optional_number(report.usage.total_tokens));
         self.details.set_text(&report_details(report, context));
-        self.summary.set_text(&supplied(&report.summary));
-        self.bull.set_text(&supplied(&report.bull_case));
-        self.bear.set_text(&supplied(&report.bear_case));
-        self.catalysts.set_text(&bullet_list(&report.catalysts));
-        self.risks.set_text(&bullet_list(&report.risks));
+        self.citations.set_index(CitationIndex::build(report));
+        self.summary
+            .set_markup(&self.citations.markup(&supplied(&report.summary)));
+        self.bull
+            .set_markup(&self.citations.markup(&supplied(&report.bull_case)));
+        self.bear
+            .set_markup(&self.citations.markup(&supplied(&report.bear_case)));
+        self.catalysts
+            .set_markup(&self.citations.bullets(&report.catalysts));
+        self.risks
+            .set_markup(&self.citations.bullets(&report.risks));
         self.warnings.set_text(&if report.warnings.is_empty() {
             "No warnings were recorded. This does not remove the general research limitations."
                 .to_string()
@@ -440,6 +460,28 @@ impl ReportView {
             .iter()
             .position(ToggleButton::is_active)
             .map_or(TABS[0], |index| TABS[index])
+    }
+
+    /// Connect citation clicks to the panel's evidence focus.
+    pub fn set_citation_handler(&self, handler: Rc<dyn Fn(&str)>) {
+        self.citations.set_handler(handler);
+    }
+
+    pub fn citations_json(&self) -> serde_json::Value {
+        self.citations.status_json()
+    }
+
+    pub fn last_citation(&self) -> Option<String> {
+        self.citations.last()
+    }
+
+    /// Open the source popover for a citation, as a link click would.
+    pub fn show_citation(&self, id: &str) {
+        self.citations.show(&self.summary, id, (0.0, 0.0));
+    }
+
+    pub fn focus_evidence(&self, id: Option<&str>) {
+        self.evidence.set_focus(id.map(str::to_string));
     }
 
     /// Row that holds the page actions, aligned with the result tabs.

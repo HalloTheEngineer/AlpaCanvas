@@ -10,7 +10,7 @@ use crate::gui::theme;
 use gtk4::glib;
 use gtk4::prelude::*;
 use gtk4::subclass::prelude::*;
-use gtk4::{Align, Orientation, Widget};
+use gtk4::{Align, Orientation, SizeRequestMode, Widget};
 use std::cell::{Cell, RefCell};
 
 mod imp {
@@ -38,6 +38,16 @@ mod imp {
     }
 
     impl WidgetImpl for Clamp {
+        fn request_mode(&self) -> SizeRequestMode {
+            // The page wraps text, so its height depends on the width it ends
+            // up with. Reporting ConstantSize measures the height at an
+            // unconstrained width and then squeezes the content.
+            self.child
+                .borrow()
+                .as_ref()
+                .map_or(SizeRequestMode::ConstantSize, WidgetExt::request_mode)
+        }
+
         fn measure(&self, orientation: Orientation, for_size: i32) -> (i32, i32, i32, i32) {
             let Some(child) = self.child.borrow().clone() else {
                 return (0, 0, -1, -1);

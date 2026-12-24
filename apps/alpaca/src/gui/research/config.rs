@@ -121,7 +121,7 @@ impl ResearchConfig {
         search_row.append(&web_search);
         search_row.append(&web_search_note);
         content.append(&search_row);
-        let ai = AiSelector::new(options, true);
+        let ai = AiSelector::compact(options);
         ai.set_sensitive(false);
 
         let engine_bar = GtkBox::new(Orientation::Horizontal, 8);
@@ -162,19 +162,15 @@ impl ResearchConfig {
         }
         content.append(&engine.root);
 
-        let actions = GtkBox::new(Orientation::Horizontal, 8);
-        actions.add_css_class("research-run-actions");
-        let hint = text_label("ui-muted");
-        hint.set_text("Read-only research; the run is saved locally and never submits an order.");
-        hint.set_hexpand(true);
-        actions.append(&hint);
-        actions.append(&start);
-        content.append(&actions);
-
         let notices = text_label("ui-status");
         notices.set_max_width_chars(110);
         notices.set_visible(false);
         content.append(&notices);
+
+        let actions = components::action_row();
+        actions.add_css_class("research-run-actions");
+        actions.append(&start);
+        content.append(&actions);
         root.append(&content);
 
         let config = Rc::new(Self {

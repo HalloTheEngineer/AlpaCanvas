@@ -6,7 +6,8 @@ use gtk4::{Box as GtkBox, Orientation};
 
 /// Small uppercase caption above a control.
 pub(crate) fn field(label_text: &str, widget: &impl IsA<gtk4::Widget>) -> GtkBox {
-    let container = GtkBox::new(Orientation::Vertical, 4);
+    let container = GtkBox::new(Orientation::Vertical, 6);
+    container.add_css_class("ui-field");
     if !label_text.is_empty() {
         container.append(&label(label_text, "ui-field-label"));
     }
@@ -33,6 +34,9 @@ pub(crate) fn settings_row(
     let detail = wrapped_text(description, ROW_DETAIL_CLASS);
     detail.set_max_width_chars(48);
     text.append(&detail);
+    // Keep controls at the top of the row: a wrapping description must not
+    // stretch an entry or dropdown to its own height.
+    control.set_valign(gtk4::Align::Start);
     let row = GtkBox::new(Orientation::Horizontal, 12);
     row.add_css_class(ROW_CLASS);
     row.append(&text);

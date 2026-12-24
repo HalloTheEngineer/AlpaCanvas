@@ -4,7 +4,7 @@ use crate::gui::widgets;
 use alpa_research::{Evidence, EvidenceKind, ResearchReport};
 use gtk4::prelude::*;
 use gtk4::{
-    Box as GtkBox, DropDown, Expression, Label, Orientation, ScrolledWindow, StringList,
+    Box as GtkBox, Button, DropDown, Expression, Label, Orientation, ScrolledWindow, StringList,
     StringObject,
 };
 use std::cell::{Cell, RefCell};
@@ -33,8 +33,12 @@ pub(crate) struct EvidenceExplorer {
     source: DropDown,
     source_model: StringList,
     count: Label,
+    focus_row: GtkBox,
+    focus_label: Label,
+    clear_focus: Button,
     list: GtkBox,
     entries: RefCell<Vec<EvidenceEntry>>,
+    focused: RefCell<Option<String>>,
     syncing: Rc<Cell<bool>>,
     visible: Cell<usize>,
 }
@@ -62,6 +66,18 @@ impl EvidenceExplorer {
         root.append(&filters);
         let count = text_label("research-evidence-count");
         root.append(&count);
+
+        let focus_row = GtkBox::new(Orientation::Horizontal, 8);
+        focus_row.add_css_class("research-focus-row");
+        focus_row.set_visible(false);
+        let focus_label = text_label("research-focus-label");
+        focus_label.set_hexpand(true);
+        focus_row.append(&focus_label);
+        let clear_focus = components::button("Clear", components::ButtonTone::Secondary);
+        clear_focus.add_css_class("research-focus-clear");
+        focus_row.append(&clear_focus);
+        root.append(&focus_row);
+
         let list = GtkBox::new(Orientation::Vertical, 8);
         let list_scroll = ScrolledWindow::new();
         list_scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
@@ -77,8 +93,12 @@ impl EvidenceExplorer {
             source,
             source_model,
             count,
+            focus_row,
+            focus_label,
+            clear_focus,
             list,
             entries: RefCell::new(Vec::new()),
+            focused: RefCell::new(None),
             syncing: Rc::new(Cell::new(false)),
             visible: Cell::new(0),
         });
@@ -89,9 +109,16 @@ impl EvidenceExplorer {
 
     fn wire(self: &Rc<Self>) {
         let weak = Rc::downgrade(self);
+        self.clear_focus.connect_clicked(move |_| {
+            if let Some(explorer) = weak.upgrade() {
+                explorer.set_focus(None);
+            }
+        });
+        let weak = Rc::downgrade(self);
         self.kind.connect_selected_notify(move |_| {
             if let Some(explorer) = weak.upgrade() {
                 if !explorer.syncing.get() {
+                    explorer.focused.replace(None);
                     explorer.render();
                 }
             }
@@ -100,6 +127,7 @@ impl EvidenceExplorer {
         self.source.connect_selected_notify(move |_| {
             if let Some(explorer) = weak.upgrade() {
                 if !explorer.syncing.get() {
+                    explorer.focused.replace(None);
                     explorer.render();
                 }
             }
@@ -152,17 +180,31 @@ impl EvidenceExplorer {
         self.kind.set_selected(index);
     }
 
+    /// Show only the evidence behind one citation, or clear the focus.
+    pub fn set_focus(&self, id: Option<String>) {
+        self.focused.replace(id);
+        self.render();
+    }
+
     pub fn status_json(&self) -> serde_json::Value {
         serde_json::json!({
             "kind_filter": self.kind.selected(),
             "source_filter": selected_text(&self.source),
             "loaded": self.entries.borrow().len(),
             "visible": self.visible.get(),
+            "focused": self.focused.borrow().clone(),
         })
     }
 
     fn render(&self) {
         clear(&self.list);
+        let focused = self.focused.borrow().clone();
+        self.focus_row.set_visible(focused.is_some());
+        self.focus_label.set_text(
+            &focused
+                .clone()
+                .map_or_else(String::new, |id| format!("Showing citation {id}")),
+        );
         let kind = kind_from_filter(self.kind.selected());
         let source = selected_text(&self.source);
         let source = source.filter(|source| source != "All sources");
@@ -170,6 +212,9 @@ impl EvidenceExplorer {
         let mut visible = 0;
         let mut cited = 0;
         for entry in entries.iter().filter(|entry| {
+            if let Some(id) = focused.as_deref() {
+                return entry.evidence.id == id;
+            }
             kind.is_none_or(|kind| entry.evidence.kind == kind)
                 && source
                     .as_ref()
@@ -177,7 +222,10 @@ impl EvidenceExplorer {
         }) {
             visible += 1;
             cited += usize::from(entry.cited);
-            self.list.append(&evidence_row(entry));
+            self.list.append(&evidence_row(
+                entry,
+                focused.as_deref() == Some(entry.evidence.id.as_str()),
+            ));
         }
         self.visible.set(visible);
         if visible == 0 {
@@ -192,17 +240,24 @@ impl EvidenceExplorer {
             }
             self.list.append(empty.widget());
         }
-        self.count.set_text(&format!(
-            "{visible} of {} item(s) shown · {cited} with inline citation matches",
-            entries.len()
-        ));
+        self.count.set_text(&if focused.is_some() {
+            format!("{visible} of {} item(s) shown", entries.len())
+        } else {
+            format!(
+                "{visible} of {} item(s) shown · {cited} with inline citation matches",
+                entries.len()
+            )
+        });
     }
 }
 
-fn evidence_row(entry: &EvidenceEntry) -> GtkBox {
+fn evidence_row(entry: &EvidenceEntry, focused: bool) -> GtkBox {
     let item = &entry.evidence;
     let content = card("research-evidence-card");
     content.add_css_class("research-evidence-item");
+    if focused {
+        content.add_css_class("research-evidence-focused");
+    }
     let heading = text_label("ui-field-label");
     heading.set_text(&format!(
         "{} · {} · {}",

@@ -21,8 +21,8 @@ mod flow;
 #[path = "repair.rs"]
 mod repair;
 pub(crate) use dev::{
-    dev_config, dev_events, dev_load, dev_open, dev_overlay, dev_scroll, dev_start, dev_status,
-    dev_step, dev_tab,
+    dev_citation, dev_citation_focus, dev_config, dev_events, dev_load, dev_open, dev_overlay,
+    dev_scroll, dev_start, dev_status, dev_step, dev_tab,
 };
 
 thread_local! {
@@ -107,7 +107,10 @@ impl ResearchPanel {
         change_symbol.set_halign(gtk4::Align::End);
         change_symbol.set_valign(gtk4::Align::Center);
         change_symbol.set_visible(false);
-        chrome.header.append(&change_symbol);
+        let header_titles = chrome.header.first_child();
+        chrome
+            .header
+            .insert_child_after(&change_symbol, header_titles.as_ref());
         let choose_content = GtkBox::new(Orientation::Vertical, 10);
         let choose_columns = GtkBox::new(Orientation::Vertical, 10);
         choose_columns.set_homogeneous(true);
@@ -199,6 +202,14 @@ impl ResearchPanel {
     }
 
     fn install_callbacks(self: &Rc<Self>) {
+        {
+            let weak = Rc::downgrade(self);
+            self.report.set_citation_handler(Rc::new(move |id: &str| {
+                if let Some(panel) = weak.upgrade() {
+                    panel.citation_focus(id);
+                }
+            }));
+        }
         for (index, button) in self.chrome.buttons.clone().into_iter().enumerate() {
             let weak = Rc::downgrade(self);
             button.connect_clicked(move |_| {
@@ -370,6 +381,17 @@ impl ResearchPanel {
             self.render_quick_picks();
         }
         self.render();
+    }
+
+    /// Show one citation's evidence, or clear the evidence focus.
+    fn citation_focus(&self, id: &str) {
+        let id = id.trim();
+        if id.is_empty() {
+            self.report.focus_evidence(None);
+        } else {
+            self.report.set_tab("evidence");
+            self.report.focus_evidence(Some(id));
+        }
     }
 
     /// Jump to a step from the connected stepper.

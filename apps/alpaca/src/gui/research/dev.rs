@@ -67,6 +67,30 @@ pub(crate) fn dev_tab(name: &str) -> bool {
     })
 }
 
+pub(crate) fn dev_citation(id: &str) -> bool {
+    DEV_PANEL.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .and_then(Weak::upgrade)
+            .is_some_and(|panel| {
+                panel.report.show_citation(id.trim());
+                !id.trim().is_empty()
+            })
+    })
+}
+
+pub(crate) fn dev_citation_focus(id: &str) -> bool {
+    DEV_PANEL.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .and_then(Weak::upgrade)
+            .is_some_and(|panel| {
+                panel.citation_focus(id);
+                true
+            })
+    })
+}
+
 pub(crate) fn dev_overlay(kind: &str) -> bool {
     DEV_PANEL.with(|slot| {
         slot.borrow()
@@ -256,7 +280,7 @@ impl ResearchPanel {
     fn status(&self) -> serde_json::Value {
         let state = self.state.borrow();
         let report = state.report.as_ref();
-        serde_json::json!({
+        let mut status = serde_json::json!({
             "open": true,
             "step": state.step.label(),
             "symbol": state.symbol,
@@ -304,7 +328,17 @@ impl ResearchPanel {
                 "narrow": self.narrow.get(),
             },
             "history": self.history.status(),
-        })
+        });
+        // Added separately: the json! literal is already at the macro's
+        // recursion limit.
+        if let Some(object) = status.as_object_mut() {
+            object.insert("report_citations".into(), self.report.citations_json());
+            object.insert(
+                "citation_popover".into(),
+                serde_json::json!(self.report.last_citation()),
+            );
+        }
+        status
     }
 
     fn dev_events(&self, count: u64) {
