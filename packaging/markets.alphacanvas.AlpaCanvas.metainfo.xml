@@ -32,6 +32,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.77.1" date="2026-12-24">
+      <description>
+        <p>Short trading sessions now use the exchange calendar: the watchlist close and after-hours window end at 13:00 and 17:00 ET on early-close days, and the daily candle countdown skips holidays to the next trading session.</p>
+      </description>
+    </release>
     <release version="0.77.0" date="2026-12-24">
       <description>
         <p>Research is now a centred, tabbed report with clickable citations, a score gauge, and a price-scenario bar. Every run uses the configured provider and Finnhub; the offline fixture mode and the CLI --mode flag were removed.</p>

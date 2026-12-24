@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.77.1 — 2026-12-24
+
+### Fixed
+
+- **Early-close watchlist.** Rows no longer switch to **Closed** between a 13:00
+  ET early close and 16:00, and `Chg%`/`Ext` follow the 13:00–17:00
+  after-hours window instead of running until 20:00. Regressing to the previous
+  session's move is gone too.
+- **Early-close regular close.** Session closes now use the exchange calendar's
+  cutoff and fetch the 12:45–13:10 ET auction window first on a short day, so the
+  saved regular close is the 13:00 print rather than an after-hours print before
+  16:00.
+- **Early-close countdown.** Equity `1D` candles count down to 13:00 ET on a
+  scheduled short day, and holidays are skipped so the countdown targets the next
+  trading session instead of a closed 16:00.
+- **Holiday session closes.** The watchlist close lookup skips recurring
+  holidays instead of requesting bars for them.
+
 ## 0.77.0 — 2026-12-24
 
 ### Fixed
