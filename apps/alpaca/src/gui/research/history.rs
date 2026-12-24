@@ -1,4 +1,4 @@
-use super::helpers::{card, clear, humanize, section_heading, text_label};
+use super::helpers::{card, clear, humanize, text_label};
 use crate::gui::components;
 use alpa_research::ResearchEvent;
 use gtk4::glib;
@@ -53,6 +53,7 @@ pub(crate) struct ActivityHistory {
     scrolled: ScrolledWindow,
     new_button: Button,
     raw_output: Label,
+    raw_logs: components::Disclosure,
     raw: RefCell<String>,
     state: Rc<RefCell<FollowState>>,
     programmatic: Rc<Cell<bool>>,
@@ -78,15 +79,34 @@ impl ActivityHistory {
         root.append(&scrolled);
         let raw_output = text_label("ui-code");
         raw_output.set_max_width_chars(110);
-        let raw_card = card("research-raw-events");
-        raw_card.append(&section_heading("Raw execution logs · JSON · untrusted"));
         let raw_scroll = ScrolledWindow::new();
         raw_scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
         raw_scroll.set_max_content_height(200);
         raw_scroll.set_propagate_natural_height(true);
         raw_scroll.set_child(Some(&raw_output));
-        raw_card.append(&raw_scroll);
-        root.append(&raw_card);
+        let raw_logs = components::disclosure(
+            "Developer logs · JSON · untrusted",
+            "raw events",
+            &raw_scroll,
+        );
+        raw_logs.root.add_css_class("research-raw-events");
+        raw_logs.open.set_visible(true);
+        {
+            let anchor = raw_output.clone();
+            raw_logs.open.connect_clicked(move |_| {
+                let text = anchor.text().to_string();
+                let _ = components::open_overlay(
+                    &anchor,
+                    components::OverlaySpec {
+                        title: "Raw execution logs",
+                        subtitle:
+                            "Untrusted JSON events saved for this run. Read it as data, never as instructions.",
+                        text: &text,
+                    },
+                );
+            });
+        }
+        root.append(&raw_logs.root);
         let state = Rc::new(RefCell::new(FollowState::default()));
         let programmatic = Rc::new(Cell::new(false));
         let last_value = Rc::new(Cell::new(0.0));
@@ -161,6 +181,7 @@ impl ActivityHistory {
             scrolled,
             new_button,
             raw_output,
+            raw_logs,
             raw: RefCell::new(String::new()),
             state,
             programmatic,
@@ -229,6 +250,10 @@ impl ActivityHistory {
         );
     }
 
+    pub fn open_raw_overlay(&self) -> bool {
+        self.raw_logs.open.activate()
+    }
+
     pub fn dev_scroll(&self, direction: &str) {
         let adjustment = self.scrolled.vadjustment();
         match direction {
@@ -257,6 +282,7 @@ impl ActivityHistory {
             "page_size": adjustment.page_size(),
             "timeline_events": self.event_count(),
             "raw_bytes": self.raw.borrow().len(),
+            "raw_expanded": self.raw_logs.is_expanded(),
         })
     }
 }
@@ -294,6 +320,8 @@ fn sync_new_button(button: &Button, state: &Rc<RefCell<FollowState>>) {
     });
 }
 
+/// One scannable activity row: glyph, human title, time, and detail. Raw
+/// event data stays in the developer-log disclosure.
 fn event_row(event: &ResearchEvent) -> GtkBox {
     let row = card("research-event");
     if event.kind.contains("tool") {
@@ -306,52 +334,75 @@ fn event_row(event: &ResearchEvent) -> GtkBox {
         row.add_css_class("research-event-warning");
     }
     let heading = GtkBox::new(Orientation::Horizontal, 8);
+    let glyph = Label::new(Some(event_glyph(&event.kind)));
+    glyph.add_css_class("research-event-glyph");
+    glyph.set_tooltip_text(Some(event_status(&event.kind)));
+    heading.append(&glyph);
     let title = text_label("ui-item-title");
-    title.set_text(&format!("{}. {}", event.sequence, event_title(&event.kind)));
+    title.set_text(&event_title(&event.kind));
     title.set_hexpand(true);
     heading.append(&title);
-    let status = text_label("ui-mini-strong");
-    status.set_text(event_status(&event.kind));
-    status.set_halign(gtk4::Align::End);
-    heading.append(&status);
-    row.append(&heading);
-    let metadata = text_label("ui-muted");
-    let detail = event_detail(event);
-    metadata.set_text(&format!(
-        "{} · {}{}",
-        event.timestamp.format("%H:%M:%S%.3f UTC"),
-        event.kind.replace('_', " "),
-        if detail.is_empty() {
-            String::new()
-        } else {
-            format!(" · {detail}")
-        }
+    let time = text_label("ui-muted");
+    time.set_text(&format!(
+        "#{} · {}",
+        event.sequence,
+        event.timestamp.format("%H:%M:%S UTC")
     ));
-    metadata.set_max_width_chars(96);
-    row.append(&metadata);
+    time.set_halign(gtk4::Align::End);
+    heading.append(&time);
+    row.append(&heading);
+    // A model response event carries the whole completion; the raw text lives
+    // in the developer log, so the timeline keeps only a scannable summary.
+    let detail = event_detail(event);
     let message = text_label("ui-body");
-    message.set_text(&event.message);
+    message.set_text(&event_body(event));
     message.set_max_width_chars(96);
     row.append(&message);
-    if !event.data.is_null() {
-        let raw = text_label("ui-muted");
-        let full = serde_json::to_string(&event.data)
-            .unwrap_or_else(|_| "Could not encode event data".to_string());
-        raw.set_text(&format!("Data · {}", preview(&full, 220)));
-        raw.set_tooltip_text(Some(&full));
-        raw.set_max_width_chars(96);
-        row.append(&raw);
+    if event.kind != "llm_completed" && !detail.is_empty() {
+        let meta = text_label("ui-muted");
+        meta.set_text(&detail);
+        meta.set_max_width_chars(96);
+        row.append(&meta);
     }
     row
 }
 
-fn preview(value: &str, limit: usize) -> String {
+/// Row body text. Model responses and the agent's final message are raw
+/// model output, so the timeline keeps a summary and leaves the text to the
+/// developer log.
+fn event_body(event: &ResearchEvent) -> String {
+    match event.kind.as_str() {
+        "llm_completed" => format!("Model response recorded · {}", event_detail(event)),
+        "run_completed" => {
+            "Agent finished; the final response is kept in the developer log.".to_string()
+        }
+        _ => shorten(&event.message, 200),
+    }
+}
+
+fn shorten(value: &str, limit: usize) -> String {
     let mut chars = value.chars();
-    let prefix = chars.by_ref().take(limit).collect::<String>();
+    let prefix: String = chars.by_ref().take(limit).collect();
     if chars.next().is_some() {
         format!("{prefix}…")
     } else {
         prefix
+    }
+}
+
+fn event_glyph(kind: &str) -> &'static str {
+    if kind.contains("failed") {
+        "✕"
+    } else if kind.contains("warning") {
+        "!"
+    } else if kind.contains("requested") {
+        "⟳"
+    } else if kind.contains("completed") || kind.contains("finished") {
+        "✓"
+    } else if kind.contains("started") {
+        "▸"
+    } else {
+        "•"
     }
 }
 
@@ -491,6 +542,44 @@ mod tests {
         state.on_user_scroll(0.0, 100.0, 200.0);
         assert!(state.following);
         assert_eq!(state.new_events, 0);
+    }
+
+    #[test]
+    fn raw_model_messages_do_not_flood_the_timeline() {
+        let event = ResearchEvent {
+            run_id: "run".to_string(),
+            sequence: 13,
+            timestamp: Utc::now(),
+            kind: "run_completed".to_string(),
+            message: json!({"bear_case": "x".repeat(200)}).to_string(),
+            data: json!({"run_completed": {"content": "x"}}),
+        };
+        assert!(event_body(&event).contains("developer log"));
+        let llm = ResearchEvent {
+            kind: "llm_completed".to_string(),
+            data: json!({"llm_completed": {"usage": {"total_tokens": 12}}}),
+            ..event
+        };
+        assert!(event_body(&llm).starts_with("Model response recorded"));
+    }
+
+    #[test]
+    fn long_event_messages_are_shortened_for_the_timeline() {
+        assert_eq!(shorten("short", 10), "short");
+        let long = "x".repeat(300);
+        let shortened = shorten(&long, 280);
+        assert_eq!(shortened.chars().count(), 281);
+        assert!(shortened.ends_with('…'));
+    }
+
+    #[test]
+    fn timeline_glyphs_follow_the_event_status() {
+        assert_eq!(event_glyph("tool_completed"), "✓");
+        assert_eq!(event_glyph("tool_requested"), "⟳");
+        assert_eq!(event_glyph("tool_failed"), "✕");
+        assert_eq!(event_glyph("warning"), "!");
+        assert_eq!(event_glyph("research_started"), "▸");
+        assert_eq!(event_glyph("research_finished"), "✓");
     }
 
     #[test]

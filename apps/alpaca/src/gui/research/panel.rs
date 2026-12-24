@@ -1,14 +1,15 @@
+use super::chrome::Chrome;
 use super::config::ResearchConfig;
 use super::helpers::{normalize_symbol, upsert_run};
 use super::run_history::RunHistory;
 use super::state::{PanelState, Step};
-use super::steps::{ExecutionStep, SymbolStep};
+use super::steps::{ExecutionStep, RecentHandler, SymbolStep};
 use super::{ActivityHistory, Command, ReportView, ResearchController, StartRequest, WorkerEvent};
 use crate::gui::components::{self, Tone};
 use crate::research::ResearchMode;
 use alpa_research::{ResearchEvent, RunRecord};
 use gtk4::prelude::*;
-use gtk4::{glib, Box as GtkBox, Button, Label, Orientation, ScrolledWindow, Stack};
+use gtk4::{glib, Box as GtkBox, Button, Orientation, ScrolledWindow, Stack};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use std::time::Duration;
@@ -20,7 +21,8 @@ mod flow;
 #[path = "repair.rs"]
 mod repair;
 pub(crate) use dev::{
-    dev_config, dev_events, dev_load, dev_open, dev_scroll, dev_start, dev_status, dev_step,
+    dev_config, dev_events, dev_load, dev_open, dev_overlay, dev_scroll, dev_start, dev_status,
+    dev_step, dev_tab,
 };
 
 thread_local! {
@@ -34,7 +36,8 @@ pub(crate) struct ResearchPanel {
     config: Rc<ResearchConfig>,
     run_history: Rc<RunHistory>,
     stack: Stack,
-    step_labels: Vec<Label>,
+    clamp: components::Clamp,
+    chrome: Chrome,
     symbol_step: SymbolStep,
     execution: ExecutionStep,
     choose_columns: GtkBox,
@@ -42,8 +45,6 @@ pub(crate) struct ResearchPanel {
     previous_runs: Button,
     new_research: Button,
     repair: Button,
-    system_status: Label,
-    status: Label,
     report: ReportView,
     history: ActivityHistory,
     narrow: Cell<bool>,
@@ -51,6 +52,7 @@ pub(crate) struct ResearchPanel {
     watchlist: Rc<dyn Fn() -> Vec<String>>,
     pick_target: Rc<RefCell<Option<Weak<ResearchPanel>>>>,
     pick_handler: Rc<dyn Fn(&str)>,
+    recent_handler: RecentHandler,
 }
 
 impl ResearchPanel {
@@ -69,51 +71,23 @@ impl ResearchPanel {
         });
         let root = GtkBox::new(Orientation::Vertical, 10);
         root.add_css_class("research-panel");
-        root.set_margin_top(14);
-        root.set_margin_bottom(14);
-        root.set_margin_start(14);
-        root.set_margin_end(14);
         root.set_hexpand(true);
         root.set_vexpand(true);
 
-        let heading = GtkBox::new(Orientation::Horizontal, 10);
-        let titles = GtkBox::new(Orientation::Vertical, 2);
-        titles.set_hexpand(true);
-        let title = Label::new(Some("Research"));
-        title.add_css_class("research-heading");
-        title.set_xalign(0.0);
-        titles.append(&title);
-        let subtitle = Label::new(Some(
-            "Choose a stock, open a previous run or start a new one, then read the evidence-backed result.",
-        ));
-        subtitle.add_css_class("dim-label");
-        subtitle.set_xalign(0.0);
-        subtitle.set_wrap(true);
-        titles.append(&subtitle);
-        heading.append(&titles);
-        let system_status = components::badge("Ready", Tone::Neutral, "research-system-status");
-        system_status.set_valign(gtk4::Align::Center);
-        heading.append(&system_status);
-        root.append(&heading);
+        // Keep the page readable on ultrawide windows without raising the
+        // window's minimum width.
+        let clamp = components::clamp(1_200);
+        clamp.set_vexpand(true);
+        let inner = GtkBox::new(Orientation::Vertical, 10);
+        inner.add_css_class("research-inner");
+        inner.set_vexpand(true);
+        root.append(&clamp);
+        clamp.append(&inner);
 
-        let step_bar = GtkBox::new(Orientation::Horizontal, 6);
-        step_bar.add_css_class("research-steps");
-        let mut step_labels = Vec::new();
-        for (index, step) in [Step::Symbol, Step::Choose, Step::Execution, Step::Result]
-            .into_iter()
-            .enumerate()
-        {
-            let label =
-                components::label(&format!("{} {}", index + 1, step.label()), "research-step");
-            step_bar.append(&label);
-            step_labels.push(label);
-        }
-        root.append(&step_bar);
-
-        let status = components::label("Choose a symbol to begin research.", "ui-status");
-        status.add_css_class("ui-status-strong");
-        status.set_wrap(true);
-        root.append(&status);
+        let chrome = Chrome::new();
+        inner.append(&chrome.header);
+        inner.append(&chrome.steps);
+        inner.append(&chrome.status);
 
         let stack = Stack::new();
         stack.set_transition_type(gtk4::StackTransitionType::Crossfade);
@@ -131,17 +105,10 @@ impl ResearchPanel {
 
         let change_symbol = components::button("Change symbol", components::ButtonTone::Secondary);
         change_symbol.set_halign(gtk4::Align::End);
-        let choose_head = GtkBox::new(Orientation::Horizontal, 8);
-        choose_head.append(&components::label(
-            "2 · Choose a run or start new",
-            "ui-section",
-        ));
-        let spacer = GtkBox::new(Orientation::Horizontal, 0);
-        spacer.set_hexpand(true);
-        choose_head.append(&spacer);
-        choose_head.append(&change_symbol);
+        change_symbol.set_valign(gtk4::Align::Center);
+        change_symbol.set_visible(false);
+        chrome.header.append(&change_symbol);
         let choose_content = GtkBox::new(Orientation::Vertical, 10);
-        choose_content.append(&choose_head);
         let choose_columns = GtkBox::new(Orientation::Vertical, 10);
         choose_columns.set_homogeneous(true);
         choose_columns.set_hexpand(true);
@@ -163,19 +130,20 @@ impl ResearchPanel {
         let new_research = components::button("New research", components::ButtonTone::Primary);
         let repair = components::button("Repair narrative", components::ButtonTone::Secondary);
         repair.set_visible(false);
-        let result_toolbar = components::action_row();
-        result_toolbar.append(&repair);
-        result_toolbar.append(&previous_runs);
-        result_toolbar.append(&new_research);
-        let result_page = GtkBox::new(Orientation::Vertical, 8);
-        result_page.append(&result_toolbar);
+        report.actions().append(&repair);
+        report.actions().append(&previous_runs);
+        report.actions().append(&new_research);
+        let result_page = GtkBox::new(Orientation::Vertical, 0);
         result_page.append(&report.root);
 
-        stack.add_named(&symbol_step.root, Some(Step::Symbol.name()));
+        let symbol_page = components::clamp(720);
+        symbol_page.set_valign(gtk4::Align::Start);
+        symbol_page.append(&symbol_step.root);
+        stack.add_named(&symbol_page, Some(Step::Symbol.name()));
         stack.add_named(&choose_scroll, Some(Step::Choose.name()));
         stack.add_named(&execution.root, Some(Step::Execution.name()));
         stack.add_named(&result_page, Some(Step::Result.name()));
-        root.append(&stack);
+        inner.append(&stack);
 
         let pick_target: Rc<RefCell<Option<Weak<ResearchPanel>>>> = Rc::new(RefCell::new(None));
         let pick_handler: Rc<dyn Fn(&str)> = {
@@ -187,6 +155,15 @@ impl ResearchPanel {
             })
         };
 
+        let recent_handler: RecentHandler = {
+            let target = pick_target.clone();
+            Rc::new(move |symbol: &str, run_id: &str| {
+                if let Some(panel) = target.borrow().as_ref().and_then(Weak::upgrade) {
+                    panel.begin_choice_with(symbol);
+                    panel.load_run(run_id.to_string());
+                }
+            })
+        };
         let controller = ResearchController::spawn(options);
         let panel = Rc::new(Self {
             root,
@@ -195,7 +172,8 @@ impl ResearchPanel {
             config,
             run_history,
             stack,
-            step_labels,
+            clamp,
+            chrome,
             symbol_step,
             execution,
             choose_columns,
@@ -203,8 +181,6 @@ impl ResearchPanel {
             previous_runs,
             new_research,
             repair,
-            system_status,
-            status,
             report,
             history,
             narrow: Cell::new(false),
@@ -212,11 +188,10 @@ impl ResearchPanel {
             watchlist,
             pick_target,
             pick_handler,
+            recent_handler,
         });
         *panel.pick_target.borrow_mut() = Some(Rc::downgrade(&panel));
-        panel
-            .symbol_step
-            .set_picks(&panel.quick_picks(), panel.pick_handler.clone());
+        panel.render_quick_picks();
         panel.install_callbacks();
         dev::register(&panel);
         panel.apply_step();
@@ -224,6 +199,14 @@ impl ResearchPanel {
     }
 
     fn install_callbacks(self: &Rc<Self>) {
+        for (index, button) in self.chrome.buttons.clone().into_iter().enumerate() {
+            let weak = Rc::downgrade(self);
+            button.connect_clicked(move |_| {
+                if let Some(panel) = weak.upgrade() {
+                    panel.go_step(index);
+                }
+            });
+        }
         let weak = Rc::downgrade(self);
         self.symbol_step.continue_button.connect_clicked(move |_| {
             if let Some(panel) = weak.upgrade() {
@@ -273,12 +256,6 @@ impl ResearchPanel {
             }
         });
         let weak = Rc::downgrade(self);
-        self.config.cancel.connect_clicked(move |_| {
-            if let Some(panel) = weak.upgrade() {
-                panel.cancel_run();
-            }
-        });
-        let weak = Rc::downgrade(self);
         self.run_history.refresh.connect_clicked(move |_| {
             if let Some(panel) = weak.upgrade() {
                 panel.load_runs();
@@ -317,6 +294,7 @@ impl ResearchPanel {
                 return glib::ControlFlow::Break;
             };
             panel.update_layout();
+            panel.tick_clock();
             while let Ok(event) = events.try_recv() {
                 panel.handle_event(event);
             }
@@ -388,29 +366,39 @@ impl ResearchPanel {
     fn apply_step(&self) {
         let step = self.state.borrow().step;
         self.stack.set_visible_child_name(step.name());
-        for (index, label) in self.step_labels.iter().enumerate() {
-            label.remove_css_class("research-step-active");
-            label.remove_css_class("research-step-done");
-            if index == step.index() {
-                label.add_css_class("research-step-active");
-            } else if index < step.index() {
-                label.add_css_class("research-step-done");
-            }
-        }
         if step == Step::Symbol {
             self.render_quick_picks();
         }
         self.render();
     }
 
-    fn render_quick_picks(&self) {
-        self.symbol_step
-            .set_picks(&self.quick_picks(), self.pick_handler.clone());
+    /// Jump to a step from the connected stepper.
+    fn go_step(&self, index: usize) {
+        match index {
+            0 => self.go_symbol(),
+            1 => self.go_choose(),
+            3 => self.go_result(),
+            _ => {}
+        }
     }
 
-    fn quick_picks(&self) -> Vec<String> {
-        let current = self.state.borrow().symbol.clone();
-        super::state::quick_picks(&current, self.watchlist.as_ref())
+    fn go_result(&self) {
+        if self.state.borrow().report.is_none() {
+            return;
+        }
+        self.state.borrow_mut().step = Step::Result;
+        self.apply_step();
+    }
+
+    fn render_quick_picks(&self) {
+        let picks = {
+            let current = self.state.borrow().symbol.clone();
+            super::state::picks(&current, self.watchlist.as_ref())
+        };
+        self.symbol_step
+            .set_picks(&picks.symbols, self.pick_handler.clone());
+        self.symbol_step
+            .set_recent(&picks.recent, self.recent_handler.clone());
     }
 
     fn start_run(self: &Rc<Self>) {
@@ -713,6 +701,14 @@ impl ResearchPanel {
                 state.symbol.clone(),
             )
         };
+        let step = self.state.borrow().step;
+        self.chrome.apply(step, &symbol, has_report);
+        self.change_symbol.set_visible(step == Step::Choose);
+        // The step-1 subtitle already explains the choice; only show the status
+        // line there when it carries a real message.
+        self.chrome
+            .status
+            .set_visible(step != Step::Symbol || busy || has_report);
         self.config.set_busy(busy);
         self.new_research.set_sensitive(!busy);
         self.previous_runs
@@ -724,25 +720,23 @@ impl ResearchPanel {
         self.repair.set_visible(repairable);
         self.repair.set_sensitive(!busy);
         let narrow = self.narrow.get();
+        let system_status = &self.chrome.system_status;
         if busy {
-            self.system_status
-                .set_text(if narrow { "Active" } else { "Research active" });
-            components::set_badge_tone(&self.system_status, Tone::Accent);
+            system_status.set_text(if narrow { "Active" } else { "Research active" });
+            components::set_badge_tone(system_status, Tone::Accent);
         } else if has_report && fixture {
-            self.system_status.set_text(if narrow {
+            system_status.set_text(if narrow {
                 "Invented data"
             } else {
                 "Fixture result · invented data"
             });
-            components::set_badge_tone(&self.system_status, Tone::Warning);
+            components::set_badge_tone(system_status, Tone::Warning);
         } else if has_report {
-            self.system_status
-                .set_text(if narrow { "Report" } else { "Report loaded" });
-            components::set_badge_tone(&self.system_status, Tone::Neutral);
+            system_status.set_text(if narrow { "Report" } else { "Report loaded" });
+            components::set_badge_tone(system_status, Tone::Neutral);
         } else {
-            self.system_status
-                .set_text(if narrow { "Ready" } else { "System ready" });
-            components::set_badge_tone(&self.system_status, Tone::Neutral);
+            system_status.set_text(if narrow { "Ready" } else { "System ready" });
+            components::set_badge_tone(system_status, Tone::Neutral);
         }
         self.render_runs();
         self.render_status();
@@ -751,7 +745,7 @@ impl ResearchPanel {
     }
 
     fn render_status(&self) {
-        self.status.set_text(&self.state.borrow().status);
+        self.chrome.status.set_text(&self.state.borrow().status);
     }
 
     fn render_notices(&self) {

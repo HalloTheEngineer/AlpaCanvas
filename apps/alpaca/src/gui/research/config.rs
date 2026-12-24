@@ -1,12 +1,12 @@
 use super::helpers::{control, mode_from_dropdown, section_heading, text_label};
 use crate::gui::ai_selector::AiSelector;
-use crate::gui::components::{self, Tone};
+use crate::gui::components::{self, Disclosure, Tone};
 use crate::gui::widgets;
 use crate::research::ResearchMode;
 use alpa_client::ResolveOptions;
 use gtk4::prelude::*;
 use gtk4::{
-    Box as GtkBox, Button, CheckButton, DropDown, Entry, FlowBox, Label, Orientation, SpinButton,
+    pango, Box as GtkBox, Button, CheckButton, DropDown, Entry, Label, Orientation, SpinButton,
 };
 use std::cell::Cell;
 use std::rc::Rc;
@@ -22,7 +22,8 @@ pub(crate) struct ResearchConfig {
     pub horizon: SpinButton,
     pub max_minutes: SpinButton,
     pub start: Button,
-    pub cancel: Button,
+    engine: Disclosure,
+    engine_label: Label,
     web_search: CheckButton,
     web_search_note: Label,
     web_search_available: bool,
@@ -65,18 +66,10 @@ impl ResearchConfig {
         max_minutes.set_width_chars(8);
         max_minutes.set_tooltip_text(Some("Hard maximum, including reserved finalization time"));
         let start = components::button("Start research", components::ButtonTone::Primary);
-        start.set_halign(gtk4::Align::Start);
-        let cancel = components::button("Cancel", components::ButtonTone::Danger);
-        cancel.set_halign(gtk4::Align::Start);
-        cancel.set_sensitive(false);
+        start.set_halign(gtk4::Align::End);
 
-        let controls = FlowBox::new();
-        controls.set_selection_mode(gtk4::SelectionMode::None);
-        controls.set_min_children_per_line(1);
-        controls.set_max_children_per_line(3);
-        controls.set_column_spacing(10);
-        controls.set_row_spacing(10);
-        controls.set_homogeneous(false);
+        let controls = GtkBox::new(Orientation::Horizontal, 10);
+        controls.add_css_class("research-controls");
         let symbol_row = control("STOCK SYMBOL", &symbol.clone().upcast::<gtk4::Widget>());
         symbol_row.set_hexpand(true);
         controls.append(&symbol_row);
@@ -87,12 +80,28 @@ impl ResearchConfig {
                 "MAX RUNTIME (MIN)",
                 max_minutes.clone().upcast::<gtk4::Widget>(),
             ),
-            ("", start.clone().upcast::<gtk4::Widget>()),
-            ("", cancel.clone().upcast::<gtk4::Widget>()),
         ] {
-            controls.append(&control(label, &widget));
+            let field = control(label, &widget);
+            field.set_hexpand(true);
+            controls.append(&field);
         }
+        mode.set_hexpand(true);
         content.append(&controls);
+
+        let presets = GtkBox::new(Orientation::Horizontal, 6);
+        presets.add_css_class("research-presets");
+        for days in [90.0, 180.0, 365.0] {
+            let preset = components::button(
+                &format!("{days:.0} days"),
+                components::ButtonTone::Secondary,
+            );
+            preset.add_css_class("research-preset");
+            preset.set_tooltip_text(Some("Set the research horizon in days"));
+            let horizon = horizon.clone();
+            preset.connect_clicked(move |_| horizon.set_value(days));
+            presets.append(&preset);
+        }
+        content.append(&presets);
 
         let mode_note = text_label("ui-notice research-mode-note");
         mode_note.set_max_width_chars(110);
@@ -114,16 +123,54 @@ impl ResearchConfig {
         content.append(&search_row);
         let ai = AiSelector::new(options, true);
         ai.set_sensitive(false);
+
+        let engine_bar = GtkBox::new(Orientation::Horizontal, 8);
+        engine_bar.add_css_class("research-engine-bar");
+        let engine_caption = components::label("Engine", "ui-field-label");
+        engine_caption.set_margin_end(4);
+        engine_bar.append(&engine_caption);
+        let engine_label = components::label("", "ui-detail");
+        engine_label.set_hexpand(true);
+        engine_label.set_wrap(false);
+        engine_label.set_ellipsize(pango::EllipsizeMode::End);
+        engine_bar.append(&engine_label);
+        let edit_engine = components::button("Edit engine", components::ButtonTone::Secondary);
+        edit_engine.add_css_class("research-engine-edit");
+        engine_bar.append(&edit_engine);
+        content.append(&engine_bar);
+
         let ai_summary = text_label("ui-detail");
         ai_summary.set_max_width_chars(110);
-        content.append(&ai_summary);
-        content.append(&ai.root);
         let metadata = text_label("ui-detail");
         metadata.set_text(
             "Estimated cost: Not supplied · Context window and token limits: Not supplied\nMaximum runtime remains visible above. Refreshing models checks /models; it does not start research.",
         );
         metadata.set_max_width_chars(110);
-        content.append(&metadata);
+        let engine_body = GtkBox::new(Orientation::Vertical, 8);
+        engine_body.append(&ai_summary);
+        engine_body.append(&ai.root);
+        engine_body.append(&metadata);
+        let engine = components::disclosure(
+            "Provider, model & credentials",
+            "used only for cloud runs",
+            &engine_body,
+        );
+        engine.root.add_css_class("research-engine-settings");
+        {
+            let toggle = engine.toggle.clone();
+            edit_engine.connect_clicked(move |_| toggle.set_active(!toggle.is_active()));
+        }
+        content.append(&engine.root);
+
+        let actions = GtkBox::new(Orientation::Horizontal, 8);
+        actions.add_css_class("research-run-actions");
+        let hint = text_label("ui-muted");
+        hint.set_text("Read-only research; the run is saved locally and never submits an order.");
+        hint.set_hexpand(true);
+        actions.append(&hint);
+        actions.append(&start);
+        content.append(&actions);
+
         let notices = text_label("ui-status");
         notices.set_max_width_chars(110);
         notices.set_visible(false);
@@ -139,7 +186,8 @@ impl ResearchConfig {
             horizon,
             max_minutes,
             start,
-            cancel,
+            engine,
+            engine_label,
             web_search,
             web_search_note,
             web_search_available,
@@ -196,6 +244,9 @@ impl ResearchConfig {
             "ai_summary": self.ai_summary.text().to_string(),
             "web_search": self.web_search.is_active(),
             "web_search_available": self.web_search_available,
+            "engine_summary": self.engine_label.text().to_string(),
+            "engine_expanded": self.engine.is_expanded(),
+            "start_visible": self.start.is_visible(),
         })
     }
 
@@ -239,7 +290,6 @@ impl ResearchConfig {
         self.horizon.set_sensitive(!busy);
         self.max_minutes.set_sensitive(!busy);
         self.start.set_sensitive(!busy);
-        self.cancel.set_sensitive(busy);
         self.start.set_label(if busy {
             "Research running…"
         } else {
@@ -248,8 +298,10 @@ impl ResearchConfig {
     }
 
     fn refresh_ai_summary(&self) {
-        self.ai_summary
-            .set_text(&connection_summary(&self.ai.status_json()));
+        let summary = connection_summary(&self.ai.status_json());
+        self.engine_label.set_text(&summary.replace('\n', " · "));
+        self.engine_label.set_tooltip_text(Some(&summary));
+        self.ai_summary.set_text(&summary);
     }
 }
 

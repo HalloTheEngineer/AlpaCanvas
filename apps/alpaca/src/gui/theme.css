@@ -2667,12 +2667,29 @@ menubutton.overview-picker > button {
 }
 
 .research-step {
+    background: none;
+    background-image: none;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    box-shadow: none;
     color: @muted;
     font-size: 11px;
     font-weight: 600;
-    padding: 4px 10px;
-    border-radius: 999px;
-    border: 1px solid transparent;
+    min-height: 0;
+    padding: 4px 12px;
+}
+
+.research-step:hover {
+    background-color: @surface_hover;
+}
+
+.research-step:disabled {
+    color: alpha(@muted, 0.55);
+}
+
+/* The running step is active but not a navigation target. */
+.research-step-active:disabled {
+    color: @accent_bright;
 }
 
 .research-step-done {
@@ -2682,8 +2699,124 @@ menubutton.overview-picker > button {
 
 .research-step-active {
     color: @accent_bright;
-    background-color: alpha(@accent, 0.12);
+    background-color: alpha(@accent, 0.14);
     border-color: @accent;
+}
+
+/* Connecting rules turn the step pills into one progress bar. */
+.research-step-link {
+    background-color: @border;
+    margin: 0 2px;
+    min-height: 2px;
+    min-width: 10px;
+}
+
+.research-step-link-done {
+    background-color: @accent;
+}
+
+.research-chip {
+    border-radius: 999px;
+    min-height: 0;
+    padding: 4px 12px;
+}
+
+.research-chip-symbol {
+    color: @text;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.research-chip-count {
+    color: @muted;
+    font-size: 10px;
+}
+
+.research-recent-run {
+    background-color: @panel2;
+    border: 1px solid @border;
+    border-radius: 8px;
+    padding: 6px 10px;
+}
+
+.research-recent-run:hover {
+    background-color: @surface_hover;
+}
+
+.research-engine-bar {
+    background-color: @panel2;
+    border: 1px solid @border;
+    border-radius: 8px;
+    padding: 6px 10px;
+}
+
+.research-engine-edit {
+    font-size: 11px;
+}
+
+.research-engine-settings {
+    margin-top: 2px;
+}
+
+.research-preset {
+    border-radius: 999px;
+    font-size: 11px;
+    min-height: 0;
+    padding: 3px 10px;
+}
+
+.research-run-actions {
+    margin-top: 4px;
+}
+
+/* Live execution header: phase, timer, and indeterminate progress. */
+.research-execution-header {
+    margin-bottom: 2px;
+}
+
+.research-progress {
+    min-height: 4px;
+}
+
+.research-elapsed {
+    color: @muted;
+}
+
+.research-event-glyph {
+    color: @muted;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.research-event-status .research-event-glyph {
+    color: @accent_bright;
+}
+
+.research-event-warning .research-event-glyph {
+    color: @warning;
+}
+
+/* Result tabs replace one very long report page. */
+.research-tab {
+    background: none;
+    background-image: none;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    box-shadow: none;
+    color: @muted;
+    font-size: 12px;
+    min-height: 0;
+    padding: 5px 14px;
+}
+
+.research-tab:hover {
+    background-color: @surface_hover;
+}
+
+.research-tab:checked {
+    background-color: alpha(@accent, 0.16);
+    border-color: @accent;
+    color: @accent_bright;
 }
 
 .research-step-error {
@@ -2830,4 +2963,66 @@ button.research-new-events {
     color: @on_accent;
     font-size: 12px;
     padding: 4px 12px;
+}
+
+/* Shared primitives added for the research redesign: capped width,
+   collapsible sections, and the score and price-range visuals. */
+.ui-disclosure {
+    background-color: @panel;
+    border: 1px solid @border;
+    border-radius: 10px;
+    padding: 4px 10px 8px;
+}
+
+.ui-disclosure-header {
+    margin: 2px 0;
+}
+
+.ui-disclosure-toggle {
+    background: none;
+    background-image: none;
+    border: none;
+    box-shadow: none;
+    padding: 4px 2px;
+}
+
+.ui-disclosure-toggle:hover {
+    background-color: @surface_hover;
+    border-radius: 6px;
+}
+
+.ui-disclosure-arrow {
+    color: @muted;
+    font-size: 10px;
+}
+
+.ui-disclosure-title {
+    color: @text;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.ui-disclosure-hint {
+    color: @muted;
+    font-size: 10px;
+}
+
+.ui-disclosure-body {
+    padding: 2px 2px 2px 18px;
+}
+
+.ui-gauge-scale,
+.ui-gauge-scale-label {
+    color: @muted;
+    font-size: 10px;
+}
+
+.ui-range-value {
+    color: @text;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.ui-range-legend {
+    margin-top: 2px;
 }

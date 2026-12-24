@@ -16,32 +16,45 @@ not investment advice.
 ## Guided flow
 
 The Research tab is a four-step flow instead of one panel that shows everything
-at once. A compact stepper marks the current step; Back actions and the Result
-toolbar move between steps without restarting work.
+at once. Content is centred inside a 1200-pixel column so wide monitors do not
+stretch a label away from its control. The stepper is a connected progress bar:
+finished steps stay clickable, the active step shows the symbol
+(`1 Symbol · NBIS`), and steps that cannot be visited yet are disabled.
 
-1. **Symbol** — enter a plain symbol or choose a quick pick from recent research
-   and the current watchlist. Continue only validates the symbol; it starts
-   nothing.
+1. **Symbol** — enter a plain symbol or choose a compact ticker chip from
+   recent research and the current watchlist. A chip with saved runs counts
+   them (`NBIS · 2 runs`). Below the chips, **Recent runs** lists the newest
+   runs across every symbol so a returning reader can open a report in one
+   click. Continue only validates the symbol; it starts nothing.
 2. **Run** — choose a saved run for that symbol or start a new one. Saved runs
-   show status, rating, score, date, and model. **Start new run** holds mode,
-   horizon, maximum runtime, the cloud notice, and inline AI settings. The
-   symbol is fixed by step 1.
-3. **Execution** — the live timeline only: run identity, elapsed time, steps,
-   tool calls, cancel, and pause/**New events**. Starting a run advances here
-   automatically; completion or cancellation advances to Result.
-4. **Result** — one readable overview: rating, signed score on the real
-   **−100…+100** scale, confidence, coverage, duration, the thesis, bull/bear
-   cases, catalysts, risks, and the **price model**. Reasoning (factor
-   contributions) follows, with **Evidence**, run details, and raw output
-   always visible in bounded containers.
+   show status, rating, score, date, and model. The engine line summarises
+   provider, model, and credential state; **Edit engine** discloses the
+   provider, model, and credential settings, which most runs never change.
+   Horizon offers `90 days`, `180 days`, and `365 days` presets above the
+   numeric field, and **Start research** is the primary action at the bottom of
+   the card. An empty history explains that the symbol has no saved runs yet
+   instead of showing a blank list.
+3. **Execution** — a phase pill (`Preparing`, `Searching`,
+   `Reading sources`, `Analyzing`, `Synthesizing`, `Scoring`), an elapsed
+   timer, an indeterminate progress bar, and **Cancel research** in the card
+   header. Each timeline row shows a status glyph, a human title, the time, and
+   the recorded detail. Starting a run advances here automatically; completion
+   or cancellation advances to Result.
+4. **Result** — five tabs: **Overview** (rating, **−100…+100** gauge, price
+   scenario bar, confidence and coverage), **Thesis** (summary, bull/bear
+   cases, catalysts, risks, warnings), **Score** (factor contributions and
+   policy), **Evidence** (filterable explorer), and **Details** (source notice,
+   telemetry, run details, raw model output). Tabs replace one long page, so
+   each concern fits without scanning every other section. **Repair
+   narrative**, **Previous runs**, and **New research** sit on the tab row.
 
 Reopening the tab shows an active run in Execution, otherwise the last displayed
 result, otherwise symbol selection. A fresh panel always starts at symbol
 selection. Runs are never resumed automatically, so no cloud spending starts
 without an explicit action.
 
-Wide windows use a single column of cards; narrow windows keep the same steps
-and reflow the stepper, metrics, and price model. Provider connection text
+The run step splits into two columns once the content area is at least 1100
+pixels wide and stacks below that. Provider connection text
 distinguishes **not tested**, **checking**, **reachable after /models refresh**,
 and **failed**. Estimated cost, context window, and token limits show **Not
 supplied** until reliable metadata exists; the app does not guess them from a
@@ -220,12 +233,16 @@ range          = target × (1 ∓ dispersion)
 
 ## Report, evidence, and raw output
 
-The report contains the price model, investment thesis, bull/bear cases,
-catalysts, risks, limitations, structured scoring, and an **Evidence explorer**.
-Evidence and raw output are always visible in the guided Result step. Evidence
-can be filtered by structured type and source. Each item exposes its ID,
-kind, source, title, timestamps, summary, original URL when supplied, and raw
-metadata.
+The result is organized as tabs. **Overview** leads with the rating, the signed
+score on the real **−100…+100** scale, and a gauge that marks where the score
+falls. The **price model** draws a range bar with low, current, target, and high
+markers next to the mechanical scenario, so the target and its range are read
+in one glance instead of from three lines of text. The data-source banner is a
+compact pill beside the title; its full text is in the tooltip and at the top of
+**Details**. **Thesis** holds the narrative and limitations. **Score** explains
+the deterministic factor contributions. **Evidence** holds the filterable
+explorer, where each item exposes its ID, kind, source, title, timestamps,
+summary, original URL when supplied, and raw metadata.
 
 **Inline citation matched** means the evidence ID occurs in the report narrative
 and matches a local evidence item. It does **not** mean the underlying source or
@@ -235,8 +252,11 @@ evidence rather than verified.
 **Run details** retains the run ID, creation/completion timestamps, horizon,
 deadline, scoring policy, token usage, last-response latency, and TTFT/TPS when
 supplied. Whole-run duration is calculated from creation to completion; it is
-not confused with the last model response's latency. **Raw model output** and
-raw evidence metadata are explicitly untrusted and shown in bounded, always-visible containers.
+not confused with the last model response's latency. Run details and **Raw
+model output** are collapsed disclosures in **Details**; each one can be opened
+in a resizable overlay window, so long JSON and telemetry stay readable without
+stretching the page. Raw output and raw evidence metadata are explicitly
+untrusted.
 
 ## Deadlines, cancellation, and local history
 
@@ -303,9 +323,12 @@ currently displayed in the Research panel; CLI pruning has no active panel.
 
 **Research execution** converts structured events into a readable timeline:
 initialization, model requests/responses, evidence tools, warnings, failures,
-and finalization. Entries include sequence, timestamp, status, tool/call ID or
-token/latency details when recorded. Per-event data and the complete raw JSON
-log are shown in bounded, always-visible containers.
+and finalization. Each row shows a status glyph, a human title, the time, and
+the tool/call ID or token/latency detail when recorded. Model responses and the
+agent's final message appear as short summaries; their raw text stays in the
+developer log. The complete raw JSON log sits in a collapsed **Developer logs**
+disclosure that can be opened full-size in an overlay window, so per-event data
+is not repeated in every row.
 
 Active history follows new events while you remain at the bottom. Scrolling
 into older events pauses following and shows a **New events** counter without
@@ -325,7 +348,9 @@ tools/ui/research-smoke.sh
 The real-GTK suites cover completed offline runs, two coexisting saved runs,
 reload after closing the tab, report/rating rendering, per-run deadlines,
 scroll pause/counter/resume behavior, history search/rating filters, evidence
-filtering, collapsed raw logs, and a real 900×760 narrow restart. AI Settings
+filtering, collapsed raw logs, result tabs, the score gauge, the price-scenario
+bar, disclosure state, the telemetry overlay, quick-pick run counts, recent
+runs, and a real 900×760 narrow restart. AI Settings
 covers persistence, catalog/custom model switching, loopback model discovery,
 and stale refresh invalidation. UI tests use only offline or loopback fixtures
 and never make a paid request.

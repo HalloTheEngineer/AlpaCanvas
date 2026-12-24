@@ -1,7 +1,9 @@
 use crate::gui::components;
 use crate::gui::finance;
 use crate::research::ResearchMode;
-use alpa_research::{symbol_is_valid, EvidenceKind, Rating, RunSummary, FIXTURE_MODEL};
+use alpa_research::{
+    symbol_is_valid, EvidenceKind, Rating, ResearchEvent, RunSummary, FIXTURE_MODEL,
+};
 use gtk4::{Box as GtkBox, DropDown, Label};
 use std::cell::Cell;
 use std::rc::Rc;
@@ -81,6 +83,53 @@ pub(super) fn evidence_kind_label(kind: EvidenceKind) -> &'static str {
     }
 }
 
+/// Coarse phase for the execution header, derived from recorded events.
+pub(super) fn phase_label(events: &[ResearchEvent]) -> &'static str {
+    let mut phase = "Ready";
+    let mut collected = false;
+    for event in events {
+        match event.kind.as_str() {
+            "research_started" | "run_started" => {
+                collected = false;
+                phase = "Preparing";
+            }
+            "tool_requested" | "tool_completed" | "tool_failed" => {
+                collected = true;
+                phase = if tool_name(event) == Some("read_source") {
+                    "Reading sources"
+                } else {
+                    "Searching"
+                };
+            }
+            "llm_requested" | "llm_completed" => {
+                phase = if collected {
+                    "Synthesizing"
+                } else {
+                    "Analyzing"
+                };
+            }
+            "research_finished" => phase = "Scoring",
+            "run_failed" => phase = "Failed",
+            _ => {}
+        }
+    }
+    phase
+}
+
+fn tool_name(event: &ResearchEvent) -> Option<&str> {
+    for kind in ["tool_requested", "tool_completed", "tool_failed"] {
+        if let Some(name) = event
+            .data
+            .get(kind)
+            .and_then(|data| data.get("name"))
+            .and_then(serde_json::Value::as_str)
+        {
+            return Some(name);
+        }
+    }
+    None
+}
+
 pub(super) fn humanize(value: &str) -> String {
     let mut result = value.replace('_', " ");
     if let Some(first) = result.get(..1).map(str::to_ascii_uppercase) {
@@ -134,6 +183,41 @@ mod tests {
         assert_eq!(normalize_symbol("."), None);
         assert_eq!(normalize_symbol(".."), None);
         assert_eq!(normalize_symbol("NASDAQ:AAPL"), None);
+    }
+
+    #[test]
+    fn phases_follow_the_recorded_events() {
+        fn event(sequence: u64, kind: &str, data: serde_json::Value) -> ResearchEvent {
+            ResearchEvent {
+                run_id: "run".to_string(),
+                sequence,
+                timestamp: chrono::Utc::now(),
+                kind: kind.to_string(),
+                message: String::new(),
+                data,
+            }
+        }
+        assert_eq!(phase_label(&[]), "Ready");
+        let mut events = vec![event(1, "research_started", serde_json::json!({}))];
+        assert_eq!(phase_label(&events), "Preparing");
+        events.push(event(
+            2,
+            "tool_completed",
+            serde_json::json!({"tool_completed": {"name": "web_search"}}),
+        ));
+        assert_eq!(phase_label(&events), "Searching");
+        events.push(event(
+            3,
+            "tool_completed",
+            serde_json::json!({"tool_completed": {"name": "read_source"}}),
+        ));
+        assert_eq!(phase_label(&events), "Reading sources");
+        events.push(event(4, "llm_requested", serde_json::json!({})));
+        assert_eq!(phase_label(&events), "Synthesizing");
+        events.push(event(5, "research_finished", serde_json::json!({})));
+        assert_eq!(phase_label(&events), "Scoring");
+        let failed = vec![event(1, "run_failed", serde_json::json!({}))];
+        assert_eq!(phase_label(&failed), "Failed");
     }
 
     #[test]

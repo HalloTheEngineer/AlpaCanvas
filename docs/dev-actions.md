@@ -51,6 +51,8 @@ method: org.gtk.Actions.Activate
 | `dev-research-step` | `symbol`, `run`, `execution`, or `result` | Move the guided flow to that step when valid |
 | `dev-research-events` | count | Append clearly marked synthetic events for scroll testing only |
 | `dev-research-scroll` | `older` or `latest` | Pause activity following or resume at the latest event |
+| `dev-research-tab` | `overview`, `thesis`, `score`, `evidence`, or `details` | Switch the Result report tab |
+| `dev-research-overlay` | `logs`, `details`, or `output` | Open that disclosure's content in the overlay window |
 | `dev-select-news` | headline fragment or id | Select a story in the open news tab |
 | `dev-news-filter` | text | Set the news keyword filter |
 | `dev-news-scope` | `selected` or `watchlist` | Change the news scope and refetch |

@@ -1,6 +1,7 @@
 //! Price-model card for a completed research run.
 
 use super::helpers::{card, section_heading, text_label};
+use crate::gui::components;
 use alpa_research::PriceModel;
 use gtk4::prelude::*;
 use gtk4::{Box as GtkBox, Label, Orientation};
@@ -8,6 +9,7 @@ use gtk4::{Box as GtkBox, Label, Orientation};
 pub(crate) struct PriceModelView {
     pub root: GtkBox,
     metrics: GtkBox,
+    range_bar: components::PriceRangeBar,
     target: Label,
     upside: Label,
     range: Label,
@@ -67,6 +69,10 @@ impl PriceModelView {
         metrics.append(&horizon_box);
         root.append(&metrics);
 
+        let range_bar = components::PriceRangeBar::new();
+        range_bar.root.set_visible(false);
+        root.append(&range_bar.root);
+
         let method = text_label("ui-detail");
         method.set_max_width_chars(110);
         root.append(&method);
@@ -92,6 +98,7 @@ impl PriceModelView {
         let view = Self {
             root,
             metrics,
+            range_bar,
             target,
             upside,
             range,
@@ -152,6 +159,13 @@ impl PriceModelView {
                 self.warnings.set_visible(!target.warnings.is_empty());
                 self.warnings.set_text(&target.warnings.join("\n"));
                 self.unavailable.set_visible(false);
+                self.range_bar.set_range(
+                    target.current_price,
+                    target.low,
+                    target.target,
+                    target.high,
+                );
+                self.range_bar.root.set_visible(true);
                 self.set_available(true);
             }
             PriceModel::Unavailable(model) => self.show_unavailable(&model.reasons),
@@ -160,6 +174,8 @@ impl PriceModelView {
 
     fn show_unavailable(&self, reasons: &[String]) {
         self.set_available(false);
+        self.range_bar.clear();
+        self.range_bar.root.set_visible(false);
         self.unavailable.set_visible(true);
         self.unavailable.set_text(
             &reasons
@@ -196,6 +212,7 @@ impl PriceModelView {
             "unavailable_visible": self.unavailable.is_visible(),
             "method": self.method.text().to_string(),
             "warnings": self.warnings.text().to_string(),
+            "bar": self.range_bar.status_json(),
         })
     }
 }

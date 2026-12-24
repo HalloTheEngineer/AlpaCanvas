@@ -36,7 +36,7 @@ pub use scoring::{
     factors_for_snapshot, score_factors, ScoreBreakdown, ScoringPolicy, ANALYST_FACTOR,
     EARNINGS_FACTOR,
 };
-pub use store::{PrunePolicy, PruneReport, RunStore, StorageStats};
+pub use store::{PrunePolicy, PruneReport, RunStore, StorageStats, SymbolActivity};
 pub use thesis::{parse_thesis, ModelThesis, ThesisReview};
 pub use web::{
     evidence_id, web_tool_registry, BraveSearch, CuratedSources, HttpSourceReader, ReadSourceTool,

@@ -12,6 +12,13 @@ use std::{
     sync::{Arc, Mutex, MutexGuard},
 };
 
+/// A symbol with its saved-run count, newest activity first.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SymbolActivity {
+    pub symbol: String,
+    pub runs: usize,
+}
+
 /// Saved-run disk usage.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct StorageStats {
@@ -266,6 +273,64 @@ impl RunStore {
             .take(limit)
             .map(|(_, symbol)| symbol)
             .collect())
+    }
+
+    /// Symbols with saved runs, newest activity first, plus their run counts.
+    ///
+    /// Used for the quick-pick chips; symbols without runs are omitted.
+    pub fn symbol_activity(&self, limit: usize) -> Result<Vec<SymbolActivity>> {
+        if limit == 0 {
+            return Ok(Vec::new());
+        }
+        let mut activity: Vec<(DateTime<Utc>, SymbolActivity)> = self
+            .scan_runs(None)?
+            .into_iter()
+            .filter(|(_, runs)| !runs.is_empty())
+            .map(|(symbol, runs)| {
+                let newest = runs
+                    .iter()
+                    .map(|run| run.created_at)
+                    .max()
+                    .unwrap_or_else(Utc::now);
+                (
+                    newest,
+                    SymbolActivity {
+                        symbol,
+                        runs: runs.len(),
+                    },
+                )
+            })
+            .collect();
+        activity.sort_by(|left, right| {
+            right
+                .0
+                .cmp(&left.0)
+                .then_with(|| left.1.symbol.cmp(&right.1.symbol))
+        });
+        Ok(activity
+            .into_iter()
+            .take(limit)
+            .map(|(_, activity)| activity)
+            .collect())
+    }
+
+    /// Newest saved runs across every symbol, for the recent-runs shortcut.
+    pub fn recent_runs(&self, limit: usize) -> Result<Vec<RunSummary>> {
+        if limit == 0 {
+            return Ok(Vec::new());
+        }
+        let mut runs = Vec::new();
+        for (symbol, _) in self.scan_runs(None)? {
+            runs.extend(self.list_runs(&symbol)?);
+        }
+        runs.sort_by(|left, right| {
+            right
+                .created_at
+                .cmp(&left.created_at)
+                .then_with(|| right.run_id.cmp(&left.run_id))
+        });
+        runs.truncate(limit);
+        Ok(runs)
     }
 
     /// Run count, symbol count, and on-disk bytes for saved runs.
@@ -558,217 +623,4 @@ fn store_io(path: &Path, error: std::io::Error) -> ResearchError {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{Rating, ResearchReport, RunStatus};
-
-    fn context(run_id: &str, created_at: DateTime<Utc>) -> RunContext {
-        RunContext {
-            schema_version: 1,
-            run_id: run_id.to_string(),
-            symbol: "AAPL".to_string(),
-            model: "fixture".to_string(),
-            horizon_days: 365,
-            created_at,
-            deadline_at: created_at + chrono::Duration::minutes(30),
-            max_steps: 12,
-            max_tool_calls: 24,
-            scoring_version: "research-score-v1".to_string(),
-            curated_sources: vec!["example.test".to_string()],
-            web_search_enabled: true,
-            source_reading_enabled: true,
-        }
-    }
-
-    #[test]
-    fn storage_stats_count_runs_and_bytes() {
-        let directory = tempfile::tempdir().unwrap();
-        let store = RunStore::new(directory.path()).unwrap();
-        let now = Utc::now();
-        for index in 0..3 {
-            let mut context = context(&format!("run-{index}"), now);
-            context.symbol = if index == 2 { "MSFT" } else { "AAPL" }.to_string();
-            store
-                .create_run(&context, &[Message::user("prompt")])
-                .unwrap();
-        }
-        let stats = store.storage_stats().unwrap();
-        assert_eq!(stats.symbols, 2);
-        assert_eq!(stats.runs, 3);
-        assert!(stats.bytes > 0);
-    }
-
-    #[test]
-    fn prune_keeps_newest_and_protects_a_run() {
-        let directory = tempfile::tempdir().unwrap();
-        let store = RunStore::new(directory.path()).unwrap();
-        let now = Utc::now();
-        for index in 0..4 {
-            let context = context(&format!("run-{index}"), now - chrono::Duration::days(index));
-            store
-                .create_run(&context, &[Message::user("prompt")])
-                .unwrap();
-        }
-        let policy = PrunePolicy {
-            keep_per_symbol: 2,
-            max_age_days: 0,
-        };
-        let dry = store.prune(policy, &[], true, Some("AAPL")).unwrap();
-        assert!(dry.dry_run);
-        assert_eq!(dry.removed_runs, 2);
-        assert_eq!(store.list_runs("AAPL").unwrap().len(), 4);
-
-        let protect = vec!["run-3".to_string()];
-        let report = store.prune(policy, &protect, false, Some("AAPL")).unwrap();
-        assert_eq!(report.removed_runs, 1);
-        assert!(report.removed_bytes > 0);
-        let remaining = store.list_runs("AAPL").unwrap();
-        assert_eq!(remaining.len(), 3);
-        assert!(store.load_run("AAPL", "run-3").is_ok());
-    }
-
-    #[test]
-    fn prune_removes_runs_older_than_the_age_limit() {
-        let directory = tempfile::tempdir().unwrap();
-        let store = RunStore::new(directory.path()).unwrap();
-        let now = Utc::now();
-        store
-            .create_run(&context("recent", now), &[Message::user("prompt")])
-            .unwrap();
-        store
-            .create_run(
-                &context("old", now - chrono::Duration::days(400)),
-                &[Message::user("prompt")],
-            )
-            .unwrap();
-        let report = store
-            .prune(
-                PrunePolicy {
-                    keep_per_symbol: 0,
-                    max_age_days: 365,
-                },
-                &[],
-                false,
-                None,
-            )
-            .unwrap();
-        assert_eq!(report.removed_runs, 1);
-        assert_eq!(store.list_runs("AAPL").unwrap().len(), 1);
-        assert_eq!(store.list_runs("AAPL").unwrap()[0].run_id, "recent");
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn prune_ignores_symlinked_symbol_directories() {
-        use std::os::unix::fs::symlink;
-        let directory = tempfile::tempdir().unwrap();
-        let outside = tempfile::tempdir().unwrap();
-        let store = RunStore::new(directory.path()).unwrap();
-        let now = Utc::now();
-        store
-            .create_run(&context("real", now), &[Message::user("prompt")])
-            .unwrap();
-        symlink(outside.path(), directory.path().join("LINK")).unwrap();
-        let report = store
-            .prune(
-                PrunePolicy {
-                    keep_per_symbol: 100,
-                    max_age_days: 365,
-                },
-                &[],
-                false,
-                None,
-            )
-            .unwrap();
-        assert_eq!(report.symbols, 1);
-        assert_eq!(report.removed_runs, 0);
-        assert!(outside.path().exists());
-    }
-
-    #[test]
-    fn multiple_runs_and_history_coexist() {
-        let directory = tempfile::tempdir().unwrap();
-        let store = RunStore::new(directory.path()).unwrap();
-        let now = Utc::now();
-        let first = context("run-a", now);
-        let second = context("run-b", now + chrono::Duration::seconds(1));
-        store
-            .create_run(&first, &[Message::user("first prompt")])
-            .unwrap();
-        store
-            .create_run(&second, &[Message::user("second prompt")])
-            .unwrap();
-        let event = ResearchEvent {
-            run_id: "run-a".to_string(),
-            sequence: 1,
-            timestamp: now,
-            kind: "tool_completed".to_string(),
-            message: "done".to_string(),
-            data: serde_json::json!({"ok": true}),
-        };
-        store.append_event("AAPL", &event).unwrap();
-        store.append_event("AAPL", &event).unwrap();
-        let mut record = store.load_run("AAPL", "run-a").unwrap();
-        assert_eq!(record.events.len(), 2);
-        assert_eq!(record.history.len(), 1);
-        let mut report = ResearchReport::new(&record.context, RunStatus::Completed);
-        report.score = Some(42);
-        report.rating = Rating::Buy;
-        record.report = Some(report);
-        store.save_report(&record).unwrap();
-
-        let runs = store.list_runs("AAPL").unwrap();
-        assert_eq!(runs.len(), 2);
-        assert_eq!(runs[0].run_id, "run-b");
-        assert_eq!(runs[1].score, Some(42));
-        assert_eq!(
-            store.load_run("AAPL", "run-b").unwrap().history[0].content,
-            "second prompt"
-        );
-        assert!(store.load_run("AAPL", "run-a").unwrap().report.is_some());
-    }
-
-    #[test]
-    fn run_ids_are_unique_and_paths_are_validated() {
-        let first = RunStore::new_run_id(Utc::now()).unwrap();
-        let second = RunStore::new_run_id(Utc::now()).unwrap();
-        assert_ne!(first, second);
-        assert!(validate_run_id(&first).is_ok());
-        assert!(validate_run_id(&second).is_ok());
-        assert!(validate_symbol("../secret").is_err());
-        assert!(validate_symbol(".").is_err());
-        assert!(validate_symbol("..").is_err());
-        assert!(validate_run_id("../secret").is_err());
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn files_and_directories_are_private() {
-        use std::os::unix::fs::PermissionsExt;
-        let directory = tempfile::tempdir().unwrap();
-        let store = RunStore::new(directory.path()).unwrap();
-        let now = Utc::now();
-        store.create_run(&context("run-a", now), &[]).unwrap();
-        let run = directory.path().join("AAPL").join("run-a");
-        assert_eq!(
-            fs::metadata(&run).unwrap().permissions().mode() & 0o777,
-            0o700
-        );
-        assert_eq!(
-            fs::metadata(run.join("context.json"))
-                .unwrap()
-                .permissions()
-                .mode()
-                & 0o777,
-            0o600
-        );
-        assert_eq!(
-            fs::metadata(run.join("events.jsonl"))
-                .unwrap()
-                .permissions()
-                .mode()
-                & 0o777,
-            0o600
-        );
-    }
-}
+mod tests;

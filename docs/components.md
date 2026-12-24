@@ -63,6 +63,11 @@ watchlists, drawings, and provider selectors keep their own modules.
 | `components::Cell` / `table_grid` | `.table-heading`, `.monospace` | Formatted table cells and rows |
 | `components::table_list` | `.data-table` | Selectable table list |
 | `components::segmented` | `.linked`, tab classes | Grouped single-selection tabs |
+| `components::clamp` | `.ui-clamp` | Centred content capped at a maximum width |
+| `components::disclosure` | `.ui-disclosure*` | Collapsed section with an optional overlay action |
+| `components::open_overlay` / `OverlaySpec` | — | Modal window for long read-only text |
+| `components::ScoreGauge` | `.ui-gauge*` | −100…+100 score gauge |
+| `components::PriceRangeBar` | `.ui-range*` | Low, current, target, and high price bar |
 | `components::form_body` / `settings_body` | `.settings-body` | Dialog padding and spacing |
 | `components::dialog_title` | `.ui-dialog-title` | Dialog heading |
 | `components::dialog_error` | `.ui-row-detail` | Hidden validation label |
@@ -80,6 +85,17 @@ watchlists, drawings, and provider selectors keep their own modules.
 
 Tones (`Tone::Neutral`, `Accent`, `Warning`, `Danger`) map to both badge and
 notice classes, so state styling changes in one place.
+
+`clamp(max)` returns a one-child container. It reports the cap as its natural
+width and centres the child, so a page fills up to the cap and the window can
+still shrink below it. GTK has no CSS `max-width`, and a `GtkBox` subclass
+cannot cap itself because GTK asks the layout manager for sizes rather than the
+class `measure` vfunc.
+
+`disclosure(title, hint, body)` returns `root`, `toggle`, and `open`. It starts
+collapsed. Set `open.set_visible(true)` and wire it to `open_overlay` when the
+body is long enough to need a full window. Never hide primary content this way;
+disclosures are for logs, telemetry, and one-time configuration.
 
 Legacy `settings-*` classes are aliases of the `ui-*` rules in `theme.css`.
 Screens can migrate incrementally without a visual change.

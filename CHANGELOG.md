@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **Research layout.** Page content is centred in a capped column instead of
+  stretching across ultrawide monitors. The stepper is a connected progress bar
+  with clickable finished steps and the active symbol in the pill.
+- **Step 1 shortcuts.** Quick picks are compact ticker chips that count saved
+  runs, with a cross-symbol **Recent runs** list for opening a report in one
+  click.
+- **Step 2 settings.** Provider, model, and credentials sit behind an
+  **Edit engine** summary line, 90/180/365-day horizon presets sit above the
+  numeric field, **Start research** is the primary action at the bottom of the
+  card, and an empty history explains what to do next.
+- **Step 3 header.** A phase pill, elapsed timer, indeterminate progress bar,
+  and **Cancel research** in the card header replace the flat event count.
+- **Step 4 tabs.** The result is split into **Overview**, **Thesis**, **Score**,
+  **Evidence**, and **Details** tabs instead of one long scrolling page.
+- **Collapsed technical output.** Raw execution logs, run details, and raw model
+  output are collapsed by default and open in a resizable overlay window. Thesis,
+  score, evidence, and warnings stay visible. This replaces the always-visible
+  containers from 0.76.1 for secondary material only.
+
+### Added
+
+- **Result visuals.** A -100 to +100 score gauge and a low/current/target/high
+  price-range bar, both drawn from the active theme.
+
 ## 0.76.1 — 2026-12-24
 
 ### Fixed

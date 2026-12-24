@@ -71,19 +71,34 @@ pub(super) struct PanelState {
     pub(super) synthetic_events: u64,
 }
 
-/// Recent runs first, then watchlist symbols, with the current symbol on top.
-pub(super) fn quick_picks(current: &str, watchlist: &dyn Fn() -> Vec<String>) -> Vec<String> {
-    let mut picks = Vec::new();
+/// Step 1 shortcuts: symbol chips and the newest runs across every symbol.
+pub(super) struct Picks {
+    pub symbols: Vec<(String, usize)>,
+    pub recent: Vec<RunSummary>,
+}
+
+/// Symbols with saved-run counts (current symbol first, then symbols with saved
+/// runs, then the watchlist) plus the newest runs across all symbols.
+pub(super) fn picks(current: &str, watchlist: &dyn Fn() -> Vec<String>) -> Picks {
+    let mut symbols: Vec<(String, usize)> = Vec::new();
+    let mut recent = Vec::new();
     if let Ok(store) = alpa_research::RunStore::discover() {
-        if let Ok(recent) = store.recent_symbols(5) {
-            picks.extend(recent);
+        if let Ok(activity) = store.symbol_activity(6) {
+            symbols.extend(activity.into_iter().map(|entry| (entry.symbol, entry.runs)));
+        }
+        if let Ok(runs) = store.recent_runs(5) {
+            recent = runs;
         }
     }
-    picks.extend(watchlist());
+    symbols.extend(watchlist().into_iter().map(|symbol| (symbol, 0)));
     if !current.is_empty() {
-        picks.insert(0, current.to_string());
+        let runs = symbols
+            .iter()
+            .find(|(symbol, _)| symbol == current)
+            .map_or(0, |(_, runs)| *runs);
+        symbols.insert(0, (current.to_string(), runs));
     }
-    picks
+    Picks { symbols, recent }
 }
 
 impl PanelState {

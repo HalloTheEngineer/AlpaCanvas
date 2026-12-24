@@ -22,7 +22,7 @@ snapshot() {
 "$here/action.sh" dev-open-research
 "$here/wait.sh" 's["research"]["open"] and s["research"]["step"] == "Symbol"' 15 >/dev/null
 sleep 0.6
-"$here/shot.sh" "$UI_RUN_DIR/research-symbol.png" 1400x950+0+0 >/dev/null
+"$here/shot.sh" "$UI_RUN_DIR/research-symbol.png" 1200x760+0+0 >/dev/null
 cp "$UI_RUN_DIR/research-symbol.png" "$here/../../docs/research-symbol.png"
 "$here/action.sh" dev-research-config mode=fixture
 "$here/action.sh" dev-research-config max-minutes=7
@@ -46,6 +46,21 @@ PY
 
 "$here/action.sh" dev-research-start AAPL
 "$here/wait.sh" 's["research"]["report_status"] == "Completed" and s["research"]["score"] == 40 and s["research"]["runs"] == 2 and not s["research"]["busy"]' 30 >/dev/null
+
+# Step 1 shows the newest runs across symbols and counts saved runs per chip.
+"$here/action.sh" dev-research-step symbol
+"$here/wait.sh" 's["research"]["step"] == "Symbol" and s["research"]["recent_runs"] == 2' 5 >/dev/null
+snapshot "$UI_RUN_DIR/research-symbol-recent.json"
+python3 - "$UI_RUN_DIR/research-symbol-recent.json" <<'PY'
+import json
+import sys
+status = json.load(open(sys.argv[1]))["research"]
+picks = {entry["symbol"]: entry["runs"] for entry in status["picks"]}
+assert picks.get("AAPL") == 2, picks
+print("quick-pick run counts and recent runs ok")
+PY
+"$here/action.sh" dev-research-open AAPL
+"$here/wait.sh" 's["research"]["step"] == "Result"' 10 >/dev/null
 
 # Reopening never resumes cloud work. The flow either resumes an active run or
 # opens the last displayed result; a fresh panel starts at symbol selection.
@@ -94,8 +109,33 @@ for run in runs:
 print("reload, duration, report metadata, price model, and persistence ok")
 PY
 
-# Capture the clean result before injecting developer-only scroll events.
-"$here/shot.sh" "$UI_RUN_DIR/research-doc.png" 1400x950+0+0 >/dev/null
+# Result tabs, score gauge, price-scenario bar, disclosures, and the overlay.
+"$here/action.sh" dev-research-tab details
+"$here/wait.sh" 's["research"]["result_tab"] == "details"' 5 >/dev/null
+snapshot "$UI_RUN_DIR/research-details.json"
+python3 - "$UI_RUN_DIR/research-details.json" <<'PY'
+import json
+import sys
+status = json.load(open(sys.argv[1]))["research"]
+gauge = status["report_gauge"]
+assert gauge["marker_visible"] and abs(gauge["fraction"] - 0.7) < 0.001
+assert status["report_disclosures"] == {"details": False, "output": False}
+bar = status["price_model"]["bar"]
+assert bar["visible"] and 0.0 < bar["target_fraction"] < 1.0
+assert bar["low"] < bar["target"] < bar["high"]
+print("result tabs, gauge, price bar, and collapsed disclosures ok")
+PY
+"$here/action.sh" dev-research-overlay details
+"$here/wait.sh" 's["research"]["overlay"] == "Run details & telemetry"' 5 >/dev/null
+"$here/key.sh" Escape
+sleep 0.4
+"$here/action.sh" dev-research-tab overview
+"$here/wait.sh" 's["research"]["result_tab"] == "overview"' 5 >/dev/null
+
+# Capture the clean result before injecting developer-only scroll events. The
+# tab stack crossfades, so let the animation settle first.
+sleep 0.6
+"$here/shot.sh" "$UI_RUN_DIR/research-doc.png" 1200x760+0+0 >/dev/null
 cp "$UI_RUN_DIR/research-doc.png" "$here/../../docs/research.png"
 
 # Step 2: saved runs and filters.
@@ -110,7 +150,7 @@ cp "$UI_RUN_DIR/research-doc.png" "$here/../../docs/research.png"
 "$here/action.sh" dev-research-config history-search=
 "$here/wait.sh" 's["research"]["visible_runs"] == 2' 5 >/dev/null
 sleep 0.5
-"$here/shot.sh" "$UI_RUN_DIR/research-run.png" 1400x950+0+0 >/dev/null
+"$here/shot.sh" "$UI_RUN_DIR/research-run.png" 1200x760+0+0 >/dev/null
 cp "$UI_RUN_DIR/research-run.png" "$here/../../docs/research-run.png"
 
 # Step 3: the execution timeline and its scroll pause/resume behaviour.
@@ -201,7 +241,8 @@ python3 - "$UI_RUN_DIR/research-narrow.json" <<'PY'
 import json
 import sys
 status = json.load(open(sys.argv[1]))["research"]
-assert status["layout"]["narrow"] and status["layout"]["width"] <= 900
+assert status["layout"]["narrow"]
+assert status["layout"]["width"] <= 900 and status["layout"]["clamp_width"] <= 900
 assert status["step"] == "Result"
 assert status["report_mode"] == "Offline fixture"
 assert status["report_model"] == "fixture-model"

@@ -28,18 +28,22 @@ pub(crate) struct RunHistory {
 impl RunHistory {
     pub fn new() -> Rc<Self> {
         let root = components::card_class("research-history");
-        root.append(&section_heading("Research history · saved locally"));
+        let refresh = components::button("Refresh", components::ButtonTone::Secondary);
+        refresh.set_tooltip_text(Some("Reload local runs, including runs created by the CLI"));
+        refresh.set_valign(gtk4::Align::Center);
+        let heading = GtkBox::new(Orientation::Horizontal, 8);
+        let title = section_heading("Research history · saved locally");
+        title.set_hexpand(true);
+        heading.append(&title);
+        heading.append(&refresh);
+        root.append(&heading);
         let content = GtkBox::new(Orientation::Vertical, 8);
         content.add_css_class("research-history-content");
-        let heading = section_heading("Saved runs");
-        content.append(&heading);
 
         let symbol = components::text_entry("History symbol · AAPL", 12);
         symbol.set_tooltip_text(Some(
             "Loads saved runs for this symbol without changing the next-run configuration",
         ));
-        let refresh = components::button("Refresh", components::ButtonTone::Secondary);
-        refresh.set_tooltip_text(Some("Reload local runs, including runs created by the CLI"));
         let symbol_row = GtkBox::new(Orientation::Horizontal, 6);
         let symbol_control = control("SYMBOL FILTER", &symbol.clone().upcast::<gtk4::Widget>());
         symbol_control.set_hexpand(true);
@@ -166,12 +170,16 @@ impl RunHistory {
         }
         self.visible.set(visible);
         if visible == 0 {
-            self.runs_list
-                .append(&components::message_row(if runs.is_empty() {
-                    "No saved runs for this symbol. Enter a symbol above and choose Refresh."
-                } else {
-                    "No saved runs match the current search and rating filters."
-                }));
+            let symbol = self.symbol.text().trim().to_ascii_uppercase();
+            let message = if runs.is_empty() && symbol.is_empty() {
+                "No saved runs yet — choose a symbol on the left to start the first run."
+                    .to_string()
+            } else if runs.is_empty() {
+                format!("No saved runs for {symbol} yet — start one on the left.")
+            } else {
+                "No saved runs match the current search and rating filters.".to_string()
+            };
+            self.runs_list.append(&components::message_row(&message));
         }
         self.count.set_text(&format!(
             "{} of {} loaded run(s) · external CLI runs require Refresh",

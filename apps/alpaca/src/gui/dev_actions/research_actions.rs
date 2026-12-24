@@ -36,6 +36,16 @@ pub(super) fn register(app: &Application) {
     string_action(app, "dev-research-scroll", |value| {
         research::dev_scroll(value);
     });
+    string_action(app, "dev-research-tab", |value| {
+        if !research::dev_tab(value) {
+            tracing::warn!(%value, "dev-research-tab was rejected");
+        }
+    });
+    string_action(app, "dev-research-overlay", |value| {
+        if !research::dev_overlay(value) {
+            tracing::warn!(%value, "dev-research-overlay found no disclosure");
+        }
+    });
     string_action(app, "dev-research-events", |value| {
         if let Ok(count) = value.trim().parse::<u64>() {
             research::dev_events(count);

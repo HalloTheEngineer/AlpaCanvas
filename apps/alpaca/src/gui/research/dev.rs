@@ -55,6 +55,27 @@ pub(crate) fn dev_scroll(direction: &str) -> bool {
     with_panel(|panel| panel.dev_scroll(direction))
 }
 
+pub(crate) fn dev_tab(name: &str) -> bool {
+    DEV_PANEL.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .and_then(Weak::upgrade)
+            .is_some_and(|panel| {
+                panel.report.set_tab(name.trim());
+                true
+            })
+    })
+}
+
+pub(crate) fn dev_overlay(kind: &str) -> bool {
+    DEV_PANEL.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .and_then(Weak::upgrade)
+            .is_some_and(|panel| panel.dev_overlay(kind.trim()))
+    })
+}
+
 pub(crate) fn dev_events(count: u64) -> bool {
     with_panel(|panel| panel.dev_events(count))
 }
@@ -156,6 +177,15 @@ impl ResearchPanel {
         self.history.dev_scroll(direction);
     }
 
+    fn dev_overlay(&self, kind: &str) -> bool {
+        match kind {
+            "logs" => self.history.open_raw_overlay(),
+            "details" => self.report.open_details_overlay(),
+            "output" => self.report.open_output_overlay(),
+            _ => false,
+        }
+    }
+
     fn dev_config(&self, key: &str, value: &str) -> bool {
         match key {
             "mode" => {
@@ -245,6 +275,13 @@ impl ResearchPanel {
             "score": report.and_then(|report| report.score),
             "rating": report.map(|report| report.rating.label()),
             "runs": state.runs.len(),
+            "recent_runs": self.symbol_step.recent_count(),
+            "picks": self
+                .symbol_step
+                .picks()
+                .into_iter()
+                .map(|(symbol, runs)| serde_json::json!({"symbol": symbol, "runs": runs}))
+                .collect::<Vec<_>>(),
             "visible_runs": self.run_history.visible_count(),
             "history_filter": self.run_history.status_json(),
             "events": state.events.len(),
@@ -252,12 +289,18 @@ impl ResearchPanel {
             "factor_count": report.map(|report| report.factors.len()),
             "evidence_explorer": self.report.status_json(),
             "price_model": self.report.price_status_json(),
+            "result_tab": self.report.tab(),
+            "report_gauge": self.report.gauge_json(),
+            "report_disclosures": self.report.disclosures_json(),
+            "overlay": crate::gui::components::last_overlay(),
             "scoring_version": state.context.as_ref().map(|context| context.scoring_version.clone()),
             "follow_active": state.follow_active,
             "synthetic_events": state.synthetic_events,
             "notices": state.notices.clone(),
             "layout": {
                 "width": self.root.width(),
+                "clamp_width": self.clamp.width(),
+                "clamp_max": self.clamp.max_width(),
                 "narrow": self.narrow.get(),
             },
             "history": self.history.status(),

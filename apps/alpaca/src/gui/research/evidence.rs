@@ -65,7 +65,8 @@ impl EvidenceExplorer {
         let list = GtkBox::new(Orientation::Vertical, 8);
         let list_scroll = ScrolledWindow::new();
         list_scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
-        list_scroll.set_max_content_height(460);
+        // The evidence tab owns the only scrollbar; a second one inside the
+        // card would trap the wheel for long evidence lists.
         list_scroll.set_propagate_natural_height(true);
         list_scroll.set_child(Some(&list));
         root.append(&list_scroll);

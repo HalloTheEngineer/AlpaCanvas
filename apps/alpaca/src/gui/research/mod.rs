@@ -1,5 +1,6 @@
 //! Read-only agent research panel and its dedicated worker.
 
+mod chrome;
 mod config;
 mod controller;
 mod evidence;
@@ -16,8 +17,8 @@ mod steps;
 pub(crate) use controller::{Command, ResearchController, StartRequest, WorkerEvent};
 pub(crate) use history::ActivityHistory;
 pub(crate) use panel::{
-    dev_config, dev_events, dev_load, dev_open, dev_scroll, dev_start, dev_status, dev_step,
-    ResearchPanel,
+    dev_config, dev_events, dev_load, dev_open, dev_overlay, dev_scroll, dev_start, dev_status,
+    dev_step, dev_tab, ResearchPanel,
 };
 pub(crate) use report::ReportView;
 pub(crate) use state::protected_run;

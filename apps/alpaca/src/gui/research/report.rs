@@ -5,28 +5,36 @@ use super::helpers::{
 };
 use super::price_model::PriceModelView;
 use super::scoring::ScoringView;
-use crate::gui::components::{self, Tone};
+use crate::gui::components::{self, Disclosure, OverlaySpec, Tone};
 use alpa_research::{Rating, ResearchReport, RunContext};
 use chrono::{DateTime, Utc};
 use gtk4::prelude::*;
-use gtk4::{Box as GtkBox, FlowBox, Label, Orientation, ScrolledWindow};
+use gtk4::{Box as GtkBox, FlowBox, Label, Orientation, ScrolledWindow, Stack, ToggleButton};
 use std::cell::Cell;
 use std::rc::Rc;
 
+const TABS: [&str; 5] = ["overview", "thesis", "score", "evidence", "details"];
+const TAB_LABELS: [&str; 5] = ["Overview", "Thesis", "Score", "Evidence", "Details"];
+
 pub(crate) struct ReportView {
     pub root: GtkBox,
-    header: GtkBox,
+    content: GtkBox,
     empty: Label,
-    scroll: ScrolledWindow,
+    stack: Stack,
+    actions: GtkBox,
+    tab_buttons: Vec<ToggleButton>,
+    scrollers: Rc<Vec<ScrolledWindow>>,
     title: Label,
     status: Label,
     mode_badge: Label,
+    gauge: components::ScoreGauge,
     data_notice: Label,
     status_reason: Label,
     rating: Label,
     score: Label,
     metric_values: Vec<Label>,
     details: Label,
+    details_disclosure: Disclosure,
     summary: Label,
     bull: Label,
     bear: Label,
@@ -34,6 +42,7 @@ pub(crate) struct ReportView {
     risks: Label,
     warnings: Label,
     model_output: Label,
+    output_disclosure: Disclosure,
     scoring: ScoringView,
     price: PriceModelView,
     evidence: Rc<EvidenceExplorer>,
@@ -50,6 +59,43 @@ impl ReportView {
         empty.set_max_width_chars(80);
         root.append(&empty);
 
+        let content = GtkBox::new(Orientation::Vertical, 10);
+        content.add_css_class("research-result-content");
+        content.set_vexpand(true);
+        root.append(&content);
+
+        let tabs = components::segmented(&TAB_LABELS, "research-tabs", "research-tab", false);
+        let actions = GtkBox::new(Orientation::Horizontal, 6);
+        actions.add_css_class("research-result-actions");
+        actions.set_halign(gtk4::Align::End);
+        let top_row = GtkBox::new(Orientation::Horizontal, 8);
+        top_row.add_css_class("research-result-top");
+        top_row.append(&tabs.container);
+        let spacer = GtkBox::new(Orientation::Horizontal, 0);
+        spacer.set_hexpand(true);
+        top_row.append(&spacer);
+        top_row.append(&actions);
+        content.append(&top_row);
+
+        let stack = Stack::new();
+        stack.set_transition_type(gtk4::StackTransitionType::Crossfade);
+        stack.set_vexpand(true);
+        content.append(&stack);
+
+        let (overview, overview_scroll) = page(&stack, TABS[0]);
+        let (thesis, thesis_scroll) = page(&stack, TABS[1]);
+        let (score_page, score_scroll) = page(&stack, TABS[2]);
+        let (evidence_page, evidence_scroll) = page(&stack, TABS[3]);
+        let (details_page, details_scroll) = page(&stack, TABS[4]);
+        let scrollers = Rc::new(vec![
+            overview_scroll,
+            thesis_scroll,
+            score_scroll,
+            evidence_scroll,
+            details_scroll,
+        ]);
+
+        // Hero: title, verdict, and the −100…+100 gauge.
         let header = card("research-result-header");
         let title_row = GtkBox::new(Orientation::Horizontal, 10);
         let title = text_label("ui-title");
@@ -84,15 +130,14 @@ impl ReportView {
         recommendation.append(&score_box);
         header.append(&recommendation);
 
-        let metrics = FlowBox::new();
-        metrics.set_selection_mode(gtk4::SelectionMode::None);
-        metrics.set_min_children_per_line(2);
-        metrics.set_max_children_per_line(3);
-        metrics.set_column_spacing(8);
-        metrics.set_row_spacing(8);
-        metrics.set_homogeneous(true);
+        let gauge = components::ScoreGauge::new();
+        header.append(&gauge.root);
+
+        let overview_metrics = GtkBox::new(Orientation::Horizontal, 8);
+        overview_metrics.set_homogeneous(true);
+        overview_metrics.set_hexpand(true);
         let mut metric_values = Vec::new();
-        for (label, tooltip) in [
+        for (name, tooltip) in [
             (
                 "Confidence",
                 "Coverage × average factor confidence; not predictive certainty",
@@ -101,57 +146,29 @@ impl ReportView {
                 "Evidence coverage",
                 "Available share of configured scoring-factor weight",
             ),
-            (
-                "Research duration",
-                "Created-at to completed-at for the whole run",
-            ),
-            ("Tool calls", "Recorded research tool calls"),
-            (
-                "Last model response",
-                "Latest model latency, not total research duration",
-            ),
-            (
-                "Total tokens",
-                "Provider-reported usage; Not supplied when unavailable",
-            ),
         ] {
-            let (card, value) = metric_card(label, tooltip);
-            metrics.append(&card);
+            let (card, value) = metric_card(name, tooltip);
+            overview_metrics.append(&card);
             metric_values.push(value);
         }
-        let metric_help = text_label("ui-detail");
-        metric_help.set_text(
-            "Confidence and coverage are shown separately. Confidence includes coverage times average factor confidence; neither is the probability of investment returns.",
-        );
-        metric_help.set_max_width_chars(90);
-        let data_notice = text_label("ui-notice research-data-notice");
-        data_notice.set_max_width_chars(80);
-        header.append(&data_notice);
+        header.append(&overview_metrics);
+
         let status_reason = text_label("ui-muted");
         status_reason.set_max_width_chars(100);
         status_reason.set_visible(false);
         header.append(&status_reason);
-        let details = text_label("ui-detail");
-        details.set_max_width_chars(110);
-        let details_card = card("research-run-details");
-        details_card.append(&section_heading("Run details, configuration & token usage"));
-        details_card.append(&details);
-        header.append(&details_card);
-        let content = GtkBox::new(Orientation::Vertical, 12);
-        content.add_css_class("research-report");
-        content.append(&header);
+        overview.append(&header);
+
         let price = PriceModelView::new();
-        content.append(&price.root);
-        let metrics_card = card("research-metrics");
-        metrics_card.append(&metrics);
-        metrics_card.append(&metric_help);
-        content.append(&metrics_card);
-        let thesis = card("research-thesis");
-        thesis.append(&section_heading("Investment thesis"));
+        overview.append(&price.root);
+
+        // Thesis tab.
+        let thesis_card = card("research-thesis");
+        thesis_card.append(&section_heading("Investment thesis"));
         let summary = text_label("ui-body");
         summary.set_max_width_chars(100);
-        thesis.append(&summary);
-        content.append(&thesis);
+        thesis_card.append(&summary);
+        thesis.append(&thesis_card);
 
         let cases = pair_flow();
         let bull_card = pair_card("research-bull-case");
@@ -168,7 +185,7 @@ impl ReportView {
         bear.set_max_width_chars(72);
         bear_card.append(&bear);
         cases.append(&bear_card);
-        content.append(&cases);
+        thesis.append(&cases);
 
         let risks_and_catalysts = pair_flow();
         let catalyst_card = pair_card("research-catalysts");
@@ -185,51 +202,126 @@ impl ReportView {
         risks.set_max_width_chars(72);
         risk_card.append(&risks);
         risks_and_catalysts.append(&risk_card);
-        content.append(&risks_and_catalysts);
+        thesis.append(&risks_and_catalysts);
 
-        let scoring = ScoringView::new();
-        content.append(&scoring.root);
-        let evidence = EvidenceExplorer::new();
-        content.append(&evidence.root);
         let warning_card = card("research-warnings");
         warning_card.append(&section_heading("Limitations & warnings"));
         let warnings = text_label("ui-muted");
         warnings.set_max_width_chars(100);
         warning_card.append(&warnings);
-        content.append(&warning_card);
+        thesis.append(&warning_card);
+
+        // Score tab.
+        let scoring = ScoringView::new();
+        score_page.append(&scoring.root);
+
+        // Evidence tab.
+        let evidence = EvidenceExplorer::new();
+        evidence_page.append(&evidence.root);
+
+        // Details tab: source notice, telemetry, and the untrusted raw output.
+        let data_notice = text_label("ui-notice research-data-notice");
+        data_notice.set_max_width_chars(80);
+        details_page.append(&data_notice);
+
+        let details_metrics = GtkBox::new(Orientation::Horizontal, 8);
+        details_metrics.set_homogeneous(true);
+        details_metrics.set_hexpand(true);
+        for (name, tooltip) in [
+            (
+                "Research duration",
+                "Created-at to completed-at for the whole run",
+            ),
+            ("Tool calls", "Recorded research tool calls"),
+            (
+                "Last model response",
+                "Latest model latency, not total research duration",
+            ),
+            (
+                "Total tokens",
+                "Provider-reported usage; Not supplied when unavailable",
+            ),
+        ] {
+            let (card, value) = metric_card(name, tooltip);
+            details_metrics.append(&card);
+            metric_values.push(value);
+        }
+        details_page.append(&details_metrics);
+
+        let details = text_label("ui-detail");
+        details.set_max_width_chars(110);
+        let details_disclosure = components::disclosure(
+            "Run details & telemetry",
+            "run ID · tokens · latency",
+            &details,
+        );
+        details_disclosure
+            .root
+            .add_css_class("research-run-details");
+        link_overlay(
+            &details_disclosure,
+            &details,
+            "Run details & telemetry",
+            "Local run metadata. Prompts and credentials are never included.",
+        );
+        details_page.append(&details_disclosure.root);
+
         let model_output = text_label("ui-code");
         model_output.set_max_width_chars(110);
-        let output_card = card("research-raw-output");
-        output_card.append(&section_heading("Raw model output · explicitly untrusted"));
         let output_scroll = ScrolledWindow::new();
         output_scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
         output_scroll.set_max_content_height(240);
         output_scroll.set_propagate_natural_height(true);
         output_scroll.set_child(Some(&model_output));
-        output_card.append(&output_scroll);
-        content.append(&output_card);
+        let output_disclosure =
+            components::disclosure("Raw model output", "untrusted text", &output_scroll);
+        output_disclosure.root.add_css_class("research-raw-output");
+        link_overlay(
+            &output_disclosure,
+            &model_output,
+            "Raw model output",
+            "Untrusted model text. The rating and target come from the local deterministic scorer.",
+        );
+        details_page.append(&output_disclosure.root);
 
-        let scroll = ScrolledWindow::new();
-        scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
-        scroll.set_vexpand(true);
-        scroll.set_min_content_height(260);
-        scroll.set_child(Some(&content));
-        root.append(&scroll);
+        let disclaimer = text_label("ui-muted");
+        disclaimer.set_text(
+            "Research is read-only and saved locally. The narrative is untrusted; the rating, score, and price scenario are computed locally. Nothing here is investment advice.",
+        );
+        disclaimer.set_max_width_chars(100);
+        details_page.append(&disclaimer);
+
+        let tab_buttons = tabs.buttons.clone();
+        for (index, button) in tab_buttons.iter().enumerate() {
+            let stack = stack.clone();
+            let scrollers = scrollers.clone();
+            button.connect_toggled(move |button| {
+                if button.is_active() {
+                    stack.set_visible_child_name(TABS[index]);
+                    scrollers[index].vadjustment().set_value(0.0);
+                }
+            });
+        }
 
         let view = Self {
             root,
-            header,
+            content,
             empty,
-            scroll,
+            stack,
+            actions,
+            tab_buttons,
+            scrollers,
             title,
             status,
             mode_badge,
+            gauge,
             data_notice,
             status_reason,
             rating,
             score,
             metric_values,
             details,
+            details_disclosure,
             summary,
             bull,
             bear,
@@ -237,6 +329,7 @@ impl ReportView {
             risks,
             warnings,
             model_output,
+            output_disclosure,
             scoring,
             price,
             evidence,
@@ -249,20 +342,20 @@ impl ReportView {
 
     pub fn set_report(&self, report: Option<&ResearchReport>, context: Option<&RunContext>) {
         let Some(report) = report else {
-            self.header.set_visible(false);
-            self.scroll.set_visible(false);
+            self.content.set_visible(false);
             self.empty.set_visible(true);
             set_rating(&self.rating, &self.rating_value, None);
             self.evidence.clear();
             self.scoring.clear();
             self.price.set_model(None);
+            self.gauge.set_score(None);
             self.model_output.set_text("");
             self.status_reason.set_visible(false);
             return;
         };
         self.empty.set_visible(false);
-        self.header.set_visible(true);
-        self.scroll.set_visible(true);
+        self.content.set_visible(true);
+
         let fixture = is_fixture_model(&report.model);
         self.title
             .set_text(&format!("{} Research Report", report.symbol));
@@ -270,12 +363,15 @@ impl ReportView {
         self.mode_badge.set_text(mode_label(&report.model));
         let tone = if fixture { Tone::Warning } else { Tone::Accent };
         components::set_badge_tone(&self.mode_badge, tone);
-        components::set_notice_tone(&self.data_notice, tone);
-        self.data_notice.set_text(if fixture {
+        let notice = if fixture {
             "ILLUSTRATIVE FIXTURE RESULT — INVENTED DATA. Not real market evidence or investment advice. Confidence and coverage describe fixture completeness only."
         } else {
             "CLOUD + FINNHUB RESULT — public data was sent to the configured provider. Narrative is untrusted; the rating and score come from the local deterministic scorer."
-        });
+        };
+        self.mode_badge.set_tooltip_text(Some(notice));
+        components::set_notice_tone(&self.data_notice, tone);
+        self.data_notice.set_text(notice);
+
         match report.status_reason() {
             Some(reason) => {
                 self.status_reason.set_text(&reason);
@@ -288,6 +384,7 @@ impl ReportView {
         }
         set_rating(&self.rating, &self.rating_value, Some(report.rating));
         self.score.set_text(&format_score(report.score));
+        self.gauge.set_score(report.score);
         self.metric_values[0].set_text(&format!("{:.0}%", report.confidence * 100.0));
         self.metric_values[1].set_text(&format!("{:.0}%", report.coverage * 100.0));
         self.metric_values[2].set_text(
@@ -322,11 +419,52 @@ impl ReportView {
             } else {
                 &report.model_output
             });
-        self.scroll.vadjustment().set_value(0.0);
+        self.details_disclosure.set_expanded(false);
+        self.output_disclosure.set_expanded(false);
+        self.show_tab(0);
     }
 
     pub fn set_evidence_kind(&self, index: u32) {
         self.evidence.set_kind_filter(index);
+    }
+
+    /// Switch tabs by name; unknown names are ignored.
+    pub fn set_tab(&self, name: &str) {
+        if let Some(index) = TABS.iter().position(|tab| *tab == name) {
+            self.show_tab(index);
+        }
+    }
+
+    pub fn tab(&self) -> &'static str {
+        self.tab_buttons
+            .iter()
+            .position(ToggleButton::is_active)
+            .map_or(TABS[0], |index| TABS[index])
+    }
+
+    /// Row that holds the page actions, aligned with the result tabs.
+    pub fn actions(&self) -> &GtkBox {
+        &self.actions
+    }
+
+    /// Open the telemetry overlay from a developer action or a future menu.
+    pub fn open_details_overlay(&self) -> bool {
+        self.details_disclosure.open.activate()
+    }
+
+    pub fn open_output_overlay(&self) -> bool {
+        self.output_disclosure.open.activate()
+    }
+
+    pub fn gauge_json(&self) -> serde_json::Value {
+        self.gauge.status_json()
+    }
+
+    pub fn disclosures_json(&self) -> serde_json::Value {
+        serde_json::json!({
+            "details": self.details_disclosure.is_expanded(),
+            "output": self.output_disclosure.is_expanded(),
+        })
     }
 
     pub fn status_json(&self) -> serde_json::Value {
@@ -336,6 +474,48 @@ impl ReportView {
     pub fn price_status_json(&self) -> serde_json::Value {
         self.price.status_json()
     }
+
+    fn show_tab(&self, index: usize) {
+        if let Some(button) = self.tab_buttons.get(index) {
+            if !button.is_active() {
+                button.set_active(true);
+            }
+        }
+        self.stack.set_visible_child_name(TABS[index]);
+        if let Some(scroll) = self.scrollers.get(index) {
+            scroll.vadjustment().set_value(0.0);
+        }
+    }
+}
+
+fn page(stack: &Stack, name: &str) -> (GtkBox, ScrolledWindow) {
+    let content = GtkBox::new(Orientation::Vertical, 12);
+    content.add_css_class("research-report");
+    let scroll = ScrolledWindow::new();
+    scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
+    scroll.set_vexpand(true);
+    scroll.set_min_content_height(260);
+    scroll.set_child(Some(&content));
+    stack.add_named(&scroll, Some(name));
+    (content, scroll)
+}
+
+fn link_overlay(disclosure: &Disclosure, anchor: &Label, title: &str, subtitle: &str) {
+    disclosure.open.set_visible(true);
+    let anchor = anchor.clone();
+    let title = title.to_string();
+    let subtitle = subtitle.to_string();
+    disclosure.open.connect_clicked(move |_| {
+        let text = anchor.text().to_string();
+        let _ = components::open_overlay(
+            &anchor,
+            OverlaySpec {
+                title: &title,
+                subtitle: &subtitle,
+                text: &text,
+            },
+        );
+    });
 }
 
 fn metric_card(label: &str, tooltip: &str) -> (GtkBox, Label) {
