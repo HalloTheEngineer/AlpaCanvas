@@ -1,0 +1,302 @@
+use super::super::helpers::{mode_label, normalize_symbol};
+use super::ResearchPanel;
+use crate::gui::research::state::Step;
+use alpa_research::ResearchEvent;
+use gtk4::prelude::*;
+use std::cell::RefCell;
+use std::rc::{Rc, Weak};
+
+thread_local! {
+    static DEV_PANEL: RefCell<Option<Weak<ResearchPanel>>> = const { RefCell::new(None) };
+}
+
+pub(super) fn register(panel: &Rc<ResearchPanel>) {
+    DEV_PANEL.with(|slot| *slot.borrow_mut() = Some(Rc::downgrade(panel)));
+}
+
+pub(crate) fn dev_start(symbol: &str) -> bool {
+    DEV_PANEL.with(|slot| {
+        if let Some(panel) = slot.borrow().as_ref().and_then(Weak::upgrade) {
+            panel.dev_start(symbol);
+            true
+        } else {
+            false
+        }
+    })
+}
+
+pub(crate) fn dev_config(key: &str, value: &str) -> bool {
+    DEV_PANEL.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .and_then(Weak::upgrade)
+            .is_some_and(|panel| panel.dev_config(key, value))
+    })
+}
+
+pub(crate) fn dev_load(symbol: &str) -> bool {
+    with_panel(|panel| panel.dev_load(symbol))
+}
+
+pub(crate) fn dev_open(symbol: &str) -> bool {
+    with_panel(|panel| panel.dev_open(symbol))
+}
+
+pub(crate) fn dev_step(step: &str) -> bool {
+    DEV_PANEL.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .and_then(Weak::upgrade)
+            .is_some_and(|panel| panel.dev_step(step))
+    })
+}
+
+pub(crate) fn dev_scroll(direction: &str) -> bool {
+    with_panel(|panel| panel.dev_scroll(direction))
+}
+
+pub(crate) fn dev_events(count: u64) -> bool {
+    with_panel(|panel| panel.dev_events(count))
+}
+
+pub(crate) fn dev_status() -> serde_json::Value {
+    DEV_PANEL.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .and_then(Weak::upgrade)
+            .map(|panel| panel.status())
+            .unwrap_or_else(|| serde_json::json!({"open": false}))
+    })
+}
+
+fn with_panel(action: impl FnOnce(&ResearchPanel)) -> bool {
+    DEV_PANEL.with(|slot| {
+        if let Some(panel) = slot.borrow().as_ref().and_then(Weak::upgrade) {
+            action(&panel);
+            true
+        } else {
+            false
+        }
+    })
+}
+
+impl ResearchPanel {
+    fn dev_load(&self, symbol: &str) {
+        let Some(symbol) = normalize_symbol(symbol) else {
+            return;
+        };
+        self.state.borrow_mut().symbol = symbol.clone();
+        self.config.symbol.set_text(&symbol);
+        self.run_history.symbol.set_text(&symbol);
+        self.go_choose();
+    }
+
+    fn dev_open(&self, symbol: &str) {
+        let Some(symbol) = normalize_symbol(symbol) else {
+            return;
+        };
+        self.state.borrow_mut().symbol = symbol.clone();
+        self.config.symbol.set_text(&symbol);
+        self.run_history.symbol.set_text(&symbol);
+        let mut opened = None;
+        if let Ok(store) = alpa_research::RunStore::discover() {
+            if let Ok(runs) = store.list_runs(&symbol) {
+                let first = runs.first().map(|run| run.run_id.clone());
+                if first.is_some() {
+                    self.state.borrow_mut().runs = runs;
+                }
+                opened = first;
+            }
+        }
+        self.go_choose();
+        if let Some(run_id) = opened {
+            self.state.borrow_mut().selected_run = Some(run_id.clone());
+            self.load_run(run_id);
+        }
+    }
+
+    fn dev_start(self: &Rc<Self>, symbol: &str) {
+        let Some(symbol) = normalize_symbol(symbol) else {
+            return;
+        };
+        self.state.borrow_mut().symbol = symbol.clone();
+        self.config.symbol.set_text(&symbol);
+        self.run_history.symbol.set_text(&symbol);
+        self.start_run();
+    }
+
+    fn dev_step(&self, step: &str) -> bool {
+        match step {
+            "symbol" => {
+                self.go_symbol();
+                true
+            }
+            "choose" | "run" => {
+                self.go_choose();
+                true
+            }
+            "execution" => {
+                self.state.borrow_mut().step = Step::Execution;
+                self.apply_step();
+                true
+            }
+            "result" => {
+                if self.state.borrow().report.is_none() {
+                    return false;
+                }
+                self.state.borrow_mut().step = Step::Result;
+                self.apply_step();
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn dev_scroll(&self, direction: &str) {
+        self.history.dev_scroll(direction);
+    }
+
+    fn dev_config(&self, key: &str, value: &str) -> bool {
+        match key {
+            "mode" => {
+                let selected = match value {
+                    "fixture" => 0,
+                    "cloud" => 1,
+                    _ => return false,
+                };
+                self.config.mode.set_selected(selected);
+                true
+            }
+            "max-minutes" => {
+                let Ok(minutes) = value.parse::<i32>() else {
+                    return false;
+                };
+                self.config
+                    .max_minutes
+                    .set_value(f64::from(minutes.clamp(1, 30)));
+                true
+            }
+            "horizon-days" => {
+                let Ok(days) = value.parse::<i32>() else {
+                    return false;
+                };
+                self.config
+                    .horizon
+                    .set_value(f64::from(days.clamp(1, 3650)));
+                true
+            }
+            "config-expanded" => {
+                let expanded = match value {
+                    "true" | "expanded" => true,
+                    "false" | "collapsed" => false,
+                    _ => return false,
+                };
+                self.config.set_expanded(expanded);
+                true
+            }
+            "web-search" => {
+                let active = match value {
+                    "true" | "on" => true,
+                    "false" | "off" => false,
+                    _ => return false,
+                };
+                self.config.set_web_search(active);
+                true
+            }
+            "history-search" => {
+                self.run_history.set_search(value);
+                true
+            }
+            "history-rating" => {
+                let Ok(index) = value.parse::<u32>() else {
+                    return false;
+                };
+                self.run_history.set_rating_filter(index);
+                true
+            }
+            "evidence-kind" => {
+                let Ok(index) = value.parse::<u32>() else {
+                    return false;
+                };
+                self.report.set_evidence_kind(index);
+                true
+            }
+            "ai-provider" => self.config.ai.select_provider(value),
+            "ai-model" => self.config.ai.select_model(value),
+            "ai-base-url" => self.config.ai.set_base_url(value),
+            "ai-refresh" => {
+                self.config.ai.refresh_models();
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn status(&self) -> serde_json::Value {
+        let state = self.state.borrow();
+        let report = state.report.as_ref();
+        serde_json::json!({
+            "open": true,
+            "step": state.step.label(),
+            "symbol": state.symbol,
+            "new_run_symbol": self.config.symbol.text().to_string(),
+            "mode": state.mode.label(),
+            "report_mode": report.map(|report| mode_label(&report.model)),
+            "report_model": report.map(|report| report.model.clone()),
+            "ai": self.config.ai.status_json(),
+            "config": self.config.status_json(),
+            "config_expanded": self.config.root.is_expanded(),
+            "max_minutes": self.config.max_minutes.value_as_int(),
+            "busy": state.busy,
+            "active_run": state.active_run,
+            "selected_run": state.selected_run,
+            "status": state.status,
+            "report_status": report.map(|report| report.status.label()),
+            "score": report.and_then(|report| report.score),
+            "rating": report.map(|report| report.rating.label()),
+            "runs": state.runs.len(),
+            "visible_runs": self.run_history.visible_count(),
+            "history_filter": self.run_history.status_json(),
+            "events": state.events.len(),
+            "evidence_items": report.map(|report| report.evidence.len()),
+            "factor_count": report.map(|report| report.factors.len()),
+            "evidence_explorer": self.report.status_json(),
+            "price_model": self.report.price_status_json(),
+            "scoring_version": state.context.as_ref().map(|context| context.scoring_version.clone()),
+            "follow_active": state.follow_active,
+            "synthetic_events": state.synthetic_events,
+            "notices": state.notices.clone(),
+            "layout": {
+                "width": self.root.width(),
+                "narrow": self.narrow.get(),
+            },
+            "history": self.history.status(),
+        })
+    }
+
+    fn dev_events(&self, count: u64) {
+        let run_id = self
+            .state
+            .borrow()
+            .selected_run
+            .clone()
+            .unwrap_or_else(|| "dev".to_string());
+        for index in 0..count {
+            let event = ResearchEvent {
+                run_id: run_id.clone(),
+                sequence: index + 1,
+                timestamp: chrono::Utc::now(),
+                kind: "dev_event".to_string(),
+                message: format!(
+                    "Synthetic scroll event {} (developer action only)",
+                    index + 1
+                ),
+                data: serde_json::Value::Null,
+            };
+            self.state.borrow_mut().events.push(event.clone());
+            self.state.borrow_mut().synthetic_events += 1;
+            self.history.push_event(&event);
+        }
+        self.render_activity_summary();
+    }
+}

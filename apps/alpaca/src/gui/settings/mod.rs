@@ -1,5 +1,6 @@
 //! Settings dialog navigation and shared layout helpers.
 
+pub(crate) mod ai;
 mod appearance;
 mod market_data;
 mod navigation;
@@ -16,6 +17,7 @@ use std::cell::Cell;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SettingsPage {
     Appearance,
+    Ai,
     Chart,
     MarketData,
     News,
@@ -24,8 +26,9 @@ enum SettingsPage {
 }
 
 impl SettingsPage {
-    const ALL: [Self; 6] = [
+    const ALL: [Self; 7] = [
         Self::Appearance,
+        Self::Ai,
         Self::Chart,
         Self::MarketData,
         Self::News,
@@ -36,6 +39,7 @@ impl SettingsPage {
     fn id(self) -> &'static str {
         match self {
             Self::Appearance => "appearance",
+            Self::Ai => "ai",
             Self::Chart => "chart",
             Self::MarketData => "market-data",
             Self::News => "news",
@@ -47,6 +51,7 @@ impl SettingsPage {
     fn title(self) -> &'static str {
         match self {
             Self::Appearance => "Appearance",
+            Self::Ai => "AI",
             Self::Chart => "Chart",
             Self::MarketData => "Market data",
             Self::News => "News",
@@ -58,6 +63,7 @@ impl SettingsPage {
     fn icon(self) -> &'static str {
         match self {
             Self::Appearance => "preferences-desktop-symbolic",
+            Self::Ai => "system-users-symbolic",
             Self::Chart => "x-office-spreadsheet-symbolic",
             Self::MarketData => "network-workgroup-symbolic",
             Self::News => "applications-internet-symbolic",
@@ -81,6 +87,7 @@ fn clear_dialog_refs() {
     DIALOG.with(|slot| *slot.borrow_mut() = None);
     STACK.with(|slot| *slot.borrow_mut() = None);
     settings_search::clear_active();
+    ai::clear();
     dev_actions::clear_settings();
 }
 
@@ -124,6 +131,7 @@ pub(crate) fn open_settings(
     for page in SettingsPage::ALL {
         let body = match page {
             SettingsPage::Appearance => appearance::build(parent, &dialog, state, options),
+            SettingsPage::Ai => ai::build(options),
             SettingsPage::Chart => chart_settings::appearance(state, options),
             SettingsPage::MarketData => market_data::build(state, options),
             SettingsPage::News => news_settings::content(state, options),
@@ -159,20 +167,18 @@ pub(crate) fn open_settings(
     navigation.append(&gtk4::Separator::new(Orientation::Vertical));
     navigation.append(&stack);
 
-    let done = Button::with_label("Done");
-    done.add_css_class("suggested-action");
+    let done = crate::gui::components::button("Done", crate::gui::components::ButtonTone::Primary);
     {
         let dialog = dialog.clone();
         done.connect_clicked(move |_| dialog.close());
     }
 
-    let footer = gtk4::Box::new(Orientation::Horizontal, 0);
+    let footer = crate::gui::components::action_row();
     footer.add_css_class("settings-footer");
     footer.set_margin_top(8);
     footer.set_margin_bottom(14);
     footer.set_margin_start(20);
     footer.set_margin_end(20);
-    footer.set_halign(gtk4::Align::End);
     footer.append(&done);
 
     let header = gtk4::Box::new(Orientation::Horizontal, 16);
@@ -319,9 +325,9 @@ pub(crate) fn focus_news_page() -> bool {
 }
 
 pub(crate) fn section_label(text: &str) -> Label {
-    let label = Label::new(Some(text));
-    label.add_css_class("settings-section");
-    label.set_xalign(0.0);
+    // Settings captions stay smaller than report section headings, so the
+    // settings class is kept while the label itself comes from components.
+    let label = crate::gui::components::label(text, "settings-section");
     label.set_margin_top(10);
     label.set_margin_bottom(2);
     label
@@ -332,24 +338,7 @@ pub(crate) fn settings_row(
     description: &str,
     control: &impl IsA<gtk4::Widget>,
 ) -> gtk4::Box {
-    let text = gtk4::Box::new(Orientation::Vertical, 2);
-    text.set_hexpand(true);
-    let name = Label::new(Some(title));
-    name.add_css_class("settings-row-title");
-    name.set_xalign(0.0);
-    let detail = Label::new(Some(description));
-    detail.add_css_class("settings-row-detail");
-    detail.set_xalign(0.0);
-    detail.set_wrap(true);
-    detail.set_max_width_chars(42);
-    text.append(&name);
-    text.append(&detail);
-
-    let row = gtk4::Box::new(Orientation::Horizontal, 12);
-    row.add_css_class("settings-row");
-    row.append(&text);
-    row.append(control);
-    row
+    crate::gui::components::settings_row(title, description, control)
 }
 
 pub(crate) fn shortcut_row(keys: &str, action: &str) -> gtk4::Box {

@@ -106,6 +106,22 @@ impl Color {
         }
     }
 
+    /// Blends the RGB channels towards another color, keeping this color's
+    /// alpha channel. An amount of zero returns this color and one returns the
+    /// other color's RGB channels.
+    pub fn mix(self, other: Self, amount: f64) -> Self {
+        let amount = amount.clamp(0.0, 1.0);
+        let channel = |from: u8, to: u8| {
+            (f64::from(from) * (1.0 - amount) + f64::from(to) * amount).round() as u8
+        };
+        Self {
+            r: channel(self.r, other.r),
+            g: channel(self.g, other.g),
+            b: channel(self.b, other.b),
+            a: self.a,
+        }
+    }
+
     pub fn luminance(self) -> f64 {
         let channel = |value: u8| {
             let value = f64::from(value) / 255.0;
@@ -121,5 +137,42 @@ impl Color {
     pub fn contrast(self, other: Self) -> f64 {
         let (a, b) = (self.luminance(), other.luminance());
         (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mix_blends_rgb_and_preserves_alpha() {
+        let from = Color {
+            r: 10,
+            g: 20,
+            b: 30,
+            a: 40,
+        };
+        let to = Color::rgb_color(110, 120, 130);
+        assert_eq!(from.mix(to, 0.0), from);
+        assert_eq!(
+            from.mix(to, 1.0),
+            Color {
+                r: 110,
+                g: 120,
+                b: 130,
+                a: 40,
+            }
+        );
+        assert_eq!(
+            from.mix(to, 0.5),
+            Color {
+                r: 60,
+                g: 70,
+                b: 80,
+                a: 40,
+            }
+        );
+        assert_eq!(from.mix(to, -1.0), from);
+        assert_eq!(from.mix(to, 2.0).r, 110);
     }
 }

@@ -1,7 +1,7 @@
 //! Static screener layout pieces: filters, headers, and result rows.
 
-use super::tables::Cell;
 use super::theme;
+use crate::gui::components::Cell;
 use alpa_domain::{
     format_amount, format_number, format_percent, format_price, parse_amount, ScreenField,
     ScreenProvider, ScreenRow,

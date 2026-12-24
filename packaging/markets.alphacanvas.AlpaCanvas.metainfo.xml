@@ -32,6 +32,12 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.76.0" date="2026-12-24">
+      <description>
+        <p>Guided research workflow with a deterministic price model, optional Brave web search, and manual run retention.</p>
+        <p>Adds shared UI components, semantic signed values, asset identity rows, and rating badges across screens.</p>
+      </description>
+    </release>
     <release version="0.75.0" date="2026-12-23">
       <description>
         <p>Asset search gains a centered, category-filtered modal with rich provider results and a compact top-bar trigger. Wheel and trackpad scrolling is now animated across scroll containers with a persisted reduced-motion-aware preference. Tabs and symbol pickers gain wheel navigation, optional recent-tab switching, middle-click actions, and draggable watchlist ordering, while custom dropdowns receive consistent styling. Stock Overview pages are redesigned for wide and narrow layouts, automatic watchlist motion is expanded, and saved watchlist widths are preserved reliably.</p>

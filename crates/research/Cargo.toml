@@ -1,0 +1,31 @@
+[package]
+name = "alpa-research"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+alpa-agent.workspace = true
+alpa-client = { path = "../alpaca" }
+alpa-domain = { path = "../domain" }
+alpa-finnhub = { path = "../finnhub" }
+alpa-llm.workspace = true
+async-channel.workspace = true
+async-trait.workspace = true
+chrono.workspace = true
+dirs.workspace = true
+futures-util.workspace = true
+getrandom.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+sha2.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

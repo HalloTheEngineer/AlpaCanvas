@@ -187,22 +187,12 @@ pub(crate) fn build_panel(
     header.append(&quote_box);
     body.append(&header);
 
-    let tabs = gtk4::Box::new(Orientation::Horizontal, 2);
-    tabs.add_css_class("overview-tabs");
+    let group = components::segmented(&TABS, "overview-tabs", "overview-tab", true);
+    let tabs = group.container;
+    let buttons = group.buttons;
     tabs.set_hexpand(true);
     let stack = gtk4::Stack::new();
     stack.set_vexpand(true);
-    let mut buttons = Vec::new();
-    for (index, label) in TABS.iter().enumerate() {
-        let button = ToggleButton::with_label(label);
-        button.add_css_class("overview-tab");
-        button.set_hexpand(true);
-        if index > 0 {
-            button.set_group(Some(&buttons[0]));
-        }
-        tabs.append(&button);
-        buttons.push(button);
-    }
     body.append(&tabs);
 
     let pages = Pages {
@@ -419,15 +409,11 @@ pub(crate) fn build_panel(
             }
             if let Some(row) = loaded.metrics.as_ref() {
                 price_label.set_text(&alpa_domain::format_price(row.price));
-                let color = if row.change.unwrap_or(0.0) >= 0.0 {
-                    theme::up_hex()
-                } else {
-                    theme::down_hex()
-                };
-                change_label.set_markup(&format!(
-                    "<span foreground=\"{color}\">{}</span>",
-                    alpa_domain::format_percent(row.change)
-                ));
+                crate::gui::finance::set_signed(
+                    &change_label,
+                    row.change.unwrap_or(0.0),
+                    &alpa_domain::format_percent(row.change),
+                );
             }
             render::overview(&done_pages.overview, &loaded);
             render::fundamentals(&done_pages.fundamentals, &loaded);

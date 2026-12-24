@@ -1,0 +1,382 @@
+use crate::{
+    EarningsObservation, Evidence, EvidenceKind, MarketSnapshot, RecommendationSummary,
+    ResearchError, Result, ANALYST_FACTOR, EARNINGS_FACTOR,
+};
+use alpa_finnhub::{EarningsSurprise, Recommendation, Service};
+use async_trait::async_trait;
+use chrono::{Duration, Utc};
+use serde_json::{json, Value};
+use std::{future::Future, sync::Arc};
+use tokio_util::sync::CancellationToken;
+
+#[async_trait]
+pub trait MarketDataProvider: Send + Sync {
+    fn name(&self) -> &str;
+
+    async fn snapshot(
+        &self,
+        symbol: &str,
+        horizon_days: u32,
+        cancel: CancellationToken,
+    ) -> Result<MarketSnapshot>;
+}
+
+/// Finnhub-backed public market data. Endpoint failures degrade coverage rather
+/// than being hidden or replaced with fabricated values.
+pub struct FinnhubMarketData {
+    service: Arc<Service>,
+}
+
+impl FinnhubMarketData {
+    pub fn new(service: Service) -> Self {
+        Self {
+            service: Arc::new(service),
+        }
+    }
+
+    async fn settle<T>(
+        &self,
+        future: impl Future<Output = std::result::Result<T, alpa_finnhub::Error>>,
+        cancel: &CancellationToken,
+        label: &str,
+        warnings: &mut Vec<String>,
+    ) -> Result<Option<T>> {
+        let result = tokio::select! {
+            _ = cancel.cancelled() => Err(ResearchError::Cancelled),
+            result = future => result.map_err(|error| ResearchError::Data(error.to_string())),
+        };
+        match result {
+            Ok(value) => Ok(Some(value)),
+            Err(ResearchError::Cancelled) => Err(ResearchError::Cancelled),
+            Err(error) => {
+                warnings.push(format!("{label} unavailable: {error}"));
+                Ok(None)
+            }
+        }
+    }
+}
+
+#[async_trait]
+impl MarketDataProvider for FinnhubMarketData {
+    fn name(&self) -> &str {
+        "finnhub"
+    }
+
+    async fn snapshot(
+        &self,
+        symbol: &str,
+        horizon_days: u32,
+        cancel: CancellationToken,
+    ) -> Result<MarketSnapshot> {
+        let symbol = symbol.trim().to_ascii_uppercase();
+        let mut output = MarketSnapshot::empty(&symbol);
+        let mut warnings = Vec::new();
+
+        if let Some(snapshot) = self
+            .settle(
+                self.service.snapshot(&symbol),
+                &cancel,
+                "Company profile and metrics",
+                &mut warnings,
+            )
+            .await?
+        {
+            output.name = snapshot.profile.name.clone();
+            output.metrics = snapshot
+                .metrics
+                .iter()
+                .filter_map(|(key, value)| numeric(value).map(|value| (key.clone(), value)))
+                .collect();
+            if !snapshot.profile.is_empty() {
+                let name = snapshot.profile.name.clone().unwrap_or(symbol.clone());
+                let mut evidence = Evidence::new(
+                    "finnhub:profile",
+                    EvidenceKind::MarketData,
+                    "Finnhub company profile",
+                    format!("{name} company profile"),
+                    format!(
+                        "Exchange: {}; industry: {}; country: {}",
+                        snapshot.profile.exchange.as_deref().unwrap_or("unknown"),
+                        snapshot.profile.industry.as_deref().unwrap_or("unknown"),
+                        snapshot.profile.country.as_deref().unwrap_or("unknown")
+                    ),
+                );
+                evidence.url = snapshot
+                    .profile
+                    .weburl
+                    .clone()
+                    .filter(|url| valid_web_url(url));
+                evidence.metadata = json!({"factor": "profile"});
+                output.evidence.push(evidence);
+            }
+            if snapshot.is_empty() {
+                warnings.push("No company profile or metrics were returned".to_string());
+            }
+        }
+
+        if let Some(price) = self
+            .settle(
+                self.service.quote(&symbol),
+                &cancel,
+                "Current quote",
+                &mut warnings,
+            )
+            .await?
+        {
+            output.price = Some(price);
+        }
+
+        if let Some(rows) = self
+            .settle(
+                self.service.recommendation(&symbol),
+                &cancel,
+                "Analyst recommendations",
+                &mut warnings,
+            )
+            .await?
+        {
+            if let Some(latest) = rows
+                .iter()
+                .max_by(|left, right| left.period.cmp(&right.period))
+            {
+                output.recommendation = Some(recommendation_summary(latest));
+                let mut evidence = Evidence::new(
+                    format!("finnhub:recommendation:{}", latest.period),
+                    EvidenceKind::MarketData,
+                    "Finnhub analyst recommendations",
+                    format!("Analyst recommendations · {}", latest.period),
+                    recommendation_text(latest),
+                );
+                evidence.metadata = json!({"factor": ANALYST_FACTOR, "period": latest.period});
+                output.evidence.push(evidence);
+            } else {
+                warnings.push("No analyst recommendations were returned".to_string());
+            }
+        }
+
+        if let Some(rows) = self
+            .settle(
+                self.service.earnings(&symbol),
+                &cancel,
+                "Earnings surprises",
+                &mut warnings,
+            )
+            .await?
+        {
+            apply_earnings(&mut output, rows, &mut warnings);
+        }
+
+        let now = Utc::now();
+        let days = i64::from(horizon_days.clamp(1, 90));
+        if let Some(rows) = self
+            .settle(
+                self.service.news(
+                    &symbol,
+                    &(now - Duration::days(days)).format("%Y-%m-%d").to_string(),
+                    &now.format("%Y-%m-%d").to_string(),
+                ),
+                &cancel,
+                "Company news",
+                &mut warnings,
+            )
+            .await?
+        {
+            let mut rows = rows;
+            rows.sort_by_key(|row| std::cmp::Reverse(row.datetime));
+            let empty = rows.is_empty();
+            for row in rows.into_iter().take(10) {
+                let mut evidence = Evidence::new(
+                    format!("finnhub:news:{}", row.id),
+                    EvidenceKind::News,
+                    if row.source.is_empty() {
+                        "Finnhub company news"
+                    } else {
+                        &row.source
+                    },
+                    if row.headline.is_empty() {
+                        "Untitled company news"
+                    } else {
+                        &row.headline
+                    },
+                    if row.summary.is_empty() {
+                        "No summary supplied"
+                    } else {
+                        &row.summary
+                    },
+                );
+                evidence.published_at = row.published();
+                evidence.url = valid_web_url(&row.url).then(|| row.url.clone());
+                evidence.metadata = json!({"factor": "news", "category": row.category});
+                output.evidence.push(evidence);
+            }
+            if empty {
+                warnings.push("No company news was returned for the research window".to_string());
+            }
+        }
+
+        if let Some(rows) = self
+            .settle(
+                self.service.insiders(&symbol),
+                &cancel,
+                "Insider transactions",
+                &mut warnings,
+            )
+            .await?
+        {
+            let mut rows = rows;
+            rows.sort_by(|left, right| right.filing_date.cmp(&left.filing_date));
+            for (index, row) in rows.into_iter().take(10).enumerate() {
+                let mut evidence = Evidence::new(
+                    format!("finnhub:insider:{}:{}", row.filing_date, index),
+                    EvidenceKind::Filing,
+                    "Finnhub insider transactions",
+                    format!("{} · {}", row.name, row.transaction_code),
+                    format!(
+                        "Filed {}; transaction {}; shares {:?}; change {:?}; price {:?}",
+                        row.filing_date,
+                        row.transaction_date,
+                        row.share,
+                        row.change,
+                        row.transaction_price
+                    ),
+                );
+                evidence.metadata = json!({"factor": "insiders", "is_sale": row.is_sale()});
+                output.evidence.push(evidence);
+            }
+        }
+
+        warnings.push(
+            "Coverage excludes full financial statements, estimate revisions, transcripts, and dedicated sentiment data"
+                .to_string(),
+        );
+        output.warnings = warnings;
+        Ok(output)
+    }
+}
+
+fn apply_earnings(
+    output: &mut MarketSnapshot,
+    rows: Vec<EarningsSurprise>,
+    warnings: &mut Vec<String>,
+) {
+    let mut rows = rows;
+    rows.sort_by(|left, right| left.period.cmp(&right.period));
+    let rows = rows.into_iter().rev().take(8).collect::<Vec<_>>();
+    if rows.is_empty() {
+        warnings.push("No earnings surprises were returned".to_string());
+        return;
+    }
+    for (index, row) in rows.iter().enumerate() {
+        output.earnings.push(EarningsObservation {
+            period: row.period.clone(),
+            surprise_percent: row.surprise_percent.filter(|value| value.is_finite()),
+        });
+        let mut evidence = Evidence::new(
+            format!("finnhub:earnings:{}:{}", row.period, index),
+            EvidenceKind::Earnings,
+            "Finnhub earnings surprises",
+            format!("EPS earnings · {}", row.period),
+            format!(
+                "Estimate {:?}; actual {:?}; surprise {:?}; surprise percent {:?}",
+                row.estimate, row.actual, row.surprise, row.surprise_percent
+            ),
+        );
+        evidence.metadata = json!({
+            "period": row.period,
+            ("factor"): row.surprise_percent.filter(|value| value.is_finite()).map(|_| EARNINGS_FACTOR),
+        });
+        output.evidence.push(evidence);
+    }
+}
+
+fn recommendation_summary(row: &Recommendation) -> RecommendationSummary {
+    let total = row.total();
+    let score = (total > 0).then(|| {
+        let weighted = row.strong_buy as f64 + row.buy as f64 * 0.5
+            - row.sell as f64 * 0.5
+            - row.strong_sell as f64;
+        weighted / total as f64
+    });
+    RecommendationSummary {
+        strong_buy: row.strong_buy,
+        buy: row.buy,
+        hold: row.hold,
+        sell: row.sell,
+        strong_sell: row.strong_sell,
+        score,
+    }
+}
+
+fn recommendation_text(row: &Recommendation) -> String {
+    format!(
+        "{} total: {} strong buy, {} buy, {} hold, {} sell, {} strong sell",
+        row.total(),
+        row.strong_buy,
+        row.buy,
+        row.hold,
+        row.sell,
+        row.strong_sell
+    )
+}
+
+fn numeric(value: &Value) -> Option<f64> {
+    match value {
+        Value::Number(number) => number.as_f64(),
+        Value::String(text) => text.parse::<f64>().ok(),
+        _ => None,
+    }
+    .filter(|value| value.is_finite())
+}
+
+fn valid_web_url(value: &str) -> bool {
+    reqwest::Url::parse(value)
+        .map(|url| matches!(url.scheme(), "http" | "https") && url.host_str().is_some())
+        .unwrap_or(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recommendation_score_uses_half_weight_for_regular_ratings() {
+        let row = Recommendation {
+            strong_buy: 6,
+            buy: 2,
+            hold: 1,
+            sell: 1,
+            strong_sell: 0,
+            ..Recommendation::default()
+        };
+        let summary = recommendation_summary(&row);
+        assert_eq!(summary.score, Some(0.65));
+        assert_eq!(
+            recommendation_text(&row),
+            "10 total: 6 strong buy, 2 buy, 1 hold, 1 sell, 0 strong sell"
+        );
+    }
+
+    #[test]
+    fn earnings_are_recent_first_and_keep_provenance() {
+        let mut output = MarketSnapshot::empty("AAPL");
+        let rows = vec![
+            EarningsSurprise {
+                period: "2026-06-30".to_string(),
+                surprise_percent: Some(2.0),
+                ..EarningsSurprise::default()
+            },
+            EarningsSurprise {
+                period: "2026-09-30".to_string(),
+                surprise_percent: Some(4.0),
+                ..EarningsSurprise::default()
+            },
+        ];
+        apply_earnings(&mut output, rows, &mut Vec::new());
+        assert_eq!(output.earnings[0].period, "2026-09-30");
+        assert_eq!(output.earnings[1].period, "2026-06-30");
+        assert!(output
+            .evidence
+            .iter()
+            .all(|row| row.metadata["factor"] == EARNINGS_FACTOR));
+    }
+}

@@ -50,8 +50,8 @@ No order-submission code. The screenshot uses synthetic fixture data.</p>
 Download both files from the [latest release](https://github.com/HalloTheEngineer/AlpaCanvas/releases/latest), then:
 
 ```bash
-sha256sum -c alpacanvas-0.75.0-x86_64-linux.tar.gz.sha256
-tar -xzf alpacanvas-0.75.0-x86_64-linux.tar.gz
+sha256sum -c alpacanvas-0.76.0-x86_64-linux.tar.gz.sha256
+tar -xzf alpacanvas-0.76.0-x86_64-linux.tar.gz
 cd alpacanvas
 ./install.sh
 alpa
@@ -102,7 +102,7 @@ cargo test
     <td width="50%" valign="top"><b>Watchlists with less busywork</b><br>Live quotes, global multi-field sorting, independent manual orders, optional motion, and debounced scroll selection. <a href="docs/watchlists.md">Watchlist guide</a></td>
   </tr>
   <tr>
-    <td valign="top"><b>Research in one workspace</b><br>Restore charts, account curves, screeners, heatmaps, news, and per-symbol overviews together in tab workspaces. <a href="docs/tabs.md">Workspace guide</a></td>
+    <td valign="top"><b>Research in one workspace</b><br>Run bounded evidence-backed agent research with local ratings and history, then restore charts, screeners, news, and overviews together. <a href="docs/research.md">Research guide</a> · <a href="docs/tabs.md">Workspaces</a></td>
     <td valign="top"><b>Account context</b><br>Equity and cashflow-adjusted performance, positions, open orders, extended hours, benchmarks, and local price alerts. <a href="docs/equity.md">Equity guide</a></td>
   </tr>
   <tr>
@@ -249,6 +249,10 @@ cargo test
 - Per-stock overviews include sparkline, snapshot, fundamentals, technicals,
   company profile, peers, insiders, news, and earnings. See
   [the overview guide](docs/overview.md).
+- Bounded evidence-backed Research supports offline fixtures or opt-in cloud
+  providers, deterministic ratings, local history, and configurable 1–30 minute
+  deadlines. **Settings → AI** manages provider/model selection and credentials.
+  See [the Research guide](docs/research.md).
 - Local one-shot price alerts provide desktop notifications and persistent history.
   See [the alerts guide](docs/alerts.md).
 
@@ -398,6 +402,9 @@ See [the auth design](docs/auth.md), [the OAuth guide](docs/oauth.md), and
 | `crates/indicators` | Pure indicator math, warm-up, and incremental state. |
 | `crates/pine` | Sandboxed Pine-like compiler and evaluator; no I/O. |
 | `crates/tradingview` | Unofficial TradingView guest data and CLI probes; opt-in. |
+| `crates/llm` | Provider-independent LLM contracts and OpenAI-compatible transport. |
+| `crates/agent` | Bounded tool runner with cancellation and partial history. |
+| `crates/research` | Evidence, deterministic scoring, curated web tools, and local run storage. |
 | `apps/alpaca` | `alpa` binary: CLI commands and the GTK4 desktop shell. |
 
 See [the architecture guide](docs/architecture.md) for the module map, data flow,
@@ -411,7 +418,8 @@ and ownership rules.
 | --- | --- |
 | [Chart](docs/chart.md) · [Indicators](docs/indicators.md) · [Pine](docs/pine.md) | Presentations, navigation, Replay, Volume Profile, indicators, and scripts. |
 | [Watchlists](docs/watchlists.md) · [Layout](docs/layout.md) · [Looks](docs/looks.md) · [Tabs](docs/tabs.md) | Sorting, quotes, animations, panes, columns, and workspace persistence. |
-| [Screener](docs/screener.md) · [Heatmap](docs/heatmap.md) · [News](docs/news.md) · [Overview](docs/overview.md) | Research views and chart drill-down. |
+| [Research](docs/research.md) · [Screener](docs/screener.md) · [Heatmap](docs/heatmap.md) · [News](docs/news.md) · [Overview](docs/overview.md) | Evidence-backed agent reports, research views, and chart drill-down. |
+| [UI components](docs/components.md) | Shared card, metric, notice, badge, form, and responsive-layout primitives. |
 | [Equity](docs/equity.md) · [Auth](docs/auth.md) · [OAuth](docs/oauth.md) | Account analysis, credential storage, and sign-in limits. |
 | [Settings](docs/settings.md) · [Themes](docs/themes.md) · [Fonts](docs/fonts.md) · [Keybinds](docs/keybinds.md) | Appearance, themes, text, and shortcuts. |
 | [Development](docs/development.md) · [Architecture](docs/architecture.md) · [Releasing](docs/releasing.md) | Build loops, module ownership, UI harness, and releases. |

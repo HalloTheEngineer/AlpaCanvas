@@ -1,5 +1,73 @@
 # Changelog
 
+## 0.76.0 — 2026-12-24
+
+### Added
+
+- **Evidence-backed Research.** A singleton Research tab and `alpa research`
+  command run a bounded read-only agent with deterministic scoring, cited
+  evidence, live activity, cancellable 1–30 minute runs, and local per-run
+  history. Offline fixtures work without credentials; cloud + Finnhub mode is
+  opt-in. Curated source reading includes SSRF and prompt-injection controls,
+  and Brave Search is available as an optional per-run web search backend.
+- **AI provider settings and Research controls.** Settings → AI adds
+  OpenAI/OpenRouter/Ollama/custom endpoint presets, asynchronous model
+  discovery, custom model IDs, and named-secret credential storage. Research
+  shares that selection, adds a per-run duration control, and exposes run
+  metadata, token/latency metrics, and collapsed raw model output.
+- **Result-first Research terminal.** The redesigned screen adds collapsible
+  next-run configuration, a separate filterable history pane, responsive
+  wide/narrow layouts, explicit fixture warnings, explainable factor
+  contributions, an evidence explorer, and a human-readable execution timeline
+  with collapsed raw logs.
+- **Shared UI component layer.** `gui/components` provides one implementation
+  of cards, metric tiles, notices, badges, section headings, settings rows,
+  buttons with semantic tones, loading and empty states, search fields, filter
+  bars, list rows, table cells and grids, segmented tab groups, dialog bodies,
+  action pairs, and destructive confirmations. Research, Overview, Settings,
+  News, Screener, positions/orders tables, the chart toolbar, the watchlist,
+  theme, indicator, alert, keybind, and heatmap dialogs compose those
+  primitives, and legacy `settings-*` classes alias the shared `ui-*` CSS
+  instead of duplicating it. Settings search indexes both class vocabularies so
+  migrated rows stay searchable, and dialog Escape handling now comes from the
+  shared window instead of per-dialog controllers.
+- **Brave web search for Research.** Cloud runs can opt into Brave Search
+  per run (off by default). The key lives in the named secret backend, results
+  are bounded and treated as untrusted Web search evidence, queries are capped
+  per run, and `read_source` keeps its curated-domain allowlist. Fixture runs
+  remain fully offline.
+- **Manual research retention.** Settings → System shows saved-run count and
+  disk usage and can prune; `alpa research --prune` supports `--keep`,
+  `--days`, and `--dry-run`. Defaults keep the newest 100 runs per symbol and
+  365 days, never follow symlinks, and protect the displayed run in the GUI.
+- **Frozen research policies.** `research-score-v1` and `price-model-v1`
+  constants are pinned by tests and documented as versioned policies rather
+  than provisional settings.
+- **Guided Research flow.** The Research tab now walks through symbol
+  selection, saved-run choice or new-run settings, live execution, and one
+  result overview. Evidence and raw output are collapsed on demand, quick picks
+  come from recent research and the watchlist, and reopening resumes an active
+  run or the displayed result without ever resuming cloud spending.
+- **Deterministic price model.** Each run now stores a mechanical
+  `price-model-v1` scenario with target, expected move, range, horizon, method,
+  inputs, assumptions, and warnings. It is derived from the local score,
+  confidence, a 365-day horizon cap, and a Finnhub quote in cloud mode; fixture
+  runs use an invented price with explicit warnings. Missing inputs produce an
+  unavailable state instead of a guessed target, and older runs stay readable.
+- **Finance presentation layer.** `gui/finance.rs` owns signed-value colouring
+  (up/down/flat), asset identity rows for search results, and the semantic
+  rating badge used by Research, so screens no longer hand-build coloured
+  markup.
+
+### Fixed
+
+- **Flat moves stay neutral.** A 0.00% change uses the muted colour instead of
+  the positive colour.
+- **Analyst rating colors.** Strong buy and Buy now use distinct positive
+  green/teal shades, Hold uses neutral gray, Sell uses amber, and Strong sell
+  uses red. The bar and legend share the active theme's readable semantic
+  palette instead of assigning Buy an arbitrary series color.
+
 ## 0.75.0 — 2026-12-23
 
 ### Added

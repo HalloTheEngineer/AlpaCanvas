@@ -28,6 +28,9 @@ crates/
   pine/          sandboxed Pine-like script compiler and evaluator
   tradingview/   experimental unofficial guest protocol probe
   finnhub/       keyed fundamentals client, cache, and sector mapping
+  llm/           provider-independent LLM types and OpenAI-compatible transport
+  agent/         bounded tool execution, cancellation, and partial history
+  research/      evidence, scoring, curated web tools, and local run storage
 ```
 
 ## Data flow
@@ -43,6 +46,9 @@ crates/
    `gui/chart_widget` paints both.
 7. `crates/alpaca/network` records bounded, sanitized HTTP/WebSocket events;
    `gui/developer` renders them in the developer panel.
+8. `gui/research` uses a separate bounded Tokio worker. `crates/agent` executes
+   only registered tools, while `crates/research` persists events and reports;
+   GTK widgets receive immutable events rather than token deltas or credentials.
 
 ## Ownership rules
 
@@ -55,11 +61,31 @@ crates/
   or GTK access.
 - `crates/tradingview` owns the experimental guest protocol probe; it is not
   the default market-data path.
+- `crates/llm` owns model transport and credential redaction, with no finance
+  or GTK logic. `crates/agent` owns tool allowlisting and execution bounds.
+- `crates/research` owns evidence, deterministic scoring, the deterministic
+  price model, curated source controls, the Brave Search adapter, retention
+  scanning/pruning, and local run persistence. Search results are untrusted;
+  source reading stays allowlisted. It never submits orders.
 - `crates/finnhub` owns the keyed fundamentals HTTP client, its rate limiter,
   the on-disk snapshot cache, and Finnhub-to-screener sector mapping. It never
   logs or serializes the key.
-- `apps/alpaca` owns terminal and GTK presentation.
-- The engine never touches widgets; the GUI never touches credentials.
+- `apps/alpaca` owns terminal and GTK presentation, including the shared AI
+  provider/model selector and Research controls. The Research tab is a guided
+  symbol → run → execution → result flow; its configuration, run history,
+  report/evidence/scoring views, price model, and execution timeline are
+  separate GTK components that render structured results rather than parsing
+  free-form model output.
+- `gui/components` owns the shared presentation vocabulary: cards, metrics,
+  notices, badges, section headings, form rows, tables, tabs, and responsive
+  flows. Screens compose these primitives instead of re-implementing layout,
+  and CSS keeps a single `ui-*` rule set with legacy `settings-*` aliases.
+- `gui/finance.rs` owns market-specific presentation: signed value colouring,
+  asset identity rows, and rating badges. It is the only presentation module
+  that knows about money and rating semantics; `components` stays domain-free.
+- The engine never touches widgets. GUI credential actions use the shared
+  named-secret helpers; credentials never enter prompts, tool payloads, or
+  Research history.
 
 ## Module size
 

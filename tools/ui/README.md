@@ -27,6 +27,19 @@ tools/ui/stop.sh
 natively, the short fixture falls back to WebKit, and both font settings
 persist. It is safe to run without network access.
 
+`tools/ui/ai-settings-smoke.sh` uses an isolated display and a loopback
+OpenAI-compatible `/models` fixture to verify Settings → AI, catalog/custom
+model switching, persistence, unauthenticated local discovery, Research's
+shared selector, duration controls, and stale-refresh invalidation. It never
+contacts an external AI provider.
+
+`tools/ui/research-smoke.sh` runs the offline agent twice, verifies local run
+persistence and reload, checks the result-first report/rating and per-run
+deadline metadata, and exercises history search/rating filters, evidence
+filtering, collapsed raw logs, and activity scroll pause/new-event counting/
+resume. It restarts at a real 900×760 narrow size and captures wide and narrow
+screenshots. Research files stay under the isolated harness directory.
+
 `tools/ui/overview-smoke.sh` verifies all six stock-overview tabs against
 loopback-only Alpaca and Finnhub fixtures. It checks every fixture route and
 lazy-render revision, captures full-data pages at 1200×900, and restarts at a

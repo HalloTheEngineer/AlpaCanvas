@@ -1,54 +1,9 @@
 //! tables.
 
 use super::*;
+use crate::gui::components::{table_grid, table_list, Cell};
 use crate::gui::theme;
 use alpa_theme::Token;
-
-pub(crate) struct Cell {
-    text: String,
-    width: i32,
-    right: bool,
-    color: Option<String>,
-    logo: Option<String>,
-}
-
-impl Cell {
-    pub(crate) fn new(text: impl Into<String>, width: i32, right: bool) -> Self {
-        Self {
-            text: text.into(),
-            width,
-            right,
-            color: None,
-            logo: None,
-        }
-    }
-
-    pub(crate) fn symbol(text: impl Into<String>, width: i32) -> Self {
-        let text = text.into();
-        Self {
-            text: text.clone(),
-            width,
-            right: false,
-            color: None,
-            logo: Some(text),
-        }
-    }
-
-    pub(crate) fn colored(
-        text: impl Into<String>,
-        width: i32,
-        right: bool,
-        color: impl Into<String>,
-    ) -> Self {
-        Self {
-            text: text.into(),
-            width,
-            right,
-            color: Some(color.into()),
-            logo: None,
-        }
-    }
-}
 
 pub(crate) fn position_columns_compact() -> Vec<Cell> {
     vec![
@@ -101,9 +56,7 @@ pub(crate) fn table_page(columns: &[Cell]) -> (gtk4::Box, ListBox, gtk4::Box) {
     let header = table_grid(columns, true);
     header.add_css_class("table-header");
     let separator = gtk4::Separator::new(Orientation::Horizontal);
-    let list = ListBox::new();
-    list.set_selection_mode(gtk4::SelectionMode::Single);
-    list.set_activate_on_single_click(true);
+    let list = table_list();
 
     let scroll = scroll_window();
     crate::gui::scroll_motion::probe(&scroll, "table-vertical");
@@ -113,7 +66,6 @@ pub(crate) fn table_page(columns: &[Cell]) -> (gtk4::Box, ListBox, gtk4::Box) {
     scroll.set_min_content_height(0);
     scroll.set_vexpand(true);
 
-    list.add_css_class("data-table");
     let container = gtk4::Box::new(Orientation::Vertical, 0);
     container.add_css_class("table-page");
     container.append(&header);
@@ -133,61 +85,6 @@ pub(crate) fn table_page(columns: &[Cell]) -> (gtk4::Box, ListBox, gtk4::Box) {
     page.set_vexpand(true);
     page.append(&horizontal);
     (page, list, container)
-}
-
-pub(crate) fn table_grid(cells: &[Cell], header: bool) -> gtk4::Grid {
-    let grid = gtk4::Grid::new();
-    grid.set_column_spacing(10);
-    grid.set_hexpand(true);
-    grid.set_margin_start(12);
-    grid.set_margin_end(12);
-    grid.set_margin_top(if header { 6 } else { 2 });
-    grid.set_margin_bottom(if header { 4 } else { 2 });
-
-    let last = cells.len().saturating_sub(1);
-    for (index, cell) in cells.iter().enumerate() {
-        let label = Label::new(None);
-        if header {
-            label.set_text(&cell.text);
-            label.add_css_class("table-heading");
-        } else if let Some(color) = cell.color.as_deref() {
-            label.set_markup(&format!(
-                "<span foreground=\"{color}\">{}</span>",
-                glib::markup_escape_text(&cell.text)
-            ));
-        } else {
-            label.set_text(&cell.text);
-        }
-        label.set_xalign(if cell.right { 1.0 } else { 0.0 });
-        label.set_ellipsize(pango::EllipsizeMode::End);
-        if !header {
-            label.add_css_class("monospace");
-        }
-
-        if let Some(symbol) = &cell.logo {
-            let content = gtk4::Box::new(Orientation::Horizontal, 6);
-            crate::gui::ui_scale::size_request(&content, cell.width, -1);
-            content.append(&logos::widget(symbol, 18));
-            crate::gui::ui_scale::size_request(&label, (cell.width - 24).max(1), -1);
-            content.append(&label);
-            if index == last {
-                content.set_hexpand(true);
-            }
-            grid.attach(&content, index as i32, 0, 1, 1);
-        } else {
-            if header && index == 0 {
-                label.set_margin_start(24);
-                crate::gui::ui_scale::size_request(&label, (cell.width - 24).max(1), -1);
-            } else {
-                crate::gui::ui_scale::size_request(&label, cell.width, -1);
-            }
-            if index == last {
-                label.set_hexpand(true);
-            }
-            grid.attach(&label, index as i32, 0, 1, 1);
-        }
-    }
-    grid
 }
 
 pub(crate) fn clear_list(list: &ListBox) {
@@ -525,12 +422,11 @@ pub(crate) fn open_table_reference(parent: &ApplicationWindow, state: &Rc<RefCel
     stack.add_named(&orders_page, Some("orders"));
     stack.set_visible_child_name("positions");
 
-    let positions_tab = ToggleButton::with_label("Positions");
-    positions_tab.add_css_class("data-tab");
+    let group = components::segmented(&["Positions", "Orders"], "table-tabs", "data-tab", false);
+    let tabs = group.container;
+    let positions_tab = group.buttons[0].clone();
+    let orders_tab = group.buttons[1].clone();
     positions_tab.set_active(true);
-    let orders_tab = ToggleButton::with_label("Orders");
-    orders_tab.add_css_class("data-tab");
-    orders_tab.set_group(Some(&positions_tab));
     {
         let stack = stack.clone();
         positions_tab.connect_toggled(move |button| {
@@ -547,11 +443,6 @@ pub(crate) fn open_table_reference(parent: &ApplicationWindow, state: &Rc<RefCel
             }
         });
     }
-    let tabs = gtk4::Box::new(Orientation::Horizontal, 0);
-    tabs.add_css_class("table-tabs");
-    tabs.append(&positions_tab);
-    tabs.append(&orders_tab);
-
     frame.content.append(&tabs);
     frame.content.append(&stack);
 

@@ -1,7 +1,7 @@
 # Settings
 
 Open Settings from the header gear, `Ctrl+,`, or `F1`. A custom left
-selector divides the former long scroll page into six categories. Each category
+selector divides the former long scroll page into seven categories. Each category
 has its own scroll position, grouped controls, and a fixed **Done** button.
 
 ![Settings with the Market data category selected](settings-market-data.png)
@@ -9,6 +9,7 @@ has its own scroll position, grouped controls, and a fixed **Done** button.
 | Category | Groups |
 |---|---|
 | **Appearance** | Text & fonts, Logos & watchlist, Layout, Theme, Motion |
+| **AI** | Provider, model catalog, custom model, credentials |
 | **Chart** | Candles & grid, Price scale, Volume |
 | **Market data** | Source, Fundamentals, Account & feed, Refresh |
 | **News** | Notifications, Subscriptions, Feeds |
@@ -20,6 +21,27 @@ restores it the next time the dialog opens. The first open uses **Market data**.
 The selected category is navigation state only; it is not written to `ui.toml`.
 Application preferences keep their existing storage and apply immediately as
 before.
+
+## AI settings
+
+**Settings → AI** configures the OpenAI-compatible provider used by cloud
+Research. Choose a preset or **Custom OpenAI-compatible**, enter its base URL,
+and select a discovered or custom model. **Refresh models** fetches `/models`
+on a worker thread and caches non-secret model IDs in `config.toml`; it does
+not start a research run. Remote endpoints require HTTPS and a key; URLs cannot
+contain userinfo, query parameters, or fragments. Loopback HTTP providers such
+as Ollama can omit authentication.
+
+The API key field is write-only: keys are saved through the configured named
+secret backend and are never displayed or written to shared configuration.
+Environment endpoint/model overrides are shown in the selector, and environment
+credentials override saved keys. **Web search** stores an optional Brave Search
+key in the same secret backend; search stays off unless each cloud run enables
+it, and the key is never shown or written to shared configuration. The Research
+tab exposes compact provider/model controls and a 1–30 minute **Max minutes**
+deadline; Offline fixture mode never contacts the configured AI provider or
+Brave. See
+[the Research guide](research.md) for cloud privacy and source-search limits.
 
 ## Search and appearance
 

@@ -1,7 +1,10 @@
 //! Cache and window settings.
 
 use super::super::*;
-use super::{cache_stats_text, equity_cache_stats_text, section_label, settings_row};
+use super::{cache_stats_text, equity_cache_stats_text, human_size, section_label, settings_row};
+use alpa_research::{PrunePolicy, RunStore};
+use std::cell::Cell;
+use std::rc::Rc;
 
 pub(crate) fn build() -> gtk4::Box {
     let body = gtk4::Box::new(Orientation::Vertical, 8);
@@ -70,6 +73,68 @@ pub(crate) fn build() -> gtk4::Box {
         });
     }
 
+    body.append(&section_label("RESEARCH"));
+    match RunStore::discover() {
+        Ok(store) => {
+            let research_summary = Label::new(Some(&research_stats_text(&store)));
+            research_summary.add_css_class("settings-row-detail");
+            research_summary.set_xalign(0.0);
+            research_summary.set_wrap(true);
+            research_summary.set_max_width_chars(50);
+
+            let prune = Button::with_label("Prune");
+            prune.set_valign(gtk4::Align::Center);
+            body.append(&settings_row(
+                "Saved research runs",
+                "Reports and event logs stored locally. Pruning keeps the newest 100 runs per symbol and the last 365 days.",
+                &prune,
+            ));
+            body.append(&research_summary);
+
+            let armed = Rc::new(Cell::new(false));
+            {
+                let store = store.clone();
+                let stats = research_summary.clone();
+                let button = prune.clone();
+                let armed = armed.clone();
+                prune.connect_clicked(move |_| {
+                    if !armed.get() {
+                        armed.set(true);
+                        button.set_label("Confirm prune");
+                        button.add_css_class("destructive-action");
+                        stats.set_text(
+                            "This removes runs older than 365 days or beyond the newest 100 per symbol. Click Confirm prune to proceed.",
+                        );
+                        return;
+                    }
+                    let protect =
+                        crate::gui::research::protected_run().into_iter().collect::<Vec<_>>();
+                    match store.prune(PrunePolicy::default(), &protect, false, None) {
+                        Ok(report) => {
+                            stats.set_text(&format!(
+                                "Removed {} run(s), freed {} · {}",
+                                report.removed_runs,
+                                human_size(report.removed_bytes),
+                                research_stats_text(&store)
+                            ));
+                            armed.set(false);
+                            button.set_label("Prune");
+                            button.remove_css_class("destructive-action");
+                        }
+                        Err(error) => stats.set_text(&format!("Prune failed: {error}")),
+                    }
+                });
+            }
+        }
+        Err(error) => {
+            let unavailable = Label::new(Some(&format!("Research storage unavailable: {error}")));
+            unavailable.add_css_class("settings-row-detail");
+            unavailable.set_xalign(0.0);
+            unavailable.set_wrap(true);
+            body.append(&unavailable);
+        }
+    }
+
     body.append(&section_label("WINDOW"));
     let decorations = if std::env::var("ALPA_NATIVE_DECORATIONS").as_deref() == Ok("1") {
         "Using the system title bar."
@@ -84,4 +149,16 @@ pub(crate) fn build() -> gtk4::Box {
     body.append(&decorations_label);
 
     body
+}
+
+fn research_stats_text(store: &RunStore) -> String {
+    match store.storage_stats() {
+        Ok(stats) => format!(
+            "{} run(s) · {} symbol(s) · {}",
+            stats.runs,
+            stats.symbols,
+            human_size(stats.bytes)
+        ),
+        Err(error) => format!("Unavailable: {error}"),
+    }
 }

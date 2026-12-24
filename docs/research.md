@@ -1,0 +1,321 @@
+# Evidence-backed research
+
+The singleton **Research** tab runs a bounded, read-only agent over public market
+data, records its actions, and saves a cited thesis with a deterministic local
+rating. It never submits or modifies an order. Research is experimental and is
+not investment advice.
+
+![Symbol selection with recent and watchlist quick picks](research-symbol.png)
+
+![Saved runs and the next-run settings](research-run.png)
+
+![Wide result with rating, price model, and reasoning](research.png)
+
+![Narrow Research result](research-narrow.png)
+
+## Guided flow
+
+The Research tab is a four-step flow instead of one panel that shows everything
+at once. A compact stepper marks the current step; Back actions and the Result
+toolbar move between steps without restarting work.
+
+1. **Symbol** — enter a plain symbol or choose a quick pick from recent research
+   and the current watchlist. Continue only validates the symbol; it starts
+   nothing.
+2. **Run** — choose a saved run for that symbol or start a new one. Saved runs
+   show status, rating, score, date, and model. **Start new run** holds mode,
+   horizon, maximum runtime, the cloud notice, and collapsed AI settings. The
+   symbol is fixed by step 1.
+3. **Execution** — the live timeline only: run identity, elapsed time, steps,
+   tool calls, cancel, and pause/**New events**. Starting a run advances here
+   automatically; completion or cancellation advances to Result.
+4. **Result** — one readable overview: rating, signed score on the real
+   **−100…+100** scale, confidence, coverage, duration, the thesis, bull/bear
+   cases, catalysts, risks, and the **price model**. Reasoning (factor
+   contributions) follows, with **Evidence** and run details/raw output
+   collapsed until needed.
+
+Reopening the tab shows an active run in Execution, otherwise the last displayed
+result, otherwise symbol selection. A fresh panel always starts at symbol
+selection. Runs are never resumed automatically, so no cloud spending starts
+without an explicit action.
+
+Wide windows use a single column of cards; narrow windows keep the same steps
+and reflow the stepper, metrics, and price model. Provider connection text
+distinguishes **not tested**, **checking**, **reachable after /models refresh**,
+and **failed**. Estimated cost, context window, and token limits show **Not
+supplied** until reliable metadata exists; the app does not guess them from a
+model ID.
+
+Fixture results keep their deterministic rating but carry a persistent
+**Offline fixture / invented data** badge and an illustrative-result warning.
+They must never be mistaken for real market-backed recommendations. Confidence
+and coverage describe the fixture's scoring inputs, not predictive certainty.
+
+## Offline quick start
+
+The fixture mode is deterministic and uses **invented data only**:
+
+```bash
+alpa research AAPL --mode fixture
+alpa research AAPL --mode fixture --json
+alpa research AAPL --list
+alpa research AAPL --list --json
+alpa research --prune --dry-run
+alpa research AAPL --mode cloud --web-search --max-minutes 5
+```
+
+In the desktop app, open **New tab → Research**, pick or type a symbol, choose
+**Start new run**, keep **Offline fixture** selected, choose a **Max runtime**
+from 1–30 minutes, and choose **Start research**. The fixture exercises market
+evidence, `web_search`, `read_source`, citation validation, scoring, the price
+model, persistence, and the execution timeline without credentials or network
+access. Provider and model controls are inside **Advanced** and are disabled in
+fixture mode.
+
+## Cloud + Finnhub mode
+
+Cloud mode is opt-in. In the desktop app, open **Settings → AI**, choose
+**OpenAI**, **OpenRouter**, **Ollama (local)**, or **Custom OpenAI-compatible**,
+then set the base URL and model. **Refresh models** asynchronously reads the
+provider's `/models` endpoint and caches the returned IDs; **Custom model ID**
+also accepts a model that is not in that catalog. Research's **Advanced** panel
+shares the same selector and saved selection for Cloud + Finnhub runs.
+
+Remote providers require HTTPS and an API key. Endpoint URLs must not contain
+userinfo, query parameters, or fragments. Loopback HTTP is allowed for local
+OpenAI-compatible providers, which may omit authentication. Enter a key
+in **Settings → AI → API key** to store it with the existing named-secret
+backend; the key is never written to `config.toml`, prompts, tool payloads,
+logs, or run history. Environment credentials take precedence over saved
+keys. Finnhub continues to use **Settings → Market data** or `FINNHUB_API_KEY`.
+
+For headless use, configure the same provider in the environment and then run:
+
+```bash
+export ALPA_LLM_BASE_URL=https://provider.example/v1
+export ALPA_LLM_MODEL=your-model
+export ALPA_LLM_API_KEY=your-provider-key
+export FINNHUB_API_KEY=your-finnhub-key
+alpa research AAPL --mode cloud --max-minutes 15
+```
+
+`OPENAI_BASE_URL`, `OPENAI_MODEL`, and `OPENAI_API_KEY` are fallback names;
+`ALPA_LLM_*` takes precedence. `ALPA_LLM_PROVIDER` can select `openai`,
+`openrouter`, `ollama`, or `custom`. `--model` overrides the configured cloud
+model. Explicit Research endpoint/model selections win over environment and
+saved values for that panel; an untouched Research panel lets the worker
+resolve the latest saved/environment configuration when the run starts.
+Environment API keys always override saved keys. Non-secret provider, endpoint,
+model, and cached model IDs live in `config.toml` under `[ai]`, not in `ui.toml`.
+
+**Public prompts, market data, and retrieved research content are sent to the
+configured provider. API keys and other secrets are not placed in prompts,
+tool payloads, event history, or reports.** Provider errors redact the
+configured bearer token. Finnhub continues to use its existing scrubbed client
+and secret storage. Cloud activation can incur provider charges; starting a run
+always requires an explicit action.
+
+### Curated source reading and search status
+
+Set a comma-separated allowlist to enable curated HTTPS source reading:
+
+```bash
+export ALPA_RESEARCH_SOURCES='sec.gov=SEC, investor.example.com=Issuer relations'
+```
+
+Each entry is `domain=Label`; the label is optional. Exact domains and their
+subdomains are allowed. URLs must be credential-free HTTPS on port 443.
+Redirects are revalidated, DNS results must be public and are pinned for the
+connection, proxies are disabled, and rate, byte, character, and redirect limits
+apply. Source text is untrusted data; obvious instruction-override content is
+withheld.
+
+### Web search (Brave)
+
+Cloud runs can optionally use **Brave Search**. Save the key in **Settings → AI
+→ Web search**, or provide `ALPA_WEB_SEARCH_API_KEY` / `BRAVE_SEARCH_API_KEY`;
+`ALPA_WEB_SEARCH_PROVIDER=brave` overrides the saved provider. The key uses the
+named secret backend and never enters prompts, evidence, logs, or history.
+
+The per-run **Web search** toggle in step 2 is **off by default**. Fixture runs
+never contact Brave and keep their invented offline search. Search returns
+public HTTPS results only, with at most eight queries per run and one request
+per second. Titles and snippets are untrusted; instruction-like content is
+withheld. Search results are recorded as **Web search** evidence, while
+`read_source` remains restricted to the `ALPA_RESEARCH_SOURCES` allowlist.
+
+## Rating, coverage, and scoring explanation
+
+The model supplies narrative and evidence IDs, never score arithmetic. The
+local `research-score-v1` policy currently uses two equally weighted factors:
+
+- **Analyst sentiment:** strong buy = +1, buy = +0.5, hold = 0, sell = −0.5,
+  strong sell = −1, normalized to −100..100. Confidence rises with the number
+  of ratings, capped at ten.
+- **Earnings surprises:** the mean of up to four recent EPS surprise percentages
+  is multiplied by five and clamped to −100..100. Confidence is the number of
+  usable quarters divided by four.
+
+Factor contributions use `weight × confidence`. Coverage is the available
+fraction of configured weight; the default minimum is 75%. Lower coverage
+produces **Insufficient Data**, not a guessed rating. Final scores are rounded
+and clamped to −100..100:
+
+```text
+score = Σ(value × weight × confidence) ÷ Σ(weight × confidence)
+confidence = coverage × average factor confidence
+```
+
+Missing factors reduce coverage; there is no separate hidden point deduction.
+The report's **Research score breakdown** shows each recorded factor's value,
+weight, confidence, effective weight, arithmetic point contribution, summary,
+and evidence IDs. It also shows the policy version and minimum coverage. The UI
+does not invent Fundamentals, Valuation, Growth, or Risk scores when those
+structured factors were not supplied.
+
+| Score | Rating |
+|---|---|
+| 60..100 | Strong Buy |
+| 20..59 | Buy |
+| −19..19 | Neutral |
+| −59..−20 | Sell |
+| −100..−60 | Strong Sell |
+
+Changing normalization, thresholds, or weights requires a new scoring version
+so older reports remain interpretable. The price model has its own version
+(`price-model-v1`) so target arithmetic can change without invalidating the
+rating. Full financial statements, detailed
+estimate revisions, transcripts, and dedicated sentiment are not currently
+supplied; reports warn about these and other coverage gaps.
+
+## Deterministic price model
+
+Each run stores a mechanical price scenario (`price-model-v1`) derived from the
+local score, confidence, the requested horizon capped at 365 days, and the
+latest quote when the provider supplies one. The language model never produces
+the number.
+
+```text
+years          = min(horizon_days, 365) / 365
+horizon_factor = √years
+expected       = (score / 100) × 0.30 × horizon_factor × confidence
+target         = price × (1 + expected)
+dispersion     = clamp(0.05 + 0.20 × (1 − confidence) + 0.10 × factor_spread/100, 0.05, 0.35)
+range          = target × (1 ∓ dispersion)
+```
+
+- The balanced calibration caps the implied annual move at 30% and widens the
+  range with lower confidence and disagreement between factors.
+- Cloud mode reads Finnhub's `/quote`; fixture mode substitutes an invented
+  price and marks the target as invented.
+- Missing price, score, or confident factors, or coverage below the scoring
+  minimum, gives **Price model unavailable** with the missing inputs, never a
+  guessed target.
+- The card shows current price, target, expected move, range, horizon, method,
+  inputs, assumptions, and warnings. It is explicitly a scenario, not a
+  forecast or investment advice.
+- Runs saved before this feature stay readable and state that no price model
+  was stored.
+
+## Report, evidence, and raw output
+
+The report contains the price model, investment thesis, bull/bear cases,
+catalysts, risks, limitations, structured scoring, and an **Evidence explorer**.
+Evidence and raw output are collapsed in the guided Result step. Evidence can be
+filtered by structured type and source. Each collapsed item exposes its ID,
+kind, source, title, timestamps, summary, original URL when supplied, and raw
+metadata.
+
+**Inline citation matched** means the evidence ID occurs in the report narrative
+and matches a local evidence item. It does **not** mean the underlying source or
+claim has been proven true. Items not cited inline are labeled as available
+evidence rather than verified.
+
+**Run details** retains the run ID, creation/completion timestamps, horizon,
+deadline, scoring policy, token usage, last-response latency, and TTFT/TPS when
+supplied. Whole-run duration is calculated from creation to completion; it is
+not confused with the last model response's latency. **Raw model output** and
+raw evidence metadata are explicitly untrusted and collapsed by default.
+
+## Deadlines, cancellation, and local history
+
+A run has a configurable **1–30 minute** hard deadline (30 minutes by default),
+set with **Max runtime** in the Research tab or `--max-minutes` in the CLI. Up
+to 60 seconds (or 10% for shorter configured runs) is reserved for finalization.
+Cancellation, deadlines, step/tool limits, provider failures, and invalid
+citations save an appropriate `Cancelled`, `Timed out`, `Incomplete`, or
+`Failed` report whenever the run was created. The GUI permits one active run
+across Research tab recreation to bound cloud spending; saved runs for the same
+asset coexist and can be loaded while another run is finishing.
+
+Runs are stored under `$ALPA_RESEARCH_DIR`, or
+`$XDG_DATA_HOME/alpa/research` / `~/.local/share/alpa/research` by default:
+
+```text
+RESEARCH_ROOT/SYMBOL/RUN_ID/
+  context.json     immutable run configuration
+  events.jsonl     append-only live actions
+  history.json     initial and partial/full LLM messages
+  market.json      public market snapshot
+  report.json      latest report
+  snapshot.json    atomically replaced combined snapshot
+```
+
+Linux directories are mode 0700 and files are mode 0600. Events are append-only;
+other files use atomic replacement. Runs are never automatically resumed after
+a restart.
+
+### Retention
+
+Deletion is manual. **Settings → System → Research storage** shows the run
+count, symbol count, and disk usage, and prunes after a two-step confirmation.
+```bash
+alpa research --prune --dry-run          # report only
+alpa research --prune                    # keep newest 100 per symbol and 365 days
+alpa research --prune --keep 50 --days 180
+```
+Pruning removes runs older than the day limit or beyond the newest N per
+symbol, whichever applies, and never follows symlinks. The GUI protects the run
+currently displayed in the Research panel; CLI pruning has no active panel.
+
+## Verification
+
+- **2026-12-24 — cloud + Finnhub baseline.** AAPL, 90-day horizon,
+  `deepseek-v4-1-flash-1017`, 1 model step, 0 tool calls, 8,756 tokens, 5.2 s.
+  Completed, Buy, score 24. A real quote of 342.43 produced a 90-day target of
+  354.67 (range 332.11–377.23), 26 evidence items cited, and no credential
+  markers appeared in the saved report, events, history, or market snapshot.
+- A Brave-assisted cloud run remains unverified until a Brave key is stored;
+  fixture runs and provider parser/budget tests cover the offline path.
+
+## Execution timeline and activity scrolling
+
+**Research execution** converts structured events into a readable timeline:
+initialization, model requests/responses, evidence tools, warnings, failures,
+and finalization. Entries include sequence, timestamp, status, tool/call ID or
+token/latency details when recorded. Per-event data and the complete raw JSON
+log are collapsed by default.
+
+Active history follows new events while you remain at the bottom. Scrolling
+into older events pauses following and shows a **New events** counter without
+moving your reading position. **New events** or scrolling back to the bottom
+resumes following. Selecting another saved run does not pull you back to an
+active run unless you explicitly select it.
+
+## Verification
+
+```bash
+cargo test -p alpa-llm -p alpa-agent -p alpa-research
+cargo check -p alpa --no-default-features
+tools/ui/ai-settings-smoke.sh
+tools/ui/research-smoke.sh
+```
+
+The real-GTK suites cover completed offline runs, two coexisting saved runs,
+reload after closing the tab, report/rating rendering, per-run deadlines,
+scroll pause/counter/resume behavior, history search/rating filters, evidence
+filtering, collapsed raw logs, and a real 900×760 narrow restart. AI Settings
+covers persistence, catalog/custom model switching, loopback model discovery,
+and stale refresh invalidation. UI tests use only offline or loopback fixtures
+and never make a paid request.

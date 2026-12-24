@@ -1,0 +1,244 @@
+#!/usr/bin/env bash
+# Offline end-to-end Research flow: symbol, run choice, execution, result.
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+source "$here/env.sh"
+export UI_NEWS_SOURCES=local
+export ALPA_RESEARCH_DIR="$UI_RUN_DIR/research"
+mkdir -p "$UI_RUN_DIR"
+
+cleanup() {
+  "$here/stop.sh" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+snapshot() {
+  "$here/status.sh" >/dev/null
+  cp "$UI_RUN_DIR/status.json" "$1"
+}
+
+"$here/start.sh" --reset >/dev/null
+"$here/action.sh" dev-open-research
+"$here/wait.sh" 's["research"]["open"] and s["research"]["step"] == "Symbol"' 15 >/dev/null
+sleep 0.6
+"$here/shot.sh" "$UI_RUN_DIR/research-symbol.png" 1400x950+0+0 >/dev/null
+cp "$UI_RUN_DIR/research-symbol.png" "$here/../../docs/research-symbol.png"
+"$here/action.sh" dev-research-config mode=fixture
+"$here/action.sh" dev-research-config max-minutes=7
+"$here/wait.sh" 's["research"]["max_minutes"] == 7 and s["research"]["ai"]["provider"] == "openai"' 5 >/dev/null
+"$here/action.sh" dev-research-start AAPL
+"$here/wait.sh" 's["research"]["step"] == "Result" and s["research"]["report_status"] == "Completed" and s["research"]["score"] == 40 and s["research"]["runs"] == 1' 30 >/dev/null
+
+snapshot "$UI_RUN_DIR/research-first.json"
+python3 - "$UI_RUN_DIR/research-first.json" <<'PY'
+import json
+import sys
+status = json.load(open(sys.argv[1]))["research"]
+assert status["step"] == "Result"
+model = status["price_model"]
+assert model["target_visible"] and not model["unavailable_visible"]
+assert model["target"].startswith("$") and model["upside"].startswith("+")
+assert model["horizon"] == "365 days"
+assert "mechanical scenario" in model["method"].lower() or "score-implied" in model["method"].lower()
+print("first run reaches the result with a price model ok")
+PY
+
+"$here/action.sh" dev-research-start AAPL
+"$here/wait.sh" 's["research"]["report_status"] == "Completed" and s["research"]["score"] == 40 and s["research"]["runs"] == 2 and not s["research"]["busy"]' 30 >/dev/null
+
+# Reopening never resumes cloud work. The flow either resumes an active run or
+# opens the last displayed result; a fresh panel starts at symbol selection.
+"$here/action.sh" dev-close-tab
+"$here/action.sh" dev-open-research
+sleep 0.5
+"$here/action.sh" dev-research-open AAPL
+"$here/wait.sh" 's["research"]["step"] == "Result" and s["research"]["report_status"] == "Completed" and s["research"]["runs"] == 2' 20 >/dev/null
+sleep 0.5
+snapshot "$UI_RUN_DIR/research-reloaded.json"
+python3 - "$UI_RUN_DIR/research-reloaded.json" "$ALPA_RESEARCH_DIR" <<'PY'
+import json
+from pathlib import Path
+from datetime import datetime
+import sys
+status = json.load(open(sys.argv[1]))["research"]
+assert status["step"] == "Result"
+assert status["mode"] == "Offline fixture"
+assert status["ai"]["provider"] == "openai"
+assert status["rating"] == "Buy" and status["score"] == 40
+assert status["runs"] == 2 and status["events"] > 0
+assert status["report_mode"] == "Offline fixture"
+assert status["report_model"] == "fixture-model"
+assert status["config_expanded"] is True
+assert status["factor_count"] == 2 and status["evidence_items"] == 5
+assert status["scoring_version"] == "research-score-v1"
+assert status["evidence_explorer"]["loaded"] == status["evidence_items"]
+assert status["history"]["timeline_events"] == status["events"]
+assert not status["history"]["raw_expanded"]
+assert status["synthetic_events"] == 0 and not status["busy"]
+history = status["history"]
+assert history["auto_scroll"] and history["new_events"] == 0
+runs = [path for path in (Path(sys.argv[2]) / "AAPL").iterdir() if path.is_dir()]
+assert len(runs) == 2
+required = {"context.json", "events.jsonl", "history.json", "market.json", "report.json", "snapshot.json"}
+for run in runs:
+    assert required <= {path.name for path in run.iterdir()}
+    context = json.loads((run / "context.json").read_text())
+    report = json.loads((run / "report.json").read_text())
+    created = datetime.fromisoformat(context["created_at"].replace("Z", "+00:00"))
+    deadline = datetime.fromisoformat(context["deadline_at"].replace("Z", "+00:00"))
+    assert (deadline - created).total_seconds() in (7 * 60, 30 * 60)
+    assert report["run_id"] == run.name and report["model_output"]
+    assert report["usage"]["total_tokens"] is not None
+    assert report["metrics"]["duration_ms"] >= 0
+    assert report["price_model"]["status"] == "available"
+    assert report["price_model"]["target"] > 0
+print("reload, duration, report metadata, price model, and persistence ok")
+PY
+
+# Capture the clean result before injecting developer-only scroll events.
+"$here/shot.sh" "$UI_RUN_DIR/research-doc.png" 1400x950+0+0 >/dev/null
+cp "$UI_RUN_DIR/research-doc.png" "$here/../../docs/research.png"
+
+# Step 2: saved runs and filters.
+"$here/action.sh" dev-research-step run
+"$here/wait.sh" 's["research"]["step"] == "Run"' 5 >/dev/null
+"$here/action.sh" dev-research-config history-rating=4
+"$here/wait.sh" 's["research"]["visible_runs"] == 0' 5 >/dev/null
+"$here/action.sh" dev-research-config history-rating=2
+"$here/wait.sh" 's["research"]["visible_runs"] == 2' 5 >/dev/null
+"$here/action.sh" dev-research-config history-search=no-such-run
+"$here/wait.sh" 's["research"]["visible_runs"] == 0' 5 >/dev/null
+"$here/action.sh" dev-research-config history-search=
+"$here/wait.sh" 's["research"]["visible_runs"] == 2' 5 >/dev/null
+sleep 0.5
+"$here/shot.sh" "$UI_RUN_DIR/research-run.png" 1400x950+0+0 >/dev/null
+cp "$UI_RUN_DIR/research-run.png" "$here/../../docs/research-run.png"
+
+# Step 3: the execution timeline and its scroll pause/resume behaviour.
+"$here/action.sh" dev-research-step execution
+"$here/wait.sh" 's["research"]["step"] == "Execution"' 5 >/dev/null
+"$here/action.sh" dev-research-events 80
+sleep 0.5
+"$here/action.sh" dev-research-scroll older
+sleep 0.3
+snapshot "$UI_RUN_DIR/research-paused.json"
+python3 - "$UI_RUN_DIR/research-paused.json" <<'PY'
+import json
+import sys
+history = json.load(open(sys.argv[1]))["research"]["history"]
+assert not history["auto_scroll"]
+assert history["value"] + history["page_size"] < history["upper"] - 24
+print("scroll pause ok")
+PY
+
+"$here/action.sh" dev-research-events 3
+sleep 0.5
+snapshot "$UI_RUN_DIR/research-new-events.json"
+python3 - "$UI_RUN_DIR/research-paused.json" "$UI_RUN_DIR/research-new-events.json" <<'PY'
+import json
+import sys
+paused = json.load(open(sys.argv[1]))["research"]["history"]
+current = json.load(open(sys.argv[2]))["research"]["history"]
+assert not current["auto_scroll"] and current["new_events"] == 3
+assert current["value"] == paused["value"]
+assert current["upper"] > paused["upper"]
+print("new-event counter and reading position ok")
+PY
+
+"$here/action.sh" dev-research-scroll latest
+sleep 0.5
+snapshot "$UI_RUN_DIR/research-resumed.json"
+python3 - "$UI_RUN_DIR/research-resumed.json" <<'PY'
+import json
+import sys
+history = json.load(open(sys.argv[1]))["research"]["history"]
+assert history["auto_scroll"] and history["new_events"] == 0
+assert abs(history["value"] + history["page_size"] - history["upper"]) < 2
+print("scroll resume ok")
+PY
+
+# A long requested horizon is capped for the price model.
+"$here/action.sh" dev-research-config horizon-days=3650
+"$here/action.sh" dev-research-start AAPL
+"$here/wait.sh" 's["research"]["step"] == "Result" and s["research"]["report_status"] == "Completed" and s["research"]["runs"] == 3' 30 >/dev/null
+snapshot "$UI_RUN_DIR/research-capped.json"
+python3 - "$UI_RUN_DIR/research-capped.json" <<'PY'
+import json
+import sys
+status = json.load(open(sys.argv[1]))["research"]
+model = status["price_model"]
+assert model["target_visible"] and model["horizon"] == "365 days"
+assert "capped" in model["warnings"].lower()
+print("capped price-model horizon ok")
+PY
+"$here/action.sh" dev-research-config horizon-days=365
+
+# Restart at a real narrow size; shot.sh crops only and cannot resize.
+"$here/stop.sh" >/dev/null 2>&1 || true
+python3 - "$UI_CONFIG/alpa/ui.toml" <<'PY'
+import pathlib
+import re
+import sys
+path = pathlib.Path(sys.argv[1])
+text = path.read_text()
+text, width_count = re.subn(r"(?m)^window_width = \d+$", "window_width = 900", text, count=1)
+text, height_count = re.subn(r"(?m)^window_height = \d+$", "window_height = 760", text, count=1)
+assert width_count == height_count == 1
+path.write_text(text)
+PY
+"$here/start.sh" >/dev/null
+"$here/action.sh" dev-open-research
+"$here/wait.sh" 's["research"]["open"]' 15 >/dev/null
+"$here/action.sh" dev-research-open AAPL
+"$here/wait.sh" 's["research"]["step"] == "Result" and s["research"]["report_status"] == "Completed" and s["research"]["runs"] == 3 and s["research"]["layout"]["narrow"]' 20 >/dev/null
+
+"$here/action.sh" dev-research-config evidence-kind=3
+"$here/wait.sh" 's["research"]["evidence_explorer"]["visible"] == 1 and s["research"]["evidence_explorer"]["loaded"] == 5' 5 >/dev/null
+"$here/action.sh" dev-research-config evidence-kind=0
+"$here/wait.sh" 's["research"]["evidence_explorer"]["visible"] == s["research"]["evidence_explorer"]["loaded"]' 5 >/dev/null
+
+snapshot "$UI_RUN_DIR/research-narrow.json"
+python3 - "$UI_RUN_DIR/research-narrow.json" <<'PY'
+import json
+import sys
+status = json.load(open(sys.argv[1]))["research"]
+assert status["layout"]["narrow"] and status["layout"]["width"] <= 900
+assert status["step"] == "Result"
+assert status["history_filter"]["expanded"]
+assert status["config_expanded"]
+assert status["report_mode"] == "Offline fixture"
+assert status["report_model"] == "fixture-model"
+assert status["price_model"]["target_visible"]
+assert status["factor_count"] == 2 and status["evidence_items"] == 5
+assert not status["history"]["raw_expanded"]
+print("narrow layout, evidence filter, and price model ok")
+PY
+"$here/shot.sh" "$UI_RUN_DIR/research-narrow.png" 900x760+0+0 >/dev/null
+cp "$UI_RUN_DIR/research-narrow.png" "$here/../../docs/research-narrow.png"
+
+# Runs saved before the price model stay readable and show why it is absent.
+python3 - "$ALPA_RESEARCH_DIR" <<'PY'
+import json
+from pathlib import Path
+import sys
+root = Path(sys.argv[1]) / "AAPL"
+for run in root.iterdir():
+    path = run / "report.json"
+    report = json.loads(path.read_text())
+    report.pop("price_model", None)
+    path.write_text(json.dumps(report))
+PY
+"$here/action.sh" dev-research-open AAPL
+"$here/wait.sh" 's["research"]["step"] == "Result" and not s["research"]["price_model"]["target_visible"] and s["research"]["price_model"]["unavailable_visible"]' 15 >/dev/null
+snapshot "$UI_RUN_DIR/research-old-run.json"
+python3 - "$UI_RUN_DIR/research-old-run.json" <<'PY'
+import json
+import sys
+status = json.load(open(sys.argv[1]))["research"]
+assert status["step"] == "Result"
+assert status["price_model"]["unavailable_visible"]
+print("runs without a saved price model degrade cleanly ok")
+PY
+
+echo "Research flow smoke test passed."

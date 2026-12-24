@@ -1,6 +1,8 @@
 //! New-tab launcher: symbol field, view cards, and recent symbols.
 
-use super::{open_account, open_chart, open_heatmap, open_news, open_overview, open_screener};
+use super::{
+    open_account, open_chart, open_heatmap, open_news, open_overview, open_research, open_screener,
+};
 use crate::gui::scroll_window;
 use crate::gui::watchlist::WatchCtx;
 use gtk4::prelude::*;
@@ -18,7 +20,7 @@ struct CardSpec {
     class: &'static str,
 }
 
-const CARDS: [CardSpec; 6] = [
+const CARDS: [CardSpec; 7] = [
     CardSpec {
         title: "Chart",
         detail: "Candles, indicators, drawings, and the watchlist",
@@ -48,6 +50,12 @@ const CARDS: [CardSpec; 6] = [
         detail: "Alpaca, TradingView, and RSS headlines with the reader",
         icon: "x-office-document-symbolic",
         class: "launcher-news",
+    },
+    CardSpec {
+        title: "Research",
+        detail: "Evidence-backed agent thesis, rating, and local run history",
+        icon: "system-search-symbolic",
+        class: "launcher-research",
     },
     CardSpec {
         title: "Overview",
@@ -234,6 +242,7 @@ fn card_button(spec: &CardSpec, selected: &str) -> Button {
         "Heatmap" => open_heatmap(),
         "Screener" => open_screener(),
         "News" => open_news(),
+        "Research" => open_research(),
         "Overview" => open_overview(&symbol),
         _ => {}
     });
@@ -249,8 +258,8 @@ mod tests {
         let titles = CARDS.iter().map(|card| card.title).collect::<Vec<_>>();
         assert_eq!(
             titles,
-            vec!["Chart", "Account", "Heatmap", "Screener", "News", "Overview"]
+            vec!["Chart", "Account", "Heatmap", "Screener", "News", "Research", "Overview"]
         );
-        assert_eq!(CARDS.len(), 6);
+        assert_eq!(CARDS.len(), 7);
     }
 }

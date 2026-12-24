@@ -26,7 +26,11 @@ method: org.gtk.Actions.Activate
 | Action | Parameter | Effect |
 |---|---|---|
 | `dev-open-settings` | none | Open or focus the Settings dialog |
-| `dev-settings-page` | `appearance`, `chart`, `market-data`, `news`, `shortcuts`, or `system` | Select a Settings category |
+| `dev-settings-page` | `appearance`, `ai`, `chart`, `market-data`, `news`, `shortcuts`, or `system` | Select a Settings category |
+| `dev-ai-provider` | `openai`, `openrouter`, `ollama`, or `custom` | Select the AI Settings provider |
+| `dev-ai-base-url` | URL | Set the AI Settings endpoint |
+| `dev-ai-model` | model ID | Select a cached or custom AI model |
+| `dev-ai-refresh` | none | Refresh the AI model catalog asynchronously |
 | `dev-settings-search` | query | Search individual settings and show ranked results |
 | `dev-settings-search-activate` | none | Open and highlight the first Settings search result |
 | `dev-new-tab` | none | Open the new-tab launcher |
@@ -37,8 +41,16 @@ method: org.gtk.Actions.Activate
 | `dev-set-recent-tab-switching` | `on` or `off` | Enable or disable recently used Ctrl+Tab navigation and persist the preference |
 | `dev-toggle-account` | none | Switch between the active Chart tab and Account |
 | `dev-activate-tab` | tab title or index | Activate a tab by title fragment or zero-based index |
-| `dev-open-tab` | `chart:SYMBOL`, `overview:SYMBOL`, `heatmap`, `screener`, `news`, `account`, or `launcher` | Open or focus a tab |
+| `dev-open-tab` | `chart:SYMBOL`, `overview:SYMBOL`, `heatmap`, `screener`, `news`, `research`, `account`, or `launcher` | Open or focus a tab |
 | `dev-open-news` | none | Open the News tab with its reader |
+| `dev-open-research` | none | Open the singleton Research tab |
+| `dev-research-start` | symbol | Start a run in the open Research tab and advance to Execution |
+| `dev-research-config` | `key=value` | Set `mode=fixture/cloud`, `max-minutes=1..30`, `horizon-days=1..3650`, `config-expanded=true/false`, `web-search=true/false`, `history-search`, `history-rating=0..6`, `evidence-kind=0..6`, `ai-provider`, `ai-base-url`, `ai-model`, or `ai-refresh` |
+| `dev-research-load` | symbol | Load that symbol's saved runs and open the Run step |
+| `dev-research-open` | symbol | Open the newest saved run for that symbol in the Result step |
+| `dev-research-step` | `symbol`, `run`, `execution`, or `result` | Move the guided flow to that step when valid |
+| `dev-research-events` | count | Append clearly marked synthetic events for scroll testing only |
+| `dev-research-scroll` | `older` or `latest` | Pause activity following or resume at the latest event |
 | `dev-select-news` | headline fragment or id | Select a story in the open news tab |
 | `dev-news-filter` | text | Set the news keyword filter |
 | `dev-news-scope` | `selected` or `watchlist` | Change the news scope and refetch |
@@ -52,7 +64,7 @@ method: org.gtk.Actions.Activate
 | `dev-set-font-apply-all` | `on` or `off` | Apply the interface font to all non-numeric app text |
 | `dev-set-ui-scale` | `100`, `125`, `150`, `175`, or `200` | Apply and persist whole-app UI scaling |
 | `dev-set-numeric-font` | numeric font id | Apply and persist a numeric font |
-| `dev-status` | file path | Write a JSON snapshot of tabs, recent-tab preference/MRU navigation, tab-strip plus-button geometry (tab_strip), fonts, font override, text/UI scales, news, Settings open/page/search state, chart viewport and price state (visible bars, actual/relative offsets, configured candle offset, right blank slots, animation targets and eased range, Auto/Log state, manual range, history loading, bar/volume counts), raw versus replay display series, cursor/playback state, active chart style and presentation values, drawing/measuring state, Volume Profile preferences/calculations, and indicator output counts/last values, watchlist field/direction, picker order/drag state and popover visibility, manual versus displayed row order, selection and drag state, per-row motion offsets/generations, stack transition state, app/GTK animation flags, shared scroll targets/values/geometry under `scroll_motion`, metric snapshots, generations and loading/errors, screener provider/loading/generation, news generation, overview symbol/active tab/core loaded/render revision, visible dropdown labels/selected indexes under `dropdowns`, asset-search visibility/focus/categories/results/geometry/scroll under `asset_search`, plus heatmap zoom and pan when open |
+| `dev-status` | file path | Write a JSON snapshot of tabs, recent-tab preference/MRU navigation, tab-strip plus-button geometry (tab_strip), fonts, font override, text/UI scales, news, Settings open/page/search/AI state, chart viewport and price state (visible bars, actual/relative offsets, configured candle offset, right blank slots, animation targets and eased range, Auto/Log state, manual range, history loading, bar/volume counts), raw versus replay display series, cursor/playback state, active chart style and presentation values, drawing/measuring state, Volume Profile preferences/calculations, and indicator output counts/last values, watchlist field/direction, picker order/drag state and popover visibility, manual versus displayed row order, selection and drag state, per-row motion offsets/generations, stack transition state, app/GTK animation flags, shared scroll targets/values/geometry under `scroll_motion`, metric snapshots, generations and loading/errors, screener provider/loading/generation, news generation, Research step/run/report/price-model/scroll state, overview symbol/active tab/core loaded/render revision, visible dropdown labels/selected indexes under `dropdowns`, asset-search visibility/focus/categories/results/geometry/scroll under `asset_search`, plus heatmap zoom and pan when open |
 | `dev-open-news-settings` | none | Open standalone News settings, or focus the embedded News page when Settings is open |
 | `dev-close-settings` | none | Close the Settings dialog |
 | `dev-open-theme-editor` | `new` or a theme ID | Open the color editor |

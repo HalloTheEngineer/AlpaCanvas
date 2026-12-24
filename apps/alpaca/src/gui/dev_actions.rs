@@ -12,8 +12,10 @@ use alpa_indicators::{IndicatorConfig, IndicatorKind};
 use alpa_theme::{Color, Token};
 use std::path::Path;
 
+mod ai;
 mod chart;
 mod helpers;
+mod research_actions;
 mod scroll;
 mod search;
 mod watch;
@@ -180,6 +182,7 @@ pub(crate) fn install(
             }
         });
     });
+    ai::register(app);
     string_action(app, "dev-settings-search", |value| {
         if !settings::settings_search::dev_set_query(value) {
             tracing::warn!("Settings is not open");
@@ -221,6 +224,7 @@ pub(crate) fn install(
     simple_action(app, "dev-open-news", || {
         with_handles(|handles| news_ui::open(&handles.window, &handles.state, &handles.options));
     });
+    research_actions::register(app);
     string_action(app, "dev-select-news", |value| {
         if !news_ui::dev_select(value) {
             tracing::warn!(%value, "dev-select-news found no matching story");
@@ -325,6 +329,7 @@ pub(crate) fn install(
                         "open": settings_open,
                         "page": settings_page,
                         "search": settings::settings_search::dev_status(),
+                        "ai": settings::ai::dev_status(),
                     }),
                 );
                 map.insert("font".to_string(), serde_json::json!(font));
@@ -336,6 +341,7 @@ pub(crate) fn install(
                 );
                 map.insert("ui_scale".to_string(), serde_json::json!(ui_scale));
                 map.insert("news".to_string(), news_ui::dev_status());
+                map.insert("research".to_string(), research::dev_status());
                 map.insert("overview".to_string(), overview::dev_status());
                 map.insert("dropdowns".to_string(), widgets::scroll_dev_status());
                 map.insert("asset_search".to_string(), search::status());

@@ -2,7 +2,8 @@
 
 use super::*;
 use alpa_client::Paths;
-use alpa_theme::{Theme, Token};
+use alpa_theme::{Color, Theme, Token};
+use gtk4::prelude::*;
 use std::fs;
 
 pub(crate) fn app_icon_name() -> &'static str {
@@ -15,9 +16,13 @@ pub(crate) fn app_icon_name() -> &'static str {
     "view-statistics-symbolic"
 }
 
+type ThemeListener = Rc<dyn Fn()>;
+
 thread_local! {
     static THEME_PROVIDER: RefCell<Option<gtk4::CssProvider>> = const { RefCell::new(None) };
     static ACTIVE_THEME: RefCell<Theme> = RefCell::new(Theme::dark());
+    static THEME_LISTENERS: RefCell<Vec<(gtk4::glib::WeakRef<gtk4::Widget>, ThemeListener)>> =
+        const { RefCell::new(Vec::new()) };
     static TEXT_SCALE: StdCell<u16> = const { StdCell::new(100) };
     static UI_SCALE: StdCell<u16> = const { StdCell::new(100) };
 }
@@ -70,6 +75,29 @@ pub(crate) fn install(theme: &Theme, text_scale: u16, ui_scale: u16, look: ui_st
         }
     });
     crate::gui::ui_scale::apply(ui_scale);
+    refresh_listeners();
+}
+
+/// Refresh a widget-owned value after a theme change without keeping a cached
+/// page alive. Listeners are pruned when their widget has been destroyed.
+pub(crate) fn on_theme_change(widget: &impl IsA<gtk4::Widget>, listener: impl Fn() + 'static) {
+    let weak = widget.as_ref().downgrade();
+    THEME_LISTENERS.with(|listeners| {
+        listeners.borrow_mut().push((weak, Rc::new(listener)));
+    });
+}
+
+fn refresh_listeners() {
+    THEME_LISTENERS.with(|listeners| {
+        listeners.borrow_mut().retain(|(widget, listener)| {
+            if widget.upgrade().is_some() {
+                listener();
+                true
+            } else {
+                false
+            }
+        });
+    });
 }
 
 pub(crate) fn active() -> Theme {
@@ -87,6 +115,10 @@ pub(crate) fn rgb(token: Token) -> (f64, f64, f64) {
 /// Straight (non-premultiplied) RGBA components in 0.0..=1.0.
 pub(crate) fn rgba(token: Token) -> (f64, f64, f64, f64) {
     active().get(token).rgba()
+}
+
+pub(crate) fn rating_colors() -> [Color; 5] {
+    active().rating_colors()
 }
 
 pub(crate) fn up_hex() -> String {

@@ -94,11 +94,8 @@ thread_local! {
 }
 
 pub(super) fn build(stack: &Stack) -> SettingsSearch {
-    let entry = gtk4::SearchEntry::new();
+    let entry = crate::gui::components::search_entry("Search settings…", 26);
     entry.add_css_class("settings-search");
-    entry.set_placeholder_text(Some("Search settings…"));
-    entry.set_width_chars(26);
-    entry.set_hexpand(false);
     entry.set_valign(gtk4::Align::Center);
 
     let popover = gtk4::Popover::new();
@@ -369,6 +366,24 @@ fn settings_body(widget: &gtk4::Widget) -> Option<gtk4::Box> {
     None
 }
 
+/// Rows and headings use the shared `ui-*` vocabulary, while screens that
+/// have not migrated yet still carry the legacy `settings-*` names. Index
+/// both so search keeps working during migration.
+const SECTION_CLASSES: [&str; 2] = ["settings-section", crate::gui::components::SECTION_CLASS];
+const ROW_CLASSES: [&str; 2] = ["settings-row", crate::gui::components::ROW_CLASS];
+const TITLE_CLASSES: [&str; 2] = [
+    "settings-row-title",
+    crate::gui::components::ROW_TITLE_CLASS,
+];
+const DETAIL_CLASSES: [&str; 2] = [
+    "settings-row-detail",
+    crate::gui::components::ROW_DETAIL_CLASS,
+];
+
+fn has_any_class(widget: &gtk4::Widget, classes: &[&str]) -> bool {
+    classes.iter().any(|class| widget.has_css_class(class))
+}
+
 fn walk_widget(
     widget: &gtk4::Widget,
     page: SettingsPage,
@@ -380,18 +395,18 @@ fn walk_widget(
     let mut child = widget.first_child();
     while let Some(current) = child {
         child = current.next_sibling();
-        if current.has_css_class("settings-section") {
+        if has_any_class(&current, &SECTION_CLASSES) {
             if let Some(label) = current.downcast_ref::<Label>() {
                 *section = label.text().to_string();
             }
             continue;
         }
-        if current.has_css_class("settings-row") {
+        if has_any_class(&current, &ROW_CLASSES) {
             if let Some(row) = current.downcast_ref::<gtk4::Box>() {
-                let title = descendant_text(row.upcast_ref(), "settings-row-title");
+                let title = descendant_text(row.upcast_ref(), &TITLE_CLASSES);
                 if let Some(title) = title.filter(|title| !title.trim().is_empty()) {
-                    let description = descendant_text(row.upcast_ref(), "settings-row-detail")
-                        .unwrap_or_default();
+                    let description =
+                        descendant_text(row.upcast_ref(), &DETAIL_CLASSES).unwrap_or_default();
                     rows.push(IndexedRow {
                         document: SearchDocument::new(&title, &description, page.title(), section),
                         page,
@@ -406,15 +421,15 @@ fn walk_widget(
     }
 }
 
-fn descendant_text(widget: &gtk4::Widget, class: &str) -> Option<String> {
-    if widget.has_css_class(class) {
+fn descendant_text(widget: &gtk4::Widget, classes: &[&str]) -> Option<String> {
+    if has_any_class(widget, classes) {
         if let Some(label) = widget.downcast_ref::<Label>() {
             return Some(label.text().to_string());
         }
     }
     let mut child = widget.first_child();
     while let Some(current) = child {
-        if let Some(text) = descendant_text(&current, class) {
+        if let Some(text) = descendant_text(&current, classes) {
             return Some(text);
         }
         child = current.next_sibling();
@@ -495,6 +510,17 @@ mod tests {
         assert!(rank("NUMERIC chart", &row).is_some());
         assert_eq!(rank("numeric missing", &row), None);
         assert_eq!(rank("   ", &row), None);
+    }
+
+    #[test]
+    fn indexer_accepts_shared_and_legacy_class_names() {
+        // Settings search must keep finding rows after the component migration
+        // switched them to the shared ui-* vocabulary.
+        assert!(SECTION_CLASSES.contains(&crate::gui::components::SECTION_CLASS));
+        assert!(ROW_CLASSES.contains(&crate::gui::components::ROW_CLASS));
+        assert!(TITLE_CLASSES.contains(&crate::gui::components::ROW_TITLE_CLASS));
+        assert!(DETAIL_CLASSES.contains(&crate::gui::components::ROW_DETAIL_CLASS));
+        assert!(ROW_CLASSES.contains(&"settings-row"));
     }
 
     #[test]

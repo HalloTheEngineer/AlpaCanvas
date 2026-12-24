@@ -5,6 +5,7 @@ use super::model::{Tab, TabKind};
 use crate::gui::heatmap;
 use crate::gui::news_ui;
 use crate::gui::overview;
+use crate::gui::research::ResearchPanel;
 use crate::gui::screener_ui;
 use crate::gui::watchlist::WatchCtx;
 use gtk4::prelude::*;
@@ -45,6 +46,7 @@ pub(crate) struct TabPages {
     heatmap: RefCell<Option<Rc<heatmap::HeatmapWindow>>>,
     screener: RefCell<Option<GtkBox>>,
     news: RefCell<Option<GtkBox>>,
+    research: RefCell<Option<Rc<ResearchPanel>>>,
     overviews: RefCell<HashMap<u64, GtkBox>>,
     overview_generations: Rc<RefCell<OverviewGenerations>>,
 }
@@ -58,6 +60,7 @@ impl TabPages {
             heatmap: RefCell::new(None),
             screener: RefCell::new(None),
             news: RefCell::new(None),
+            research: RefCell::new(None),
             overviews: RefCell::new(HashMap::new()),
             overview_generations: Rc::new(RefCell::new(OverviewGenerations::default())),
         }
@@ -117,6 +120,29 @@ impl TabPages {
         page
     }
 
+    pub(crate) fn research_page(&self) -> GtkBox {
+        if let Some(panel) = self.research.borrow().as_ref() {
+            return panel.root.clone();
+        }
+        let symbol = self.ctx.state.borrow().selected.clone();
+        let watchlist: Rc<dyn Fn() -> Vec<String>> = {
+            let state = self.ctx.state.clone();
+            Rc::new(move || {
+                state
+                    .borrow()
+                    .watchlists
+                    .iter()
+                    .flat_map(|list| list.symbols.iter().cloned())
+                    .collect()
+            })
+        };
+        let panel = ResearchPanel::build(self.ctx.options.clone(), symbol, watchlist);
+        let root = panel.root.clone();
+        self.stack.add_named(&root, Some("research"));
+        *self.research.borrow_mut() = Some(panel);
+        root
+    }
+
     pub(crate) fn overview_page(
         &self,
         id: u64,
@@ -165,6 +191,12 @@ impl TabPages {
                 if let Some(page) = self.news.borrow_mut().take() {
                     self.stack.remove(&page);
                     news_ui::close_panel(&self.ctx.state);
+                }
+            }
+            TabKind::Research => {
+                if let Some(panel) = self.research.borrow_mut().take() {
+                    panel.close();
+                    self.stack.remove(&panel.root);
                 }
             }
             TabKind::Overview => {

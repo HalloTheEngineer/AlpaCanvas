@@ -1,7 +1,7 @@
 # Tab workspace
 
 AlpaCanvas keeps every working view in one window. The chart, account equity,
-market heatmap, screener, news, and per-symbol overviews are tabs; alerts,
+market heatmap, screener, news, agent research, and per-symbol overviews are tabs; alerts,
 settings, sign-in, watchlist dialogs, news settings, and the theme, indicator,
 and custom-heatmap editors remain dialogs.
 
@@ -16,10 +16,11 @@ and custom-heatmap editors remain dialogs.
 | Heatmap | New tab → **Heatmap** | Keeps its source and display settings |
 | Screener | New tab → **Screener** | Row clicks switch to the chart tab and leave the screener open |
 | News | New tab → **News** | Headline list and embedded reader |
+| Research | New tab → **Research** | Guided symbol → run → execution → result flow with a deterministic price model, reasoning breakdown, filterable saved runs, and execution timeline |
 | Overview | A watchlist row's **Overview** action | One tab per symbol; the header picker rebinds the current tab to another watchlist symbol |
 
 Several Chart tabs and several per-symbol Overview tabs can be open at once.
-Account, Heatmap, Screener, News, and the new-tab launcher are singletons:
+Account, Heatmap, Screener, News, Research, and the new-tab launcher are singletons:
 opening one focuses its existing tab instead of creating a duplicate.
 
 Each Chart tab remembers its symbol, timeframe, zoom offset, visible bar count,

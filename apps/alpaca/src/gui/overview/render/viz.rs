@@ -6,13 +6,6 @@ use gtk4::prelude::*;
 use gtk4::{Align, Box as GtkBox, DrawingArea, Label, Orientation};
 
 const RATING_LABELS: [&str; 5] = ["Strong buy", "Buy", "Hold", "Sell", "Strong sell"];
-const RATING_TOKENS: [Token; 5] = [
-    Token::Up,
-    Token::Series2,
-    Token::Muted,
-    Token::Warning,
-    Token::Down,
-];
 
 pub(super) fn rating_counts(row: &Recommendation) -> [i64; 5] {
     [row.strong_buy, row.buy, row.hold, row.sell, row.strong_sell]
@@ -25,6 +18,14 @@ pub(super) fn rating_fractions(row: &Recommendation) -> [f64; 5] {
         return [0.0; 5];
     }
     counts.map(|count| count.max(0) as f64 / total as f64)
+}
+
+fn rating_legend_markup(index: usize, count: i64, label: &str) -> String {
+    format!(
+        "<span foreground=\"{}\">●</span> {} {label}",
+        theme::rating_colors()[index].hex(),
+        count
+    )
 }
 
 pub(super) fn analyst_bar(row: &Recommendation) -> GtkBox {
@@ -45,10 +46,10 @@ pub(super) fn analyst_bar(row: &Recommendation) -> GtkBox {
         cr.rectangle(0.0, 0.0, width, height);
         cr.fill().ok();
         let mut x = 0.0;
-        for (fraction, token) in fractions.into_iter().zip(RATING_TOKENS) {
+        for (fraction, color) in fractions.into_iter().zip(theme::rating_colors()) {
             let segment = width * fraction;
             if segment > 0.0 {
-                let (red, green, blue, alpha) = theme::rgba(token);
+                let (red, green, blue, alpha) = color.rgba();
                 cr.set_source_rgba(red, green, blue, alpha);
                 cr.rectangle(x, 0.0, segment, height);
                 cr.fill().ok();
@@ -67,14 +68,18 @@ pub(super) fn analyst_bar(row: &Recommendation) -> GtkBox {
     legend.set_homogeneous(false);
     legend.set_min_children_per_line(1);
     legend.set_max_children_per_line(5);
-    for (index, (label, token)) in RATING_LABELS.into_iter().zip(RATING_TOKENS).enumerate() {
+    for (index, label) in RATING_LABELS.into_iter().enumerate() {
+        let count = counts[index];
         let item = Label::new(None);
         item.add_css_class("overview-rating-legend");
-        item.set_markup(&format!(
-            "<span foreground=\"{}\">●</span> {} {label}",
-            theme::hex(token),
-            counts[index]
-        ));
+        item.set_markup(&rating_legend_markup(index, count, label));
+        // Pango markup colors do not follow CSS provider changes on their own.
+        let weak_item = item.downgrade();
+        theme::on_theme_change(&item, move || {
+            if let Some(item) = weak_item.upgrade() {
+                item.set_markup(&rating_legend_markup(index, count, label));
+            }
+        });
         legend.append(&item);
     }
     container.append(&legend);
@@ -125,6 +130,7 @@ pub(super) fn range_bar(price: f64, low: f64, high: f64) -> Option<DrawingArea> 
 
 pub(super) fn return_tiles(rows: &[(&str, Option<f64>)]) -> gtk4::FlowBox {
     let flow = gtk4::FlowBox::new();
+    flow.add_css_class("ui-flow");
     flow.add_css_class("overview-return-grid");
     flow.set_selection_mode(gtk4::SelectionMode::None);
     flow.set_column_spacing(8);
@@ -139,7 +145,7 @@ pub(super) fn return_tiles(rows: &[(&str, Option<f64>)]) -> gtk4::FlowBox {
         tile.set_size_request(104, -1);
         tile.set_hexpand(true);
         tile.set_halign(Align::Fill);
-        tile.append(&text_label(name, "overview-metric-label"));
+        tile.append(&text_label(name, "ui-metric-label"));
         let value_label = percent_label(*value);
         value_label.add_css_class("overview-return-value");
         tile.append(&value_label);
@@ -166,6 +172,15 @@ mod tests {
         assert_eq!(fractions, [0.1, 0.2, 0.3, 0.2, 0.2]);
         assert!((fractions.iter().sum::<f64>() - 1.0).abs() < f64::EPSILON);
         assert_eq!(rating_fractions(&Recommendation::default()), [0.0; 5]);
+        let negative = Recommendation {
+            strong_buy: -4,
+            buy: 2,
+            hold: -1,
+            sell: 3,
+            strong_sell: -2,
+            ..Recommendation::default()
+        };
+        assert_eq!(rating_fractions(&negative), [0.0, 0.4, 0.0, 0.6, 0.0]);
     }
 
     #[test]

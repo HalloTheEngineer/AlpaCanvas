@@ -81,16 +81,8 @@ pub(crate) fn open_custom_range(
     let frame = chrome::dialog(parent, "Custom equity range", 680, 420, true, true, false);
     let dialog = frame.window.clone();
 
-    let body = gtk4::Box::new(Orientation::Vertical, 12);
-    body.set_margin_top(18);
-    body.set_margin_bottom(18);
-    body.set_margin_start(18);
-    body.set_margin_end(18);
-
-    let title = Label::new(Some("Custom equity range"));
-    title.add_css_class("settings-title");
-    title.set_xalign(0.0);
-    body.append(&title);
+    let body = components::form_body();
+    body.append(&components::dialog_title("Custom equity range"));
 
     let start_calendar = calendar_for(start);
     start_calendar.set_hexpand(true);
@@ -100,28 +92,17 @@ pub(crate) fn open_custom_range(
     let calendars = gtk4::Box::new(Orientation::Horizontal, 18);
     for (label, calendar) in [("Start", &start_calendar), ("End", &end_calendar)] {
         let column = gtk4::Box::new(Orientation::Vertical, 6);
-        let heading = Label::new(Some(label));
-        heading.add_css_class("settings-section");
-        heading.set_xalign(0.0);
-        column.append(&heading);
+        column.append(&components::label(label, "settings-section"));
         column.append(calendar);
         calendars.append(&column);
     }
     body.append(&calendars);
 
-    let error = Label::new(None);
-    error.add_css_class("settings-row-detail");
-    error.set_xalign(0.0);
-    error.set_visible(false);
+    let error = components::dialog_error();
     body.append(&error);
 
-    let actions = gtk4::Box::new(Orientation::Horizontal, 8);
-    actions.set_halign(gtk4::Align::End);
-    let cancel = Button::with_label("Cancel");
-    let apply = Button::with_label("Apply");
-    apply.add_css_class("suggested-action");
-    actions.append(&cancel);
-    actions.append(&apply);
+    let (actions, cancel, apply) =
+        components::dialog_form_actions("Cancel", "Apply", components::ButtonTone::Primary);
     body.append(&actions);
     frame.content.append(&body);
 
@@ -164,18 +145,5 @@ pub(crate) fn open_custom_range(
             dialog.close();
         });
     }
-    {
-        let dialog_for_keys = dialog.clone();
-        let keys = gtk4::EventControllerKey::new();
-        keys.connect_key_pressed(move |_, key, _, _| {
-            if key == gtk4::gdk::Key::Escape {
-                dialog_for_keys.close();
-                return glib::Propagation::Stop;
-            }
-            glib::Propagation::Proceed
-        });
-        dialog.add_controller(keys);
-    }
-
     dialog.present();
 }

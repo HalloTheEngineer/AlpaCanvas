@@ -70,6 +70,15 @@ capture wide-company company 2 1200x900+0+0
 capture wide-news news 3 1200x900+0+0
 capture wide-earnings earnings 4 1200x900+0+0
 
+# Check both a live theme switch on the cached Overview and a fresh page so
+# the drawn bar and its markup legend cannot drift apart.
+"$here/action.sh" dev-set-theme tradingview >/dev/null
+capture rating-live-tradingview overview 1 1200x900+0+0
+"$here/action.sh" dev-close-overview >/dev/null
+"$here/action.sh" dev-open-overview AAPL >/dev/null
+capture rating-tradingview overview 1 1200x900+0+0
+"$here/action.sh" dev-set-theme dark >/dev/null
+
 "$here/stop.sh" >/dev/null
 python3 - "$UI_CONFIG/alpa/ui.toml" <<'PY'
 from pathlib import Path
@@ -98,6 +107,7 @@ import json
 from pathlib import Path
 import sys
 import tomllib
+from PIL import Image
 run = Path(sys.argv[1])
 expected = {
     "wide-overview": ("overview", 1),
@@ -106,6 +116,8 @@ expected = {
     "wide-company": ("company", 2),
     "wide-news": ("news", 3),
     "wide-earnings": ("earnings", 4),
+    "rating-live-tradingview": ("overview", 1),
+    "rating-tradingview": ("overview", 1),
     "narrow-overview": ("overview", 1),
     "narrow-fundamentals": ("fundamentals", 1),
     "narrow-technicals": ("technicals", 1),
@@ -145,6 +157,39 @@ def side_by_side(rects):
     assert second["x"] >= first["x"] + first["width"] - 1, rects
 
 
+def check_rating_pixels(name):
+    state = json.loads((run / f"{name}-status.json").read_text())["overview"]
+    layout = state["layout"]
+    rect = layout["ratings_bar"]
+    colors = layout["rating_colors"]
+    assert rect and len(colors) == 5, (name, layout)
+    counts = (12, 21, 13, 3, 2)
+    total = sum(counts)
+    offset = 0.0
+    with Image.open(run / f"{name}.png") as source:
+        image = source.convert("RGB")
+        for index, (count, color) in enumerate(zip(counts, colors)):
+            fraction = count / total
+            x = round(rect["x"] + rect["width"] * (offset + fraction / 2))
+            y = round(rect["y"] + rect["height"] / 2)
+            expected = tuple(bytes.fromhex(color.lstrip("#")[:6]))
+            actual = image.getpixel((x, y))
+            assert actual == expected, (name, index, color, actual, expected, rect)
+            offset += fraction
+
+
+def check_rating_legend(name):
+    layout = json.loads((run / f"{name}-status.json").read_text())["overview"]["layout"]
+    colors = layout["rating_colors"]
+    markup = layout["rating_legend_markup"]
+    labels = ("Strong buy", "Buy", "Hold", "Sell", "Strong sell")
+    counts = (12, 21, 13, 3, 2)
+    assert len(markup) == len(colors) == len(labels), (name, layout)
+    for index, (item, color, label, count) in enumerate(zip(markup, colors, labels, counts)):
+        assert f'foreground="{color}"' in item, (name, index, color, item)
+        assert f"{count} {label}" in item, (name, index, item)
+
+
 layouts = {}
 for name, (tab, revision) in expected.items():
     state = json.loads((run / f"{name}-status.json").read_text())["overview"]
@@ -160,6 +205,9 @@ side_by_side(layouts["wide-earnings"]["dashboard"])
 stacked(layouts["narrow-earnings"]["dashboard"])
 side_by_side(layouts["wide-news"]["card_grid"])
 stacked(layouts["narrow-news"]["card_grid"])
+for name in ("wide-overview", "rating-live-tradingview", "rating-tradingview"):
+    check_rating_pixels(name)
+    check_rating_legend(name)
 log = (run / "overview-fixture.log").read_text()
 for route in [
     "stock/profile2",
@@ -176,7 +224,7 @@ with Path(sys.argv[2]).open("rb") as stream:
     layout = tomllib.load(stream)["layout"]
 assert layout["window_width"] == 900, layout
 assert layout["window_height"] == 600, layout
-print("full-data routes, revisions, responsive geometry, and 900x600 restart passed")
+print("full-data routes, revisions, responsive geometry, rating colors, and 900x600 restart passed")
 PY
 
 echo "Overview UI smoke test passed."

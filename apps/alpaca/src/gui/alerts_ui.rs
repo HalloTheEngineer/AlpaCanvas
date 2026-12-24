@@ -2,7 +2,7 @@
 
 use super::alerts::{self, AlertCondition, AlertEvent};
 use super::{chrome, AppState};
-use crate::gui::{scroll_window, theme};
+use crate::gui::{components, scroll_window, theme};
 use alpa_client::ResolveOptions;
 use chrono::Utc;
 use gtk4::gio::prelude::ApplicationExt as _;
@@ -108,25 +108,12 @@ pub fn open(parent: &ApplicationWindow, state: &Rc<RefCell<AppState>>, options: 
     let frame = chrome::dialog(parent, "Price alerts", 560, 680, true, true, false);
     let dialog = frame.window.clone();
 
-    let body = gtk4::Box::new(Orientation::Vertical, 10);
-    body.add_css_class("settings-body");
-    body.set_margin_top(16);
-    body.set_margin_bottom(12);
-    body.set_margin_start(16);
-    body.set_margin_end(16);
-
-    let title = Label::new(Some("Price alerts"));
-    title.add_css_class("settings-title");
-    title.set_xalign(0.0);
-    body.append(&title);
-
-    let detail = Label::new(Some(
+    let body = components::settings_body();
+    body.append(&components::dialog_title("Price alerts"));
+    body.append(&components::wrapped_text(
         "Alerts trigger once when the last price crosses the target. They are checked on live trades and quote refreshes.",
+        components::ROW_DETAIL_CLASS,
     ));
-    detail.add_css_class("settings-row-detail");
-    detail.set_xalign(0.0);
-    detail.set_wrap(true);
-    body.append(&detail);
 
     body.append(&super::section_label("NEW ALERT"));
     let form = gtk4::Box::new(Orientation::Horizontal, 8);
@@ -141,18 +128,14 @@ pub fn open(parent: &ApplicationWindow, state: &Rc<RefCell<AppState>>, options: 
     if let Some(price) = seed_price(state) {
         price_entry.set_text(&format!("{price:.2}"));
     }
-    let add = Button::with_label("Add alert");
-    add.add_css_class("suggested-action");
+    let add = components::button("Add alert", components::ButtonTone::Primary);
     form.append(&symbol_entry);
     form.append(&condition);
     form.append(&price_entry);
     form.append(&add);
     body.append(&form);
 
-    let error = Label::new(None);
-    error.add_css_class("settings-row-detail");
-    error.set_xalign(0.0);
-    error.set_visible(false);
+    let error = components::dialog_error();
     body.append(&error);
 
     body.append(&super::section_label("ACTIVE"));
@@ -171,22 +154,17 @@ pub fn open(parent: &ApplicationWindow, state: &Rc<RefCell<AppState>>, options: 
     history_scroll.set_child(Some(&history_list));
     body.append(&history_scroll);
 
-    let actions = gtk4::Box::new(Orientation::Horizontal, 8);
-    actions.set_halign(gtk4::Align::End);
-    let test = Button::with_label("Test alert");
-    test.add_css_class("flat");
+    let actions = components::action_row();
+    let test = components::button("Test alert", components::ButtonTone::Ghost);
     test.set_tooltip_text(Some("Send a test desktop notification"));
-    let clear = Button::with_label("Clear history");
-    clear.add_css_class("flat");
-    let close = Button::with_label("Close");
+    let clear = components::button("Clear history", components::ButtonTone::Ghost);
+    let close = components::button("Close", components::ButtonTone::Secondary);
     actions.append(&test);
     actions.append(&clear);
     actions.append(&close);
     body.append(&actions);
 
-    let test_status = Label::new(None);
-    test_status.add_css_class("settings-row-detail");
-    test_status.set_xalign(0.0);
+    let test_status = components::label("", components::ROW_DETAIL_CLASS);
     test_status.set_visible(false);
     body.append(&test_status);
     frame.content.append(&body);

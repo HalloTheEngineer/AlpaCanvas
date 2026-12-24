@@ -244,6 +244,61 @@ impl Theme {
             .unwrap_or(Color::rgb_color(0, 0, 0))
     }
 
+    fn readable_rating_color(color: Color, panel: Color) -> Color {
+        const MIN_CONTRAST: f64 = 3.0;
+        if color.contrast(panel) >= MIN_CONTRAST {
+            return color;
+        }
+        let white = Color::rgb_color(255, 255, 255);
+        let black = Color::rgb_color(0, 0, 0);
+        let target = if white.contrast(panel) >= black.contrast(panel) {
+            white
+        } else {
+            black
+        };
+        for step in 1..=32 {
+            let candidate = color.mix(target, f64::from(step) / 32.0);
+            if candidate.contrast(panel) >= MIN_CONTRAST {
+                return candidate;
+            }
+        }
+        target
+    }
+
+    /// Colors for Strong buy, Buy, Hold, Sell, and Strong sell, in that order.
+    /// Derived from semantic market colors rather than arbitrary series colors
+    /// so a theme cannot accidentally make a positive recommendation negative.
+    /// Low-contrast preset colors move toward the readable endpoint while
+    /// retaining their semantic hue.
+    pub fn rating_colors(&self) -> [Color; 5] {
+        let panel = self.get(Token::Panel);
+        let white = Color::rgb_color(255, 255, 255);
+        let black = Color::rgb_color(0, 0, 0);
+        let lighten = white.contrast(panel) >= black.contrast(panel);
+        let up = Self::readable_rating_color(self.get(Token::Up), panel);
+        let down = Self::readable_rating_color(self.get(Token::Down), panel);
+        let warning = Self::readable_rating_color(self.get(Token::Warning), panel);
+        let (strong_buy, buy) = if lighten {
+            let buy = Self::readable_rating_color(up.mix(white, 0.45), panel);
+            (up, buy)
+        } else {
+            let strong_buy = Self::readable_rating_color(up.shade(0.22), panel);
+            (strong_buy, up)
+        };
+        let sell = if lighten {
+            warning
+        } else {
+            Self::readable_rating_color(warning.shade(0.12), panel)
+        };
+        [
+            strong_buy,
+            buy,
+            Self::readable_rating_color(self.get(Token::Muted), panel),
+            sell,
+            down,
+        ]
+    }
+
     pub fn set(&mut self, token: Token, color: Color) {
         self.colors.insert(token, color);
     }
@@ -423,6 +478,63 @@ mod tests {
                 "{}",
                 preset.id
             );
+        }
+    }
+
+    #[test]
+    fn rating_palette_uses_semantic_colors() {
+        let theme = builtin("tradingview").expect("theme");
+        let colors = theme.rating_colors();
+        assert_eq!(colors[0], theme.get(Token::Up));
+        assert_eq!(
+            colors[1],
+            theme
+                .get(Token::Up)
+                .mix(Color::rgb_color(255, 255, 255), 0.45)
+        );
+        assert_eq!(colors[2], theme.get(Token::Muted));
+        assert_eq!(colors[3], theme.get(Token::Warning));
+        assert_eq!(colors[4], theme.get(Token::Down));
+        assert_ne!(colors[1], theme.get(Token::Series2));
+    }
+
+    #[test]
+    fn rating_palette_adapts_to_light_panels() {
+        let theme = Theme::light();
+        let colors = theme.rating_colors();
+        assert_eq!(colors[0], theme.get(Token::Up).shade(0.22));
+        assert_eq!(colors[1], theme.get(Token::Up));
+        assert_eq!(colors[3], theme.get(Token::Warning).shade(0.12));
+    }
+
+    #[test]
+    fn rating_palette_is_readable_in_every_builtin_theme() {
+        let themes = [Theme::dark(), Theme::light(), Theme::high_contrast()]
+            .into_iter()
+            .chain(
+                presets::PRESETS
+                    .iter()
+                    .map(|preset| presets::preset(preset.id).expect("preset")),
+            );
+        for theme in themes {
+            let panel = theme.get(Token::Panel);
+            let colors = theme.rating_colors();
+            for color in colors {
+                assert!(
+                    color.contrast(panel) >= 3.0,
+                    "{}: {}",
+                    theme.name,
+                    color.hex()
+                );
+                assert_eq!(color.a, Color::OPAQUE, "{}", theme.name);
+            }
+            for (index, color) in colors.iter().enumerate() {
+                assert!(
+                    !colors[..index].contains(color),
+                    "{} has duplicate rating colors",
+                    theme.name
+                );
+            }
         }
     }
 

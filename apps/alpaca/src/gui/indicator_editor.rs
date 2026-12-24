@@ -24,23 +24,14 @@ pub(crate) fn edit_indicator(
 
     let frame = chrome::dialog(parent, "Indicator", 560, 700, false, true, false);
     let dialog = frame.window.clone();
-    let body = gtk4::Box::new(Orientation::Vertical, 8);
-    body.set_vexpand(true);
-    body.add_css_class("settings-body");
-    body.set_margin_top(16);
-    body.set_margin_bottom(12);
-    body.set_margin_start(16);
-    body.set_margin_end(16);
+    let body = components::settings_body();
     let form = gtk4::Box::new(Orientation::Vertical, 8);
 
-    let title = Label::new(Some(if existing.is_some() {
+    form.append(&components::dialog_title(if existing.is_some() {
         "Edit indicator"
     } else {
         "Add indicator"
     }));
-    title.add_css_class("settings-title");
-    title.set_xalign(0.0);
-    form.append(&title);
 
     let kind_labels = IndicatorKind::ALL
         .iter()
@@ -93,7 +84,7 @@ pub(crate) fn edit_indicator(
     let script_hint = Label::new(Some(
         "Pine-like subset. Use indicator(), input.*, typed variables, var, :=, if/else, switch, plot(), plotshape(), hline(), fill(), bgcolor(), and the built-in series and functions. No loops, security, strategy, or alerts.",
     ));
-    script_hint.add_css_class("settings-row-detail");
+    script_hint.add_css_class(components::ROW_DETAIL_CLASS);
     script_hint.set_xalign(0.0);
     script_hint.set_wrap(true);
     script_box.append(&script_name);
@@ -165,7 +156,7 @@ pub(crate) fn edit_indicator(
     form.append(&strict_row);
     form.append(&style_row);
     let style_note = Label::new(None);
-    style_note.add_css_class("settings-row-detail");
+    style_note.add_css_class(components::ROW_DETAIL_CLASS);
     style_note.set_xalign(0.0);
     style_note.set_wrap(true);
     form.append(&style_note);
@@ -402,7 +393,7 @@ pub(crate) fn edit_indicator(
     }
 
     let status = Label::new(None);
-    status.add_css_class("settings-row-detail");
+    status.add_css_class(components::ROW_DETAIL_CLASS);
     status.set_xalign(0.0);
     status.set_wrap(true);
     body.append(&status);
@@ -430,8 +421,8 @@ pub(crate) fn edit_indicator(
         });
     }
 
-    let cancel = Button::with_label("Cancel");
-    let save = Button::with_label("Save");
+    let cancel = components::button("Cancel", components::ButtonTone::Secondary);
+    let save = components::button("Save", components::ButtonTone::Primary);
     save.add_css_class("suggested-action");
     {
         let dialog = dialog.clone();
@@ -603,8 +594,7 @@ pub(crate) fn edit_indicator(
             dialog.close();
         });
     }
-    let actions = gtk4::Box::new(Orientation::Horizontal, 8);
-    actions.set_halign(gtk4::Align::End);
+    let actions = components::action_row();
     actions.append(&cancel);
     actions.append(&save);
     body.append(&actions);

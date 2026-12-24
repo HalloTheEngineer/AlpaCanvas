@@ -18,7 +18,7 @@ pub mod ws;
 pub use assets_cache::{AssetCache, CachedAssets};
 pub use auth::{Auth, AuthSource, Credentials, EnvSnapshot, ResolveOptions};
 pub use cache::{BarKey, BarsCache, CachedBars};
-pub use config::{CredentialKind, GlobalConfig, Paths, ProfileMeta};
+pub use config::{AiConfig, CredentialKind, GlobalConfig, Paths, ProfileMeta, ResearchPrefs};
 pub use equity_cache::{CachedEquity, EquityCache, EquityScope};
 pub use error::{Error, Result};
 pub use network::{

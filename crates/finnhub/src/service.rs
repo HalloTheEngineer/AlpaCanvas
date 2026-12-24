@@ -61,6 +61,10 @@ impl Service {
             .ok_or_else(|| Error::Protocol(format!("no snapshot for {symbol}")))
     }
 
+    pub async fn quote(&self, symbol: &str) -> Result<f64> {
+        self.client.quote(symbol).await
+    }
+
     pub async fn recommendation(&self, symbol: &str) -> Result<Vec<Recommendation>> {
         self.client.recommendation(symbol).await
     }

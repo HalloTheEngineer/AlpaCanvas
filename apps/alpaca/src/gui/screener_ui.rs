@@ -6,8 +6,9 @@ use super::screener_view::{
     self, apply_bounds, field, header_cells, parse_field, set_entry, SECTORS, SORT_FIELDS, TRENDS,
 };
 use super::search::SearchActivation;
-use super::tables::{table_grid, table_page};
+use super::tables::table_page;
 use super::*;
+use crate::gui::components::table_grid;
 use alpa_domain::{
     build_query, format_amount, FilterOp, ScreenField, ScreenFilter, ScreenInput, ScreenProvider,
     ScreenQuery, ScreenSort, ScreenValue,
@@ -593,8 +594,7 @@ pub(crate) fn build_panel(
             for (index, row) in rows.into_iter().enumerate() {
                 let chartable = row.chartable();
                 let cells = screener_view::row_cells(&row, row_provider, fundamentals_on);
-                let list_row = ListBoxRow::new();
-                list_row.set_widget_name(&row.symbol);
+                let list_row = components::row(Some(row.symbol.as_str()));
                 list_row.set_activatable(chartable);
                 list_row.add_css_class("data-row");
                 list_row.add_css_class(if index % 2 == 0 {

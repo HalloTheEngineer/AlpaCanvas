@@ -90,15 +90,14 @@ pub(crate) fn build_panel(ctx: &WatchCtx) -> gtk4::Box {
     }
 
     let status = Label::new(None);
-    status.add_css_class("settings-row-detail");
+    status.add_css_class(components::ROW_DETAIL_CLASS);
     status.set_xalign(0.0);
     status.set_wrap(true);
     body.append(&status);
 
-    let list = ListBox::new();
+    let list = components::selectable_list();
     list.add_css_class("news-list");
     list.set_hexpand(true);
-    list.set_selection_mode(gtk4::SelectionMode::Single);
     let scroll = scroll_window();
     scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
     scroll.set_min_content_width(0);
@@ -237,21 +236,11 @@ pub(crate) fn build_panel(ctx: &WatchCtx) -> gtk4::Box {
             }
 
             if rows.is_empty() {
-                let empty = ListBoxRow::new();
-                empty.set_activatable(false);
-                let label = Label::new(Some(if loading {
+                list.append(&components::message_row(if loading {
                     "Fetching headlines…"
                 } else {
                     "No stories match these filters yet."
                 }));
-                label.add_css_class("settings-row-detail");
-                label.set_xalign(0.0);
-                label.set_margin_top(12);
-                label.set_margin_bottom(12);
-                label.set_margin_start(8);
-                label.set_margin_end(8);
-                empty.set_child(Some(&label));
-                list.append(&empty);
                 selected_id.replace(None);
                 reader.show_empty();
                 rebuilding.set(false);
@@ -259,10 +248,8 @@ pub(crate) fn build_panel(ctx: &WatchCtx) -> gtk4::Box {
             }
 
             for (article, read) in rows {
-                let row = ListBoxRow::new();
-                row.set_widget_name(&article.id);
+                let row = components::row(Some(article.id.as_str()));
                 row.add_css_class("news-row");
-                row.set_activatable(true);
                 articles
                     .borrow_mut()
                     .insert(article.id.clone(), article.clone());

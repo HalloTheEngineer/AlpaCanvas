@@ -33,27 +33,18 @@ pub(crate) fn open(
     frame.set_escape_closes(false);
     let dialog = frame.window.clone();
 
-    let body = gtk4::Box::new(Orientation::Vertical, 8);
-    body.add_css_class("settings-body");
-    body.set_margin_top(16);
-    body.set_margin_bottom(12);
-    body.set_margin_start(16);
-    body.set_margin_end(16);
-
-    let title = Label::new(Some("Theme editor"));
-    title.add_css_class("settings-title");
-    title.set_xalign(0.0);
-    body.append(&title);
+    let body = components::settings_body();
+    body.append(&components::dialog_title("Theme editor"));
 
     let name = gtk4::Entry::new();
     name.set_text(&working.borrow().name);
     name.set_placeholder_text(Some("Theme name"));
     body.append(&name);
 
-    let status = Label::new(Some("Changes apply immediately. Save to keep them."));
-    status.add_css_class("settings-row-detail");
-    status.set_xalign(0.0);
-    status.set_wrap(true);
+    let status = components::wrapped_text(
+        "Changes apply immediately. Save to keep them.",
+        components::ROW_DETAIL_CLASS,
+    );
     status.set_max_width_chars(60);
     body.append(&status);
 
@@ -117,9 +108,7 @@ pub(crate) fn open(
                 });
             }
 
-            let reset = Button::from_icon_name("edit-undo-symbolic");
-            reset.add_css_class("flat");
-            reset.set_tooltip_text(Some("Reset this color"));
+            let reset = components::icon_button("edit-undo-symbolic", "Reset this color");
             {
                 let apply_color = apply_color.clone();
                 let original = original.clone();
@@ -137,7 +126,7 @@ pub(crate) fn open(
         }
     }
 
-    let reset_all = Button::with_label("Reset all");
+    let reset_all = components::button("Reset all", components::ButtonTone::Secondary);
     {
         let working = working.clone();
         let original = original.clone();
@@ -157,9 +146,8 @@ pub(crate) fn open(
         });
     }
 
-    let cancel = Button::with_label("Cancel");
-    let save = Button::with_label("Save theme");
-    save.add_css_class("suggested-action");
+    let cancel = components::button("Cancel", components::ButtonTone::Secondary);
+    let save = components::button("Save theme", components::ButtonTone::Primary);
     let committed = Rc::new(StdCell::new(false));
     {
         let dialog = dialog.clone();
@@ -214,8 +202,7 @@ pub(crate) fn open(
         dialog.connect_destroy(|_| dev_actions::clear_editor());
     }
 
-    let actions = gtk4::Box::new(Orientation::Horizontal, 8);
-    actions.set_halign(gtk4::Align::End);
+    let actions = components::action_row();
     actions.append(&reset_all);
     actions.append(&cancel);
     actions.append(&save);

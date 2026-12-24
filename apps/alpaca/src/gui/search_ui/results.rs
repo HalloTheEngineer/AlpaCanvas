@@ -53,28 +53,12 @@ fn result_row(hit: &SearchHit) -> ListBoxRow {
 
     let content = GtkBox::new(Orientation::Horizontal, 12);
     content.add_css_class("asset-search-row-content");
-    content.append(&crate::gui::logos::cached_widget(&hit.symbol, 36));
-
-    let text = GtkBox::new(Orientation::Vertical, 3);
-    text.set_hexpand(true);
-    text.set_valign(gtk4::Align::Center);
-    let symbol_line = GtkBox::new(Orientation::Horizontal, 8);
-    let symbol = Label::new(Some(&hit.ticker));
-    symbol.add_css_class("asset-search-symbol");
-    symbol.set_xalign(0.0);
-    symbol_line.append(&symbol);
+    let identity = crate::gui::finance::asset_identity(&hit.symbol, &hit.ticker, &hit.name, 36);
     let kind = Label::new(Some(hit.category.badge()));
     kind.add_css_class("asset-search-kind");
     kind.set_valign(gtk4::Align::Center);
-    symbol_line.append(&kind);
-    text.append(&symbol_line);
-    let name = Label::new(Some(&hit.name));
-    name.add_css_class("asset-search-name");
-    name.set_xalign(0.0);
-    name.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-    name.set_max_width_chars(64);
-    text.append(&name);
-    content.append(&text);
+    identity.symbol_row.append(&kind);
+    content.append(&identity.root);
 
     let metadata = GtkBox::new(Orientation::Vertical, 3);
     metadata.set_valign(gtk4::Align::Center);

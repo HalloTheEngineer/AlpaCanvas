@@ -276,6 +276,10 @@ impl TabHost {
                 let page = self.pages.news_page();
                 self.stack.set_visible_child(&page);
             }
+            TabKind::Research => {
+                let page = self.pages.research_page();
+                self.stack.set_visible_child(&page);
+            }
             TabKind::Overview => {
                 let rebind: Rc<dyn Fn(&str)> = Rc::new({
                     let weak = Rc::downgrade(self);
@@ -620,6 +624,10 @@ pub(crate) fn open_news() {
     with_host(|host| host.open_singleton(TabKind::News));
 }
 
+pub(crate) fn open_research() {
+    with_host(|host| host.open_singleton(TabKind::Research));
+}
+
 /// Development-only snapshot of the tab strip.
 pub(crate) fn tab_status() -> serde_json::Value {
     HOST.with(|slot| {
@@ -746,6 +754,10 @@ pub(crate) fn open_parameter(value: &str) -> bool {
         }
         TabKind::News => {
             open_news();
+            true
+        }
+        TabKind::Research => {
+            open_research();
             true
         }
         TabKind::Launcher => {

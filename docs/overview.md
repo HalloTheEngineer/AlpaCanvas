@@ -52,7 +52,9 @@ its lazy load. Clicking or pressing a key cancels a pending wheel commit.
   Price and daily change remain in the header.
 - **Analysts**: the latest Finnhub recommendation period with a weighted
   consensus label, a stacked ratings bar, and the exact strong buy / buy / hold
-  / sell / strong sell counts.
+  / sell / strong sell counts. Strong buy and Buy use distinct green/teal
+  shades, Hold is neutral gray, Sell is amber, and Strong sell is red. The
+  colors follow the active theme and are shared by the bar and legend.
 - **Next earnings**: the next Finnhub calendar date with EPS and revenue
   estimates.
 

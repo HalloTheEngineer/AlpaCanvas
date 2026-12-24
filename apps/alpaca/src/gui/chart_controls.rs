@@ -42,27 +42,22 @@ pub(super) fn build_chart_controls(
     symbol_label.set_max_width_chars(8);
     symbol_label.set_tooltip_text(Some(initial_symbol));
 
-    let tf_box = gtk4::Box::new(Orientation::Horizontal, 0);
-    tf_box.add_css_class("linked");
-    let mut group: Option<ToggleButton> = None;
-    let mut tf_buttons: Vec<(Timeframe, ToggleButton)> = Vec::new();
-    for timeframe in [
+    let timeframes = [
         Timeframe::Min1,
         Timeframe::Min5,
         Timeframe::Min15,
         Timeframe::Hour1,
         Timeframe::Day1,
-    ] {
-        let button = ToggleButton::with_label(short_timeframe(timeframe));
+    ];
+    let labels = timeframes.map(short_timeframe);
+    let group = components::segmented(&labels, "linked", "flat tf", false);
+    let tf_box = group.container;
+    if let Some(first) = group.buttons.first() {
+        first.set_active(true);
+    }
+    let mut tf_buttons: Vec<(Timeframe, ToggleButton)> = Vec::new();
+    for (timeframe, button) in timeframes.into_iter().zip(group.buttons) {
         button.set_tooltip_text(Some(timeframe.as_api()));
-        button.add_css_class("flat");
-        button.add_css_class("tf");
-        if let Some(first) = &group {
-            button.set_group(Some(first));
-        } else {
-            group = Some(button.clone());
-            button.set_active(true);
-        }
 
         let st = state.clone();
         let chart_for_tf = chart.clone();
@@ -96,7 +91,6 @@ pub(super) fn build_chart_controls(
             persist(&options_for_tf, &st);
         });
         tf_buttons.push((timeframe, button.clone()));
-        tf_box.append(&button);
     }
 
     if let Some((_, button)) = tf_buttons
@@ -121,20 +115,12 @@ pub(super) fn build_chart_controls(
         custom_label.set_visible(false);
     }
 
-    let range_box = gtk4::Box::new(Orientation::Horizontal, 0);
-    range_box.add_css_class("linked");
-    let mut range_group: Option<ToggleButton> = None;
+    let ranges = PortfolioRange::all();
+    let range_labels: Vec<&str> = ranges.iter().map(|range| range.label()).collect();
+    let group = components::segmented(&range_labels, "linked", "flat tf", false);
+    let range_box = group.container;
     let mut range_buttons: Vec<(PortfolioRange, ToggleButton)> = Vec::new();
-    for range in PortfolioRange::all().iter().copied() {
-        let button = ToggleButton::with_label(range.label());
-        button.add_css_class("flat");
-        button.add_css_class("tf");
-        if let Some(first) = &range_group {
-            button.set_group(Some(first));
-        } else {
-            range_group = Some(button.clone());
-        }
-
+    for (range, button) in ranges.iter().copied().zip(group.buttons) {
         let st = state.clone();
         let options_for_range = options.clone();
         let custom_label_for_range = custom_label.clone();
@@ -169,7 +155,6 @@ pub(super) fn build_chart_controls(
             persist(&options_for_range, &st);
         });
         range_buttons.push((range, button.clone()));
-        range_box.append(&button);
     }
     if let EquityRange::Preset {
         range: initial_preset,
@@ -358,17 +343,10 @@ pub(super) fn build_chart_controls(
         });
     }
 
-    let view_box = gtk4::Box::new(Orientation::Horizontal, 0);
-    view_box.add_css_class("linked");
-    let chart_view = ToggleButton::with_label("Chart");
-    chart_view.add_css_class("flat");
-    chart_view.add_css_class("tf");
-    let equity_view = ToggleButton::with_label("Equity");
-    equity_view.add_css_class("flat");
-    equity_view.add_css_class("tf");
-    equity_view.set_group(Some(&chart_view));
-    view_box.append(&chart_view);
-    view_box.append(&equity_view);
+    let group = components::segmented(&["Chart", "Equity"], "linked", "flat tf", false);
+    let view_box = group.container;
+    let chart_view = group.buttons[0].clone();
+    let equity_view = group.buttons[1].clone();
     if initial_view == ui_state::ChartView::Equity {
         equity_view.set_active(true);
     } else {

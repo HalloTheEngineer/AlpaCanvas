@@ -1,7 +1,7 @@
 //! Dev-only geometry snapshots for responsive Overview checks.
 
 use gtk4::prelude::*;
-use gtk4::{glib, Box as GtkBox, FlowBox, ScrolledWindow, Stack, Widget};
+use gtk4::{glib, Box as GtkBox, FlowBox, Label, ScrolledWindow, Stack, Widget};
 use serde_json::{json, Value};
 use std::cell::RefCell;
 
@@ -31,7 +31,7 @@ pub(super) fn register(body: &GtkBox, stack: &Stack) {
     });
 }
 
-fn rectangle(widget: &impl IsA<Widget>, root: &GtkBox) -> Option<Value> {
+fn rectangle(widget: &impl IsA<Widget>, root: &impl IsA<Widget>) -> Option<Value> {
     widget.compute_bounds(root).map(|bounds| {
         json!({
             "x": bounds.x(),
@@ -42,20 +42,35 @@ fn rectangle(widget: &impl IsA<Widget>, root: &GtkBox) -> Option<Value> {
     })
 }
 
-fn find_flow(widget: &Widget, class: &str) -> Option<FlowBox> {
-    if widget.has_css_class(class) {
-        return widget.clone().downcast::<FlowBox>().ok();
-    }
-    let mut child = widget.first_child();
-    while let Some(current) = child {
-        child = current.next_sibling();
-        if current.is_visible() {
-            if let Some(flow) = find_flow(&current, class) {
-                return Some(flow);
+fn find_widgets(widget: &Widget, class: &str) -> Vec<Widget> {
+    fn visit(widget: &Widget, class: &str, found: &mut Vec<Widget>) {
+        if widget.has_css_class(class) {
+            found.push(widget.clone());
+        }
+        let mut child = widget.first_child();
+        while let Some(current) = child {
+            child = current.next_sibling();
+            if current.is_visible() {
+                visit(&current, class, found);
             }
         }
     }
-    None
+    let mut found = Vec::new();
+    visit(widget, class, &mut found);
+    found
+}
+
+fn find_widget(widget: &Widget, class: &str) -> Option<Widget> {
+    find_widgets(widget, class).into_iter().next()
+}
+
+fn find_flow(widget: &Widget, class: &str) -> Option<FlowBox> {
+    find_widget(widget, class)?.downcast::<FlowBox>().ok()
+}
+
+fn window_rectangle(widget: &Widget) -> Option<Value> {
+    let root = widget.root()?.downcast::<gtk4::Window>().ok()?;
+    rectangle(widget, &root)
 }
 
 fn flow_rectangles(flow: &FlowBox, root: &GtkBox) -> Vec<Value> {
@@ -97,6 +112,14 @@ pub(super) fn status() -> Value {
             return Value::Null;
         };
         let horizontal = scroll.hadjustment();
+        let ratings_bar = find_widget(&content, "overview-ratings-bar")
+            .and_then(|widget| window_rectangle(&widget));
+        let rating_colors = crate::gui::theme::rating_colors().map(|color| color.hex());
+        let rating_legend_markup = find_widgets(&content, "overview-rating-legend")
+            .into_iter()
+            .filter_map(|widget| widget.downcast::<Label>().ok())
+            .map(|label| label.label().to_string())
+            .collect::<Vec<_>>();
         json!({
             "viewport": rectangle(&scroll, &body),
             "content": rectangle(&content, &body),
@@ -105,6 +128,9 @@ pub(super) fn status() -> Value {
             "horizontal_page_size": horizontal.page_size(),
             "dashboard": flows(&content, "overview-dashboard-grid", &body),
             "card_grid": flows(&content, "overview-card-grid", &body),
+            "ratings_bar": ratings_bar,
+            "rating_colors": rating_colors,
+            "rating_legend_markup": rating_legend_markup,
         })
     })
 }

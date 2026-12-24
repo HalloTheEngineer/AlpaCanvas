@@ -8,7 +8,7 @@ source "$here/env.sh"
 
 if [ "${1:-}" = "--reset" ]; then
   "$here/stop.sh" || true
-  rm -rf "$UI_CONFIG" "$UI_CACHE"
+  rm -rf "$UI_CONFIG" "$UI_CACHE" "$UI_RUN_DIR/research"
 fi
 
 mkdir -p "$UI_RUN_DIR" "$UI_CONFIG" "$UI_CACHE"

@@ -71,6 +71,16 @@ impl Client {
         Ok(Profile::from_value(&value))
     }
 
+    /// Latest quote. Finnhub returns zero for fields it cannot fill.
+    pub async fn quote(&self, symbol: &str) -> Result<f64> {
+        let value = self.get_json("quote", &[("symbol", symbol)]).await?;
+        value
+            .get("c")
+            .and_then(Value::as_f64)
+            .filter(|price| price.is_finite() && *price > 0.0)
+            .ok_or_else(|| Error::Protocol(format!("no current price for {symbol}")))
+    }
+
     pub async fn metrics(&self, symbol: &str) -> Result<BTreeMap<String, Value>> {
         let value = self
             .get_json("stock/metric", &[("symbol", symbol), ("metric", "all")])

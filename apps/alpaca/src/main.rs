@@ -1,14 +1,17 @@
 #[cfg(feature = "gui")]
 mod gui;
 
+mod ai;
 mod browser;
 mod cache_cli;
 mod commands;
 mod fundamentals;
 mod login;
 mod render;
+mod research;
 mod tv_login;
 mod tv_session;
+mod web_search;
 
 use alpa_client::{Backend, EnvSnapshot, Error, Paths, ResolveOptions};
 use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
@@ -29,6 +32,21 @@ enum BackendArg {
     Auto,
     Keyring,
     File,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum ResearchModeArg {
+    Fixture,
+    Cloud,
+}
+
+impl From<ResearchModeArg> for research::ResearchMode {
+    fn from(value: ResearchModeArg) -> Self {
+        match value {
+            ResearchModeArg::Fixture => Self::Fixture,
+            ResearchModeArg::Cloud => Self::Cloud,
+        }
+    }
 }
 
 impl From<BackendArg> for Backend {
@@ -269,6 +287,43 @@ enum Command {
         /// uses FINNHUB_API_KEY or a key saved in Settings.
         #[arg(long, default_value = "none")]
         fundamentals: String,
+    },
+
+    /// Run evidence-backed research, list saved runs, or prune local history
+    Research {
+        /// Plain asset symbol, for example AAPL. Required unless --prune is set.
+        #[arg(required_unless_present = "prune")]
+        symbol: Option<String>,
+        /// Offline deterministic fixture or configured cloud + Finnhub
+        #[arg(long, value_enum, default_value_t = ResearchModeArg::Fixture)]
+        mode: ResearchModeArg,
+        /// Override the configured cloud model
+        #[arg(long)]
+        model: Option<String>,
+        /// Research horizon in days
+        #[arg(long, default_value_t = 365)]
+        horizon_days: u32,
+        /// Hard maximum duration in minutes (1-30)
+        #[arg(long, default_value_t = 30, value_parser = clap::value_parser!(u64).range(1..=30))]
+        max_minutes: u64,
+        /// List saved runs instead of starting a new one
+        #[arg(long)]
+        list: bool,
+        /// Enable Brave web search for this cloud run
+        #[arg(long)]
+        web_search: bool,
+        /// Prune saved runs using the retention policy
+        #[arg(long)]
+        prune: bool,
+        /// Keep the newest N runs per symbol when pruning (0 disables the limit)
+        #[arg(long, default_value_t = 100)]
+        keep: usize,
+        /// Remove runs older than N days when pruning (0 disables the limit)
+        #[arg(long, default_value_t = 365)]
+        days: u64,
+        /// Report what pruning would remove without deleting anything
+        #[arg(long)]
+        dry_run: bool,
     },
 
     /// Check read-only access end to end
@@ -521,6 +576,38 @@ async fn run(cli: Cli) -> Result<(), Error> {
                     fundamentals: &fundamentals,
                 },
                 &filters,
+                json,
+            )
+            .await
+        }
+        Command::Research {
+            symbol,
+            mode,
+            model,
+            horizon_days,
+            max_minutes,
+            list,
+            web_search,
+            prune,
+            keep,
+            days,
+            dry_run,
+        } => {
+            commands::research(
+                &options,
+                commands::ResearchCliRequest {
+                    symbol,
+                    mode: mode.into(),
+                    model,
+                    horizon_days,
+                    max_minutes,
+                    list,
+                    web_search,
+                    prune,
+                    keep,
+                    days,
+                    dry_run,
+                },
                 json,
             )
             .await

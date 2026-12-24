@@ -30,7 +30,7 @@ dependencies = [
 
 [[package]]
 name = "alpa"
-version = "0.75.0"
+version = "0.76.0"
 dependencies = [
  "alpa-chart",
  "alpa-client",
@@ -38,7 +38,9 @@ dependencies = [
  "alpa-feeds",
  "alpa-finnhub",
  "alpa-indicators",
+ "alpa-llm",
  "alpa-pine",
+ "alpa-research",
  "alpa-screener",
  "alpa-theme",
  "alpa-tradingview",
@@ -57,6 +59,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "tokio-util",
  "toml",
  "tracing",
  "tracing-subscriber",
@@ -65,8 +68,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "alpa-agent"
+version = "0.76.0"
+dependencies = [
+ "alpa-llm",
+ "async-trait",
+ "chrono",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
 name = "alpa-chart"
-version = "0.75.0"
+version = "0.76.0"
 dependencies = [
  "alpa-domain",
  "chrono",
@@ -76,7 +94,7 @@ dependencies = [
 
 [[package]]
 name = "alpa-client"
-version = "0.75.0"
+version = "0.76.0"
 dependencies = [
  "alpa-domain",
  "chrono",
@@ -101,7 +119,7 @@ dependencies = [
 
 [[package]]
 name = "alpa-domain"
-version = "0.75.0"
+version = "0.76.0"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -112,7 +130,7 @@ dependencies = [
 
 [[package]]
 name = "alpa-feeds"
-version = "0.75.0"
+version = "0.76.0"
 dependencies = [
  "alpa-domain",
  "chrono",
@@ -128,7 +146,7 @@ dependencies = [
 
 [[package]]
 name = "alpa-finnhub"
-version = "0.75.0"
+version = "0.76.0"
 dependencies = [
  "alpa-domain",
  "chrono",
@@ -144,7 +162,7 @@ dependencies = [
 
 [[package]]
 name = "alpa-indicators"
-version = "0.75.0"
+version = "0.76.0"
 dependencies = [
  "alpa-domain",
  "chrono",
@@ -155,8 +173,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "alpa-llm"
+version = "0.76.0"
+dependencies = [
+ "async-channel",
+ "async-trait",
+ "chrono",
+ "futures-util",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "zeroize",
+]
+
+[[package]]
 name = "alpa-pine"
-version = "0.75.0"
+version = "0.76.0"
 dependencies = [
  "alpa-domain",
  "alpa-indicators",
@@ -165,8 +201,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "alpa-research"
+version = "0.76.0"
+dependencies = [
+ "alpa-agent",
+ "alpa-client",
+ "alpa-domain",
+ "alpa-finnhub",
+ "alpa-llm",
+ "async-channel",
+ "async-trait",
+ "chrono",
+ "dirs",
+ "futures-util",
+ "getrandom 0.3.4",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "url",
+]
+
+[[package]]
 name = "alpa-screener"
-version = "0.75.0"
+version = "0.76.0"
 dependencies = [
  "alpa-client",
  "alpa-domain",
@@ -181,7 +244,7 @@ dependencies = [
 
 [[package]]
 name = "alpa-theme"
-version = "0.75.0"
+version = "0.76.0"
 dependencies = [
  "serde",
  "toml",
@@ -189,7 +252,7 @@ dependencies = [
 
 [[package]]
 name = "alpa-tradingview"
-version = "0.75.0"
+version = "0.76.0"
 dependencies = [
  "alpa-domain",
  "base64 0.22.1",
@@ -2868,12 +2931,14 @@ dependencies = [
  "sync_wrapper",
  "tokio",
  "tokio-rustls",
+ "tokio-util",
  "tower",
  "tower-http",
  "tower-service",
  "url",
  "wasm-bindgen",
  "wasm-bindgen-futures",
+ "wasm-streams",
  "web-sys",
 ]
 
@@ -3600,6 +3665,7 @@ dependencies = [
  "bytes",
  "futures-core",
  "futures-sink",
+ "futures-util",
  "libc",
  "pin-project-lite",
  "tokio",
@@ -3977,6 +4043,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3b1f9c3798725016c6ee5f2f57869ec0831e8bbc0ab0310a86e787e97f41389e"
 dependencies = [
  "unicode-ident",
+]
+
+[[package]]
+name = "wasm-streams"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9d1ec4f6517c9e11ae630e200b2b65d193279042e28edd4a2cda233e46670bbb"
+dependencies = [
+ "futures-util",
+ "js-sys",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
 ]
 
 [[package]]

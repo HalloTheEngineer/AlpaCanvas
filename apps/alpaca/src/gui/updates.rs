@@ -6,6 +6,7 @@ use super::watchlist_row::ChangeDirection;
 use super::*;
 use crate::gui::theme;
 use chrono::Utc;
+use rust_decimal::prelude::ToPrimitive;
 
 /// One frame of watchlist quote data. Fields are optional because
 /// TradingView sends partial frames: a tick may carry only the extended
@@ -195,15 +196,8 @@ fn change_direction(previous: Option<Decimal>, next: Option<Decimal>) -> Option<
 }
 
 pub(crate) fn percent_markup(value: Decimal) -> String {
-    let color = if value > Decimal::ZERO {
-        theme::up_hex()
-    } else if value < Decimal::ZERO {
-        theme::down_hex()
-    } else {
-        theme::muted_hex()
-    };
     let sign = if value > Decimal::ZERO { "+" } else { "" };
-    format!("<span foreground=\"{color}\">{sign}{value:.2}%</span>")
+    crate::gui::finance::signed_markup(value.to_f64().unwrap_or(0.0), &format!("{sign}{value:.2}%"))
 }
 
 pub(crate) fn redraw_live_chart(ui: &Ui, state: &Rc<RefCell<AppState>>) {

@@ -35,8 +35,7 @@ pub(super) fn build(
     shell.add_css_class("overview-picker-shell");
     let filter = Entry::new();
     filter.set_placeholder_text(Some("Filter watchlist symbols"));
-    let list = ListBox::new();
-    list.set_selection_mode(gtk4::SelectionMode::None);
+    let list = crate::gui::components::menu_list();
     list.add_css_class("overview-picker-list");
     let scroll = scroll_window();
     scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
@@ -76,19 +75,10 @@ pub(super) fn build(
                 }
                 any = true;
                 if !name.trim().is_empty() {
-                    let header = Label::new(Some(&name));
-                    header.add_css_class("overview-picker-group");
-                    header.set_xalign(0.0);
-                    let row = ListBoxRow::new();
-                    row.set_activatable(false);
-                    row.set_selectable(false);
-                    row.set_child(Some(&header));
-                    list.append(&row);
+                    list.append(&crate::gui::components::header_row(&name));
                 }
                 for symbol in matching {
-                    let row = ListBoxRow::new();
-                    row.set_activatable(true);
-                    row.set_widget_name(&symbol);
+                    let row = crate::gui::components::row(Some(symbol.as_str()));
                     row.add_css_class("overview-picker-row");
                     let content = gtk4::Box::new(Orientation::Horizontal, 8);
                     content.append(&logos::widget(&symbol, 18));
@@ -108,20 +98,11 @@ pub(super) fn build(
                 }
             }
             if !any {
-                let row = ListBoxRow::new();
-                row.set_activatable(false);
-                row.set_selectable(false);
-                let label = Label::new(Some(if empty {
+                list.append(&crate::gui::components::message_row(if empty {
                     "No watchlist symbols yet."
                 } else {
                     "No matching symbols."
                 }));
-                label.add_css_class("settings-row-detail");
-                label.set_xalign(0.0);
-                label.set_margin_top(8);
-                label.set_margin_bottom(8);
-                row.set_child(Some(&label));
-                list.append(&row);
             }
         }
     });

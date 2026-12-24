@@ -3,14 +3,11 @@
 use super::*;
 
 pub(super) fn sidebar(stack: &Stack) -> ListBox {
-    let list = ListBox::new();
+    let list = crate::gui::components::selectable_list();
     list.add_css_class("settings-nav");
-    list.set_selection_mode(gtk4::SelectionMode::Single);
-    list.set_activate_on_single_click(true);
 
     for page in SettingsPage::ALL {
-        let row = ListBoxRow::new();
-        row.set_widget_name(page.id());
+        let row = crate::gui::components::row(Some(page.id()));
         row.add_css_class("settings-nav-row");
         let content = gtk4::Box::new(Orientation::Horizontal, 10);
         let icon = Image::from_icon_name(page.icon());

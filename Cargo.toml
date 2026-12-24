@@ -2,6 +2,9 @@
 resolver = "2"
 members = [
     "crates/domain",
+    "crates/llm",
+    "crates/agent",
+    "crates/research",
     "crates/alpaca",
     "crates/chart",
     "crates/theme",
@@ -15,7 +18,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.75.0"
+version = "0.76.0"
 edition = "2021"
 license = "MIT"
 rust-version = "1.89"
@@ -29,6 +32,11 @@ gtk4 = { version = "0.10", features = ["v4_6"] }
 webkit6 = "0.5"
 pangocairo = "0.21"
 async-channel = "2"
+async-trait = "0.1"
+tokio-util = { version = "0.7", features = ["rt"] }
+alpa-llm = { path = "crates/llm" }
+alpa-agent = { path = "crates/agent" }
+alpa-research = { path = "crates/research" }
 alpa-chart = { path = "crates/chart" }
 alpa-theme = { path = "crates/theme" }
 alpa-indicators = { path = "crates/indicators" }
@@ -43,7 +51,7 @@ feed-rs = "3.1"
 futures-util = "0.3"
 getrandom = "0.3"
 keyring = "4.2"
-reqwest = { version = "0.13", features = ["json", "gzip", "query", "form", "blocking"] }
+reqwest = { version = "0.13", features = ["json", "gzip", "query", "form", "blocking", "stream"] }
 rpassword = "7"
 rust_decimal = { version = "1.43", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }

@@ -318,19 +318,22 @@ button.asset-search-category:checked:hover {
     padding: 10px 12px;
 }
 
-.asset-search-symbol {
+.asset-search-symbol,
+.ui-asset-symbol {
     color: @text;
     font-family: "DejaVu Sans Mono", monospace;
     font-size: 14px;
     font-weight: 700;
 }
 
-.asset-search-name {
+.asset-search-name,
+.ui-asset-name {
     color: @muted;
     font-size: 12px;
 }
 
 .asset-search-results row:selected .asset-search-name,
+.asset-search-results row:selected .ui-asset-name,
 .asset-search-results row:selected .asset-search-exchange {
     color: @text;
 }
@@ -1402,7 +1405,8 @@ checkbutton.custom-check label {
     background-color: @bg;
 }
 
-.settings-title {
+.settings-title,
+.ui-dialog-title {
     font-size: 20px;
     font-weight: 700;
     color: @text;
@@ -1520,35 +1524,12 @@ checkbutton.custom-check label {
     font-weight: 600;
 }
 
-.settings-section {
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 1px;
-    color: @muted;
-}
-
-.settings-row {
-    background-color: @panel;
-    border: 1px solid @border;
-    border-radius: 8px;
-    padding: 10px 12px;
-}
-
+/* Legacy screens share the ui-* row vocabulary above. */
 .settings-child-row {
     margin-left: 18px;
     border-left: 2px solid alpha(@accent, 0.55);
     border-top-left-radius: 2px;
     border-bottom-left-radius: 2px;
-}
-
-.settings-row-title {
-    font-weight: 600;
-    color: @text;
-}
-
-.settings-row-detail {
-    color: @muted;
-    font-size: 11px;
 }
 
 .settings-path {
@@ -1825,12 +1806,17 @@ list.overview-picker-list row.overview-picker-row:hover {
     background-color: alpha(@text, 0.07);
 }
 
-.overview-picker-group {
+.overview-picker-group,
+.ui-list-header {
     font-size: 10px;
     font-weight: 700;
     letter-spacing: 0.5px;
     color: @muted;
     padding: 6px 6px 2px 6px;
+}
+
+.ui-filter-bar {
+    margin: 2px 0;
 }
 
 button.peer-chip {
@@ -1966,37 +1952,15 @@ button.overview-tab:checked {
     margin-bottom: 2px;
 }
 
-.overview-card {
-    background-color: @panel;
-    background-image: none;
-    border: 1px solid @border;
-    border-radius: 10px;
-    box-shadow: none;
-    padding: 14px;
-}
-
-.overview-card-title {
-    color: @muted;
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.8px;
-}
-
-.overview-card-subtitle,
-.overview-chart-meta,
-.overview-empty {
+.overview-chart-meta {
     color: @muted;
     font-size: 11px;
 }
 
-.overview-card-grid,
-.overview-dashboard-grid,
-.overview-metric-flow,
+/* Overview grids keep their diagnostic classes; shared resets come from ui-flow. */
 .overview-return-grid,
 .overview-peer-grid,
 .overview-rating-legend-grid,
-.overview-metric-grid,
-.overview-detail-grid,
 .overview-table {
     background-color: transparent;
     background-image: none;
@@ -2004,9 +1968,6 @@ button.overview-tab:checked {
     padding: 0;
 }
 
-.overview-card-grid flowboxchild,
-.overview-dashboard-grid flowboxchild,
-.overview-metric-flow flowboxchild,
 .overview-return-grid flowboxchild,
 .overview-peer-grid flowboxchild,
 .overview-rating-legend-grid flowboxchild {
@@ -2021,38 +1982,11 @@ button.overview-tab:checked {
     background-color: transparent;
 }
 
-.overview-metric-tile,
 .overview-return-tile {
     background-color: alpha(@text, 0.025);
     border: 1px solid alpha(@border, 0.65);
     border-radius: 7px;
     padding: 9px 10px;
-}
-
-.overview-metric-label {
-    color: @muted;
-    font-size: 10px;
-}
-
-.overview-metric-value {
-    color: @text;
-    font-size: 14px;
-    font-weight: 600;
-}
-
-.overview-number {
-    font-feature-settings: "tnum";
-}
-
-.overview-detail-label {
-    color: @muted;
-    font-size: 12px;
-}
-
-.overview-detail-value {
-    color: @text;
-    font-size: 12px;
-    font-weight: 600;
 }
 
 .overview-return-value {
@@ -2129,11 +2063,6 @@ button.overview-website:hover {
     color: @text;
     font-size: 14px;
     font-weight: 700;
-}
-
-.overview-notice-error {
-    background-color: alpha(@danger, 0.06);
-    border-color: alpha(@danger, 0.45);
 }
 
 .overview-skeleton {
@@ -2452,4 +2381,453 @@ menubutton.overview-picker > button {
 .motion-hover-off button.launcher-chip,
 .motion-hover-off list.navigation-sidebar row.watch-row {
     transition: none;
+}
+
+/* Shared component primitives. Screens compose these instead of repeating
+   card, metric, notice, and form styling. */
+.ui-card {
+    background-color: @panel;
+    background-image: none;
+    border: 1px solid @border;
+    border-radius: 10px;
+    box-shadow: none;
+    padding: 12px;
+}
+
+.ui-card-title {
+    color: @muted;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+}
+
+.ui-card-subtitle,
+.ui-muted,
+.ui-detail {
+    color: @muted;
+    font-size: 11px;
+}
+
+.ui-detail {
+    font-size: 12px;
+}
+
+.ui-body {
+    color: @text;
+    font-size: 14px;
+}
+
+.ui-section {
+    color: @text;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    margin-top: 2px;
+    text-transform: uppercase;
+}
+
+.ui-field-label,
+.settings-section {
+    color: @muted;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1px;
+}
+
+.ui-title {
+    color: @text;
+    font-size: 20px;
+    font-weight: 700;
+}
+
+.ui-row,
+.settings-row {
+    background-color: @panel;
+    border: 1px solid @border;
+    border-radius: 8px;
+    padding: 10px 12px;
+}
+
+.ui-row-title,
+.settings-row-title {
+    color: @text;
+    font-weight: 600;
+}
+
+.ui-row-detail,
+.settings-row-detail {
+    color: @muted;
+    font-size: 11px;
+}
+
+/* Tone colours come from suggested-action, destructive-action, and flat, so
+   .ui-button itself only needs the shared shape. */
+.ui-actions {
+    margin-top: 2px;
+}
+
+.ui-search,
+.ui-entry {
+    border-radius: 8px;
+}
+
+.ui-state {
+    padding: 24px;
+}
+
+.ui-state-title {
+    color: @muted;
+    font-size: 13px;
+}
+
+.ui-state-detail {
+    color: @muted;
+    font-size: 11px;
+}
+
+.ui-item-title {
+    color: @text;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.ui-value-strong {
+    color: @text;
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.ui-mini-strong {
+    color: @muted;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.ui-status {
+    color: @muted;
+    font-size: 12px;
+}
+
+.ui-status-strong {
+    color: @text;
+    font-weight: 600;
+}
+
+.ui-metric-tile {
+    background-color: alpha(@text, 0.025);
+    border: 1px solid alpha(@border, 0.65);
+    border-radius: 7px;
+    padding: 9px 10px;
+}
+
+.ui-metric-label {
+    color: @muted;
+    font-size: 10px;
+}
+
+.ui-metric-value {
+    color: @text;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.ui-number {
+    font-feature-settings: "tnum";
+}
+
+.ui-detail-label {
+    color: @muted;
+    font-size: 12px;
+}
+
+.ui-detail-value {
+    color: @text;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.ui-flow,
+.ui-metric-grid,
+.ui-detail-grid {
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    padding: 0;
+}
+
+.ui-flow flowboxchild {
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    border-radius: 0;
+    padding: 0;
+}
+
+.ui-notice {
+    background-color: @panel;
+    padding: 10px 12px;
+}
+
+.ui-notice-text {
+    color: @muted;
+    font-size: 12px;
+}
+
+.ui-notice-warning {
+    background-color: alpha(@warning, 0.11);
+    border-color: alpha(@warning, 0.65);
+    color: @warning;
+}
+
+.ui-notice-accent {
+    background-color: alpha(@accent, 0.09);
+    border-color: alpha(@accent, 0.55);
+    color: @text;
+}
+
+.ui-notice-error {
+    background-color: alpha(@danger, 0.06);
+    border-color: alpha(@danger, 0.45);
+}
+
+.ui-notice-error-text {
+    color: @danger-text;
+}
+
+.ui-empty {
+    color: @muted;
+    font-size: 13px;
+    padding: 18px;
+}
+
+.ui-code {
+    background-color: @bg;
+    color: @muted;
+    font-family: monospace;
+    font-size: 11px;
+    padding: 8px;
+}
+
+.ui-expander-label {
+    color: @text;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.ui-badge {
+    border: 1px solid @border;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 4px 10px;
+}
+
+.ui-badge-neutral {
+    color: @muted;
+}
+
+.ui-badge-positive {
+    background-color: alpha(@up, 0.12);
+    border-color: alpha(@up, 0.55);
+    color: @up;
+}
+
+.ui-badge-warning {
+    background-color: alpha(@warning, 0.12);
+    border-color: @warning;
+    color: @warning;
+}
+
+.ui-badge-danger {
+    background-color: alpha(@danger, 0.12);
+    border-color: alpha(@danger, 0.6);
+    color: @danger-text;
+}
+
+.ui-badge-accent {
+    background-color: alpha(@accent, 0.12);
+    border-color: @accent;
+    color: @accent_bright;
+}
+
+/* Read-only agent research. Base surfaces, text, metrics, badges, and notices
+   come from the shared ui-* components; rules here are screen-specific. */
+.research-panel {
+    color: @text;
+}
+
+.research-heading {
+    color: @text;
+    font-size: 24px;
+    font-weight: 700;
+}
+
+.research-steps {
+    margin-top: 2px;
+}
+
+.research-step {
+    color: @muted;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+}
+
+.research-step-done {
+    color: @text;
+    border-color: alpha(@border, 0.9);
+}
+
+.research-step-active {
+    color: @accent_bright;
+    background-color: alpha(@accent, 0.12);
+    border-color: @accent;
+}
+
+.research-step-error {
+    color: @down;
+}
+
+.research-price-target {
+    color: @text;
+    font-size: 26px;
+    font-weight: 700;
+}
+
+.research-price-upside {
+    font-size: 18px;
+    font-weight: 700;
+}
+
+.research-price-up {
+    color: @up;
+}
+
+.research-price-down {
+    color: @down;
+}
+
+.research-config-content,
+.research-history-content,
+.research-execution {
+    background-color: @panel;
+    border: 1px solid @border;
+    border-radius: 12px;
+    padding: 12px;
+}
+
+.research-history {
+    padding: 2px;
+}
+
+.research-run-list {
+    background: transparent;
+}
+
+.research-run-list row {
+    background-color: transparent;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    color: @text;
+    margin: 3px 0;
+    padding: 0;
+}
+
+.research-run-list row:hover {
+    background-color: @surface_hover;
+}
+
+.research-run-list row.research-run-selected {
+    background-color: alpha(@accent, 0.10);
+    border-color: @accent;
+}
+
+.research-run-card {
+    background-color: @panel2;
+    padding: 10px;
+}
+
+.research-run-list row.research-run-selected .research-run-card {
+    border-color: @accent;
+}
+
+.research-run-symbol {
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.research-run-rating {
+    font-size: 11px;
+}
+
+.research-run-score {
+    font-size: 20px;
+    font-weight: 700;
+}
+
+.research-result-header {
+    padding: 14px;
+}
+
+.research-report-rating,
+.research-report-score {
+    font-size: 30px;
+    font-weight: 800;
+}
+
+.research-report {
+    padding: 2px 8px 16px 2px;
+}
+
+.research-factor {
+    background-color: @panel2;
+    padding: 10px;
+}
+
+.research-evidence-item {
+    background-color: @panel2;
+    border: 1px solid @border;
+    border-radius: 9px;
+    padding: 5px 8px;
+}
+
+.research-evidence-card {
+    background-color: transparent;
+    border: none;
+    padding: 8px 4px 4px;
+}
+
+.research-citation-status {
+    color: @warning;
+}
+
+.research-event {
+    padding: 10px 12px;
+}
+
+.research-event-tool {
+    border-left: 3px solid @accent;
+}
+
+.research-event-warning {
+    border-left: 3px solid @warning;
+}
+
+.research-event-status {
+    border-color: @border_strong;
+}
+
+.research-event-list {
+    padding: 2px 8px 8px 2px;
+}
+
+button.research-new-events {
+    background-color: @accent;
+    background-image: none;
+    border-radius: 999px;
+    color: @on_accent;
+    font-size: 12px;
+    padding: 4px 12px;
 }

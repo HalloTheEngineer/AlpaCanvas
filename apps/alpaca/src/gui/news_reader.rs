@@ -106,23 +106,15 @@ impl NewsReader {
         native_scroll.set_vexpand(true);
         native_scroll.add_css_class("news-reader-native");
 
-        let loading_spinner = gtk4::Spinner::new();
-        loading_spinner.set_spinning(true);
-        crate::gui::ui_scale::size_request(&loading_spinner, 28, 28);
-        let loading_label = Label::new(Some("Loading article…"));
-        loading_label.add_css_class("news-meta");
-        let loading = gtk4::Box::new(Orientation::Vertical, 10);
-        loading.set_valign(gtk4::Align::Center);
-        loading.set_halign(gtk4::Align::Center);
-        loading.append(&loading_spinner);
-        loading.append(&loading_label);
+        let loading = components::StateView::new();
+        loading.loading("Loading article…");
 
         let stack = gtk4::Stack::new();
         stack.set_vexpand(true);
         stack.set_transition_type(gtk4::StackTransitionType::Crossfade);
         stack.add_named(&web, Some(READER_WEB));
         stack.add_named(&native_scroll, Some(READER_NATIVE));
-        stack.add_named(&loading, Some(READER_LOADING));
+        stack.add_named(loading.widget(), Some(READER_LOADING));
         stack.add_named(&placeholder, Some(READER_PLACEHOLDER));
         stack.set_visible_child_name(READER_PLACEHOLDER);
 
@@ -737,10 +729,8 @@ fn markup(spans: &[NewsSpan]) -> String {
 }
 
 fn reader_button(icon: &str, tooltip: &str) -> Button {
-    let button = Button::from_icon_name(icon);
-    button.add_css_class("flat");
+    let button = components::icon_button(icon, tooltip);
     button.add_css_class("news-reader-action");
-    button.set_tooltip_text(Some(tooltip));
     button
 }
 

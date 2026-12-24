@@ -5,7 +5,7 @@ use super::ui;
 use super::*;
 use crate::gui::chrome;
 use gtk4::prelude::*;
-use gtk4::{pango, Entry, Label, Orientation};
+use gtk4::{Entry, Label, Orientation};
 
 fn snapshot(window: &Rc<HeatmapWindow>) -> (String, Vec<String>) {
     let state = window.state.borrow();
@@ -298,60 +298,35 @@ fn set_error(label: &Label, message: &str) {
 }
 
 fn confirm_delete(window: &Rc<HeatmapWindow>, name: &str, parent: &gtk4::Window) {
-    let frame = chrome::dialog_window(parent, "Delete heatmap?", 420, 200, false, true, true);
-    let dialog = frame.window.clone();
-    let body = gtk4::Box::new(Orientation::Vertical, 10);
-    body.add_css_class("settings-body");
-    body.set_margin_top(16);
-    body.set_margin_bottom(12);
-    body.set_margin_start(16);
-    body.set_margin_end(16);
-    frame.content.append(&body);
-
-    let heading = Label::new(Some("Delete this custom heatmap?"));
-    heading.add_css_class("settings-title");
-    heading.set_xalign(0.0);
-    body.append(&heading);
-    let detail = Label::new(Some(name));
-    detail.add_css_class("settings-row-detail");
-    detail.set_xalign(0.0);
-    detail.set_ellipsize(pango::EllipsizeMode::End);
-    body.append(&detail);
-
-    let actions = gtk4::Box::new(Orientation::Horizontal, 8);
-    actions.set_halign(gtk4::Align::End);
-    let cancel = Button::with_label("Cancel");
-    {
-        let dialog = dialog.clone();
-        cancel.connect_clicked(move |_| dialog.close());
-    }
-    let delete = Button::with_label("Delete");
-    actions.append(&cancel);
-    actions.append(&delete);
-    body.append(&actions);
-
-    {
-        let window = window.clone();
-        let name = name.to_string();
-        let dialog = dialog.clone();
-        let parent = parent.clone();
-        delete.connect_clicked(move |_| {
+    let window = window.clone();
+    let name = name.to_string();
+    let detail = name.clone();
+    let dialog_parent = parent.clone();
+    let heatmap_parent = parent.clone();
+    components::confirm(
+        dialog_parent.upcast_ref(),
+        components::ConfirmSpec {
+            title: "Delete heatmap?",
+            heading: "Delete this custom heatmap?",
+            detail: &detail,
+            confirm: "Delete",
+        },
+        move || {
             {
                 let mut store = window.store.borrow_mut();
                 store.remove(&name);
             }
             if let Err(message) = window.store.borrow().save(&window.ctx.options) {
                 show_status(&window, &message);
-                return;
+                return false;
             }
             ui::rebuild_sidebar(&window);
             let current = window.state.borrow().source.clone();
             if current == HeatmapSource::Custom(name.clone()) {
                 select_source(&window, HeatmapSource::Index("us-spx"));
             }
-            dialog.close();
-            parent.close();
-        });
-    }
-    dialog.present();
+            heatmap_parent.close();
+            true
+        },
+    );
 }

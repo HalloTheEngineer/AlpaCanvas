@@ -218,7 +218,7 @@ pub(crate) fn earnings(container: &GtkBox, data: &EarningsData) {
 fn table_label(text: &str, numeric: bool) -> Label {
     let label = text_label(text, "overview-table-cell");
     if numeric {
-        label.add_css_class("overview-number");
+        label.add_css_class("ui-number");
         label.set_xalign(1.0);
         label.set_halign(Align::End);
     }

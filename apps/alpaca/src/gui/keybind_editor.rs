@@ -139,7 +139,7 @@ pub(crate) fn build(
     let status = Label::new(Some(
         "Click a binding to replace it; use + to add up to three.",
     ));
-    status.add_css_class("settings-row-detail");
+    status.add_css_class(components::ROW_DETAIL_CLASS);
     status.set_xalign(0.0);
     status.set_wrap(true);
     status.set_max_width_chars(54);
@@ -157,7 +157,7 @@ pub(crate) fn build(
         append_action(body, &inner, *action);
     }
 
-    let reset_all = Button::with_label("Reset all");
+    let reset_all = components::button("Reset all", components::ButtonTone::Secondary);
     reset_all.set_halign(gtk4::Align::End);
     {
         let inner = inner.clone();
@@ -169,8 +169,7 @@ pub(crate) fn build(
             inner.status.set_text("All bindings reset to defaults.");
         });
     }
-    let reset_row = gtk4::Box::new(Orientation::Horizontal, 0);
-    reset_row.set_halign(gtk4::Align::End);
+    let reset_row = components::action_row();
     reset_row.append(&reset_all);
     body.append(&reset_row);
 
@@ -183,18 +182,16 @@ pub(crate) fn build(
 
 fn append_action(body: &gtk4::Box, inner: &Rc<EditorState>, action: Action) {
     let row = gtk4::Box::new(Orientation::Vertical, 6);
-    row.add_css_class("settings-row");
+    row.add_css_class(components::ROW_CLASS);
 
     let header = gtk4::Box::new(Orientation::Horizontal, 8);
     let label = Label::new(Some(action.label()));
-    label.add_css_class("settings-row-title");
+    label.add_css_class(components::ROW_TITLE_CLASS);
     label.set_xalign(0.0);
     label.set_hexpand(true);
     label.set_wrap(true);
     label.set_max_width_chars(36);
-    let reset = Button::from_icon_name("edit-undo-symbolic");
-    reset.add_css_class("flat");
-    reset.set_tooltip_text(Some("Reset this action to its defaults"));
+    let reset = components::icon_button("edit-undo-symbolic", "Reset this action to its defaults");
     {
         let inner = inner.clone();
         reset.connect_clicked(move |_| {
@@ -223,10 +220,8 @@ fn append_action(body: &gtk4::Box, inner: &Rc<EditorState>, action: Action) {
         chip_label.set_max_width_chars(14);
         chip.set_child(Some(&chip_label));
         chip.set_tooltip_text(Some("Click to replace this binding"));
-        let remove = Button::from_icon_name("window-close-symbolic");
-        remove.add_css_class("flat");
+        let remove = components::icon_button("window-close-symbolic", "Remove this binding");
         crate::gui::ui_scale::size_request(&remove, 22, -1);
-        remove.set_tooltip_text(Some("Remove this binding"));
         container.append(&chip);
         container.append(&remove);
         chips.append(&container);
@@ -272,9 +267,7 @@ fn append_action(body: &gtk4::Box, inner: &Rc<EditorState>, action: Action) {
         });
     }
 
-    let add = Button::from_icon_name("list-add-symbolic");
-    add.add_css_class("flat");
-    add.set_tooltip_text(Some("Add a binding"));
+    let add = components::icon_button("list-add-symbolic", "Add a binding");
     {
         let inner = inner.clone();
         add.connect_clicked(move |_| {

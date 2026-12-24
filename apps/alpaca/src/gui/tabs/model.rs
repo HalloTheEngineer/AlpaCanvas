@@ -16,6 +16,7 @@ pub(crate) enum TabKind {
     Heatmap,
     Screener,
     News,
+    Research,
     Overview,
     Launcher,
 }
@@ -28,6 +29,7 @@ impl TabKind {
             Self::Heatmap => "heatmap",
             Self::Screener => "screener",
             Self::News => "news",
+            Self::Research => "research",
             Self::Overview => "overview",
             Self::Launcher => "launcher",
         }
@@ -40,6 +42,7 @@ impl TabKind {
             "heatmap" => Some(Self::Heatmap),
             "screener" | "screen" => Some(Self::Screener),
             "news" => Some(Self::News),
+            "research" | "analyst" => Some(Self::Research),
             "overview" => Some(Self::Overview),
             "launcher" | "new" => Some(Self::Launcher),
             _ => None,
@@ -53,6 +56,7 @@ impl TabKind {
             Self::Heatmap => "view-app-grid-symbolic",
             Self::Screener => "view-list-symbolic",
             Self::News => "x-office-document-symbolic",
+            Self::Research => "system-search-symbolic",
             Self::Overview => "dialog-information-symbolic",
             Self::Launcher => "list-add-symbolic",
         }
@@ -65,6 +69,7 @@ impl TabKind {
             Self::Heatmap => "Heatmap",
             Self::Screener => "Screener",
             Self::News => "News",
+            Self::Research => "Research",
             Self::Overview => "Overview",
             Self::Launcher => "New tab",
         }
@@ -74,7 +79,12 @@ impl TabKind {
     pub(crate) fn singleton(self) -> bool {
         matches!(
             self,
-            Self::Account | Self::Heatmap | Self::Screener | Self::News | Self::Launcher
+            Self::Account
+                | Self::Heatmap
+                | Self::Screener
+                | Self::News
+                | Self::Research
+                | Self::Launcher
         )
     }
 }
