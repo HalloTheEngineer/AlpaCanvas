@@ -100,7 +100,6 @@ impl ResearchPanel {
         config.symbol_row.set_visible(false);
 
         let run_history = RunHistory::new();
-        run_history.symbol_control.set_visible(false);
         run_history.root.add_css_class("research-history-step");
 
         let change_symbol = components::button("Change symbol", components::ButtonTone::Secondary);

@@ -9,6 +9,9 @@
   clip. Recent-run metadata ellipsizes instead of forcing the row wider.
 - **Badge width.** The Cloud + Finnhub pill and the report status hug their text
   instead of reserving fixed character widths.
+- **History card padding.** The saved-run card uses the shared 16px card padding
+  again, and its dead symbol-filter row — which appended the Refresh button a
+  second time — is gone.
 - **Provider settings.** The Research engine disclosure uses stacked fields, and
   settings rows top-align their controls, so no entry stretches to the height of
   its description.

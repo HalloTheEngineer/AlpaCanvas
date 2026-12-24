@@ -13,8 +13,6 @@ use std::rc::Rc;
 pub(crate) struct RunHistory {
     pub root: GtkBox,
     pub symbol: Entry,
-    /// Symbol filter row; the step flow owns symbol selection.
-    pub symbol_control: GtkBox,
     pub refresh: Button,
     pub runs_list: ListBox,
     search: Entry,
@@ -40,16 +38,9 @@ impl RunHistory {
         let content = GtkBox::new(Orientation::Vertical, 8);
         content.add_css_class("research-history-content");
 
+        // The step flow owns symbol selection, so this entry only carries the
+        // symbol whose runs are listed; it is never shown as a second filter.
         let symbol = components::text_entry("History symbol · AAPL", 12);
-        symbol.set_tooltip_text(Some(
-            "Loads saved runs for this symbol without changing the next-run configuration",
-        ));
-        let symbol_row = GtkBox::new(Orientation::Horizontal, 6);
-        let symbol_control = control("SYMBOL FILTER", &symbol.clone().upcast::<gtk4::Widget>());
-        symbol_control.set_hexpand(true);
-        symbol_row.append(&symbol_control);
-        symbol_row.append(&refresh);
-        content.append(&symbol_row);
 
         let search = components::text_entry("Search model, status, or run ID", 24);
         search.set_hexpand(true);
@@ -84,7 +75,6 @@ impl RunHistory {
         let history = Rc::new(Self {
             root,
             symbol,
-            symbol_control,
             refresh,
             runs_list,
             search,

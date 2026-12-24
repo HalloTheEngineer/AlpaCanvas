@@ -2850,10 +2850,6 @@ menubutton.overview-picker > button {
     color: @down;
 }
 
-.research-history {
-    padding: 0;
-}
-
 .research-run-list {
     background: transparent;
 }
