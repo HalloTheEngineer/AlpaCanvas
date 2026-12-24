@@ -436,7 +436,7 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
                 // extended trade outside the regular session.
                 let shown = {
                     let state = state.borrow();
-                    let phase = app::quote_phase(state.clock, Utc::now(), last_close_date);
+                    let phase = app::quote_phase(state.clock, Utc::now());
                     state
                         .quotes
                         .get(&symbol)
@@ -673,7 +673,7 @@ pub(crate) fn update_snapshot(ui: &Ui, snapshot: &Snapshot) {
     }
     // The stat describes the exchange, not the selected symbol, so it does
     // not need a provider close date: the session calendar fills that in.
-    let phase = app::quote_phase(snapshot.clock, Utc::now(), None);
+    let phase = app::quote_phase(snapshot.clock, Utc::now());
     ui.market.set_text(phase.label());
 
     fill_positions(&ui.positions_list, &snapshot.positions);

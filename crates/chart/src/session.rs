@@ -67,14 +67,15 @@ pub fn session_at(time: DateTime<Utc>) -> MarketSession {
 }
 
 fn session_on(date: NaiveDate, minutes: i32) -> MarketSession {
-    if !calendar::is_trading_day(date) {
+    let (Some(regular_close), Some(after_hours_close)) = (
+        calendar::regular_close_time(date),
+        calendar::extended_close_time(date),
+    ) else {
         return MarketSession::Closed;
-    }
-    let (regular_close, after_hours_close) = if calendar::is_early_close(date) {
-        (13 * 60, 17 * 60)
-    } else {
-        (16 * 60, 20 * 60)
     };
+    let regular_close = regular_close.hour() as i32 * 60 + regular_close.minute() as i32;
+    let after_hours_close =
+        after_hours_close.hour() as i32 * 60 + after_hours_close.minute() as i32;
     if minutes < 240 || minutes >= after_hours_close {
         MarketSession::Closed
     } else if minutes < 570 {

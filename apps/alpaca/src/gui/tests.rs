@@ -105,7 +105,7 @@ fn quote_phase_uses_the_exchange_clock() {
         .unwrap();
     let premarket_clock = clock(false, "2026-12-01T14:30:00Z", "2026-12-01T21:00:00Z");
     assert_eq!(
-        quote_phase(Some(premarket_clock), premarket_now, None),
+        quote_phase(Some(premarket_clock), premarket_now),
         QuotePhase::PreMarket
     );
 
@@ -116,8 +116,7 @@ fn quote_phase_uses_the_exchange_clock() {
     assert_eq!(
         quote_phase(
             Some(clock(true, "2026-12-01T14:30:00Z", "2026-12-01T21:00:00Z")),
-            regular_now,
-            None
+            regular_now
         ),
         QuotePhase::Regular
     );
@@ -127,26 +126,28 @@ fn quote_phase_uses_the_exchange_clock() {
         .single()
         .unwrap();
     let next_session = clock(false, "2026-12-02T14:30:00Z", "2026-12-02T21:00:00Z");
-    let today = chrono::NaiveDate::from_ymd_opt(2026, 12, 1);
     assert_eq!(
-        quote_phase(Some(next_session), after_hours_now, today),
+        quote_phase(Some(next_session), after_hours_now),
         QuotePhase::AfterHours
     );
 
-    // An early close, a holiday, and a weekend all keep the clock closed.
+    // Christmas Eve 2026 closes at 13:00 ET; 14:00 is still after-hours.
     let early_close = Utc
-        .with_ymd_and_hms(2026, 12, 1, 19, 0, 0)
+        .with_ymd_and_hms(2026, 12, 24, 19, 0, 0)
         .single()
         .unwrap();
     assert_eq!(
-        quote_phase(Some(next_session), early_close, today),
+        quote_phase(Some(next_session), early_close),
         QuotePhase::AfterHours
     );
-    // TradingView reports no close date. The session calendar still knows
-    // the regular close happened, so after-hours is not mistaken for closed.
+    // The early after-hours window ends at 17:00 ET, not 20:00.
+    let early_late = Utc
+        .with_ymd_and_hms(2026, 12, 24, 22, 30, 0)
+        .single()
+        .unwrap();
     assert_eq!(
-        quote_phase(Some(next_session), after_hours_now, None),
-        QuotePhase::AfterHours
+        quote_phase(Some(next_session), early_late),
+        QuotePhase::Closed
     );
 
     // Outside the extended window the calendar agrees the day is over.
@@ -154,37 +155,24 @@ fn quote_phase_uses_the_exchange_clock() {
         .with_ymd_and_hms(2026, 12, 2, 1, 30, 0)
         .single()
         .unwrap();
-    assert_eq!(
-        quote_phase(Some(next_session), late, None),
-        QuotePhase::Closed
-    );
+    assert_eq!(quote_phase(Some(next_session), late), QuotePhase::Closed);
 
     // A holiday is closed even though the clock says the next open is past.
     let holiday = Utc
         .with_ymd_and_hms(2026, 12, 25, 22, 0, 0)
         .single()
         .unwrap();
-    assert_eq!(
-        quote_phase(Some(next_session), holiday, None),
-        QuotePhase::Closed
-    );
+    assert_eq!(quote_phase(Some(next_session), holiday), QuotePhase::Closed);
     let weekend = Utc
         .with_ymd_and_hms(2026, 12, 5, 18, 0, 0)
         .single()
         .unwrap();
-    assert_eq!(
-        quote_phase(Some(next_session), weekend, today),
-        QuotePhase::Closed
-    );
-    assert_eq!(
-        quote_phase(Some(next_session), weekend, None),
-        QuotePhase::Closed
-    );
+    assert_eq!(quote_phase(Some(next_session), weekend), QuotePhase::Closed);
 
     // Before the 04:00 pre-market window the market is still closed.
     let overnight = Utc.with_ymd_and_hms(2026, 12, 1, 7, 0, 0).single().unwrap();
     assert_eq!(
-        quote_phase(Some(premarket_clock), overnight, None),
+        quote_phase(Some(premarket_clock), overnight),
         QuotePhase::Closed
     );
 }
@@ -333,15 +321,11 @@ fn watch_quote_percentages_separate_regular_and_extended_moves() {
 
     // Once the extended window ends both columns stop moving: Chg% keeps the
     // regular-session move and Ext is blank.
-    let stale_close = QuoteState {
-        last_close_date: Some(chrono::NaiveDate::from_ymd_opt(2026, 11, 30).unwrap()),
-        ..quote
-    };
-    let (daily, extended, phase) = stale_close.percentages(
-        "AAPL",
-        after_hours,
-        Some(clock(false, "2026-12-02T14:30:00Z", "2026-12-02T21:00:00Z")),
-    );
+    let late = Utc
+        .with_ymd_and_hms(2026, 12, 2, 1, 30, 0)
+        .single()
+        .unwrap();
+    let (daily, extended, phase) = quote.percentages("AAPL", late, None);
     assert_eq!(daily, Some(Decimal::from(25)));
     assert_eq!(extended, None);
     assert_eq!(phase, QuotePhase::Closed);

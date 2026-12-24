@@ -4,7 +4,7 @@ use super::types::{Update, SNAPSHOT_CLOSED_SECS, SNAPSHOT_OPEN_SECS};
 use alpa_client::{AlpacaClient, BarsQuery};
 use alpa_domain::{Adjustment, Bar, Feed, Market, Symbol, Timeframe};
 use async_channel::Sender;
-use chrono::{DateTime, Datelike, NaiveDate, NaiveTime, TimeZone, Utc, Weekday};
+use chrono::{DateTime, Datelike, NaiveDate, TimeZone, Utc};
 use chrono_tz::America::New_York;
 use rust_decimal::Decimal;
 use std::{
@@ -118,7 +118,12 @@ impl SessionCloses {
         symbols: &[String],
         feed: Feed,
     ) {
-        let mut found = self.fetch_window(client, date, symbols, feed, false).await;
+        // Ask for the window that matches the calendar first: a 13:00 close
+        // needs the closing auction, not the after-hours prints before 16:00.
+        let early_close = alpa_chart::is_early_close(date);
+        let mut found = self
+            .fetch_window(client, date, symbols, feed, early_close)
+            .await;
         let remaining = symbols
             .iter()
             .filter(|symbol| !found.contains(*symbol))
@@ -126,7 +131,7 @@ impl SessionCloses {
             .collect::<Vec<_>>();
         if !remaining.is_empty() {
             found.extend(
-                self.fetch_window(client, date, &remaining, feed, true)
+                self.fetch_window(client, date, &remaining, feed, !early_close)
                     .await,
             );
         }
@@ -407,10 +412,7 @@ pub(super) fn quote_from_bars(bars: &[Bar]) -> Option<(Decimal, Option<Decimal>)
 }
 
 pub(super) fn close_from_bars(bars: &[Bar], date: NaiveDate) -> Option<Decimal> {
-    let cutoff = New_York
-        .from_local_datetime(&date.and_hms_opt(16, 0, 0)?)
-        .single()?
-        .with_timezone(&Utc);
+    let cutoff = alpa_chart::regular_close(date)?;
     bars.iter()
         .rev()
         .find(|bar| bar.time < cutoff)
@@ -449,14 +451,17 @@ fn session_window(date: NaiveDate, early_close: bool) -> Option<(DateTime<Utc>, 
 pub(super) fn session_dates(now: DateTime<Utc>) -> Vec<NaiveDate> {
     let et = now.with_timezone(&New_York);
     let mut date = et.date_naive();
-    if et.time() < NaiveTime::from_hms_opt(16, 0, 0).expect("valid market close") {
+    // Today counts once its regular close has passed, which is 13:00 ET on an
+    // early-close day rather than 16:00.
+    let complete = alpa_chart::regular_close(date).is_some_and(|close| now >= close);
+    if !complete {
         if let Some(previous) = date.pred_opt() {
             date = previous;
         }
     }
     let mut dates = Vec::with_capacity(8);
     while dates.len() < 8 {
-        if !matches!(date.weekday(), Weekday::Sat | Weekday::Sun) {
+        if alpa_chart::is_trading_day(date) {
             dates.push(date);
         }
         let Some(previous) = date.pred_opt() else {

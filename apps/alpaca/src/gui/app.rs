@@ -85,16 +85,15 @@ pub enum QuotePhase {
 
 /// Classify the current phase from Alpaca's clock.
 ///
-/// The exchange clock handles holidays and early closes that a wall-clock
-/// weekday cannot: `next_open` tells us whether today still opens, and the
-/// last completed close date tells us whether today already traded.
-/// Providers that do not report a close date (TradingView) fall back to the
-/// session calendar the chart shades with, so the phase cannot disagree with
-/// the extended-hours bands.
+/// The exchange clock decides whether the regular session is open and whether
+/// today still opens (pre-market). The after-hours bounds come from the
+/// session calendar the chart shades with, so an early close ends extended
+/// trading at 17:00 ET instead of 20:00 and the phase cannot disagree with the
+/// extended-hours bands. Providers that report no close date (TradingView) use
+/// the same calendar.
 pub fn quote_phase(
     clock: Option<alpa_domain::Clock>,
     now: chrono::DateTime<chrono::Utc>,
-    last_close_date: Option<chrono::NaiveDate>,
 ) -> QuotePhase {
     let Some(clock) = clock else {
         return legacy_phase(now);
@@ -111,16 +110,10 @@ pub fn quote_phase(
     if next_open == today && et.time() >= chrono::NaiveTime::from_hms_opt(4, 0, 0).unwrap() {
         return QuotePhase::PreMarket;
     }
-    // TradingView quotes carry no last-close date. Trust the session
-    // calendar there instead of reporting the whole evening as closed.
-    let traded_today = match last_close_date {
-        Some(date) => date == today,
-        None => matches!(
-            alpa_chart::session_at(now),
-            alpa_chart::MarketSession::AfterHours
-        ),
-    };
-    if traded_today && et.time() < chrono::NaiveTime::from_hms_opt(20, 0, 0).unwrap() {
+    if matches!(
+        alpa_chart::session_at(now),
+        alpa_chart::MarketSession::AfterHours
+    ) {
         return QuotePhase::AfterHours;
     }
     QuotePhase::Closed
@@ -172,7 +165,7 @@ impl QuoteState {
         now: chrono::DateTime<chrono::Utc>,
         clock: Option<alpa_domain::Clock>,
     ) -> (Option<Decimal>, Option<Decimal>, QuotePhase) {
-        let phase = quote_phase(clock, now, self.last_close_date);
+        let phase = quote_phase(clock, now);
         if Market::from_symbol(symbol).is_crypto() {
             return (
                 percent_change(self.price, self.last_close),

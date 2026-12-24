@@ -9,7 +9,7 @@
 //! buckets use UTC boundaries instead.
 
 use alpa_domain::{Bar, Timeframe};
-use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveTime, TimeZone, Utc};
+use chrono::{DateTime, Datelike, Duration, NaiveDate, TimeZone, Utc};
 use chrono_tz::America::New_York;
 use rust_decimal::Decimal;
 
@@ -87,26 +87,7 @@ pub fn time_until_bucket_end(
 }
 
 fn next_equity_close(now: DateTime<Utc>) -> DateTime<Utc> {
-    let et = now.with_timezone(&New_York);
-    let close = NaiveTime::from_hms_opt(16, 0, 0).expect("valid market close");
-    let mut date = et.date_naive();
-    if et.time() >= close {
-        date = date.succ_opt().unwrap_or(date);
-    }
-    loop {
-        if !matches!(date.weekday(), chrono::Weekday::Sat | chrono::Weekday::Sun) {
-            if let Some(local) = New_York
-                .from_local_datetime(&date.and_time(close))
-                .earliest()
-            {
-                let close_at = local.with_timezone(&Utc);
-                if close_at > now {
-                    return close_at;
-                }
-            }
-        }
-        date = date.succ_opt().unwrap_or(date);
-    }
+    crate::calendar::next_regular_close(now)
 }
 
 fn midnight_utc(date: NaiveDate) -> DateTime<Utc> {
@@ -455,6 +436,21 @@ mod tests {
         assert_eq!(
             bucket_end(instant("2025-05-03T15:00:00Z"), Timeframe::Day1, false),
             instant("2025-05-05T20:00:00Z")
+        );
+        // 12:00 ET on a 13:00 early-close day counts down to the early close.
+        assert_eq!(
+            bucket_end(instant("2026-12-24T17:00:00Z"), Timeframe::Day1, false),
+            instant("2026-12-24T18:00:00Z")
+        );
+        // After the early close the Christmas holiday and weekend are skipped.
+        assert_eq!(
+            bucket_end(instant("2026-12-24T19:00:00Z"), Timeframe::Day1, false),
+            instant("2026-12-28T21:00:00Z")
+        );
+        // A holiday counts down to the next trading day's close.
+        assert_eq!(
+            bucket_end(instant("2026-12-25T17:00:00Z"), Timeframe::Day1, false),
+            instant("2026-12-28T21:00:00Z")
         );
         // Crypto rolls at UTC midnight.
         assert_eq!(

@@ -264,8 +264,9 @@ when no trade arrives.
 - Crypto `1D`, `1W`, and `1M` candles roll at UTC midnight, Monday 00:00 UTC,
   and the first of the month at 00:00 UTC. This matches Alpaca's crypto bar
   timestamps, so live BTC/USD trades stay inside the current daily candle.
-- Equity `1D` candles count down to the next weekday 16:00 ET close. After the
-  close, or over the weekend, the countdown targets the next market close.
+- Equity `1D` candles count down to the regular close: 16:00 ET, or 13:00 ET
+  on a scheduled early-close day. After the close, or over a weekend or holiday,
+  the countdown targets the next trading day's close.
 - Intraday timeframes count down to the next 1m, 5m, 15m, 30m, 1h, or 4h
   boundary.
 

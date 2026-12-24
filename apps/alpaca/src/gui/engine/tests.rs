@@ -6,7 +6,7 @@ use super::bars::{
 use super::quotes::{close_from_bars, quote_from_bars, session_dates, QuoteCache};
 use super::streams::push_unique;
 use alpa_domain::{Bar, Timeframe};
-use chrono::{Datelike, TimeZone, Utc};
+use chrono::{Datelike, NaiveDate, TimeZone, Utc};
 use rust_decimal::Decimal;
 use std::time::Duration;
 
@@ -107,6 +107,46 @@ fn session_close_uses_the_last_bar_before_the_close() {
 }
 
 #[test]
+fn session_close_uses_the_early_close_auction() {
+    let bars = vec![
+        intraday_bar("2026-12-24T17:59:00Z", 101),
+        intraday_bar("2026-12-24T18:00:00Z", 102),
+        intraday_bar("2026-12-24T18:05:00Z", 103),
+        intraday_bar("2026-12-24T20:59:00Z", 104),
+    ];
+    // 13:00 ET is the close, so the 12:59 auction print wins over the
+    // after-hours bars that follow it.
+    assert_eq!(
+        close_from_bars(&bars, date(2026, 12, 24)),
+        Some(Decimal::from(101))
+    );
+}
+
+#[test]
+fn session_dates_follow_an_early_close() {
+    // 14:00 ET on Christmas Eve: the 13:00 close makes today complete.
+    let after_early_close = Utc
+        .with_ymd_and_hms(2026, 12, 24, 19, 0, 0)
+        .single()
+        .unwrap();
+    assert_eq!(
+        session_dates(after_early_close).first().copied(),
+        Some(date(2026, 12, 24))
+    );
+    // 12:30 ET still belongs to the previous completed session.
+    let before_early_close = Utc
+        .with_ymd_and_hms(2026, 12, 24, 17, 30, 0)
+        .single()
+        .unwrap();
+    assert_eq!(
+        session_dates(before_early_close).first().copied(),
+        Some(date(2026, 12, 23))
+    );
+    // The Christmas holiday is skipped.
+    assert!(!session_dates(after_early_close).contains(&date(2026, 12, 25)));
+}
+
+#[test]
 fn session_dates_start_with_the_last_completed_session() {
     let after_close = Utc
         .with_ymd_and_hms(2026, 12, 1, 22, 0, 0)
@@ -124,6 +164,10 @@ fn session_dates_start_with_the_last_completed_session() {
         session_dates(before_close).first().copied(),
         chrono::NaiveDate::from_ymd_opt(2026, 11, 30)
     );
+}
+
+fn date(year: i32, month: u32, day: u32) -> NaiveDate {
+    NaiveDate::from_ymd_opt(year, month, day).expect("valid test date")
 }
 
 fn intraday_bar(time: &str, close: i64) -> Bar {

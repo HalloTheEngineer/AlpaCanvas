@@ -1,14 +1,15 @@
 //! Recurring NYSE holidays and scheduled early closes.
 
-use chrono::{Datelike, Duration, NaiveDate, Weekday};
+use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveTime, TimeZone, Utc, Weekday};
+use chrono_tz::America::New_York;
 
 /// True on weekdays that are not recurring NYSE holidays.
-pub(crate) fn is_trading_day(date: NaiveDate) -> bool {
+pub fn is_trading_day(date: NaiveDate) -> bool {
     !matches!(date.weekday(), Weekday::Sat | Weekday::Sun) && !is_holiday(date)
 }
 
 /// True when the regular session closes at 13:00 ET.
-pub(crate) fn is_early_close(date: NaiveDate) -> bool {
+pub fn is_early_close(date: NaiveDate) -> bool {
     if !is_trading_day(date) {
         return false;
     }
@@ -16,6 +17,58 @@ pub(crate) fn is_early_close(date: NaiveDate) -> bool {
     (date.month() == 7 && date.day() == 3)
         || Some(date) == black_friday
         || (date.month() == 12 && date.day() == 24)
+}
+
+/// New York local time of the regular-session close, when `date` trades.
+pub fn regular_close_time(date: NaiveDate) -> Option<NaiveTime> {
+    is_trading_day(date).then(|| {
+        if is_early_close(date) {
+            NaiveTime::from_hms_opt(13, 0, 0).expect("scheduled early close is valid")
+        } else {
+            NaiveTime::from_hms_opt(16, 0, 0).expect("regular close is valid")
+        }
+    })
+}
+
+/// New York local time of the extended-hours close, when `date` trades.
+pub fn extended_close_time(date: NaiveDate) -> Option<NaiveTime> {
+    is_trading_day(date).then(|| {
+        if is_early_close(date) {
+            NaiveTime::from_hms_opt(17, 0, 0).expect("early after-hours close is valid")
+        } else {
+            NaiveTime::from_hms_opt(20, 0, 0).expect("after-hours close is valid")
+        }
+    })
+}
+
+/// UTC instant of the regular-session close, if the exchange trades that day.
+pub fn regular_close(date: NaiveDate) -> Option<DateTime<Utc>> {
+    let time = regular_close_time(date)?;
+    Some(
+        New_York
+            .from_local_datetime(&date.and_time(time))
+            .earliest()?
+            .with_timezone(&Utc),
+    )
+}
+
+/// The next regular-session close strictly after `now`.
+///
+/// Weekends, recurring holidays, and scheduled early closes are all skipped or
+/// shortened, so a short day counts down to 13:00 and a holiday counts down to
+/// the next trading day.
+pub fn next_regular_close(now: DateTime<Utc>) -> DateTime<Utc> {
+    let mut date = now.with_timezone(&New_York).date_naive();
+    for _ in 0..14 {
+        if let Some(close) = regular_close(date) {
+            if close > now {
+                return close;
+            }
+        }
+        let Some(next) = date.succ_opt() else { break };
+        date = next;
+    }
+    now + Duration::days(1)
 }
 
 fn is_holiday(date: NaiveDate) -> bool {
@@ -147,6 +200,62 @@ mod tests {
         assert!(is_trading_day(date(2021, 6, 18)));
         assert!(!is_trading_day(date(2023, 6, 19)));
         assert!(!is_trading_day(date(2024, 6, 19)));
+    }
+
+    #[test]
+    fn session_close_times_follow_the_calendar() {
+        assert_eq!(
+            regular_close_time(date(2026, 12, 24)),
+            NaiveTime::from_hms_opt(13, 0, 0)
+        );
+        assert_eq!(
+            extended_close_time(date(2026, 12, 24)),
+            NaiveTime::from_hms_opt(17, 0, 0)
+        );
+        assert_eq!(
+            regular_close_time(date(2026, 12, 1)),
+            NaiveTime::from_hms_opt(16, 0, 0)
+        );
+        assert_eq!(
+            extended_close_time(date(2026, 12, 1)),
+            NaiveTime::from_hms_opt(20, 0, 0)
+        );
+        assert_eq!(regular_close_time(date(2026, 12, 25)), None);
+        assert_eq!(
+            regular_close(date(2026, 12, 24)),
+            Some(
+                Utc.with_ymd_and_hms(2026, 12, 24, 18, 0, 0)
+                    .single()
+                    .unwrap()
+            )
+        );
+        assert_eq!(regular_close(date(2026, 12, 25)), None);
+    }
+
+    #[test]
+    fn next_close_uses_early_closes_and_skips_holidays() {
+        // 12:00 ET on Christmas Eve counts down to the 13:00 close.
+        let before = Utc
+            .with_ymd_and_hms(2026, 12, 24, 17, 0, 0)
+            .single()
+            .unwrap();
+        assert_eq!(
+            next_regular_close(before),
+            Utc.with_ymd_and_hms(2026, 12, 24, 18, 0, 0)
+                .single()
+                .unwrap()
+        );
+        // After the early close, Christmas and the weekend are skipped.
+        let after = Utc
+            .with_ymd_and_hms(2026, 12, 24, 19, 0, 0)
+            .single()
+            .unwrap();
+        assert_eq!(
+            next_regular_close(after),
+            Utc.with_ymd_and_hms(2026, 12, 28, 21, 0, 0)
+                .single()
+                .unwrap()
+        );
     }
 
     #[test]

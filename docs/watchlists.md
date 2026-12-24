@@ -213,7 +213,9 @@ current extended session:
 - **Ext** is the current pre- or post-market move from the latest regular
   close. A pre-market row can read `+25.00%` under **Chg%** and `-1.00%`
   under **Ext**; after hours the same row can read `+25.00%` and `-2.00%`.
-- During the regular session and closed periods, **Ext** is blank.
+- During the regular session and closed periods, **Ext** is blank. On scheduled
+  early-close days the after-hours window ends at 17:00 ET, so the row switches
+  to **Closed** then instead of at 20:00.
 - Crypto shows a 24/7 daily change in **Chg%** and never uses **Ext**.
 
 ### Change flashes
