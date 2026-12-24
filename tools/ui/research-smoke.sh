@@ -24,6 +24,16 @@ snapshot() {
 sleep 0.6
 "$here/shot.sh" "$UI_RUN_DIR/research-symbol.png" 1200x760+0+0 >/dev/null
 cp "$UI_RUN_DIR/research-symbol.png" "$here/../../docs/research-symbol.png"
+
+# A field takes focus on click and releases it on Escape or an outside click.
+"$here/click.sh" 300 375
+"$here/wait.sh" 's["research"]["focus_widget"] == "GtkText"' 5 >/dev/null
+"$here/key.sh" Escape
+"$here/wait.sh" 's["research"]["focus_widget"] is None' 5 >/dev/null
+"$here/click.sh" 300 375
+"$here/wait.sh" 's["research"]["focus_widget"] == "GtkText"' 5 >/dev/null
+"$here/click.sh" 300 300
+"$here/wait.sh" 's["research"]["focus_widget"] is None' 5 >/dev/null
 "$here/action.sh" dev-research-config mode=fixture
 "$here/action.sh" dev-research-config max-minutes=7
 "$here/wait.sh" 's["research"]["max_minutes"] == 7 and s["research"]["ai"]["provider"] == "openai"' 5 >/dev/null

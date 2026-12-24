@@ -331,7 +331,14 @@ impl ResearchPanel {
         });
         // Added separately: the json! literal is already at the macro's
         // recursion limit.
+        let focus = self
+            .root
+            .root()
+            .and_downcast::<gtk4::Window>()
+            .and_then(|window| gtk4::prelude::GtkWindowExt::focus(&window))
+            .map(|widget| widget.type_().name().to_string());
         if let Some(object) = status.as_object_mut() {
+            object.insert("focus_widget".into(), serde_json::json!(focus));
             object.insert("report_citations".into(), self.report.citations_json());
             object.insert(
                 "citation_popover".into(),

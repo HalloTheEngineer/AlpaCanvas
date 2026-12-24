@@ -64,6 +64,47 @@ fn clamp_size(available: (i32, i32), width: i32, height: i32) -> (i32, i32) {
     (width, height)
 }
 
+/// True while a text field owns the keyboard.
+pub(super) fn blur_text_input(window: &Window) -> bool {
+    let Some(focus) = GtkWindowExt::focus(window) else {
+        return false;
+    };
+    if !focus.is::<gtk4::Editable>() {
+        return false;
+    }
+    GtkWindowExt::set_focus(window, None::<&gtk4::Widget>);
+    true
+}
+
+/// Drop text focus when a press lands outside the focused field.
+fn blur_on_outside_click(window: &Window, x: f64, y: f64) {
+    let Some(focus) = GtkWindowExt::focus(window) else {
+        return;
+    };
+    if !focus.is::<gtk4::Editable>() {
+        return;
+    }
+    let inside = window
+        .pick(x, y, gtk4::PickFlags::DEFAULT)
+        .is_some_and(|target| target == focus || target.is_ancestor(&focus));
+    if !inside {
+        GtkWindowExt::set_focus(window, None::<&gtk4::Widget>);
+    }
+}
+
+/// Clicking any non-input area releases the field, in windows and dialogs alike.
+pub(super) fn install_focus_release(window: &Window) {
+    let clicks = gtk4::GestureClick::new();
+    clicks.set_propagation_phase(gtk4::PropagationPhase::Capture);
+    clicks.set_button(0);
+    let target = window.clone();
+    clicks.connect_pressed(move |gesture, _, x, y| {
+        gesture.set_state(gtk4::EventSequenceState::Denied);
+        blur_on_outside_click(&target, x, y);
+    });
+    window.add_controller(clicks);
+}
+
 pub(super) fn window_control(label: &str, tooltip: &str) -> Button {
     let button = Button::with_label(label);
     button.add_css_class("window-control");
@@ -186,6 +227,7 @@ pub(super) fn dialog_window(
         });
         window.add_controller(keys);
     }
+    install_focus_release(&window);
 
     DialogWindow {
         window,

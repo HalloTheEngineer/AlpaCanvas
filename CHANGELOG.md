@@ -12,6 +12,9 @@
 - **History card padding.** The saved-run card uses the shared 16px card padding
   again, and its dead symbol-filter row — which appended the Refresh button a
   second time — is gone.
+- **Field focus.** Text fields release focus on Escape or when another part of
+  the window is clicked, in the main window and in dialogs. Widgets that handle
+  Escape themselves, such as the asset search, keep it.
 - **Provider settings.** The Research engine disclosure uses stacked fields, and
   settings rows top-align their controls, so no entry stretches to the height of
   its description.

@@ -38,6 +38,24 @@ pub(crate) fn install(handles: Handles) {
         toggle_table,
         toggle_watchlist,
     } = handles;
+    // Clicking anything outside the focused field drops focus, so global
+    // shortcuts and chart interaction apply again.
+    super::chrome::install_focus_release(window.upcast_ref());
+
+    // Escape leaves a text field. This runs in the bubble phase so widgets
+    // that handle Escape themselves (the search overlay, dialogs) win first.
+    let blur_keys = gtk4::EventControllerKey::new();
+    let blur_window = window.clone();
+    blur_keys.connect_key_pressed(move |_, key, _, _| {
+        if key == gtk4::gdk::Key::Escape && super::chrome::blur_text_input(blur_window.upcast_ref())
+        {
+            glib::Propagation::Stop
+        } else {
+            glib::Propagation::Proceed
+        }
+    });
+    window.add_controller(blur_keys);
+
     let keys = gtk4::EventControllerKey::new();
     keys.set_propagation_phase(gtk4::PropagationPhase::Capture);
     let key_window = window.clone();

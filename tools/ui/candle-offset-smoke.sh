@@ -26,14 +26,14 @@ trap finish EXIT
 # Use the real spin button, including its buttons and focus behavior.
 "$here/action.sh" dev-open-settings
 "$here/action.sh" dev-settings-page chart
-"$here/click.sh" 770 515
+"$here/click.sh" 770 533
 "$here/key.sh" a ctrl
 "$here/type.sh" 10
 "$here/key.sh" Return
 "$here/wait.sh" 's["chart"]["candle_offset"] == 10 and s["chart"]["offset"] == -10 and s["chart"]["relative_offset"] == 0 and s["chart"]["right_blank"] == 10' 5
 
 # Clicking a non-focusable row clears the editor; later typing is inert.
-"$here/click.sh" 300 507
+"$here/click.sh" 300 525
 "$here/type.sh" 99
 "$here/key.sh" Return
 sleep 0.2
@@ -46,11 +46,11 @@ assert chart["candle_offset"] == 10 and chart["offset"] == -10, chart
 PY
 
 # Blank space in the same row is outside the editor too.
-"$here/click.sh" 770 515
+"$here/click.sh" 770 533
 "$here/key.sh" a ctrl
 "$here/type.sh" 10
 "$here/key.sh" Return
-"$here/click.sh" 600 515
+"$here/click.sh" 600 533
 "$here/type.sh" 88
 "$here/key.sh" Return
 sleep 0.2
@@ -64,14 +64,14 @@ PY
 "$here/shot.sh" "$UI_RUN_DIR/offset-settings.png" 1200x760+0+0
 
 # Focus-out commits without Enter, and the native +/- buttons adjust by one.
-"$here/click.sh" 770 515
+"$here/click.sh" 770 533
 "$here/key.sh" a ctrl
 "$here/type.sh" 12
-"$here/click.sh" 300 507
+"$here/click.sh" 300 525
 "$here/wait.sh" 's["chart"]["candle_offset"] == 12 and s["chart"]["offset"] == -12 and s["chart"]["right_blank"] == 12' 5
-"$here/click.sh" 885 515
+"$here/click.sh" 885 533
 "$here/wait.sh" 's["chart"]["candle_offset"] == 13 and s["chart"]["offset"] == -13' 5
-"$here/click.sh" 851 515
+"$here/click.sh" 851 533
 "$here/wait.sh" 's["chart"]["candle_offset"] == 12 and s["chart"]["offset"] == -12' 5
 "$here/action.sh" dev-close-settings
 echo "real spin button, +/- buttons, and outside-click focus loss passed"
@@ -210,7 +210,7 @@ done
 # A final real-input change survives another restart.
 "$here/action.sh" dev-open-settings
 "$here/action.sh" dev-settings-page chart
-"$here/click.sh" 770 515
+"$here/click.sh" 770 533
 "$here/key.sh" a ctrl
 "$here/type.sh" 7
 "$here/key.sh" Return

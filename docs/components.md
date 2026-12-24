@@ -92,6 +92,10 @@ share the `.ui-button-text` shape (30px minimum height, 5/14 padding). Icon
 buttons keep the theme's square padding through `.ui-button`. Never add a
 per-screen padding value when one of these fits.
 
+Text fields release focus on Escape and on any click outside them; dialogs use
+the same rule. Widgets that handle Escape themselves — the asset search overlay,
+modal dialogs, popovers — run first, so their Escape still closes them.
+
 `clamp(max)` returns a one-child container. It reports the cap as its natural
 width and centres the child, so a page fills up to the cap and the window can
 still shrink below it. GTK has no CSS `max-width`, and a `GtkBox` subclass
