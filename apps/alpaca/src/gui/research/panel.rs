@@ -1,5 +1,5 @@
 use super::config::ResearchConfig;
-use super::helpers::{format_duration_ms, normalize_symbol, upsert_run};
+use super::helpers::{normalize_symbol, upsert_run};
 use super::run_history::RunHistory;
 use super::state::{PanelState, Step};
 use super::steps::{ExecutionStep, SymbolStep};
@@ -17,6 +17,8 @@ use std::time::Duration;
 mod dev;
 #[path = "flow.rs"]
 mod flow;
+#[path = "repair.rs"]
+mod repair;
 pub(crate) use dev::{
     dev_config, dev_events, dev_load, dev_open, dev_scroll, dev_start, dev_status, dev_step,
 };
@@ -39,6 +41,7 @@ pub(crate) struct ResearchPanel {
     change_symbol: Button,
     previous_runs: Button,
     new_research: Button,
+    repair: Button,
     system_status: Label,
     status: Label,
     report: ReportView,
@@ -89,6 +92,7 @@ impl ResearchPanel {
         titles.append(&subtitle);
         heading.append(&titles);
         let system_status = components::badge("Ready", Tone::Neutral, "research-system-status");
+        system_status.set_valign(gtk4::Align::Center);
         heading.append(&system_status);
         root.append(&heading);
 
@@ -120,11 +124,9 @@ impl ResearchPanel {
 
         let config = ResearchConfig::new(options.clone(), &initial_symbol);
         config.symbol_row.set_visible(false);
-        config.root.set_expanded(true);
 
         let run_history = RunHistory::new();
         run_history.symbol_control.set_visible(false);
-        run_history.root.set_expanded(true);
         run_history.root.add_css_class("research-history-step");
 
         let change_symbol = components::button("Change symbol", components::ButtonTone::Secondary);
@@ -140,7 +142,7 @@ impl ResearchPanel {
         choose_head.append(&change_symbol);
         let choose_content = GtkBox::new(Orientation::Vertical, 10);
         choose_content.append(&choose_head);
-        let choose_columns = GtkBox::new(Orientation::Horizontal, 10);
+        let choose_columns = GtkBox::new(Orientation::Vertical, 10);
         choose_columns.set_homogeneous(true);
         choose_columns.set_hexpand(true);
         for root in [&config.root, &run_history.root] {
@@ -159,7 +161,10 @@ impl ResearchPanel {
         let report = ReportView::new();
         let previous_runs = components::button("Previous runs", components::ButtonTone::Secondary);
         let new_research = components::button("New research", components::ButtonTone::Primary);
+        let repair = components::button("Repair narrative", components::ButtonTone::Secondary);
+        repair.set_visible(false);
         let result_toolbar = components::action_row();
+        result_toolbar.append(&repair);
         result_toolbar.append(&previous_runs);
         result_toolbar.append(&new_research);
         let result_page = GtkBox::new(Orientation::Vertical, 8);
@@ -197,6 +202,7 @@ impl ResearchPanel {
             change_symbol,
             previous_runs,
             new_research,
+            repair,
             system_status,
             status,
             report,
@@ -246,6 +252,12 @@ impl ResearchPanel {
         self.new_research.connect_clicked(move |_| {
             if let Some(panel) = weak.upgrade() {
                 panel.go_symbol();
+            }
+        });
+        let weak = Rc::downgrade(self);
+        self.repair.connect_clicked(move |_| {
+            if let Some(panel) = weak.upgrade() {
+                panel.repair_report();
             }
         });
         let weak = Rc::downgrade(self);
@@ -705,6 +717,12 @@ impl ResearchPanel {
         self.new_research.set_sensitive(!busy);
         self.previous_runs
             .set_sensitive(!busy && !symbol.is_empty());
+        let repairable = self.state.borrow().report.as_ref().is_some_and(|report| {
+            report.status == alpa_research::RunStatus::Partial
+                && !report.model_output.trim().is_empty()
+        });
+        self.repair.set_visible(repairable);
+        self.repair.set_sensitive(!busy);
         let narrow = self.narrow.get();
         if busy {
             self.system_status
@@ -745,46 +763,6 @@ impl ResearchPanel {
         let state = self.state.borrow();
         self.run_history
             .set_runs(&state.runs, state.selected_run.as_deref());
-    }
-
-    fn render_activity_summary(&self) {
-        let (symbol, mode, busy, report, events) = {
-            let state = self.state.borrow();
-            (
-                state.symbol.clone(),
-                state.mode,
-                state.busy,
-                state.report.clone(),
-                state.events.len(),
-            )
-        };
-        self.execution
-            .title
-            .set_text(&format!("{symbol} · {}", mode.label()));
-        let summary = if let Some(report) = &report {
-            let duration = report
-                .completed_at
-                .map(|completed| {
-                    format_duration_ms(
-                        (completed - report.created_at).num_milliseconds().max(0) as u64
-                    )
-                })
-                .unwrap_or_else(|| "in progress".to_string());
-            format!(
-                "{} · {} steps · {} tool calls · {} · {} events",
-                report.status.label(),
-                report.steps,
-                report.tool_calls,
-                duration,
-                events
-            )
-        } else if busy {
-            format!("Live execution · {events} events")
-        } else {
-            "No execution selected".to_string()
-        };
-        self.execution.summary.set_text(&summary);
-        self.execution.cancel.set_sensitive(busy);
     }
 
     pub fn close(&self) {

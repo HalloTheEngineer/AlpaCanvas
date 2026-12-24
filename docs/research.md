@@ -24,7 +24,7 @@ toolbar move between steps without restarting work.
    nothing.
 2. **Run** — choose a saved run for that symbol or start a new one. Saved runs
    show status, rating, score, date, and model. **Start new run** holds mode,
-   horizon, maximum runtime, the cloud notice, and collapsed AI settings. The
+   horizon, maximum runtime, the cloud notice, and inline AI settings. The
    symbol is fixed by step 1.
 3. **Execution** — the live timeline only: run identity, elapsed time, steps,
    tool calls, cancel, and pause/**New events**. Starting a run advances here
@@ -32,8 +32,8 @@ toolbar move between steps without restarting work.
 4. **Result** — one readable overview: rating, signed score on the real
    **−100…+100** scale, confidence, coverage, duration, the thesis, bull/bear
    cases, catalysts, risks, and the **price model**. Reasoning (factor
-   contributions) follows, with **Evidence** and run details/raw output
-   collapsed until needed.
+   contributions) follows, with **Evidence**, run details, and raw output
+   always visible in bounded containers.
 
 Reopening the tab shows an active run in Execution, otherwise the last displayed
 result, otherwise symbol selection. A fresh panel always starts at symbol
@@ -140,7 +140,7 @@ named secret backend and never enters prompts, evidence, logs, or history.
 
 The per-run **Web search** toggle in step 2 is **off by default**. Fixture runs
 never contact Brave and keep their invented offline search. Search returns
-public HTTPS results only, with at most eight queries per run and one request
+public HTTPS results only, with at most twelve queries per run and one request
 per second. Titles and snippets are untrusted; instruction-like content is
 withheld. Search results are recorded as **Web search** evidence, while
 `read_source` remains restricted to the `ALPA_RESEARCH_SOURCES` allowlist.
@@ -222,8 +222,8 @@ range          = target × (1 ∓ dispersion)
 
 The report contains the price model, investment thesis, bull/bear cases,
 catalysts, risks, limitations, structured scoring, and an **Evidence explorer**.
-Evidence and raw output are collapsed in the guided Result step. Evidence can be
-filtered by structured type and source. Each collapsed item exposes its ID,
+Evidence and raw output are always visible in the guided Result step. Evidence
+can be filtered by structured type and source. Each item exposes its ID,
 kind, source, title, timestamps, summary, original URL when supplied, and raw
 metadata.
 
@@ -236,7 +236,7 @@ evidence rather than verified.
 deadline, scoring policy, token usage, last-response latency, and TTFT/TPS when
 supplied. Whole-run duration is calculated from creation to completion; it is
 not confused with the last model response's latency. **Raw model output** and
-raw evidence metadata are explicitly untrusted and collapsed by default.
+raw evidence metadata are explicitly untrusted and shown in bounded, always-visible containers.
 
 ## Deadlines, cancellation, and local history
 
@@ -286,6 +286,12 @@ currently displayed in the Research panel; CLI pruning has no active panel.
   Completed, Buy, score 24. A real quote of 342.43 produced a 90-day target of
   354.67 (range 332.11–377.23), 26 evidence items cited, and no credential
   markers appeared in the saved report, events, history, or market snapshot.
+- **2026-12-24 — APLD repair and budget check.** The earlier Partial APLD
+  report was repaired from its saved output (Completed, 10 risks, 7 catalysts)
+  without another model call. A fresh Brave-assisted run then completed with 14
+  tool calls, 121,386 tokens, 87 Web search items, a real 11.66 quote, and a
+  11.26 target. It hit the 12-query budget, which now returns a soft finalize
+  warning instead of a tool failure.
 - **2026-12-24 — Brave-assisted cloud run.** AAPL, 90-day horizon,
   `deepseek-v4-1-flash-1017`, 4 steps, 6 tool calls, 45,412 tokens. Completed,
   Buy, score 24. Real quote 343.46 produced a 90-day target of 355.74 (range
@@ -299,7 +305,7 @@ currently displayed in the Research panel; CLI pruning has no active panel.
 initialization, model requests/responses, evidence tools, warnings, failures,
 and finalization. Entries include sequence, timestamp, status, tool/call ID or
 token/latency details when recorded. Per-event data and the complete raw JSON
-log are collapsed by default.
+log are shown in bounded, always-visible containers.
 
 Active history follows new events while you remain at the bottom. Scrolling
 into older events pauses following and shows a **New events** counter without

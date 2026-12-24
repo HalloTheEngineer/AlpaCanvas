@@ -312,6 +312,9 @@ enum Command {
         /// Enable Brave web search for this cloud run
         #[arg(long)]
         web_search: bool,
+        /// Repair the newest incomplete run from its saved model output
+        #[arg(long)]
+        repair_latest: bool,
         /// Prune saved runs using the retention policy
         #[arg(long)]
         prune: bool,
@@ -588,6 +591,7 @@ async fn run(cli: Cli) -> Result<(), Error> {
             max_minutes,
             list,
             web_search,
+            repair_latest,
             prune,
             keep,
             days,
@@ -603,6 +607,7 @@ async fn run(cli: Cli) -> Result<(), Error> {
                     max_minutes,
                     list,
                     web_search,
+                    repair_latest,
                     prune,
                     keep,
                     days,

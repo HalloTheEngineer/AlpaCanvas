@@ -1,19 +1,17 @@
 use super::helpers::{
     card, control, format_score, mode_label, rating_label, section_heading, text_label,
-    wrapped_expander,
 };
 use crate::gui::components;
 use alpa_research::{Rating, RunSummary};
 use gtk4::prelude::*;
 use gtk4::{
-    Box as GtkBox, Button, DropDown, Entry, Expander, Label, ListBox, ListBoxRow, Orientation,
-    ScrolledWindow,
+    Box as GtkBox, Button, DropDown, Entry, Label, ListBox, ListBoxRow, Orientation, ScrolledWindow,
 };
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 pub(crate) struct RunHistory {
-    pub root: Expander,
+    pub root: GtkBox,
     pub symbol: Entry,
     /// Symbol filter row; the step flow owns symbol selection.
     pub symbol_control: GtkBox,
@@ -29,9 +27,8 @@ pub(crate) struct RunHistory {
 
 impl RunHistory {
     pub fn new() -> Rc<Self> {
-        let root = wrapped_expander("Research history · saved locally");
-        root.set_expanded(true);
-        root.add_css_class("research-history");
+        let root = components::card_class("research-history");
+        root.append(&section_heading("Research history · saved locally"));
         let content = GtkBox::new(Orientation::Vertical, 8);
         content.add_css_class("research-history-content");
         let heading = section_heading("Saved runs");
@@ -75,9 +72,10 @@ impl RunHistory {
         scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
         scroll.set_vexpand(true);
         scroll.set_min_content_height(180);
+        scroll.set_max_content_height(320);
         scroll.set_child(Some(&runs_list));
         content.append(&scroll);
-        root.set_child(Some(&content));
+        root.append(&content);
 
         let history = Rc::new(Self {
             root,
@@ -132,7 +130,6 @@ impl RunHistory {
 
     pub fn status_json(&self) -> serde_json::Value {
         serde_json::json!({
-            "expanded": self.root.is_expanded(),
             "symbol": self.symbol.text().to_string(),
             "search": self.search.text().to_string(),
             "rating_filter": self.rating.selected(),

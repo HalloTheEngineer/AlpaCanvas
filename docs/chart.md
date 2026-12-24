@@ -99,8 +99,11 @@ charts, and 300 for intraday. Older bars are fetched while you browse.
 - TradingView pages its chart history backwards; Alpaca is asked for a window
   that ends just before the oldest loaded bar. When a provider has no older
   data left, the series is marked exhausted and no further requests are made.
-- Only pan and zoom request history. Pressing `F` to fit stays on the loaded
-  series and does not start a chain of background fetches.
+- Pan, zoom, and indicator warmup request history. A visible indicator keeps at
+  least its lookback ahead of the viewport (for example 200 bars for a 200-period
+  SMA), so the line exists at the left edge even when the chart opens away from
+  the newest candle. Script indicators use a bounded 500-bar warmup. Pressing
+  `F` to fit stays on the loaded series and does not start a chain of fetches.
 - While a page is in flight, a small **Loading older bars** indicator and
   spinner appear at the left edge of the price plot. The chart is not blanked;
   the status line reports "history extended" when the page arrives.

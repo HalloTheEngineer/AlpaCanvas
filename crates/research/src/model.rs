@@ -385,6 +385,145 @@ impl ResearchReport {
     pub fn rating_label(&self) -> &'static str {
         self.rating.label()
     }
+
+    /// Rebuild the narrative from the stored model output without another
+    /// model call. Only incomplete runs with parsable output are changed.
+    pub fn repair_thesis_from_output(&mut self) -> bool {
+        if self.status != RunStatus::Partial || self.model_output.trim().is_empty() {
+            return false;
+        }
+        let known = self
+            .evidence
+            .iter()
+            .map(|evidence| evidence.id.clone())
+            .collect();
+        let Ok(review) = crate::thesis::parse_thesis(&self.model_output, &known, self.score) else {
+            return false;
+        };
+        self.summary = review.thesis.summary;
+        self.bull_case = review.thesis.bull_case;
+        self.bear_case = review.thesis.bear_case;
+        self.catalysts = review.thesis.catalysts;
+        self.risks = review.thesis.risks;
+        self.warnings.retain(|warning| {
+            !warning.starts_with("research protocol error:")
+                && !warning.starts_with("Thesis reformat retry")
+        });
+        self.warnings
+            .push("Narrative repaired from saved model output".to_string());
+        self.warnings.extend(review.warnings);
+        if !review.valid {
+            self.warnings.push(
+                "Repaired narrative has citation warnings; review them before relying on it"
+                    .to_string(),
+            );
+        }
+        if !self.summary.is_empty() && !self.bull_case.is_empty() && !self.bear_case.is_empty() {
+            self.status = RunStatus::Completed;
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        self.warnings.retain(|warning| seen.insert(warning.clone()));
+        true
+    }
+
+    /// Why a run is not Completed, in user-facing terms.
+    pub fn status_reason(&self) -> Option<String> {
+        if self.status == RunStatus::Completed {
+            return None;
+        }
+        if self
+            .warnings
+            .iter()
+            .any(|warning| warning.starts_with("research protocol error:"))
+        {
+            return Some(
+                "The model's final answer was not valid JSON; the rating and score still come from local evidence."
+                    .to_string(),
+            );
+        }
+        if self
+            .warnings
+            .iter()
+            .any(|warning| warning.starts_with("Market data unavailable:"))
+        {
+            return Some(
+                "Market data was incomplete, so coverage or the price model may be limited."
+                    .to_string(),
+            );
+        }
+        match self.status {
+            RunStatus::Cancelled => {
+                Some("The run was cancelled; the partial report is saved.".to_string())
+            }
+            RunStatus::TimedOut => {
+                Some("The run reached its deadline; the partial report is saved.".to_string())
+            }
+            RunStatus::Failed => {
+                Some("The run failed before a complete thesis could be produced.".to_string())
+            }
+            RunStatus::Partial => self.warnings.first().cloned(),
+            RunStatus::Running | RunStatus::Completed => None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod report_tests {
+    use super::*;
+
+    fn context() -> RunContext {
+        let now = Utc::now();
+        RunContext {
+            schema_version: RESEARCH_SCHEMA_VERSION,
+            run_id: "run".to_string(),
+            symbol: "AAPL".to_string(),
+            model: "test".to_string(),
+            horizon_days: 90,
+            created_at: now,
+            deadline_at: now + chrono::Duration::minutes(30),
+            max_steps: 12,
+            max_tool_calls: 24,
+            scoring_version: SCORING_VERSION.to_string(),
+            curated_sources: Vec::new(),
+            web_search_enabled: false,
+            source_reading_enabled: false,
+        }
+    }
+
+    #[test]
+    fn protocol_failures_explain_the_local_rating_is_kept() {
+        let mut report = ResearchReport::new(&context(), RunStatus::Partial);
+        report
+            .warnings
+            .push("research protocol error: invalid JSON".to_string());
+        let reason = report.status_reason().expect("reason");
+        assert!(reason.contains("not valid JSON"));
+        assert!(reason.contains("local evidence"));
+    }
+
+    #[test]
+    fn repair_promotes_a_partial_report_from_saved_output() {
+        let mut report = ResearchReport::new(&context(), RunStatus::Partial);
+        report.score = Some(20);
+        report.evidence = vec![Evidence::new(
+            "evidence-1",
+            EvidenceKind::MarketData,
+            "source",
+            "title",
+            "summary",
+        )];
+        report.model_output = r#"{"summary":"thesis [evidence-1]","bull_case":"bull [evidence-1]","bear_case":"bear [evidence-1]","catalysts":"one [evidence-1]","risks":"a [evidence-1]", "b [evidence-1]","evidence_ids":["evidence-1"]}"#.to_string();
+        report
+            .warnings
+            .push("research protocol error: invalid JSON".to_string());
+        assert!(report.repair_thesis_from_output());
+        assert_eq!(report.status, RunStatus::Completed);
+        assert_eq!(report.risks.len(), 2);
+        assert!(report
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("repaired from saved")));
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

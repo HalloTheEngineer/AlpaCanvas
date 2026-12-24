@@ -3,9 +3,10 @@ use crate::{
     CuratedSources, EventRecorder, EvidenceCollector, MarketDataProvider, MarketSnapshot,
     ResearchError, ResearchEventSink, ResearchReport, ResearchRequest, Result, RunContext,
     RunRecord, RunStatus, RunStore, RunSummary, ScoringPolicy, SourceReader, WebSearchProvider,
+    RESPONSE_SCHEMA,
 };
 use alpa_agent::{AgentError, AgentOutcome, AgentRequest, AgentRunner, EventSink};
-use alpa_llm::{LlmProvider, Role};
+use alpa_llm::{LlmProvider, LlmRequest, Message, Role};
 use serde_json::json;
 use std::{collections::BTreeSet, sync::Arc, time::Duration};
 use tokio::time::Instant;
@@ -116,6 +117,7 @@ impl ResearchService {
         let reserve = finalization_reserve(request.max_duration);
         let agent_deadline = started + request.max_duration.saturating_sub(reserve);
         let hard_deadline = started + request.max_duration;
+        let report_cancel = cancel.clone();
         let execution = self
             .execute(
                 &context,
@@ -130,7 +132,16 @@ impl ResearchService {
             .await?;
         recorder.check()?;
         let status = execution_status(&execution, hard_deadline);
-        let report = self.build_report(&context, &execution, &collector, status);
+        let report = self
+            .build_report(
+                &context,
+                &execution,
+                &collector,
+                status,
+                report_cancel,
+                hard_deadline,
+            )
+            .await;
         let finished_message = format!(
             "Research {} for {}{}",
             report.status.label(),
@@ -253,12 +264,14 @@ impl ResearchService {
         Ok(execution)
     }
 
-    fn build_report(
+    async fn build_report(
         &self,
         context: &RunContext,
         execution: &Execution,
         collector: &EvidenceCollector,
         mut status: RunStatus,
+        cancel: CancellationToken,
+        hard_deadline: Instant,
     ) -> ResearchReport {
         let mut report = ResearchReport::new(context, RunStatus::Running);
         report.factors = factors_for_snapshot(&execution.market, &self.policy);
@@ -301,7 +314,33 @@ impl ResearchService {
             warnings.push(failure.message());
         }
         if execution.failure.is_none() {
-            match parse_thesis(&report.model_output, &collector.known_ids(), report.score) {
+            let known = collector.known_ids();
+            let mut parsed = parse_thesis(&report.model_output, &known, report.score);
+            if matches!(parsed, Err(ResearchError::Protocol(_))) {
+                match self
+                    .reformat_thesis(&report.model_output, hard_deadline, cancel)
+                    .await
+                {
+                    Some(reformatted) => match parse_thesis(&reformatted, &known, report.score) {
+                        Ok(review) => {
+                            warnings.push(
+                                "Model output was reformatted into the required JSON schema"
+                                    .to_string(),
+                            );
+                            report.model_output = bounded(reformatted, 32_000);
+                            parsed = Ok(review);
+                        }
+                        Err(error) => {
+                            warnings.push(format!("Thesis reformat retry failed: {error}"));
+                        }
+                    },
+                    None => warnings.push(
+                        "Thesis reformat retry was skipped because no finalization time remained"
+                            .to_string(),
+                    ),
+                }
+            }
+            match parsed {
                 Ok(review) => {
                     warnings.extend(review.warnings);
                     if !review.valid && status == RunStatus::Completed {
@@ -332,6 +371,36 @@ impl ResearchService {
         report.status = status;
         report.completed_at = Some(chrono::Utc::now());
         report
+    }
+
+    async fn reformat_thesis(
+        &self,
+        raw: &str,
+        hard_deadline: Instant,
+        cancel: CancellationToken,
+    ) -> Option<String> {
+        if hard_deadline.saturating_duration_since(Instant::now()) < Duration::from_secs(10) {
+            return None;
+        }
+        let request = LlmRequest {
+            model: None,
+            messages: vec![
+                Message::system(format!(
+                    "Reformat the supplied research JSON into exactly this schema. Do not add, remove, or change claims or citations. Output only the JSON object.\n{RESPONSE_SCHEMA}"
+                )),
+                Message::user(bounded(raw.to_string(), 24_000)),
+            ],
+            tools: Vec::new(),
+            max_tokens: Some(4_000),
+            temperature: Some(0.0),
+            stream: false,
+        };
+        let response =
+            tokio::time::timeout_at(hard_deadline, self.provider.complete(request, cancel))
+                .await
+                .ok()?
+                .ok()?;
+        Some(response.content).filter(|content| !content.trim().is_empty())
     }
 }
 

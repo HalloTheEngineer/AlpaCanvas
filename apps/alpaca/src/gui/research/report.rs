@@ -1,7 +1,7 @@
 use super::evidence::EvidenceExplorer;
 use super::helpers::{
     card, format_duration_ms, format_score, is_fixture_model, mode_label, section_heading,
-    set_rating, text_label, watch_rating, wrapped_expander,
+    set_rating, text_label, watch_rating,
 };
 use super::price_model::PriceModelView;
 use super::scoring::ScoringView;
@@ -9,7 +9,7 @@ use crate::gui::components::{self, Tone};
 use alpa_research::{Rating, ResearchReport, RunContext};
 use chrono::{DateTime, Utc};
 use gtk4::prelude::*;
-use gtk4::{Box as GtkBox, Expander, FlowBox, Label, Orientation, ScrolledWindow};
+use gtk4::{Box as GtkBox, FlowBox, Label, Orientation, ScrolledWindow};
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -22,10 +22,10 @@ pub(crate) struct ReportView {
     status: Label,
     mode_badge: Label,
     data_notice: Label,
+    status_reason: Label,
     rating: Label,
     score: Label,
     metric_values: Vec<Label>,
-    details_expander: Expander,
     details: Label,
     summary: Label,
     bull: Label,
@@ -33,7 +33,6 @@ pub(crate) struct ReportView {
     catalysts: Label,
     risks: Label,
     warnings: Label,
-    output_expander: Expander,
     model_output: Label,
     scoring: ScoringView,
     price: PriceModelView,
@@ -128,12 +127,16 @@ impl ReportView {
         let data_notice = text_label("ui-notice research-data-notice");
         data_notice.set_max_width_chars(80);
         header.append(&data_notice);
+        let status_reason = text_label("ui-muted");
+        status_reason.set_max_width_chars(100);
+        status_reason.set_visible(false);
+        header.append(&status_reason);
         let details = text_label("ui-detail");
         details.set_max_width_chars(110);
-        let details_expander = wrapped_expander("Run details, configuration & token usage");
-        details_expander.set_expanded(false);
-        details_expander.set_child(Some(&details));
-        header.append(&details_expander);
+        let details_card = card("research-run-details");
+        details_card.append(&section_heading("Run details, configuration & token usage"));
+        details_card.append(&details);
+        header.append(&details_card);
         let content = GtkBox::new(Orientation::Vertical, 12);
         content.add_css_class("research-report");
         content.append(&header);
@@ -187,10 +190,7 @@ impl ReportView {
         let scoring = ScoringView::new();
         content.append(&scoring.root);
         let evidence = EvidenceExplorer::new();
-        let evidence_expander = wrapped_expander("Evidence · sources and citations");
-        evidence_expander.set_expanded(false);
-        evidence_expander.set_child(Some(&evidence.root));
-        content.append(&evidence_expander);
+        content.append(&evidence.root);
         let warning_card = card("research-warnings");
         warning_card.append(&section_heading("Limitations & warnings"));
         let warnings = text_label("ui-muted");
@@ -199,10 +199,15 @@ impl ReportView {
         content.append(&warning_card);
         let model_output = text_label("ui-code");
         model_output.set_max_width_chars(110);
-        let output_expander = wrapped_expander("Raw model output · explicitly untrusted");
-        output_expander.set_expanded(false);
-        output_expander.set_child(Some(&model_output));
-        content.append(&output_expander);
+        let output_card = card("research-raw-output");
+        output_card.append(&section_heading("Raw model output · explicitly untrusted"));
+        let output_scroll = ScrolledWindow::new();
+        output_scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
+        output_scroll.set_max_content_height(240);
+        output_scroll.set_propagate_natural_height(true);
+        output_scroll.set_child(Some(&model_output));
+        output_card.append(&output_scroll);
+        content.append(&output_card);
 
         let scroll = ScrolledWindow::new();
         scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
@@ -220,10 +225,10 @@ impl ReportView {
             status,
             mode_badge,
             data_notice,
+            status_reason,
             rating,
             score,
             metric_values,
-            details_expander,
             details,
             summary,
             bull,
@@ -231,7 +236,6 @@ impl ReportView {
             catalysts,
             risks,
             warnings,
-            output_expander,
             model_output,
             scoring,
             price,
@@ -253,6 +257,7 @@ impl ReportView {
             self.scoring.clear();
             self.price.set_model(None);
             self.model_output.set_text("");
+            self.status_reason.set_visible(false);
             return;
         };
         self.empty.set_visible(false);
@@ -271,6 +276,16 @@ impl ReportView {
         } else {
             "CLOUD + FINNHUB RESULT — public data was sent to the configured provider. Narrative is untrusted; the rating and score come from the local deterministic scorer."
         });
+        match report.status_reason() {
+            Some(reason) => {
+                self.status_reason.set_text(&reason);
+                self.status_reason.set_visible(true);
+            }
+            None => {
+                self.status_reason.set_text("");
+                self.status_reason.set_visible(false);
+            }
+        }
         set_rating(&self.rating, &self.rating_value, Some(report.rating));
         self.score.set_text(&format_score(report.score));
         self.metric_values[0].set_text(&format!("{:.0}%", report.confidence * 100.0));
@@ -284,7 +299,6 @@ impl ReportView {
         self.metric_values[4].set_text(&format_duration_ms(report.metrics.duration_ms));
         self.metric_values[5].set_text(&optional_number(report.usage.total_tokens));
         self.details.set_text(&report_details(report, context));
-        self.details_expander.set_expanded(false);
         self.summary.set_text(&supplied(&report.summary));
         self.bull.set_text(&supplied(&report.bull_case));
         self.bear.set_text(&supplied(&report.bear_case));
@@ -308,7 +322,6 @@ impl ReportView {
             } else {
                 &report.model_output
             });
-        self.output_expander.set_expanded(false);
         self.scroll.vadjustment().set_value(0.0);
     }
 

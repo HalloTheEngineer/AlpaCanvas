@@ -32,14 +32,29 @@ pub(crate) fn prefetch_bars(visible: usize) -> usize {
     (visible.max(1) / 2).clamp(24, 120)
 }
 
+/// Bars needed before the first visible bar to warm up visible indicators.
+pub(crate) fn indicator_warmup(state: &AppState) -> usize {
+    state
+        .indicators
+        .iter()
+        .filter(|config| config.visible)
+        .map(|config| config.params.warmup_bars())
+        .max()
+        .unwrap_or(0)
+        .min(500)
+}
+
 /// Decide whether the current window needs another page of older bars.
 ///
 /// `len`, `visible`, and `offset` describe the displayed series, not the raw
 /// cache; when extended hours are hidden the displayed series is shorter.
+/// `warmup` is the largest visible-indicator lookback, so a 200-period average
+/// has values at the first visible candle instead of only after 200 loaded bars.
 pub(crate) fn older_request(
     len: usize,
     visible: usize,
     offset: i64,
+    warmup: usize,
     load: HistoryLoad,
 ) -> Option<usize> {
     if len == 0 || len >= MAX_LOADED_BARS || load.loading || load.exhausted {
@@ -50,7 +65,8 @@ pub(crate) fn older_request(
     // A window wholly beyond the newest bar is future blank space. It must
     // not page older history merely because a short series has a wide
     // prefetch margin. Zoom-out has its own explicit request path.
-    if first >= len as i128 || first > prefetch_bars(visible) as i128 {
+    let needed = prefetch_bars(visible).saturating_add(warmup);
+    if first >= len as i128 || first > needed as i128 {
         return None;
     }
     // Keep the established page size for ordinary paging. The raw window
@@ -115,7 +131,8 @@ pub(crate) fn request_older(state: &mut AppState) {
         return;
     };
     let load = state.history.get(&key).copied().unwrap_or_default();
-    if let Some(count) = older_request(len, state.visible, state.offset, load) {
+    let warmup = indicator_warmup(state);
+    if let Some(count) = older_request(len, state.visible, state.offset, warmup, load) {
         send_page(state, key, oldest, count);
     }
 }
@@ -140,33 +157,43 @@ mod tests {
     #[test]
     fn requests_only_near_the_oldest_bar() {
         let load = HistoryLoad::default();
-        assert_eq!(older_request(300, 140, 0, load), None);
-        assert_eq!(older_request(300, 140, 100, load), Some(280));
-        assert_eq!(older_request(300, 140, 160, load), Some(280));
+        assert_eq!(older_request(300, 140, 0, 0, load), None);
+        assert_eq!(older_request(300, 140, 100, 0, load), Some(280));
+        assert_eq!(older_request(300, 140, 160, 0, load), Some(280));
     }
 
     #[test]
     fn prefetch_margin_scales_with_the_window() {
         let load = HistoryLoad::default();
         // 140 visible bars leave a 70-bar margin, so start 160 is too far.
-        assert_eq!(older_request(300, 140, 89, load), None);
-        assert_eq!(older_request(300, 140, 90, load), Some(280));
+        assert_eq!(older_request(300, 140, 89, 0, load), None);
+        assert_eq!(older_request(300, 140, 90, 0, load), Some(280));
+    }
+
+    #[test]
+    fn indicator_warmup_forces_an_older_page() {
+        let load = HistoryLoad::default();
+        // First visible index is 130; the ordinary margin is 70.
+        assert_eq!(older_request(300, 140, 30, 0, load), None);
+        assert_eq!(older_request(300, 140, 30, 200, load), Some(280));
+        // Once the loaded prefix covers the warmup plus margin, stop.
+        assert_eq!(older_request(520, 140, 30, 200, load), None);
     }
 
     #[test]
     fn a_short_series_fills_the_viewport_once() {
         let load = HistoryLoad::default();
-        assert_eq!(older_request(100, 140, 0, load), Some(240));
+        assert_eq!(older_request(100, 140, 0, 0, load), Some(240));
     }
 
     #[test]
     fn raw_viewport_start_controls_prefetch_beyond_the_old_barriers() {
         let load = HistoryLoad::default();
-        assert_eq!(older_request(100, 50, 500, load), Some(240));
-        assert_eq!(older_request(100, 50, -500, load), None);
-        assert_eq!(older_request(100, 200, -500, load), None);
-        assert_eq!(older_request(5, 20, -20, load), None);
-        assert_eq!(older_request(5, 20, 0, load), Some(240));
+        assert_eq!(older_request(100, 50, 500, 0, load), Some(240));
+        assert_eq!(older_request(100, 50, -500, 0, load), None);
+        assert_eq!(older_request(100, 200, -500, 0, load), None);
+        assert_eq!(older_request(5, 20, -20, 0, load), None);
+        assert_eq!(older_request(5, 20, 0, 0, load), Some(240));
     }
 
     #[test]
@@ -179,19 +206,20 @@ mod tests {
             loading: false,
             exhausted: true,
         };
-        assert_eq!(older_request(300, 140, 160, loading), None);
-        assert_eq!(older_request(300, 140, 160, exhausted), None);
+        assert_eq!(older_request(300, 140, 160, 0, loading), None);
+        assert_eq!(older_request(300, 140, 160, 0, exhausted), None);
     }
 
     #[test]
     fn the_cap_ends_requests_and_trims_the_page() {
         let load = HistoryLoad::default();
-        assert_eq!(older_request(MAX_LOADED_BARS, 140, 0, load), None);
+        assert_eq!(older_request(MAX_LOADED_BARS, 140, 0, 0, load), None);
         assert_eq!(
             older_request(
                 MAX_LOADED_BARS - 10,
                 140,
                 (MAX_LOADED_BARS - 11) as i64,
+                0,
                 load
             ),
             Some(10)

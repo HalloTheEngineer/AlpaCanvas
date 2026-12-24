@@ -236,6 +236,42 @@ pub enum IndicatorParams {
 }
 
 impl IndicatorParams {
+    /// Replace the period for the families that expose one.
+    pub fn with_period(self, period: usize) -> Option<Self> {
+        match self {
+            Self::Sma { .. } => Some(Self::Sma { period }),
+            Self::Ema { .. } => Some(Self::Ema { period }),
+            Self::Wma { .. } => Some(Self::Wma { period }),
+            Self::Rsi { .. } => Some(Self::Rsi { period }),
+            Self::Atr { .. } => Some(Self::Atr { period }),
+            Self::VolumeMa { .. } => Some(Self::VolumeMa { period }),
+            Self::Bollinger { deviations, .. } => Some(Self::Bollinger { period, deviations }),
+            Self::Supertrend { multiplier, .. } => Some(Self::Supertrend { period, multiplier }),
+            _ => None,
+        }
+    }
+
+    /// Bars needed before the first displayed value is meaningful.
+    pub fn warmup_bars(&self) -> usize {
+        match self {
+            Self::Sma { period }
+            | Self::Ema { period }
+            | Self::Wma { period }
+            | Self::Rsi { period }
+            | Self::Bollinger { period, .. }
+            | Self::Atr { period }
+            | Self::VolumeMa { period } => *period,
+            Self::Macd { slow, signal, .. } => slow.saturating_add(*signal),
+            Self::Supertrend { period, .. } => period.saturating_add(1),
+            Self::Ichimoku => 52 + 26,
+            Self::Wvf => 22,
+            Self::Ultimate { .. } => 28,
+            Self::Vwap => 0,
+            // Scripts can reference arbitrary history; bound the warmup request.
+            Self::Script { .. } => 500,
+        }
+    }
+
     pub fn kind(&self) -> IndicatorKind {
         match self {
             Self::Sma { .. } => IndicatorKind::Sma,
@@ -359,6 +395,42 @@ fn default_overlay() -> bool {
 pub const SCRIPT_EXAMPLE: &str = "indicator(\"SMA\", overlay=true)\n\
 length = input.int(20, title=\"Length\", minval=2, maxval=500)\n\
 plot(sma(close, length), title=\"SMA\")";
+
+#[cfg(test)]
+mod warmup_tests {
+    use super::*;
+
+    #[test]
+    fn warmup_matches_each_family_lookback() {
+        assert_eq!(IndicatorParams::Sma { period: 200 }.warmup_bars(), 200);
+        assert_eq!(
+            IndicatorParams::Macd {
+                fast: 12,
+                slow: 26,
+                signal: 9
+            }
+            .warmup_bars(),
+            35
+        );
+        assert_eq!(IndicatorParams::Ichimoku.warmup_bars(), 78);
+        assert_eq!(IndicatorParams::Wvf.warmup_bars(), 22);
+        assert_eq!(
+            IndicatorParams::Ultimate { strict: false }.warmup_bars(),
+            28
+        );
+        assert_eq!(IndicatorParams::Vwap.warmup_bars(), 0);
+    }
+
+    #[test]
+    fn script_warmup_is_bounded() {
+        let params = IndicatorParams::Script {
+            source: String::new(),
+            overlay: false,
+            inputs: BTreeMap::new(),
+        };
+        assert_eq!(params.warmup_bars(), 500);
+    }
+}
 
 fn validate_period(period: usize) -> Result<(), String> {
     if !(2..=500).contains(&period) {

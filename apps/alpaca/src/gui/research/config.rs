@@ -1,4 +1,4 @@
-use super::helpers::{control, mode_from_dropdown, text_label, wrapped_expander};
+use super::helpers::{control, mode_from_dropdown, section_heading, text_label};
 use crate::gui::ai_selector::AiSelector;
 use crate::gui::components::{self, Tone};
 use crate::gui::widgets;
@@ -6,15 +6,14 @@ use crate::research::ResearchMode;
 use alpa_client::ResolveOptions;
 use gtk4::prelude::*;
 use gtk4::{
-    Box as GtkBox, Button, CheckButton, DropDown, Entry, Expander, FlowBox, Label, Orientation,
-    SpinButton,
+    Box as GtkBox, Button, CheckButton, DropDown, Entry, FlowBox, Label, Orientation, SpinButton,
 };
 use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
 pub(crate) struct ResearchConfig {
-    pub root: Expander,
+    pub root: GtkBox,
     pub symbol: Entry,
     /// Symbol control row; the step flow sets the symbol in step 1 instead.
     pub symbol_row: GtkBox,
@@ -30,7 +29,6 @@ pub(crate) struct ResearchConfig {
     notices: Label,
     mode_note: Label,
     ai_summary: Label,
-    advanced: Expander,
     busy: Cell<bool>,
 }
 
@@ -40,9 +38,8 @@ impl ResearchConfig {
             .ok()
             .flatten()
             .is_some();
-        let root = wrapped_expander("Start new run · settings apply to the next run");
-        root.set_expanded(true);
-        root.add_css_class("research-config");
+        let root = components::card_class("research-config");
+        root.append(&section_heading("Start new run"));
         let content = GtkBox::new(Orientation::Vertical, 10);
         content.add_css_class("research-config-content");
 
@@ -115,15 +112,12 @@ impl ResearchConfig {
         search_row.append(&web_search);
         search_row.append(&web_search_note);
         content.append(&search_row);
-        let ai = AiSelector::new(options, false);
+        let ai = AiSelector::new(options, true);
         ai.set_sensitive(false);
         let ai_summary = text_label("ui-detail");
         ai_summary.set_max_width_chars(110);
         content.append(&ai_summary);
-        let advanced = wrapped_expander("Provider, model & connection · Advanced");
-        advanced.set_expanded(false);
-        advanced.set_child(Some(&ai.root));
-        content.append(&advanced);
+        content.append(&ai.root);
         let metadata = text_label("ui-detail");
         metadata.set_text(
             "Estimated cost: Not supplied · Context window and token limits: Not supplied\nMaximum runtime remains visible above. Refreshing models checks /models; it does not start research.",
@@ -134,7 +128,7 @@ impl ResearchConfig {
         notices.set_max_width_chars(110);
         notices.set_visible(false);
         content.append(&notices);
-        root.set_child(Some(&content));
+        root.append(&content);
 
         let config = Rc::new(Self {
             root,
@@ -152,7 +146,6 @@ impl ResearchConfig {
             notices,
             mode_note,
             ai_summary,
-            advanced,
             busy: Cell::new(false),
         });
         config.wire();
@@ -192,18 +185,12 @@ impl ResearchConfig {
         self.notices.set_visible(!notices.is_empty());
     }
 
-    pub fn set_expanded(&self, expanded: bool) {
-        self.root.set_expanded(expanded);
-    }
-
     pub fn flush(&self) {
         self.ai.flush();
     }
 
     pub fn status_json(&self) -> serde_json::Value {
         serde_json::json!({
-            "expanded": self.root.is_expanded(),
-            "advanced_expanded": self.advanced.is_expanded(),
             "horizon_days": self.horizon.value_as_int(),
             "mode_note": self.mode_note.text().to_string(),
             "ai_summary": self.ai_summary.text().to_string(),

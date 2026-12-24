@@ -45,7 +45,7 @@ method: org.gtk.Actions.Activate
 | `dev-open-news` | none | Open the News tab with its reader |
 | `dev-open-research` | none | Open the singleton Research tab |
 | `dev-research-start` | symbol | Start a run in the open Research tab and advance to Execution |
-| `dev-research-config` | `key=value` | Set `mode=fixture/cloud`, `max-minutes=1..30`, `horizon-days=1..3650`, `config-expanded=true/false`, `web-search=true/false`, `history-search`, `history-rating=0..6`, `evidence-kind=0..6`, `ai-provider`, `ai-base-url`, `ai-model`, or `ai-refresh` |
+| `dev-research-config` | `key=value` | Set `mode=fixture/cloud`, `max-minutes=1..30`, `horizon-days=1..3650`, `web-search=true/false`, `history-search`, `history-rating=0..6`, `evidence-kind=0..6`, `ai-provider`, `ai-base-url`, `ai-model`, or `ai-refresh` |
 | `dev-research-load` | symbol | Load that symbol's saved runs and open the Run step |
 | `dev-research-open` | symbol | Open the newest saved run for that symbol in the Result step |
 | `dev-research-step` | `symbol`, `run`, `execution`, or `result` | Move the guided flow to that step when valid |
@@ -78,7 +78,7 @@ method: org.gtk.Actions.Activate
 | `dev-export-active` | file path | Export the currently installed theme |
 | `dev-open-indicators` | none | Open the indicator manager |
 | `dev-edit-indicator` | indicator ID | Open the editor for an existing indicator |
-| `dev-add-indicator` | indicator ID | Add that indicator with its family defaults |
+| `dev-add-indicator` | indicator ID, optionally `sma:200` | Add that indicator with its family defaults and an optional period |
 | `dev-clear-indicators` | none | Remove every indicator and persist `ui.toml` |
 | `dev-set-hover` | `x,y` or `none` | Place or clear the chart crosshair |
 | `dev-set-candle-offset` | non-negative integer | Set and persist the global latest-candle offset while preserving tab-relative views |

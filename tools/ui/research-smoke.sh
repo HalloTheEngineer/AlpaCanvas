@@ -69,12 +69,10 @@ assert status["rating"] == "Buy" and status["score"] == 40
 assert status["runs"] == 2 and status["events"] > 0
 assert status["report_mode"] == "Offline fixture"
 assert status["report_model"] == "fixture-model"
-assert status["config_expanded"] is True
 assert status["factor_count"] == 2 and status["evidence_items"] == 5
 assert status["scoring_version"] == "research-score-v1"
 assert status["evidence_explorer"]["loaded"] == status["evidence_items"]
 assert status["history"]["timeline_events"] == status["events"]
-assert not status["history"]["raw_expanded"]
 assert status["synthetic_events"] == 0 and not status["busy"]
 history = status["history"]
 assert history["auto_scroll"] and history["new_events"] == 0
@@ -205,13 +203,10 @@ import sys
 status = json.load(open(sys.argv[1]))["research"]
 assert status["layout"]["narrow"] and status["layout"]["width"] <= 900
 assert status["step"] == "Result"
-assert status["history_filter"]["expanded"]
-assert status["config_expanded"]
 assert status["report_mode"] == "Offline fixture"
 assert status["report_model"] == "fixture-model"
 assert status["price_model"]["target_visible"]
 assert status["factor_count"] == 2 and status["evidence_items"] == 5
-assert not status["history"]["raw_expanded"]
 print("narrow layout, evidence filter, and price model ok")
 PY
 "$here/shot.sh" "$UI_RUN_DIR/research-narrow.png" 900x760+0+0 >/dev/null

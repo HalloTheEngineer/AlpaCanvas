@@ -478,6 +478,7 @@ pub(crate) fn install(
                         "price_range": state.price_range,
                         "range": crate::gui::chart_widget::current_price_range(&state),
                         "history_loading": state.history.get(&key).is_some_and(|load| load.loading),
+                        "indicator_warmup": crate::gui::history::indicator_warmup(&state),
                     }),
                 );
             }
@@ -664,10 +665,24 @@ pub(crate) fn install(
         });
     });
     string_action(app, "dev-add-indicator", |value| {
-        let Some(kind) = IndicatorKind::from_id(value.trim()) else {
+        let (id, period) = value
+            .trim()
+            .split_once(':')
+            .map_or((value.trim(), None), |(id, period)| {
+                (id, period.parse::<usize>().ok())
+            });
+        let Some(kind) = IndicatorKind::from_id(id) else {
             tracing::warn!(%value, "unknown indicator kind");
             return;
         };
+        let mut params = kind.default_config().params;
+        if let Some(period) = period {
+            let Some(updated) = params.with_period(period) else {
+                tracing::warn!(%value, "indicator family does not accept a period");
+                return;
+            };
+            params = updated;
+        }
         with_handles(|handles| {
             if kind.pane() == alpa_indicators::Pane::Separate {
                 let used = handles
@@ -686,6 +701,7 @@ pub(crate) fn install(
             }
             let mut config = IndicatorConfig {
                 id: String::new(),
+                params,
                 ..kind.default_config()
             };
             config.color = None;

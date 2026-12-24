@@ -1,8 +1,8 @@
-//! Form and expander primitives.
+//! Form primitives.
 
-use super::text::{blank_label, label, wrapped_text};
+use super::text::{label, wrapped_text};
 use gtk4::prelude::*;
-use gtk4::{Box as GtkBox, Expander, Label, Orientation};
+use gtk4::{Box as GtkBox, Orientation};
 
 /// Small uppercase caption above a control.
 pub(crate) fn field(label_text: &str, widget: &impl IsA<gtk4::Widget>) -> GtkBox {
@@ -38,19 +38,4 @@ pub(crate) fn settings_row(
     row.append(&text);
     row.append(control);
     row
-}
-
-/// Expander whose title wraps instead of forcing the window wider.
-pub(crate) fn wrapped_expander(text: &str) -> Expander {
-    let expander = Expander::new(None);
-    let title: Label = blank_label("ui-expander-label");
-    title.set_text(text);
-    title.set_selectable(false);
-    title.set_width_chars(16);
-    title.set_max_width_chars(80);
-    title.set_wrap(true);
-    title.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
-    title.set_hexpand(true);
-    expander.set_label_widget(Some(&title));
-    expander
 }

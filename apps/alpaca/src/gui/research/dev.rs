@@ -185,15 +185,6 @@ impl ResearchPanel {
                     .set_value(f64::from(days.clamp(1, 3650)));
                 true
             }
-            "config-expanded" => {
-                let expanded = match value {
-                    "true" | "expanded" => true,
-                    "false" | "collapsed" => false,
-                    _ => return false,
-                };
-                self.config.set_expanded(expanded);
-                true
-            }
             "web-search" => {
                 let active = match value {
                     "true" | "on" => true,
@@ -245,7 +236,6 @@ impl ResearchPanel {
             "report_model": report.map(|report| report.model.clone()),
             "ai": self.config.ai.status_json(),
             "config": self.config.status_json(),
-            "config_expanded": self.config.root.is_expanded(),
             "max_minutes": self.config.max_minutes.value_as_int(),
             "busy": state.busy,
             "active_run": state.active_run,

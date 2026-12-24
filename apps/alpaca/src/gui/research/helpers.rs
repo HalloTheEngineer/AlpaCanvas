@@ -2,7 +2,7 @@ use crate::gui::components;
 use crate::gui::finance;
 use crate::research::ResearchMode;
 use alpa_research::{symbol_is_valid, EvidenceKind, Rating, RunSummary, FIXTURE_MODEL};
-use gtk4::{Box as GtkBox, DropDown, Expander, Label};
+use gtk4::{Box as GtkBox, DropDown, Label};
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -103,10 +103,6 @@ pub(super) fn card(class: &str) -> GtkBox {
 
 pub(super) fn clear(box_: &GtkBox) {
     components::clear(box_);
-}
-
-pub(super) fn wrapped_expander(text: &str) -> Expander {
-    components::wrapped_expander(text)
 }
 
 pub(super) fn set_rating(label: &Label, value: &Rc<Cell<Option<Rating>>>, rating: Option<Rating>) {

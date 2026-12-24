@@ -1,9 +1,9 @@
-use super::helpers::{card, clear, humanize, text_label, wrapped_expander};
+use super::helpers::{card, clear, humanize, section_heading, text_label};
 use crate::gui::components;
 use alpa_research::ResearchEvent;
 use gtk4::glib;
 use gtk4::prelude::*;
-use gtk4::{Box as GtkBox, Button, Expander, Label, Orientation, ScrolledWindow};
+use gtk4::{Box as GtkBox, Button, Label, Orientation, ScrolledWindow};
 use serde_json::Value;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -52,7 +52,6 @@ pub(crate) struct ActivityHistory {
     list: GtkBox,
     scrolled: ScrolledWindow,
     new_button: Button,
-    raw_expander: Expander,
     raw_output: Label,
     raw: RefCell<String>,
     state: Rc<RefCell<FollowState>>,
@@ -79,10 +78,15 @@ impl ActivityHistory {
         root.append(&scrolled);
         let raw_output = text_label("ui-code");
         raw_output.set_max_width_chars(110);
-        let raw_expander = wrapped_expander("Raw execution logs · JSON · collapsed by default");
-        raw_expander.set_expanded(false);
-        raw_expander.set_child(Some(&raw_output));
-        root.append(&raw_expander);
+        let raw_card = card("research-raw-events");
+        raw_card.append(&section_heading("Raw execution logs · JSON · untrusted"));
+        let raw_scroll = ScrolledWindow::new();
+        raw_scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
+        raw_scroll.set_max_content_height(200);
+        raw_scroll.set_propagate_natural_height(true);
+        raw_scroll.set_child(Some(&raw_output));
+        raw_card.append(&raw_scroll);
+        root.append(&raw_card);
         let state = Rc::new(RefCell::new(FollowState::default()));
         let programmatic = Rc::new(Cell::new(false));
         let last_value = Rc::new(Cell::new(0.0));
@@ -156,7 +160,6 @@ impl ActivityHistory {
             list,
             scrolled,
             new_button,
-            raw_expander,
             raw_output,
             raw: RefCell::new(String::new()),
             state,
@@ -172,7 +175,6 @@ impl ActivityHistory {
         }
         *self.raw.borrow_mut() = raw_logs(events);
         self.raw_output.set_text(&self.raw.borrow());
-        self.raw_expander.set_expanded(false);
         self.state.borrow_mut().follow_latest();
         sync_new_button(&self.new_button, &self.state);
         self.scroll_latest();
@@ -206,7 +208,6 @@ impl ActivityHistory {
         clear(&self.list);
         self.raw.borrow_mut().clear();
         self.raw_output.set_text("");
-        self.raw_expander.set_expanded(false);
     }
 
     pub fn event_count(&self) -> usize {
@@ -255,7 +256,6 @@ impl ActivityHistory {
             "upper": adjustment.upper(),
             "page_size": adjustment.page_size(),
             "timeline_events": self.event_count(),
-            "raw_expanded": self.raw_expander.is_expanded(),
             "raw_bytes": self.raw.borrow().len(),
         })
     }
@@ -334,18 +334,25 @@ fn event_row(event: &ResearchEvent) -> GtkBox {
     message.set_max_width_chars(96);
     row.append(&message);
     if !event.data.is_null() {
-        let raw = text_label("ui-code");
-        raw.set_text(
-            &serde_json::to_string_pretty(&event.data)
-                .unwrap_or_else(|_| "Could not encode event data".to_string()),
-        );
+        let raw = text_label("ui-muted");
+        let full = serde_json::to_string(&event.data)
+            .unwrap_or_else(|_| "Could not encode event data".to_string());
+        raw.set_text(&format!("Data · {}", preview(&full, 220)));
+        raw.set_tooltip_text(Some(&full));
         raw.set_max_width_chars(96);
-        let expander = wrapped_expander("Event data · arguments, response, usage, or error");
-        expander.set_expanded(false);
-        expander.set_child(Some(&raw));
-        row.append(&expander);
+        row.append(&raw);
     }
     row
+}
+
+fn preview(value: &str, limit: usize) -> String {
+    let mut chars = value.chars();
+    let prefix = chars.by_ref().take(limit).collect::<String>();
+    if chars.next().is_some() {
+        format!("{prefix}…")
+    } else {
+        prefix
+    }
 }
 
 fn event_title(kind: &str) -> String {

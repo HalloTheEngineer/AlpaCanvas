@@ -1,12 +1,11 @@
-use super::helpers::{
-    card, clear, evidence_kind_label, section_heading, text_label, wrapped_expander,
-};
+use super::helpers::{card, clear, evidence_kind_label, section_heading, text_label};
 use crate::gui::components;
 use crate::gui::widgets;
 use alpa_research::{Evidence, EvidenceKind, ResearchReport};
 use gtk4::prelude::*;
 use gtk4::{
-    Box as GtkBox, DropDown, Expander, Expression, Label, Orientation, StringList, StringObject,
+    Box as GtkBox, DropDown, Expression, Label, Orientation, ScrolledWindow, StringList,
+    StringObject,
 };
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
@@ -64,7 +63,12 @@ impl EvidenceExplorer {
         let count = text_label("research-evidence-count");
         root.append(&count);
         let list = GtkBox::new(Orientation::Vertical, 8);
-        root.append(&list);
+        let list_scroll = ScrolledWindow::new();
+        list_scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
+        list_scroll.set_max_content_height(460);
+        list_scroll.set_propagate_natural_height(true);
+        list_scroll.set_child(Some(&list));
+        root.append(&list_scroll);
 
         let explorer = Rc::new(Self {
             root,
@@ -194,17 +198,18 @@ impl EvidenceExplorer {
     }
 }
 
-fn evidence_row(entry: &EvidenceEntry) -> Expander {
+fn evidence_row(entry: &EvidenceEntry) -> GtkBox {
     let item = &entry.evidence;
-    let expander = wrapped_expander(&format!(
+    let content = card("research-evidence-card");
+    content.add_css_class("research-evidence-item");
+    let heading = text_label("ui-field-label");
+    heading.set_text(&format!(
         "{} · {} · {}",
         item.id,
         evidence_kind_label(item.kind),
         preview(&item.title, 120)
     ));
-    expander.set_expanded(false);
-    expander.add_css_class("research-evidence-item");
-    let content = card("research-evidence-card");
+    content.append(&heading);
     let title = text_label("ui-item-title");
     title.set_text(&item.title);
     title.set_max_width_chars(96);
@@ -239,19 +244,15 @@ fn evidence_row(entry: &EvidenceEntry) -> Expander {
     url.set_max_width_chars(96);
     content.append(&url);
     if !item.metadata.is_null() {
-        let raw = text_label("ui-code");
-        raw.set_text(
-            &serde_json::to_string_pretty(&item.metadata)
-                .unwrap_or_else(|_| "Could not encode metadata".to_string()),
-        );
+        let raw = text_label("ui-muted");
+        let full = serde_json::to_string(&item.metadata)
+            .unwrap_or_else(|_| "Could not encode metadata".to_string());
+        raw.set_text(&format!("Metadata · {}", preview(&full, 240)));
+        raw.set_tooltip_text(Some(&full));
         raw.set_max_width_chars(96);
-        let raw_expander = wrapped_expander("Raw evidence metadata · untrusted");
-        raw_expander.set_expanded(false);
-        raw_expander.set_child(Some(&raw));
-        content.append(&raw_expander);
+        content.append(&raw);
     }
-    expander.set_child(Some(&content));
-    expander
+    content
 }
 
 fn labeled_control(label: &str, widget: &impl IsA<gtk4::Widget>) -> GtkBox {

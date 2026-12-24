@@ -28,9 +28,7 @@ pub(crate) use dialog::{
     settings_body, title as dialog_title, ConfirmSpec,
 };
 pub(crate) use filters::filter_bar;
-pub(crate) use forms::{
-    field, settings_row, wrapped_expander, ROW_CLASS, ROW_DETAIL_CLASS, ROW_TITLE_CLASS,
-};
+pub(crate) use forms::{field, settings_row, ROW_CLASS, ROW_DETAIL_CLASS, ROW_TITLE_CLASS};
 pub(crate) use layout::{
     clear, detail_grid, flow, flow_append, flow_class, metric_flow, metric_tiles,
 };

@@ -10,7 +10,7 @@ apps/alpaca/src/gui/
   components/            shared primitives (this document)
     text.rs              labels, wrapping, section headings
     card.rs              cards, notices, badges, empty states
-    forms.rs             fields, settings rows, expanders
+    forms.rs             fields and settings rows
     button.rs            semantic button tones and action rows
     search.rs            search and text filter fields
     state.rs             loading and empty placeholders
@@ -68,7 +68,6 @@ watchlists, drawings, and provider selectors keep their own modules.
 | `components::dialog_error` | `.ui-row-detail` | Hidden validation label |
 | `components::dialog_form_actions` | `.ui-actions` | Cancel/confirm button pair |
 | `components::confirm` / `ConfirmSpec` | — | Destructive confirmation dialog |
-| `components::wrapped_expander` | `.ui-expander-label` | Expander that cannot force width |
 | `components::empty_state` | `.ui-empty` | Empty pane |
 | `components::clear` | — | Remove every child |
 

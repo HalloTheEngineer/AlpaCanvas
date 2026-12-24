@@ -15,6 +15,7 @@ pub struct ResearchCliRequest {
     pub max_minutes: u64,
     pub list: bool,
     pub web_search: bool,
+    pub repair_latest: bool,
     pub prune: bool,
     pub keep: usize,
     pub days: u64,
@@ -27,6 +28,42 @@ pub async fn research(
     json: bool,
 ) -> Result<(), Error> {
     let store = RunStore::discover().map_err(config_error)?;
+    if request.repair_latest {
+        let symbol = request
+            .symbol
+            .clone()
+            .ok_or_else(|| Error::Config("a symbol is required for --repair-latest".to_string()))?;
+        let runs = store.list_runs(&symbol).map_err(config_error)?;
+        let newest = runs
+            .first()
+            .ok_or_else(|| Error::Config(format!("no saved research runs for {symbol}")))?;
+        let mut record = store
+            .load_run(&symbol, &newest.run_id)
+            .map_err(config_error)?;
+        let repaired = record
+            .report
+            .as_mut()
+            .is_some_and(|report| report.repair_thesis_from_output());
+        if !repaired {
+            return Err(Error::Config(
+                "the newest run has no incomplete narrative that can be repaired from saved output"
+                    .to_string(),
+            ));
+        }
+        store.save_report(&record).map_err(config_error)?;
+        store.save_snapshot(&record).map_err(config_error)?;
+        if let Some(report) = &record.report {
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(report).map_err(config_error)?
+                );
+            } else {
+                print_report(report, store.root());
+            }
+        }
+        return Ok(());
+    }
     if request.prune {
         let report = store
             .prune(
@@ -170,6 +207,10 @@ fn print_report(report: &ResearchReport, store_root: &std::path::Path) {
         report.confidence * 100.0,
         report.coverage * 100.0
     );
+    if let Some(reason) = report.status_reason() {
+        println!("\nStatus: {}", report.status.label());
+        println!("{reason}");
+    }
     println!("\n{}", report.summary);
     if let Some(model) = &report.price_model {
         match model {
