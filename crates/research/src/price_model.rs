@@ -133,13 +133,8 @@ pub fn compute(
     if confidence < 0.5 {
         warnings.push("Low scoring confidence widens the described range".to_string());
     }
-    if market.fixture {
-        warnings.push(
-            "Fixture run: the current price and target are invented, not market data".to_string(),
-        );
-    }
 
-    let mut assumptions = vec![
+    let assumptions = vec![
         format!(
             "Expected move = score/100 × {:.0}% annual cap × √(days/365) × confidence.",
             ANNUAL_CAP * 100.0
@@ -152,12 +147,6 @@ pub fn compute(
         "Mechanical scenario only; not a forecast, price-target recommendation, or investment advice."
             .to_string(),
     ];
-    if market.fixture {
-        assumptions.push(
-            "Fixture mode replaces every market input with invented values for offline testing."
-                .to_string(),
-        );
-    }
 
     PriceModel::Available(PriceTarget {
         version: PRICE_MODEL_VERSION.to_string(),
@@ -389,26 +378,5 @@ mod tests {
             0.75,
         );
         assert!(split.target().unwrap().dispersion > aligned.target().unwrap().dispersion);
-    }
-
-    #[test]
-    fn fixture_market_marks_the_target_as_invented() {
-        let mut market = market(100.0);
-        market.fixture = true;
-        let model = compute(
-            &market,
-            &[factor(Some(30.0), 1.0, 1.0)],
-            Some(30),
-            1.0,
-            1.0,
-            90,
-            0.75,
-        );
-        assert!(model
-            .target()
-            .unwrap()
-            .warnings
-            .iter()
-            .any(|warning| warning.contains("invented")));
     }
 }

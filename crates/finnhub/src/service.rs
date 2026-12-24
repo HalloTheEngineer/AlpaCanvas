@@ -24,8 +24,17 @@ pub struct Service {
 
 impl Service {
     pub fn discover(key: impl Into<String>) -> Result<Self> {
+        // The UI test harness and self-hosted gateways can point Finnhub at a
+        // loopback server; production leaves the variable unset.
+        let base = std::env::var("FINNHUB_BASE_URL")
+            .ok()
+            .filter(|value| !value.trim().is_empty());
+        let client = match base {
+            Some(base) => Client::with_base(key, &base)?,
+            None => Client::new(key)?,
+        };
         Ok(Self {
-            client: Client::new(key)?,
+            client,
             cache: Cache::discover(),
         })
     }

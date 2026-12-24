@@ -1,12 +1,17 @@
+//! Deterministic providers shared by the research integration tests.
+//!
+//! This harness never ships with the app: the product only runs against the
+//! configured language model and Finnhub.
+
 //! Deterministic offline fixtures. These are never real market evidence.
 
-use crate::{
+use alpa_llm::{LlmProvider, LlmRequest, LlmResponse, MockProvider, ModelInfo, Role, ToolCall};
+use alpa_research::{
     EarningsObservation, Evidence, EvidenceKind, MarketDataProvider, MarketSnapshot,
     RecommendationSummary, ResearchRequest, ResearchService, Result, RunStore, ScoringPolicy,
     SearchResult, SourceDocument, SourcePolicy, SourceReader, WebSearchProvider, ANALYST_FACTOR,
     EARNINGS_FACTOR,
 };
-use alpa_llm::{LlmProvider, LlmRequest, LlmResponse, MockProvider, ModelInfo, Role, ToolCall};
 use async_trait::async_trait;
 use serde_json::json;
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
@@ -32,7 +37,6 @@ impl FixtureMarketData {
         // Invented, deterministic price so the offline flow can exercise the
         // same price-model layout as a cloud run.
         snapshot.price = Some(100.0);
-        snapshot.fixture = true;
         snapshot.metrics = BTreeMap::from([
             ("peTTM".to_string(), 25.0),
             ("netProfitMarginTTM".to_string(), 18.0),
@@ -117,12 +121,12 @@ impl MarketDataProvider for FixtureMarketData {
     ) -> Result<MarketSnapshot> {
         if !self.delay.is_zero() {
             tokio::select! {
-                _ = cancel.cancelled() => return Err(crate::ResearchError::Cancelled),
+                _ = cancel.cancelled() => return Err(alpa_research::ResearchError::Cancelled),
                 _ = tokio::time::sleep(self.delay) => {},
             }
         }
         if cancel.is_cancelled() {
-            return Err(crate::ResearchError::Cancelled);
+            return Err(alpa_research::ResearchError::Cancelled);
         }
         Ok(Self::snapshot_for(symbol))
     }
@@ -135,7 +139,7 @@ pub struct FixtureWeb;
 impl WebSearchProvider for FixtureWeb {
     async fn search(&self, _query: &str, cancel: CancellationToken) -> Result<Vec<SearchResult>> {
         if cancel.is_cancelled() {
-            return Err(crate::ResearchError::Cancelled);
+            return Err(alpa_research::ResearchError::Cancelled);
         }
         Ok(vec![SearchResult {
             title: "Fictional primary research".to_string(),
@@ -151,10 +155,10 @@ impl WebSearchProvider for FixtureWeb {
 impl SourceReader for FixtureWeb {
     async fn read(&self, url: &str, cancel: CancellationToken) -> Result<SourceDocument> {
         if cancel.is_cancelled() {
-            return Err(crate::ResearchError::Cancelled);
+            return Err(alpa_research::ResearchError::Cancelled);
         }
         if url != FIXTURE_SOURCE_URL {
-            return Err(crate::ResearchError::Web(
+            return Err(alpa_research::ResearchError::Web(
                 "fixture reader only serves its documented fixture URL".to_string(),
             ));
         }
@@ -227,8 +231,10 @@ impl LlmProvider for FixtureLlmProvider {
 }
 
 pub fn fixture_service(store: RunStore) -> Result<ResearchService> {
-    let sources =
-        crate::CuratedSources::new(vec![SourcePolicy::new("example.test", "Offline fixture")?])?;
+    let sources = alpa_research::CuratedSources::new(vec![SourcePolicy::new(
+        "example.test",
+        "Offline fixture",
+    )?])?;
     let web = Arc::new(FixtureWeb);
     let search: Arc<dyn WebSearchProvider> = web.clone();
     let reader: Arc<dyn SourceReader> = web;
@@ -248,7 +254,7 @@ pub fn fixture_request(symbol: &str) -> ResearchRequest {
 }
 
 fn fixture_thesis() -> String {
-    let web_id = crate::evidence_id(FIXTURE_SOURCE_URL);
+    let web_id = alpa_research::evidence_id(FIXTURE_SOURCE_URL);
     json!({
         "summary": "Fictional balanced thesis [fixture:recommendation] with fixture earnings evidence [fixture:earnings].",
         "bull_case": format!("Invented upside scenario [{web_id}]."),
@@ -270,8 +276,8 @@ mod tests {
         let second = FixtureMarketData::snapshot_for("AAPL");
         assert_eq!(first.recommendation, second.recommendation);
         assert_eq!(first.earnings, second.earnings);
-        let factors = crate::factors_for_snapshot(&first, &ScoringPolicy::default());
-        let score = crate::score_factors(&factors, &ScoringPolicy::default());
+        let factors = alpa_research::factors_for_snapshot(&first, &ScoringPolicy::default());
+        let score = alpa_research::score_factors(&factors, &ScoringPolicy::default());
         assert_eq!(score.score, Some(40));
         assert_eq!(score.coverage, 1.0);
     }

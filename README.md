@@ -249,9 +249,9 @@ cargo test
 - Per-stock overviews include sparkline, snapshot, fundamentals, technicals,
   company profile, peers, insiders, news, and earnings. See
   [the overview guide](docs/overview.md).
-- Bounded evidence-backed Research supports offline fixtures or opt-in cloud
-  providers, deterministic ratings, local history, and configurable 1–30 minute
-  deadlines. **Settings → AI** manages provider/model selection and credentials.
+- Bounded evidence-backed Research uses the configured cloud provider and
+  Finnhub, with deterministic ratings, local history, and configurable 1–30
+  minute deadlines. **Settings → AI** manages provider/model selection and credentials.
   See [the Research guide](docs/research.md).
 - Local one-shot price alerts provide desktop notifications and persistent history.
   See [the alerts guide](docs/alerts.md).

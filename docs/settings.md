@@ -39,8 +39,7 @@ credentials override saved keys. **Web search** stores an optional Brave Search
 key in the same secret backend; search stays off unless each cloud run enables
 it, and the key is never shown or written to shared configuration. The Research
 tab exposes compact provider/model controls and a 1–30 minute **Max minutes**
-deadline; Offline fixture mode never contacts the configured AI provider or
-Brave. See
+deadline; every research run uses the configured provider and Finnhub. See
 [the Research guide](research.md) for cloud privacy and source-search limits.
 
 ## Search and appearance

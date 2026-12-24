@@ -1,6 +1,4 @@
-use super::helpers::{
-    card, control, format_score, mode_label, rating_label, section_heading, text_label,
-};
+use super::helpers::{card, control, format_score, rating_label, section_heading, text_label};
 use crate::gui::components;
 use alpa_research::{Rating, RunSummary};
 use gtk4::prelude::*;
@@ -142,13 +140,12 @@ impl RunHistory {
         let mut visible = 0;
         for run in runs.iter().filter(|run| {
             let haystack = format!(
-                "{} {} {} {} {} {}",
+                "{} {} {} {} {}",
                 run.symbol,
                 run.model,
                 run.status.label(),
                 run.rating.label(),
                 run.run_id,
-                mode_label(&run.model),
             )
             .to_ascii_lowercase();
             (query.is_empty() || haystack.contains(&query))
@@ -200,10 +197,9 @@ fn run_row(run: &RunSummary, selected: bool) -> ListBoxRow {
     content.append(&top);
     let metadata = text_label("ui-muted");
     metadata.set_text(&format!(
-        "{} · {}\n{} · {}",
+        "{} · {}\n{}",
         run.created_at.format("%d %b %Y · %H:%M UTC"),
         run.status.label(),
-        mode_label(&run.model),
         run.model,
     ));
     metadata.set_max_width_chars(38);

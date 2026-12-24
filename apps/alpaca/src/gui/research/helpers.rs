@@ -1,23 +1,12 @@
 use crate::gui::components;
 use crate::gui::finance;
-use crate::research::ResearchMode;
-use alpa_research::{
-    symbol_is_valid, EvidenceKind, Rating, ResearchEvent, RunSummary, FIXTURE_MODEL,
-};
-use gtk4::{Box as GtkBox, DropDown, Label};
+use alpa_research::{symbol_is_valid, EvidenceKind, Rating, ResearchEvent, RunSummary};
+use gtk4::{Box as GtkBox, Label};
 use std::cell::Cell;
 use std::rc::Rc;
 
 pub(super) fn control(label: &str, widget: &gtk4::Widget) -> GtkBox {
     components::field(label, widget)
-}
-
-pub(super) fn mode_from_dropdown(dropdown: &DropDown) -> ResearchMode {
-    if dropdown.selected() == 1 {
-        ResearchMode::Cloud
-    } else {
-        ResearchMode::Fixture
-    }
 }
 
 pub(super) fn normalize_symbol(value: &str) -> Option<String> {
@@ -34,18 +23,6 @@ pub(super) fn upsert_run(runs: &mut Vec<RunSummary>, summary: RunSummary) {
             .cmp(&left.created_at)
             .then_with(|| right.run_id.cmp(&left.run_id))
     });
-}
-
-pub(super) fn is_fixture_model(model: &str) -> bool {
-    model == FIXTURE_MODEL
-}
-
-pub(super) fn mode_label(model: &str) -> &'static str {
-    if is_fixture_model(model) {
-        "Offline fixture"
-    } else {
-        "Cloud + Finnhub"
-    }
 }
 
 pub(super) fn format_score(score: Option<i32>) -> String {
@@ -227,7 +204,5 @@ mod tests {
         assert_eq!(format_score(None), "—");
         assert_eq!(format_duration_ms(8_904), "8.9 s");
         assert_eq!(format_duration_ms(65_000), "1m 05s");
-        assert!(is_fixture_model(FIXTURE_MODEL));
-        assert!(!is_fixture_model("deepseek-v4-1-flash-1017"));
     }
 }

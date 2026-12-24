@@ -279,9 +279,6 @@ pub struct MarketSnapshot {
     /// Latest traded price when the provider supplies one.
     #[serde(default)]
     pub price: Option<f64>,
-    /// True when every value comes from the offline fixture provider.
-    #[serde(default)]
-    pub fixture: bool,
     #[serde(default)]
     pub metrics: BTreeMap<String, f64>,
     pub recommendation: Option<RecommendationSummary>,

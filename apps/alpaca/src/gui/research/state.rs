@@ -1,6 +1,5 @@
 //! Research flow state: the current step and loaded run data.
 
-use crate::research::ResearchMode;
 use alpa_research::{ResearchEvent, ResearchReport, RunContext, RunSummary};
 use std::cell::RefCell;
 
@@ -57,7 +56,6 @@ impl Step {
 pub(super) struct PanelState {
     pub(super) symbol: String,
     pub(super) step: Step,
-    pub(super) mode: ResearchMode,
     pub(super) runs: Vec<RunSummary>,
     pub(super) selected_run: Option<String>,
     pub(super) active_run: Option<String>,
@@ -106,7 +104,6 @@ impl PanelState {
         Self {
             symbol,
             step: Step::Symbol,
-            mode: ResearchMode::Fixture,
             runs: Vec::new(),
             selected_run: None,
             active_run: None,

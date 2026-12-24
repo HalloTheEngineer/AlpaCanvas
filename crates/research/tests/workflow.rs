@@ -1,8 +1,8 @@
 use alpa_llm::{LlmProvider, MockProvider};
 use alpa_research::{
-    fixture_request, fixture_service, CuratedSources, FixtureMarketData, MarketDataProvider,
-    MarketSnapshot, Rating, ResearchError, ResearchEvent, ResearchEventSink, ResearchService,
-    Result, RunStatus, RunStore, ScoringPolicy, SourceReader, UnavailableWeb, WebSearchProvider,
+    CuratedSources, MarketDataProvider, MarketSnapshot, Rating, ResearchError, ResearchEvent,
+    ResearchEventSink, ResearchService, Result, RunStatus, RunStore, ScoringPolicy, SourceReader,
+    UnavailableWeb, WebSearchProvider,
 };
 use async_trait::async_trait;
 use serde_json::json;
@@ -10,7 +10,10 @@ use std::{
     sync::{Arc, Mutex},
     time::Duration,
 };
+use support::{fixture_request, fixture_service, FixtureMarketData};
 use tokio_util::sync::CancellationToken;
+
+mod support;
 
 fn event_sink() -> (ResearchEventSink, Arc<Mutex<Vec<ResearchEvent>>>) {
     let events = Arc::new(Mutex::new(Vec::new()));

@@ -1,7 +1,6 @@
 use super::evidence::EvidenceExplorer;
 use super::helpers::{
-    card, format_duration_ms, format_score, is_fixture_model, mode_label, section_heading,
-    set_rating, text_label, watch_rating,
+    card, format_duration_ms, format_score, section_heading, set_rating, text_label, watch_rating,
 };
 use super::narrative::{CitationIndex, CitationUi};
 use super::price_model::PriceModelView;
@@ -370,20 +369,14 @@ impl ReportView {
         self.empty.set_visible(false);
         self.content.set_visible(true);
 
-        let fixture = is_fixture_model(&report.model);
         self.title
             .set_text(&format!("{} Research Report", report.symbol));
         self.status.set_text(report.status.label());
-        self.mode_badge.set_text(mode_label(&report.model));
-        let tone = if fixture { Tone::Warning } else { Tone::Accent };
-        components::set_badge_tone(&self.mode_badge, tone);
-        let notice = if fixture {
-            "ILLUSTRATIVE FIXTURE RESULT — INVENTED DATA. Not real market evidence or investment advice. Confidence and coverage describe fixture completeness only."
-        } else {
-            "CLOUD + FINNHUB RESULT — public data was sent to the configured provider. Narrative is untrusted; the rating and score come from the local deterministic scorer."
-        };
+        self.mode_badge.set_text("Cloud + Finnhub");
+        components::set_badge_tone(&self.mode_badge, Tone::Accent);
+        let notice = "CLOUD + FINNHUB RESULT — public data was sent to the configured provider. Narrative is untrusted; the rating and score come from the local deterministic scorer.";
         self.mode_badge.set_tooltip_text(Some(notice));
-        components::set_notice_tone(&self.data_notice, tone);
+        components::set_notice_tone(&self.data_notice, Tone::Accent);
         self.data_notice.set_text(notice);
 
         match report.status_reason() {
@@ -617,11 +610,10 @@ fn report_details(report: &ResearchReport, context: Option<&RunContext>) -> Stri
         },
     );
     format!(
-        "Run ID: {} · Symbol: {} · Model: {} · Mode: {}\nCreated: {} · Completed: {} · Steps: {} · Tool calls: {}\n{}\nTokens: prompt {} · completion {} · total {}\nLast response: {} · TTFT: {} · TPS: {}",
+        "Run ID: {} · Symbol: {} · Model: {}\nCreated: {} · Completed: {} · Steps: {} · Tool calls: {}\n{}\nTokens: prompt {} · completion {} · total {}\nLast response: {} · TTFT: {} · TPS: {}",
         report.run_id,
         report.symbol,
         report.model,
-        mode_label(&report.model),
         report.created_at.format("%Y-%m-%d %H:%M:%S UTC"),
         completed,
         report.steps,

@@ -18,7 +18,7 @@ pub(crate) fn build(options: &ResolveOptions) -> gtk4::Box {
     ACTIVE.with(|slot| *slot.borrow_mut() = Some(selector));
     body.append(&section_label("RESEARCH"));
     let explanation = Label::new(Some(
-        "Research uses this provider and model for Cloud + Finnhub runs. Offline fixture mode never contacts this provider. Public research data is sent to the selected provider; API keys are resolved separately from the secret backend or environment.",
+        "Research uses this provider and model for every Cloud + Finnhub run. Public research data is sent to the selected provider; API keys are resolved separately from the secret backend or environment.",
     ));
     explanation.add_css_class("settings-row-detail");
     explanation.set_xalign(0.0);

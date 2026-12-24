@@ -1,4 +1,4 @@
-use super::super::helpers::{mode_label, normalize_symbol};
+use super::super::helpers::normalize_symbol;
 use super::ResearchPanel;
 use crate::gui::research::state::Step;
 use alpa_research::ResearchEvent;
@@ -212,15 +212,6 @@ impl ResearchPanel {
 
     fn dev_config(&self, key: &str, value: &str) -> bool {
         match key {
-            "mode" => {
-                let selected = match value {
-                    "fixture" => 0,
-                    "cloud" => 1,
-                    _ => return false,
-                };
-                self.config.mode.set_selected(selected);
-                true
-            }
             "max-minutes" => {
                 let Ok(minutes) = value.parse::<i32>() else {
                     return false;
@@ -285,8 +276,6 @@ impl ResearchPanel {
             "step": state.step.label(),
             "symbol": state.symbol,
             "new_run_symbol": self.config.symbol.text().to_string(),
-            "mode": state.mode.label(),
-            "report_mode": report.map(|report| mode_label(&report.model)),
             "report_model": report.map(|report| report.model.clone()),
             "ai": self.config.ai.status_json(),
             "config": self.config.status_json(),

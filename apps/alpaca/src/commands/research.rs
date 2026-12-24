@@ -1,4 +1,4 @@
-use crate::research::{configure, ResearchMode};
+use crate::research::configure;
 use alpa_client::{Error, ResolveOptions};
 use alpa_research::{
     PrunePolicy, PruneReport, ResearchEventSink, ResearchReport, ResearchRequest, RunStore,
@@ -9,7 +9,6 @@ use tokio_util::sync::CancellationToken;
 
 pub struct ResearchCliRequest {
     pub symbol: Option<String>,
-    pub mode: ResearchMode,
     pub model: Option<String>,
     pub horizon_days: u32,
     pub max_minutes: u64,
@@ -88,14 +87,13 @@ pub async fn research(
         print_runs(&runs, json)?;
         return Ok(());
     }
-    eprintln!("mode: {}", request.mode.label());
-    let configured = configure(options, request.mode, request.model, store.clone())?;
+    let configured = configure(options, request.model, store.clone())?;
     for notice in &configured.notices {
         eprintln!("notice: {notice}");
     }
     let mut research_request = ResearchRequest::new(&symbol, configured.model);
     research_request.horizon_days = request.horizon_days;
-    research_request.web_search = request.web_search || request.mode == ResearchMode::Fixture;
+    research_request.web_search = request.web_search;
     research_request.max_duration = Duration::from_secs(request.max_minutes.saturating_mul(60));
     let emit: ResearchEventSink = Arc::new(move |event| {
         if !json {

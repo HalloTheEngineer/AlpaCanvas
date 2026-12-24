@@ -2,7 +2,6 @@
 
 mod error;
 mod events;
-mod fixture;
 mod market;
 mod model;
 mod price_model;
@@ -16,10 +15,6 @@ mod workflow;
 pub use error::{ResearchError, Result};
 pub use events::ResearchEventSink;
 pub(crate) use events::{EventRecorder, EvidenceCollector};
-pub use fixture::{
-    fixture_request, fixture_service, FixtureLlmProvider, FixtureMarketData, FixtureWeb,
-    FIXTURE_MODEL, FIXTURE_SOURCE_URL,
-};
 pub use market::{FinnhubMarketData, MarketDataProvider};
 pub use model::{
     symbol_is_valid, EarningsObservation, Evidence, EvidenceKind, FactorScore, MarketSnapshot,

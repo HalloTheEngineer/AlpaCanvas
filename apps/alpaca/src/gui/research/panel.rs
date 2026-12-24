@@ -6,7 +6,6 @@ use super::state::{PanelState, Step};
 use super::steps::{ExecutionStep, RecentHandler, SymbolStep};
 use super::{ActivityHistory, Command, ReportView, ResearchController, StartRequest, WorkerEvent};
 use crate::gui::components::{self, Tone};
-use crate::research::ResearchMode;
 use alpa_research::{ResearchEvent, RunRecord};
 use gtk4::prelude::*;
 use gtk4::{glib, Box as GtkBox, Button, Orientation, ScrolledWindow, Stack};
@@ -97,7 +96,6 @@ impl ResearchPanel {
         symbol_step.entry.set_text(&initial_symbol);
 
         let config = ResearchConfig::new(options.clone(), &initial_symbol);
-        config.symbol_row.set_visible(false);
 
         let run_history = RunHistory::new();
         run_history.root.add_css_class("research-history-step");
@@ -278,14 +276,6 @@ impl ResearchPanel {
             }
         });
         let weak = Rc::downgrade(self);
-        self.config.mode.connect_selected_notify(move |_| {
-            if let Some(panel) = weak.upgrade() {
-                let mode = panel.config.mode();
-                panel.state.borrow_mut().mode = mode;
-                panel.render();
-            }
-        });
-        let weak = Rc::downgrade(self);
         self.run_history
             .runs_list
             .connect_row_activated(move |_, row| {
@@ -438,20 +428,15 @@ impl ResearchPanel {
         self.config.symbol.set_text(&symbol);
         self.run_history.symbol.set_text(&symbol);
         LAST_SYMBOL.with(|last| *last.borrow_mut() = symbol.clone());
-        let mode = self.config.mode();
-        let (model, ai) = if mode == ResearchMode::Cloud {
-            self.config.ai.reload_if_clean();
-            if self.config.ai.has_explicit_selection() {
-                if let Err(error) = self.config.ai.save_now() {
-                    self.set_error(&format!("Could not save AI settings: {error}"));
-                    return;
-                }
-                let settings = self.config.ai.settings();
-                let model = Some(settings.model.clone()).filter(|model| !model.trim().is_empty());
-                (model, Some(settings))
-            } else {
-                (None, None)
+        self.config.ai.reload_if_clean();
+        let (model, ai) = if self.config.ai.has_explicit_selection() {
+            if let Err(error) = self.config.ai.save_now() {
+                self.set_error(&format!("Could not save AI settings: {error}"));
+                return;
             }
+            let settings = self.config.ai.settings();
+            let model = Some(settings.model.clone()).filter(|model| !model.trim().is_empty());
+            (model, Some(settings))
         } else {
             (None, None)
         };
@@ -461,7 +446,6 @@ impl ResearchPanel {
                 state.runs.clear();
             }
             state.symbol = symbol.clone();
-            state.mode = mode;
             state.step = Step::Execution;
             state.busy = true;
             state.follow_active = true;
@@ -470,7 +454,7 @@ impl ResearchPanel {
             state.report = None;
             state.context = None;
             state.events.clear();
-            state.status = format!("Starting {mode:?} research for {symbol}…");
+            state.status = format!("Starting research for {symbol}…");
             state.notices.clear();
         }
         self.report.set_report(None, None);
@@ -478,12 +462,11 @@ impl ResearchPanel {
         self.apply_step();
         let request = StartRequest {
             symbol: symbol.clone(),
-            mode,
             model,
             ai,
             horizon_days: self.config.horizon.value_as_int().max(1) as u32,
             max_minutes: self.config.max_minutes.value_as_int().clamp(1, 30) as u64,
-            web_search: mode == ResearchMode::Fixture || self.config.web_search(),
+            web_search: self.config.web_search(),
         };
         let sender = self.controller.command_sender();
         if let Err(error) = sender.try_send(Command::Start(request)) {
@@ -710,17 +693,9 @@ impl ResearchPanel {
     }
 
     fn render(&self) {
-        let (busy, has_report, fixture, symbol) = {
+        let (busy, has_report, symbol) = {
             let state = self.state.borrow();
-            (
-                state.busy,
-                state.report.is_some(),
-                state
-                    .report
-                    .as_ref()
-                    .is_some_and(|report| super::helpers::is_fixture_model(&report.model)),
-                state.symbol.clone(),
-            )
+            (state.busy, state.report.is_some(), state.symbol.clone())
         };
         let step = self.state.borrow().step;
         self.chrome.apply(step, &symbol, has_report);
@@ -745,13 +720,6 @@ impl ResearchPanel {
         if busy {
             system_status.set_text(if narrow { "Active" } else { "Research active" });
             components::set_badge_tone(system_status, Tone::Accent);
-        } else if has_report && fixture {
-            system_status.set_text(if narrow {
-                "Invented data"
-            } else {
-                "Fixture result · invented data"
-            });
-            components::set_badge_tone(system_status, Tone::Warning);
         } else if has_report {
             system_status.set_text(if narrow { "Report" } else { "Report loaded" });
             components::set_badge_tone(system_status, Tone::Neutral);

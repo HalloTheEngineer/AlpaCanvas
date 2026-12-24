@@ -1,29 +1,13 @@
-//! Shared CLI/GUI composition for offline and cloud-backed research.
+//! Shared CLI/GUI composition for cloud-backed research.
 
 use crate::ai::AiSettings;
 use alpa_client::{Error, ResolveOptions};
 use alpa_llm::{LlmProvider, OpenAiProvider};
 use alpa_research::{
-    fixture_service, CuratedSources, FinnhubMarketData, HttpSourceReader, ResearchService,
-    RunStore, ScoringPolicy, SourcePolicy, SourceReader, UnavailableWeb, WebSearchProvider,
-    FIXTURE_MODEL,
+    CuratedSources, FinnhubMarketData, HttpSourceReader, ResearchService, RunStore, ScoringPolicy,
+    SourcePolicy, SourceReader, UnavailableWeb, WebSearchProvider,
 };
 use std::sync::Arc;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ResearchMode {
-    Fixture,
-    Cloud,
-}
-
-impl ResearchMode {
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Fixture => "Offline fixture",
-            Self::Cloud => "Cloud + Finnhub",
-        }
-    }
-}
 
 pub struct ConfiguredResearch {
     pub service: ResearchService,
@@ -33,39 +17,19 @@ pub struct ConfiguredResearch {
 
 pub fn configure(
     options: &ResolveOptions,
-    mode: ResearchMode,
     model: Option<String>,
     store: RunStore,
 ) -> Result<ConfiguredResearch, Error> {
-    configure_with_ai(options, mode, model, store, None)
+    configure_with_ai(options, model, store, None)
 }
 
 pub fn configure_with_ai(
     options: &ResolveOptions,
-    mode: ResearchMode,
     model: Option<String>,
     store: RunStore,
     settings: Option<AiSettings>,
 ) -> Result<ConfiguredResearch, Error> {
-    match mode {
-        ResearchMode::Fixture => {
-            if model.is_some() {
-                return Err(Error::Config(
-                    "--model is only valid with cloud research mode".to_string(),
-                ));
-            }
-            Ok(ConfiguredResearch {
-                service: fixture_service(store).map_err(config_error)?,
-                model: FIXTURE_MODEL.to_string(),
-                notices: vec![
-                    "Offline fixture data only — not real market evidence or investment advice"
-                        .to_string(),
-                    "Runs are saved locally and are never resumed automatically".to_string(),
-                ],
-            })
-        }
-        ResearchMode::Cloud => configure_cloud(options, model, store, settings),
-    }
+    configure_cloud(options, model, store, settings)
 }
 
 fn configure_cloud(
@@ -161,26 +125,11 @@ mod tests {
 
     #[test]
     fn source_configuration_is_validated() {
-        let sources = parse_sources("sec.gov=SEC, example.test=Fixture").unwrap();
+        let sources = parse_sources("sec.gov=SEC, example.test=Example").unwrap();
         assert_eq!(sources.domains(), vec!["sec.gov", "example.test"]);
         assert!(sources.guidance().contains("SEC"));
         assert!(parse_sources("https://sec.gov=SEC").is_err());
         assert!(parse_sources("sec.gov,sec.gov").is_err());
         assert!(parse_sources("").unwrap().is_empty());
-    }
-
-    #[test]
-    fn fixture_mode_is_explicit_and_does_not_need_credentials() {
-        let directory = tempfile::tempdir().unwrap();
-        let store = RunStore::new(directory.path()).unwrap();
-        let configured = configure(
-            &ResolveOptions::from_env(),
-            ResearchMode::Fixture,
-            None,
-            store,
-        )
-        .unwrap();
-        assert_eq!(configured.model, FIXTURE_MODEL);
-        assert!(configured.notices[0].contains("not real market evidence"));
     }
 }

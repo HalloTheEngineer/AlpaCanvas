@@ -43,6 +43,15 @@
   score, evidence, and warnings stay visible. This replaces the always-visible
   containers from 0.76.1 for secondary material only.
 
+### Removed
+
+- **Offline fixture research mode.** Every run uses the configured provider and
+  Finnhub. The CLI `--mode` flag and the GUI mode selector are gone, and a run
+  without credentials fails with a configuration error instead of producing a
+  placeholder report. The deterministic providers now live only in the research
+  integration-test support module; the research UI smoke runs against loopback
+  provider and Finnhub stubs (`tools/mock_llm.py`, `tools/mock_finnhub.py`).
+
 ### Added
 
 - **Clickable citations.** Narrative citations render as numbered superscript

@@ -8,10 +8,36 @@ export UI_NEWS_SOURCES=local
 export ALPA_RESEARCH_DIR="$UI_RUN_DIR/research"
 mkdir -p "$UI_RUN_DIR"
 
+# Every research run uses the real cloud path. These loopback servers stand in
+# for the configured provider and Finnhub so the suite stays offline.
+FINNHUB_MOCK_PORT=8771
+LLM_MOCK_PORT=8772
+python3 "$here/../../tools/mock_finnhub.py" --port "$FINNHUB_MOCK_PORT" \
+  >"$UI_RUN_DIR/mock-finnhub.log" 2>&1 &
+FINNHUB_MOCK_PID=$!
+python3 "$here/../../tools/mock_llm.py" --port "$LLM_MOCK_PORT" \
+  >"$UI_RUN_DIR/mock-llm.log" 2>&1 &
+LLM_MOCK_PID=$!
+export FINNHUB_API_KEY="mock-finnhub-key"
+export FINNHUB_BASE_URL="http://127.0.0.1:$FINNHUB_MOCK_PORT/api/v1"
+export ALPA_LLM_BASE_URL="http://127.0.0.1:$LLM_MOCK_PORT/v1"
+export ALPA_LLM_MODEL="mock-research"
+export ALPA_LLM_API_KEY="mock-llm-key"
+
 cleanup() {
   "$here/stop.sh" >/dev/null 2>&1 || true
+  kill "$FINNHUB_MOCK_PID" "$LLM_MOCK_PID" 2>/dev/null || true
 }
 trap cleanup EXIT
+
+for port in "$FINNHUB_MOCK_PORT" "$LLM_MOCK_PORT"; do
+  for _ in $(seq 1 50); do
+    if curl -fsS "http://127.0.0.1:$port/health" >/dev/null 2>&1; then
+      break
+    fi
+    sleep 0.1
+  done
+done
 
 snapshot() {
   "$here/status.sh" >/dev/null
@@ -34,9 +60,8 @@ cp "$UI_RUN_DIR/research-symbol.png" "$here/../../docs/research-symbol.png"
 "$here/wait.sh" 's["research"]["focus_widget"] == "GtkText"' 5 >/dev/null
 "$here/click.sh" 300 300
 "$here/wait.sh" 's["research"]["focus_widget"] is None' 5 >/dev/null
-"$here/action.sh" dev-research-config mode=fixture
 "$here/action.sh" dev-research-config max-minutes=7
-"$here/wait.sh" 's["research"]["max_minutes"] == 7 and s["research"]["ai"]["provider"] == "openai"' 5 >/dev/null
+"$here/wait.sh" 's["research"]["max_minutes"] == 7' 5 >/dev/null
 "$here/action.sh" dev-research-start AAPL
 "$here/wait.sh" 's["research"]["step"] == "Result" and s["research"]["report_status"] == "Completed" and s["research"]["score"] == 40 and s["research"]["runs"] == 1' 30 >/dev/null
 
@@ -88,13 +113,11 @@ from datetime import datetime
 import sys
 status = json.load(open(sys.argv[1]))["research"]
 assert status["step"] == "Result"
-assert status["mode"] == "Offline fixture"
-assert status["ai"]["provider"] == "openai"
+assert status["ai"]["provider"] == "custom"
 assert status["rating"] == "Buy" and status["score"] == 40
 assert status["runs"] == 2 and status["events"] > 0
-assert status["report_mode"] == "Offline fixture"
-assert status["report_model"] == "fixture-model"
-assert status["factor_count"] == 2 and status["evidence_items"] == 5
+assert status["report_model"] == "mock-research"
+assert status["factor_count"] == 2 and status["evidence_items"] == 8
 assert status["scoring_version"] == "research-score-v1"
 assert status["evidence_explorer"]["loaded"] == status["evidence_items"]
 assert status["history"]["timeline_events"] == status["events"]
@@ -151,12 +174,12 @@ sleep 0.4
 # Citations are numbered, open a source popover, and focus the Evidence tab.
 "$here/action.sh" dev-research-tab thesis
 "$here/wait.sh" 's["research"]["result_tab"] == "thesis"' 5 >/dev/null
-"$here/action.sh" dev-research-citation fixture:earnings
-"$here/wait.sh" 's["research"]["citation_popover"] == "fixture:earnings"' 5 >/dev/null
+"$here/action.sh" dev-research-citation finnhub:earnings:2026-09-30:0
+"$here/wait.sh" 's["research"]["citation_popover"] == "finnhub:earnings:2026-09-30:0"' 5 >/dev/null
 "$here/key.sh" Escape
 sleep 0.3
-"$here/action.sh" dev-research-citation-focus fixture:earnings
-"$here/wait.sh" 's["research"]["evidence_explorer"]["focused"] == "fixture:earnings"' 5 >/dev/null
+"$here/action.sh" dev-research-citation-focus finnhub:earnings:2026-09-30:0
+"$here/wait.sh" 's["research"]["evidence_explorer"]["focused"] == "finnhub:earnings:2026-09-30:0"' 5 >/dev/null
 snapshot "$UI_RUN_DIR/research-citation.json"
 python3 - "$UI_RUN_DIR/research-citation.json" <<'PY'
 import json
@@ -165,7 +188,7 @@ status = json.load(open(sys.argv[1]))["research"]
 citations = status["report_citations"]
 assert citations["citations"] > 0 and citations["known"] > 0
 assert status["result_tab"] == "evidence"
-assert status["evidence_explorer"]["focused"] == "fixture:earnings"
+assert status["evidence_explorer"]["focused"] == "finnhub:earnings:2026-09-30:0"
 assert status["evidence_explorer"]["visible"] == 1
 print("citations, popover, and evidence focus ok")
 PY
@@ -251,6 +274,7 @@ PY
 
 # Restart at a real narrow size; shot.sh crops only and cannot resize.
 "$here/stop.sh" >/dev/null 2>&1 || true
+pkill -x alpa 2>/dev/null || true
 python3 - "$UI_CONFIG/alpa/ui.toml" <<'PY'
 import pathlib
 import re
@@ -268,8 +292,8 @@ PY
 "$here/action.sh" dev-research-open AAPL
 "$here/wait.sh" 's["research"]["step"] == "Result" and s["research"]["report_status"] == "Completed" and s["research"]["runs"] == 3 and s["research"]["layout"]["narrow"]' 20 >/dev/null
 
-"$here/action.sh" dev-research-config evidence-kind=3
-"$here/wait.sh" 's["research"]["evidence_explorer"]["visible"] == 1 and s["research"]["evidence_explorer"]["loaded"] == 5' 5 >/dev/null
+"$here/action.sh" dev-research-config evidence-kind=2
+"$here/wait.sh" 's["research"]["evidence_explorer"]["visible"] == 1 and s["research"]["evidence_explorer"]["loaded"] == 8' 5 >/dev/null
 "$here/action.sh" dev-research-config evidence-kind=0
 "$here/wait.sh" 's["research"]["evidence_explorer"]["visible"] == s["research"]["evidence_explorer"]["loaded"]' 5 >/dev/null
 
@@ -281,10 +305,9 @@ status = json.load(open(sys.argv[1]))["research"]
 assert status["layout"]["narrow"]
 assert status["layout"]["width"] <= 900 and status["layout"]["clamp_width"] <= 900
 assert status["step"] == "Result"
-assert status["report_mode"] == "Offline fixture"
-assert status["report_model"] == "fixture-model"
+assert status["report_model"] == "mock-research"
 assert status["price_model"]["target_visible"]
-assert status["factor_count"] == 2 and status["evidence_items"] == 5
+assert status["factor_count"] == 2 and status["evidence_items"] == 8
 print("narrow layout, evidence filter, and price model ok")
 PY
 "$here/shot.sh" "$UI_RUN_DIR/research-narrow.png" 900x760+0+0 >/dev/null

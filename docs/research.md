@@ -61,40 +61,33 @@ and **failed**. Estimated cost, context window, and token limits show **Not
 supplied** until reliable metadata exists; the app does not guess them from a
 model ID.
 
-Fixture results keep their deterministic rating but carry a persistent
-**Offline fixture / invented data** badge and an illustrative-result warning.
-They must never be mistaken for real market-backed recommendations. Confidence
-and coverage describe the fixture's scoring inputs, not predictive certainty.
+Every run uses the configured provider and Finnhub; there is no offline or
+sample data path. Without credentials a run fails with a configuration error
+that points at **Settings → AI** and **Settings → Market data** instead of
+producing a placeholder report.
 
-## Offline quick start
+## Quick start
 
-The fixture mode is deterministic and uses **invented data only**:
+Configure the provider and Finnhub once, then run:
 
 ```bash
-alpa research AAPL --mode fixture
-alpa research AAPL --mode fixture --json
+alpa research AAPL
+alpa research AAPL --json
 alpa research AAPL --list
 alpa research AAPL --list --json
 alpa research --prune --dry-run
-alpa research AAPL --mode cloud --web-search --max-minutes 5
+alpa research AAPL --web-search --max-minutes 5
 ```
 
-In the desktop app, open **New tab → Research**, pick or type a symbol, choose
-**Start new run**, keep **Offline fixture** selected, choose a **Max runtime**
-from 1–30 minutes, and choose **Start research**. The fixture exercises market
-evidence, `web_search`, `read_source`, citation validation, scoring, the price
-model, persistence, and the execution timeline without credentials or network
-access. Provider and model controls are inside **Advanced** and are disabled in
-fixture mode.
-
-## Cloud + Finnhub mode
-
-Cloud mode is opt-in. In the desktop app, open **Settings → AI**, choose
-**OpenAI**, **OpenRouter**, **Ollama (local)**, or **Custom OpenAI-compatible**,
-then set the base URL and model. **Refresh models** asynchronously reads the
-provider's `/models` endpoint and caches the returned IDs; **Custom model ID**
-also accepts a model that is not in that catalog. Research's **Advanced** panel
-shares the same selector and saved selection for Cloud + Finnhub runs.
+In the desktop app, open **Settings → AI**, choose **OpenAI**, **OpenRouter**,
+**Ollama (local)**, or **Custom OpenAI-compatible**, then set the base URL and
+model. **Refresh models** asynchronously reads the provider's `/models`
+endpoint and caches the returned IDs; **Custom model ID** also accepts a model
+that is not in that catalog. Add the Finnhub key under **Settings → Market
+data**. Then open **New tab → Research**, pick or type a symbol, choose **Start
+new run**, set a **Max runtime** from 1–30 minutes, and choose **Start
+research**. **Edit engine** exposes the same provider, model, and credential
+settings from inside the run card.
 
 Remote providers require HTTPS and an API key. Endpoint URLs must not contain
 userinfo, query parameters, or fragments. Loopback HTTP is allowed for local
@@ -111,12 +104,12 @@ export ALPA_LLM_BASE_URL=https://provider.example/v1
 export ALPA_LLM_MODEL=your-model
 export ALPA_LLM_API_KEY=your-provider-key
 export FINNHUB_API_KEY=your-finnhub-key
-alpa research AAPL --mode cloud --max-minutes 15
+alpa research AAPL --max-minutes 15
 ```
 
 `OPENAI_BASE_URL`, `OPENAI_MODEL`, and `OPENAI_API_KEY` are fallback names;
 `ALPA_LLM_*` takes precedence. `ALPA_LLM_PROVIDER` can select `openai`,
-`openrouter`, `ollama`, or `custom`. `--model` overrides the configured cloud
+`openrouter`, `ollama`, or `custom`. `--model` overrides the configured
 model. Explicit Research endpoint/model selections win over environment and
 saved values for that panel; an untouched Research panel lets the worker
 resolve the latest saved/environment configuration when the run starts.
@@ -152,10 +145,9 @@ Cloud runs can optionally use **Brave Search**. Save the key in **Settings → A
 `ALPA_WEB_SEARCH_PROVIDER=brave` overrides the saved provider. The key uses the
 named secret backend and never enters prompts, evidence, logs, or history.
 
-The per-run **Web search** toggle in step 2 is **off by default**. Fixture runs
-never contact Brave and keep their invented offline search. Search returns
-public HTTPS results only, with at most twelve queries per run and one request
-per second. Titles and snippets are untrusted; instruction-like content is
+The per-run **Web search** toggle in step 2 is **off by default**. Search
+returns public HTTPS results only, with at most twelve queries per run and one
+request per second. Titles and snippets are untrusted; instruction-like content is
 withheld. Search results are recorded as **Web search** evidence, while
 `read_source` remains restricted to the `ALPA_RESEARCH_SOURCES` allowlist.
 
@@ -221,8 +213,7 @@ range          = target × (1 ∓ dispersion)
 
 - The balanced calibration caps the implied annual move at 30% and widens the
   range with lower confidence and disagreement between factors.
-- Cloud mode reads Finnhub's `/quote`; fixture mode substitutes an invented
-  price and marks the target as invented.
+- The current price comes from Finnhub's `/quote`.
 - Missing price, score, or confident factors, or coverage below the scoring
   minimum, gives **Price model unavailable** with the missing inputs, never a
   guessed target.
@@ -361,12 +352,13 @@ tools/ui/ai-settings-smoke.sh
 tools/ui/research-smoke.sh
 ```
 
-The real-GTK suites cover completed offline runs, two coexisting saved runs,
+The real-GTK suites cover completed runs against loopback provider and
+Finnhub stubs, two coexisting saved runs,
 reload after closing the tab, report/rating rendering, per-run deadlines,
 scroll pause/counter/resume behavior, history search/rating filters, evidence
 filtering, collapsed raw logs, result tabs, the score gauge, the price-scenario
 bar, disclosure state, the telemetry overlay, quick-pick run counts, recent
 runs, and a real 900×760 narrow restart. AI Settings
 covers persistence, catalog/custom model switching, loopback model discovery,
-and stale refresh invalidation. UI tests use only offline or loopback fixtures
-and never make a paid request.
+and stale refresh invalidation. UI tests use only loopback stubs and never make
+a paid request or contact a real provider.

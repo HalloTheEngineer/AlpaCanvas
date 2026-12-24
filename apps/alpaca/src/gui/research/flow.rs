@@ -39,7 +39,7 @@ impl ResearchPanel {
     pub(super) fn render_activity_summary(&self) {
         // Borrow the events instead of cloning them: this runs for every
         // recorded event.
-        let (symbol, mode, busy, summary, phase, elapsed) = {
+        let (symbol, busy, summary, phase, elapsed) = {
             let state = self.state.borrow();
             let report = state.report.as_ref();
             let summary = if let Some(report) = report {
@@ -70,7 +70,6 @@ impl ResearchPanel {
             };
             (
                 state.symbol.clone(),
-                state.mode,
                 state.busy,
                 summary,
                 phase,
@@ -79,7 +78,7 @@ impl ResearchPanel {
         };
         self.execution
             .title
-            .set_text(&format!("{symbol} · {}", mode.label()));
+            .set_text(&format!("{symbol} · Cloud + Finnhub"));
         self.execution.summary.set_text(&summary);
         self.execution
             .set_phase(phase, if busy { Tone::Accent } else { Tone::Neutral });

@@ -340,7 +340,7 @@ mod tests {
             schema_version: 1,
             run_id: "run-1".to_string(),
             symbol: "AAPL".to_string(),
-            model: "fixture-model".to_string(),
+            model: "test-model".to_string(),
             horizon_days: 365,
             created_at: Utc::now(),
             deadline_at: Utc::now(),

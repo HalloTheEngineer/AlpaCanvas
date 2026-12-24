@@ -34,21 +34,6 @@ enum BackendArg {
     File,
 }
 
-#[derive(Debug, Clone, Copy, ValueEnum)]
-enum ResearchModeArg {
-    Fixture,
-    Cloud,
-}
-
-impl From<ResearchModeArg> for research::ResearchMode {
-    fn from(value: ResearchModeArg) -> Self {
-        match value {
-            ResearchModeArg::Fixture => Self::Fixture,
-            ResearchModeArg::Cloud => Self::Cloud,
-        }
-    }
-}
-
 impl From<BackendArg> for Backend {
     fn from(value: BackendArg) -> Self {
         match value {
@@ -294,9 +279,6 @@ enum Command {
         /// Plain asset symbol, for example AAPL. Required unless --prune is set.
         #[arg(required_unless_present = "prune")]
         symbol: Option<String>,
-        /// Offline deterministic fixture or configured cloud + Finnhub
-        #[arg(long, value_enum, default_value_t = ResearchModeArg::Fixture)]
-        mode: ResearchModeArg,
         /// Override the configured cloud model
         #[arg(long)]
         model: Option<String>,
@@ -585,7 +567,6 @@ async fn run(cli: Cli) -> Result<(), Error> {
         }
         Command::Research {
             symbol,
-            mode,
             model,
             horizon_days,
             max_minutes,
@@ -601,7 +582,6 @@ async fn run(cli: Cli) -> Result<(), Error> {
                 &options,
                 commands::ResearchCliRequest {
                     symbol,
-                    mode: mode.into(),
                     model,
                     horizon_days,
                     max_minutes,
