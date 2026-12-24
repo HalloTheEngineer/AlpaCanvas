@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.76.1 — 2026-12-24
+
+### Fixed
+
+- **Indicator warmup.** Chart paging now keeps the largest visible-indicator
+  lookback before the viewport, so a 200-period average has values from the
+  first visible candle even when the chart opens away from the newest bar.
+- **Incomplete research runs.** Malformed thesis JSON with unbracketed list
+  fields is repaired deterministically; a bounded formatting retry handles
+  other schema failures. Search-budget exhaustion now returns a soft “finalize”
+  warning instead of a tool error, and the 12-query budget gives complex runs
+  more room.
+- **Research badge height.** The system-status badge hugs its text instead of
+  stretching to the header height.
+
+### Changed
+
+- **No Research content dropdowns.** Start-new-run settings, saved runs, run
+  details, evidence, raw output, event data, and AI provider settings are always
+  visible in bounded containers. This removes the scroll/window jumps caused by
+  collapsing content.
+
+### Added
+
+- **Narrative repair.** `alpa research --repair-latest SYMBOL` and a Result-page
+  **Repair narrative** action rebuild an incomplete run from its saved model
+  output without another cloud call. Incomplete reports now show why they are
+  incomplete while keeping the local rating.
+
 ## 0.76.0 — 2026-12-24
 
 ### Added

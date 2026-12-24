@@ -32,6 +32,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.76.1" date="2026-12-24">
+      <description>
+        <p>Indicator warmup now keeps prior bars before the viewport, research thesis parsing recovers malformed lists, and Research content is always visible without collapsible sections.</p>
+      </description>
+    </release>
     <release version="0.76.0" date="2026-12-24">
       <description>
         <p>Guided research workflow with a deterministic price model, optional Brave web search, and manual run retention.</p>
