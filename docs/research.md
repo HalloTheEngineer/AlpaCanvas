@@ -286,8 +286,12 @@ currently displayed in the Research panel; CLI pruning has no active panel.
   Completed, Buy, score 24. A real quote of 342.43 produced a 90-day target of
   354.67 (range 332.11–377.23), 26 evidence items cited, and no credential
   markers appeared in the saved report, events, history, or market snapshot.
-- A Brave-assisted cloud run remains unverified until a Brave key is stored;
-  fixture runs and provider parser/budget tests cover the offline path.
+- **2026-12-24 — Brave-assisted cloud run.** AAPL, 90-day horizon,
+  `deepseek-v4-1-flash-1017`, 4 steps, 6 tool calls, 45,412 tokens. Completed,
+  Buy, score 24. Real quote 343.46 produced a 90-day target of 355.74 (range
+  333.11–378.37). The run recorded 48 Web search evidence items, 27 cited inline,
+  and no credential markers appeared in the report, events, history, or market
+  snapshot. Query use stayed within the per-run search budget.
 
 ## Execution timeline and activity scrolling
 
