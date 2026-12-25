@@ -1,5 +1,57 @@
 # Changelog
 
+## 0.81.0 — 2026-12-25
+
+### Added
+
+- **Deterministic fair value.** Research reports now carry an absolute value
+  built from free SEC EDGAR annual facts, free FRED macro series, and peer
+  multiples: a ten-year FCFF DCF with a reinvestment-aware terminal value, a
+  residual-income cross-check, and a peer-multiple cross-check. The language
+  model never supplies a valuation number.
+- **Macro-aware discount rate.** WACC uses the 10-year Treasury, a beta-based
+  cost of equity, and the Baa credit spread. The equity risk premium widens
+  with credit spreads and the VIX, terminal growth combines breakeven inflation
+  with real GDP growth, and a macro regime sets bear/base/bull probabilities.
+- **Expected-return rating.** When fair value is available the rating uses the
+  base fair value to current price expected total return (Strong Buy ≥ +25%,
+  Buy ≥ +10%, Neutral ±10%, Sell ≤ −10%, Strong Sell ≤ −25%). The report states
+  whether the rating came from fair value or the relative factor score.
+- **Fair-value card.** The Overview tab shows the base value, range, expected
+  return, margin of safety, confidence, WACC decomposition, each model with its
+  weight, the macro line, and weighted scenarios, with explicit warnings when
+  inputs are missing or models disagree.
+- **Fair-value chart band.** The Forecast tab draws a dashed fair-value line
+  and shaded band beside the price fan.
+- **Red-team review.** One bounded adversarial language-model call reviews the
+  parsed thesis against collected evidence and returns strict JSON: verdict,
+  bull and bear points, unsupported claims, missing evidence, and confidence.
+  Malformed reviews are skipped with a warning and never change the score,
+  fair value, or rating.
+- **Free-data crates.** New `alpa-sec` (EDGAR company facts) and `alpa-fred`
+  (FRED CSV) crates with point-in-time annual facts, filing-date filtering,
+  caching, and rate limiting. A single contact string configures both through
+  `ALPA_DATA_USER_AGENT`.
+
+### Changed
+
+- **Research schema v4.** Reports store `fair_value`, `expected_return`,
+  `rating_source`, `macro_snapshot`, and `debate`. Older reports stay
+  readable and say fair value was not stored.
+- **Rating caption.** The relative score is labelled as factors only, next to
+  the rating basis, so the two policies are not confused.
+- **CLI output.** `alpa research` prints the rating basis, fair-value
+  triangulation, macro assumptions, warnings, and the red-team review.
+
+### Fixed
+
+- **Buyback-heavy valuations.** Residual income is skipped when book equity is
+  under 20% of market value, since buybacks break the clean-surplus anchor.
+- **Single-model confidence.** One surviving valuation model now caps
+  confidence and widens the fair-value band instead of implying precision.
+- **Reorganized issuers.** SEC facts with a string CIK and no annual 10-K are
+  reported as unavailable instead of failing without an explanation.
+
 ## 0.80.0 — 2026-12-25
 
 ### Added

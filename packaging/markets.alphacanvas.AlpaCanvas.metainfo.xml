@@ -32,6 +32,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.81.0" date="2026-12-25">
+      <description>
+        <p>Research reports now include a deterministic fair value from free SEC EDGAR annual facts and FRED macro data, with a ten-year DCF, a residual-income and peer-multiple cross-check, a macro-aware discount rate, expected-return rating bands, a fair-value card and chart band, and an optional red-team review of the thesis.</p>
+      </description>
+    </release>
     <release version="0.80.0" date="2026-12-25">
       <description>
         <p>Research now includes a Forecast tab with two years of price history and a forward model fan, log scaling and a low-precision state for wide intervals, plus an optional analyst-consensus overlay when the Finnhub plan supports price targets.</p>
