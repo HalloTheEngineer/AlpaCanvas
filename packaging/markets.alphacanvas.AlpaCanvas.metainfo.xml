@@ -32,6 +32,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.77.2" date="2026-12-25">
+      <description>
+        <p>Research's Edit engine opens Settings → AI, every research page uses the shared smooth scrolling, and duplicate cloud notices were removed.</p>
+      </description>
+    </release>
     <release version="0.77.1" date="2026-12-24">
       <description>
         <p>Short trading sessions now use the exchange calendar: the watchlist close and after-hours window end at 13:00 and 17:00 ET on early-close days, and the daily candle countdown skips holidays to the next trading session.</p>

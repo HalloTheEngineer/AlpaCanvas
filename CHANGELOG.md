@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.77.2 — 2026-12-25
+
+### Changed
+
+- **Research engine.** **Edit engine** opens **Settings → AI** instead of
+  expanding an inline provider, model, and credentials disclosure. The engine
+  line follows the saved configuration and the compact selector is gone from
+  the run card.
+
+### Fixed
+
+- **Research scrolling.** The Run step, result pages, saved runs, evidence,
+  execution log, and technical overlays now use the shared smooth wheel
+  scrolling instead of native GTK stepping.
+
+### Removed
+
+- **Cloud hints.** The start-form “Cloud + Finnhub” notice and the result
+  Details notice are gone; the Cloud + Finnhub badge remains.
+
 ## 0.77.1 — 2026-12-24
 
 ### Fixed
