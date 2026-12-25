@@ -53,6 +53,8 @@ method: org.gtk.Actions.Activate
 | `dev-research-scroll` | `older` or `latest` | Pause activity following or resume at the latest event |
 | `dev-research-tab` | `overview`, `forecast`, `thesis`, `score`, `evidence`, or `details` | Switch the Result report tab |
 | `dev-research-forecast-history` | none | Inject a deterministic two-year history into the open forecast chart for offline screenshots |
+| `dev-research-fair-value` | none | Inject a deterministic fair value, macro snapshot, and expected-return rating into the loaded report for offline screenshots |
+| `dev-research-debate` | none | Inject a deterministic red-team review into the loaded report for offline screenshots |
 | `dev-research-overlay` | `logs`, `details`, `output`, or `actions` | Open that disclosure or the execution-log action view in the overlay window |
 | `dev-research-citation` | evidence ID | Open the citation source popover for that evidence |
 | `dev-research-citation-focus` | evidence ID, or empty | Filter Evidence to that citation; empty clears the focus |

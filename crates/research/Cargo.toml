@@ -10,6 +10,8 @@ alpa-agent.workspace = true
 alpa-client = { path = "../alpaca" }
 alpa-domain = { path = "../domain" }
 alpa-finnhub = { path = "../finnhub" }
+alpa-sec = { workspace = true }
+alpa-fred = { workspace = true }
 alpa-llm.workspace = true
 async-channel.workspace = true
 async-trait.workspace = true

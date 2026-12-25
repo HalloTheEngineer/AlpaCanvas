@@ -51,6 +51,16 @@ THESIS = {
 }
 
 
+DEBATE = {
+    "verdict": "mixed",
+    "bull_points": ["Analyst coverage is constructive and earnings have beaten estimates."],
+    "bear_points": ["The valuation multiple leaves limited room if growth slows."],
+    "unsupported_claims": [],
+    "missing_evidence": ["Segment-level demand and forward guidance"],
+    "confidence": 0.72,
+}
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -85,8 +95,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         length = int(self.headers.get("Content-Length", "0"))
-        self.rfile.read(length)
+        body = self.rfile.read(length)
         path = urlparse(self.path).path.rstrip("/")
+        try:
+            prompt = body.decode("utf-8", "replace").lower()
+        except Exception:
+            prompt = ""
         if not path.endswith("/chat/completions"):
             self.send_json({"error": "not found"}, status=404)
             return
@@ -101,7 +115,9 @@ class Handler(BaseHTTPRequestHandler):
                         "index": 0,
                         "message": {
                             "role": "assistant",
-                            "content": json.dumps(THESIS),
+                            "content": json.dumps(
+                                DEBATE if "red-team reviewer" in prompt else THESIS
+                            ),
                         },
                         "finish_reason": "stop",
                     }

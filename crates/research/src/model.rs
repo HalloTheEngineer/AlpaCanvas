@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{collections::BTreeMap, time::Duration};
 
-pub const RESEARCH_SCHEMA_VERSION: u32 = 3;
+pub const RESEARCH_SCHEMA_VERSION: u32 = 4;
 pub const SCORING_VERSION: &str = "research-score-v2";
 pub const MAX_RESEARCH_DURATION: Duration = Duration::from_secs(30 * 60);
 
@@ -217,6 +217,19 @@ impl Rating {
         }
     }
 
+    /// Expected total return from today's price to the base fair value.
+    /// Thresholds are deliberately wider than the relative score bands.
+    pub fn from_expected_return(value: Option<f64>) -> Self {
+        match value.filter(|value| value.is_finite()) {
+            Some(value) if value >= 0.25 => Self::StrongBuy,
+            Some(value) if value >= 0.10 => Self::Buy,
+            Some(value) if value <= -0.25 => Self::StrongSell,
+            Some(value) if value <= -0.10 => Self::Sell,
+            Some(_) => Self::Neutral,
+            None => Self::InsufficientData,
+        }
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Self::StrongBuy => "Strong Buy",
@@ -225,6 +238,23 @@ impl Rating {
             Self::Sell => "Sell",
             Self::StrongSell => "Strong Sell",
             Self::InsufficientData => "Insufficient Data",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RatingSource {
+    #[default]
+    Relative,
+    ExpectedReturn,
+}
+
+impl RatingSource {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Relative => "Relative factor score",
+            Self::ExpectedReturn => "Expected return to fair value",
         }
     }
 }
@@ -447,6 +477,21 @@ pub struct ResearchReport {
     /// Structured LLM signals that fed the event and moat pillars.
     #[serde(default)]
     pub signals: Vec<LlmSignal>,
+    /// Deterministic absolute valuation when SEC/FRED data is available.
+    #[serde(default)]
+    pub fair_value: Option<crate::FairValueModel>,
+    /// Macro panel used by the valuation layer.
+    #[serde(default)]
+    pub macro_snapshot: Option<crate::MacroSnapshot>,
+    /// Base fair value divided by the current price, plus dividends.
+    #[serde(default)]
+    pub expected_return: Option<f64>,
+    /// Which policy produced `rating`.
+    #[serde(default)]
+    pub rating_source: RatingSource,
+    /// Optional red-team review of the thesis.
+    #[serde(default)]
+    pub debate: Option<crate::DebateReview>,
     /// Deterministic price scenario; absent for runs created before the model.
     #[serde(default)]
     pub price_model: Option<crate::PriceModel>,
@@ -487,6 +532,11 @@ impl ResearchReport {
             composite_z: None,
             horizon_trading_days: Some(context.horizon_trading_days()),
             signals: Vec::new(),
+            fair_value: None,
+            macro_snapshot: None,
+            expected_return: None,
+            rating_source: RatingSource::Relative,
+            debate: None,
             price_model: None,
             evidence: Vec::new(),
             warnings: Vec::new(),

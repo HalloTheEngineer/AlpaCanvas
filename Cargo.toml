@@ -11,6 +11,8 @@ members = [
     "crates/indicators",
     "crates/tradingview",
     "crates/finnhub",
+    "crates/sec",
+    "crates/fred",
     "crates/feeds",
     "crates/screener",
     "crates/pine",
@@ -42,6 +44,8 @@ alpa-theme = { path = "crates/theme" }
 alpa-indicators = { path = "crates/indicators" }
 alpa-tradingview = { path = "crates/tradingview" }
 alpa-finnhub = { path = "crates/finnhub" }
+alpa-sec = { path = "crates/sec" }
+alpa-fred = { path = "crates/fred" }
 alpa-screener = { path = "crates/screener" }
 alpa-pine = { path = "crates/pine" }
 clap = { version = "4", features = ["derive", "env"] }

@@ -131,3 +131,16 @@ fn repair_promotes_a_partial_report_from_saved_output() {
         .iter()
         .any(|warning| warning.contains("repaired from saved")));
 }
+
+#[test]
+fn expected_return_rating_uses_wider_absolute_bands() {
+    assert_eq!(Rating::from_expected_return(Some(0.25)), Rating::StrongBuy);
+    assert_eq!(Rating::from_expected_return(Some(0.10)), Rating::Buy);
+    assert_eq!(Rating::from_expected_return(Some(0.09)), Rating::Neutral);
+    assert_eq!(Rating::from_expected_return(Some(-0.10)), Rating::Sell);
+    assert_eq!(
+        Rating::from_expected_return(Some(-0.25)),
+        Rating::StrongSell
+    );
+    assert_eq!(Rating::from_expected_return(None), Rating::InsufficientData);
+}

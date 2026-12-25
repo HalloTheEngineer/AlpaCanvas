@@ -321,6 +321,131 @@ Fewer than 30 matured forecasts is explicitly labelled indicative, not
 conclusive. Matured forecasts are scored at the first calibration run after
 maturity, using the then-current quote.
 
+## Fair value and expected-return rating
+
+Every report separates three outputs that used to be conflated:
+
+- **Relative score** — the `research-score-v2` cross-sectional factor score.
+- **Fair value** — a deterministic absolute value from company filings and
+  macro data. No language model supplies a number.
+- **Scenario target** — the `price-model-v2` price fan, which remains an
+  uncertainty model, not fair value.
+
+When fair value is available the overall rating uses the **expected total
+return** from today's price to the base fair value:
+
+| Expected return | Rating |
+|---|---|
+| ≥ +25% | Strong Buy |
+| +10% … +25% | Buy |
+| −10% … +10% | Neutral |
+| −25% … −10% | Sell |
+| ≤ −25% | Strong Sell |
+
+![Research fair value card with models, macro, and scenarios](research-fair-value.png)
+
+The report shows which policy produced the rating (**Rating basis: expected
+return to fair value** or **Relative factor score**). If SEC or FRED data is
+missing, the rating falls back to the relative score and the limitations list
+says why.
+
+### Free data sources
+
+Only free data is used; there is no vendor key:
+
+- **SEC EDGAR XBRL** (`data.sec.gov` company facts): annual 10-K revenue,
+  margins, tax, capex, depreciation, cash flow, equity, cash, debt, shares,
+  dividends. Facts filed after the run date are ignored, so a historical run
+  stays point-in-time.
+
+Set one contact string before the first research run:
+
+```bash
+export ALPA_DATA_USER_AGENT="Your Name you@example.com"
+```
+
+EDGAR rejects clients without a contact and FRED's edge rejects unidentified
+clients, so both free-data clients send this User-Agent. The SEC-specific
+`ALPA_SEC_USER_AGENT` still works as a fallback. Without a contact the report
+states that fair value is unavailable and keeps the relative rating.
+- **FRED CSV** (`fred.stlouisfed.org`): 10-year Treasury, 10-year breakeven,
+  Baa credit spread, CPI, real GDP, unemployment, and VIX. The same
+  `ALPA_DATA_USER_AGENT` contact string applies.
+
+Both clients cache responses under `~/.cache/alpacanvas/sec` and
+`~/.cache/alpacanvas/fred`. Cached reads keep runs reproducible and offline
+reports honest; stale responses are refreshed by age.
+
+### Triangulation
+
+Three models are computed and blended:
+
+| Model | Weight | Inputs |
+|---|---|---|
+| Discounted cash flow | 45% | Five-year FCFF forecast, Gordon terminal value |
+| Residual income | 30% | Trailing ROE fading to cost of equity, clean-surplus book |
+| Peer multiples | 25% | Median P/E, EV/EBITDA, and P/FCF of the peer set |
+
+If a model cannot be computed — no positive revenue, no positive earnings,
+fewer than three usable peers, or an equity book under 20% of market value
+(buyback-heavy companies where clean surplus stops holding) — its weight is
+dropped and the remaining weights are renormalized. When no model survives, the report stores explicit reasons
+instead of a fake number.
+
+Growth fades from the trailing five-year revenue CAGR (clamped to −5%…+20%) to
+terminal growth over a ten-year explicit forecast. Operating margin, tax rate, capex, and depreciation use the
+three most recent annual periods, or documented fallbacks. Working capital is
+assumed at 2% of revenue growth, and the card says so.
+
+### Discount rate and macro
+
+The cost of equity is the risk-free rate plus beta times the equity risk
+premium plus a small-cap premium. The equity risk premium starts at 5% and
+widens with credit spreads and the VIX, clamped to 3.5%…7.5%. WACC blends that
+with an after-tax cost of debt built from the risk-free rate plus the Baa spread.
+
+FRED also sets the macro regime — **Neutral**, **High rates**, **Risk-off**, or
+**Disinflation** — and the bear/base/bull probabilities used by the scenarios.
+Terminal growth is breakeven inflation plus real GDP growth, clamped to
+1.5%…4.5% and always at least 2 points below WACC. When the 10-year Treasury is unavailable, WACC uses a 4%
+fallback and says so.
+
+### Confidence and scenarios
+
+The card shows the base value, the low–high range, the expected return, the
+margin of safety, the dividend yield, the WACC decomposition, each model with
+its weight, the macro line, and the weighted bear/base/bull scenarios.
+
+Confidence rises with more usable models, a present risk-free rate, a real peer
+set, and at least five years of fundamentals. It falls when the models disagree:
+a model spread above 75% of base value is called out, and one surviving model
+lowers confidence. Nothing here is tuned on outcomes.
+
+### Red-team review
+
+After the thesis is parsed, one bounded adversarial call reviews it against the
+collected evidence. It returns strict JSON: verdict, strongest bull and bear
+points, unsupported claims, missing evidence, and confidence. Malformed or empty
+reviews are rejected and skipped with a warning. The review is stored with the
+report and shown in the thesis tab; it never changes the score, fair value, or
+rating.
+
+![Red-team review in the thesis tab](research-debate.png)
+
+### CLI and schema
+
+`alpa research --json` includes `fair_value`, `expected_return`,
+`rating_source`, `macro_snapshot`, and `debate`. The research schema is now
+**4**; reports saved under earlier schemas stay readable and state that fair
+value was not stored. The valuation policy is versioned separately as
+`fair-value-v1`.
+
+Fair value here is a policy output, not advice. It covers US large caps with
+annual filings; it has no guidance, segment detail, transcript, or estimate
+revision data, and it does not track restatements. A recently reorganized
+issuer can map to a new registrant that has filed only 10-Qs, in which case the
+report says annual fundamentals are unavailable and keeps the relative rating.
+
 ## Forecast chart
 
 The **Forecast** tab shows two years of daily closes ending at the run's quote
@@ -343,8 +468,11 @@ fan is drawn on its own.
   includes `/stock/price-target` (a premium endpoint): low, mean, and high
   targets plus the analyst count. If the endpoint is not available, the chart
   keeps the model fan and states that analyst consensus needs a premium plan.
+- A **dashed fair-value line** and shaded band appear when the report stored a
+  deterministic fair value, so the price fan can be read against intrinsic
+  value instead of only against yesterday's price.
 - The chart is read-only and visualization-only. It does not change the score,
-  rating, or stored price model.
+  rating, price model, or fair value.
 
 ## Report, evidence, and raw output
 

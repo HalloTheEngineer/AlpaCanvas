@@ -1,8 +1,8 @@
 use alpa_llm::{LlmProvider, MockProvider};
 use alpa_research::{
-    CuratedSources, MarketDataProvider, MarketSnapshot, Rating, ResearchError, ResearchEvent,
-    ResearchEventSink, ResearchService, Result, RunStatus, RunStore, ScoringPolicy, SourceReader,
-    UnavailableWeb, WebSearchProvider,
+    CuratedSources, MarketDataProvider, MarketSnapshot, Rating, RatingSource, ResearchError,
+    ResearchEvent, ResearchEventSink, ResearchService, Result, RunStatus, RunStore, ScoringPolicy,
+    SourceReader, UnavailableWeb, ValuationProvider, WebSearchProvider,
 };
 use async_trait::async_trait;
 use serde_json::json;
@@ -11,6 +11,61 @@ use std::{
     time::Duration,
 };
 use support::{fixture_request, fixture_service, FixtureMarketData};
+
+struct FakeValuation;
+
+#[async_trait]
+impl ValuationProvider for FakeValuation {
+    async fn annual(
+        &self,
+        symbol: &str,
+        _as_of: chrono::DateTime<chrono::Utc>,
+    ) -> alpa_sec::Result<alpa_sec::AnnualFundamentals> {
+        let years = (0..5)
+            .map(|index| {
+                let revenue = 800.0 * 1.10_f64.powi(index);
+                alpa_sec::AnnualYear {
+                    fiscal_year: 2021 + index,
+                    revenue: Some(revenue),
+                    net_income: Some(revenue * 0.10),
+                    operating_income: Some(revenue * 0.15),
+                    pretax_income: Some(revenue * 0.126_58),
+                    tax_expense: Some(revenue * 0.026_58),
+                    depreciation_amortization: Some(revenue * 0.03),
+                    capex: Some(revenue * 0.04),
+                    operating_cash_flow: Some(revenue * 0.13),
+                    equity: Some(400.0 + index as f64 * 50.0),
+                    assets: Some(900.0 + index as f64 * 50.0),
+                    cash: Some(100.0),
+                    debt: Some(200.0),
+                    shares: Some(100.0),
+                    dividends: Some(revenue * 0.02),
+                    ..alpa_sec::AnnualYear::default()
+                }
+            })
+            .collect();
+        Ok(alpa_sec::AnnualFundamentals {
+            symbol: symbol.to_string(),
+            cik: 1,
+            entity_name: "Fake Valuation Inc.".to_string(),
+            years,
+            warnings: Vec::new(),
+        })
+    }
+
+    async fn macro_data(&self, _as_of: chrono::DateTime<chrono::Utc>) -> alpa_fred::MacroData {
+        alpa_fred::MacroData {
+            risk_free: Some(0.04),
+            breakeven_inflation: Some(0.025),
+            credit_spread: Some(0.015),
+            cpi_yoy: Some(0.03),
+            gdp_growth: Some(0.02),
+            unemployment: Some(0.04),
+            vix: Some(18.0),
+            ..alpa_fred::MacroData::default()
+        }
+    }
+}
 use tokio_util::sync::CancellationToken;
 
 mod support;
@@ -233,4 +288,32 @@ async fn invalid_requests_do_not_create_run_directories() {
         assert!(matches!(error, ResearchError::Config(_)));
     }
     assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 0);
+}
+
+#[tokio::test]
+async fn fair_value_rating_replaces_the_relative_rating_when_data_is_available() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = RunStore::new(directory.path()).unwrap();
+    let service = fixture_service(store.clone())
+        .unwrap()
+        .with_valuation(Arc::new(FakeValuation));
+    let (sink, _) = event_sink();
+    let record = service
+        .run(fixture_request("AAPL"), CancellationToken::new(), sink)
+        .await
+        .unwrap();
+    let report = record.report.unwrap();
+    assert_eq!(report.rating_source, RatingSource::ExpectedReturn);
+    assert!(report.expected_return.is_some());
+    let fair_value = report
+        .fair_value
+        .as_ref()
+        .and_then(|model| model.available())
+        .expect("fair value");
+    assert!(fair_value.base > 0.0);
+    assert!(!fair_value.models.is_empty());
+    assert_eq!(
+        report.rating,
+        Rating::from_expected_return(report.expected_return)
+    );
 }

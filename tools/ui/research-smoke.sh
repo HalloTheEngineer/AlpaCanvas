@@ -80,6 +80,13 @@ assert "z " in model["method"].lower()
 print("first run reaches the result with a price model ok")
 PY
 
+# Fair value and the red-team review are injected deterministically so every
+# card and the chart band render offline, with no SEC, FRED, or network access.
+"$here/action.sh" dev-research-fair-value
+"$here/wait.sh" 's["research"]["fair_value"]["headline"].startswith("Base USD")' 5 >/dev/null
+"$here/action.sh" dev-research-debate
+"$here/wait.sh" 's["research"]["debate"] == "Mixed review"' 5 >/dev/null
+
 # The forecast tab renders the saved fan, optional analyst consensus, and
 # a deterministic dev-only history so the screenshot stays offline.
 "$here/action.sh" dev-research-tab forecast
@@ -103,6 +110,39 @@ PY
 sleep 0.8
 "$here/shot.sh" "$UI_RUN_DIR/research-forecast.png" 1200x760+0+0 >/dev/null
 cp "$UI_RUN_DIR/research-forecast.png" "$here/../../docs/research-forecast.png"
+
+# The overview card states the value, models, macro, and rating basis, and the
+# forecast chart carries the same band.
+"$here/action.sh" dev-research-tab overview
+"$here/wait.sh" 's["research"]["result_tab"] == "overview"' 5 >/dev/null
+snapshot "$UI_RUN_DIR/research-fair-value.json"
+python3 - "$UI_RUN_DIR/research-fair-value.json" <<'PY'
+import json
+import sys
+status = json.load(open(sys.argv[1]))["research"]
+fair = status["fair_value"]
+assert status["rating_source"] == "Expected return to fair value"
+assert fair["headline"].startswith("Base USD")
+assert "range USD" in fair["headline"]
+assert "WACC" in fair["detail"]
+assert not fair["unavailable_visible"]
+forecast = status["forecast"]
+assert forecast["fair_value"] > 0 and forecast["fair_value_low"] < forecast["fair_value_high"]
+print("fair value card, expected-return rating, and chart band ok")
+PY
+"$here/scroll.sh" 600 520 down 4
+sleep 0.8
+"$here/shot.sh" "$UI_RUN_DIR/research-fair-value.png" 1200x760+0+0 >/dev/null
+cp "$UI_RUN_DIR/research-fair-value.png" "$here/../../docs/research-fair-value.png"
+"$here/scroll.sh" 600 520 up 8
+sleep 0.4
+"$here/action.sh" dev-research-tab thesis
+"$here/wait.sh" 's["research"]["result_tab"] == "thesis"' 5 >/dev/null
+sleep 0.5
+"$here/shot.sh" "$UI_RUN_DIR/research-debate.png" 1200x760+0+0 >/dev/null
+cp "$UI_RUN_DIR/research-debate.png" "$here/../../docs/research-debate.png"
+"$here/action.sh" dev-research-tab overview
+"$here/wait.sh" 's["research"]["result_tab"] == "overview"' 5 >/dev/null
 
 "$here/action.sh" dev-research-start AAPL
 "$here/wait.sh" 's["research"]["report_status"] == "Completed" and s["research"]["score"] == 35 and s["research"]["runs"] == 2 and not s["research"]["busy"]' 30 >/dev/null

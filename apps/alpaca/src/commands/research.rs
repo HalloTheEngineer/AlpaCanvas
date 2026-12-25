@@ -353,9 +353,71 @@ fn print_report(report: &ResearchReport, store_root: &std::path::Path) {
             );
         }
     }
+    println!("Rating basis: {}", report.rating_source.label());
     if let Some(reason) = report.status_reason() {
         println!("\nStatus: {}", report.status.label());
         println!("{reason}");
+    }
+    if let Some(model) = &report.fair_value {
+        match model {
+            alpa_research::FairValueModel::Available(value) => {
+                println!("\nFair value · {}", value.version);
+                println!(
+                    "Base {:.2} · range {:.2}–{:.2} · current {:.2} · expected {:+.1}% · confidence {:.0}%",
+                    value.base,
+                    value.low,
+                    value.high,
+                    value.current_price,
+                    value.expected_return * 100.0,
+                    value.confidence * 100.0
+                );
+                println!(
+                    "WACC {:.1}% · cost of equity {:.1}% · terminal growth {:.1}% · regime {}",
+                    value.wacc.unwrap_or(0.0) * 100.0,
+                    value.cost_of_equity.unwrap_or(0.0) * 100.0,
+                    value.terminal_growth.unwrap_or(0.0) * 100.0,
+                    value.macro_snapshot.regime.label()
+                );
+                for model in &value.models {
+                    println!(
+                        "  {:<24} {:>10.2} · weight {:.0}%",
+                        model.name,
+                        model.value,
+                        model.weight * 100.0
+                    );
+                }
+                for warning in &value.warnings {
+                    println!("- {warning}");
+                }
+            }
+            alpa_research::FairValueModel::Unavailable(value) => {
+                println!("\nFair value unavailable");
+                for reason in &value.reasons {
+                    println!("- {reason}");
+                }
+            }
+        }
+    }
+    if let Some(review) = &report.debate {
+        println!(
+            "\nRed-team review · {} · confidence {:.0}%",
+            review.verdict.label(),
+            review.confidence * 100.0
+        );
+        for (label, values) in [
+            ("Bull points", &review.bull_points),
+            ("Bear points", &review.bear_points),
+            ("Unsupported claims", &review.unsupported_claims),
+            ("Missing evidence", &review.missing_evidence),
+        ] {
+            if values.is_empty() {
+                continue;
+            }
+            println!("{label}:");
+            for value in values {
+                println!("- {value}");
+            }
+        }
     }
     println!("\n{}", report.summary);
     if let Some(model) = &report.price_model {

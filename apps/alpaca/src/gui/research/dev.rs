@@ -104,6 +104,154 @@ pub(crate) fn dev_forecast_history() -> bool {
     })
 }
 
+/// Inject a deterministic fair value so the card and chart band can be
+/// exercised offline.
+pub(crate) fn dev_fair_value() -> bool {
+    with_panel(|panel| {
+        let Some(report) = panel.state.borrow().report.clone() else {
+            return;
+        };
+        let price = report
+            .price_model
+            .as_ref()
+            .and_then(|model| model.target())
+            .map(|target| target.current_price)
+            .filter(|price| price.is_finite() && *price > 0.0)
+            .unwrap_or(100.0);
+        let model = fixture_fair_value(price);
+        let mut report = report;
+        if let alpa_research::FairValueModel::Available(value) = &model {
+            report.expected_return = Some(value.expected_return);
+            report.rating =
+                alpa_research::Rating::from_expected_return(Some(value.expected_return));
+            report.rating_source = alpa_research::RatingSource::ExpectedReturn;
+            report.macro_snapshot = Some(value.macro_snapshot.clone());
+        }
+        report.fair_value = Some(model);
+        panel.state.borrow_mut().report = Some(report.clone());
+        panel.report.set_fair_value(&report);
+    })
+}
+
+/// Inject a red-team review so the debate card can be exercised offline.
+pub(crate) fn dev_debate() -> bool {
+    with_panel(|panel| {
+        let Some(report) = panel.state.borrow().report.clone() else {
+            return;
+        };
+        let mut report = report;
+        report.debate = Some(alpa_research::DebateReview {
+            verdict: alpa_research::DebateVerdict::Mixed,
+            bull_points: vec![
+                "Analyst coverage is constructive and earnings have beaten estimates.".to_string(),
+            ],
+            bear_points: vec![
+                "The valuation multiple leaves limited room if growth slows.".to_string(),
+            ],
+            unsupported_claims: Vec::new(),
+            missing_evidence: vec!["Segment-level demand and forward guidance".to_string()],
+            confidence: 0.72,
+        });
+        panel.state.borrow_mut().report = Some(report.clone());
+        panel.report.set_debate(&report);
+    })
+}
+
+fn fixture_fair_value(price: f64) -> alpa_research::FairValueModel {
+    use alpa_research::{
+        FairValue, FairValueInput, FairValueModel, MacroRegime, MacroSnapshot, ValuationModel,
+        ValuationScenario, FAIR_VALUE_VERSION,
+    };
+    let base = price * 1.18;
+    let low = price * 0.92;
+    let high = price * 1.46;
+    FairValueModel::Available(Box::new(FairValue {
+        version: FAIR_VALUE_VERSION.to_string(),
+        as_of: chrono::Utc::now(),
+        current_price: price,
+        low,
+        base,
+        high,
+        expected_return: base / price - 1.0 + 0.008,
+        margin_of_safety: base / price - 1.0,
+        dividend_yield: 0.008,
+        confidence: 0.68,
+        wacc: Some(0.083),
+        cost_of_equity: Some(0.094),
+        terminal_growth: Some(0.025),
+        models: vec![
+            ValuationModel {
+                name: "Discounted cash flow".to_string(),
+                value: base * 1.04,
+                weight: 0.45,
+            },
+            ValuationModel {
+                name: "Residual income".to_string(),
+                value: base * 0.97,
+                weight: 0.30,
+            },
+            ValuationModel {
+                name: "Peer multiples".to_string(),
+                value: base * 0.95,
+                weight: 0.25,
+            },
+        ],
+        scenarios: vec![
+            ValuationScenario {
+                name: "Bear".to_string(),
+                probability: 0.25,
+                value: low,
+                return_pct: low / price - 1.0,
+            },
+            ValuationScenario {
+                name: "Base".to_string(),
+                probability: 0.50,
+                value: base,
+                return_pct: base / price - 1.0,
+            },
+            ValuationScenario {
+                name: "Bull".to_string(),
+                probability: 0.25,
+                value: high,
+                return_pct: high / price - 1.0,
+            },
+        ],
+        inputs: vec![
+            FairValueInput {
+                label: "Revenue".to_string(),
+                value: "391035000000 USD".to_string(),
+            },
+            FairValueInput {
+                label: "Net income".to_string(),
+                value: "93736000000 USD".to_string(),
+            },
+            FairValueInput {
+                label: "Beta".to_string(),
+                value: "1.10 x".to_string(),
+            },
+        ],
+        assumptions: vec![
+            "Five-year explicit forecast with growth fading to terminal growth.".to_string(),
+        ],
+        warnings: vec![
+            "Fair value ignores buybacks, option dilution, and debt refinancing.".to_string(),
+        ],
+        macro_snapshot: MacroSnapshot {
+            as_of: Some(chrono::Utc::now()),
+            risk_free: Some(0.042),
+            equity_risk_premium: 0.052,
+            breakeven_inflation: Some(0.023),
+            credit_spread: Some(0.011),
+            cpi_yoy: Some(0.029),
+            gdp_growth: Some(0.024),
+            unemployment: Some(0.041),
+            vix: Some(16.4),
+            regime: MacroRegime::Neutral,
+            warnings: Vec::new(),
+        },
+    }))
+}
+
 pub(crate) fn dev_citation(id: &str) -> bool {
     DEV_PANEL.with(|slot| {
         slot.borrow()
@@ -350,6 +498,12 @@ impl ResearchPanel {
             },
             "history": self.history.status(),
         });
+        status["fair_value"] = self.report.fair_value_status_json();
+        status["rating_source"] =
+            serde_json::json!(report.map(|report| report.rating_source.label()));
+        status["debate"] =
+            serde_json::json!(report
+                .and_then(|report| report.debate.as_ref().map(|review| review.verdict.label())));
         // Added separately: the json! literal is already at the macro's
         // recursion limit.
         let focus = self

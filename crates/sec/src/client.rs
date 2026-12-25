@@ -1,0 +1,204 @@
+//! SEC EDGAR client for annual company facts.
+
+use crate::{
+    cache::Cache,
+    error::{Error, Result},
+    facts::{self, AnnualFundamentals},
+};
+use chrono::{DateTime, Utc};
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant},
+};
+use tokio::sync::Mutex;
+
+const MAX_BYTES: usize = 24 * 1024 * 1024;
+const TICKERS_URL: &str = "https://www.sec.gov/files/company_tickers.json";
+const FACTS: &str = "https://data.sec.gov/api/xbrl/companyfacts";
+const TICKERS_TTL: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+const FACTS_TTL: Duration = Duration::from_secs(24 * 60 * 60);
+
+pub struct SecClient {
+    http: reqwest::Client,
+    cache: Cache,
+    user_agent: String,
+    interval: Duration,
+    next: Mutex<Instant>,
+}
+
+impl SecClient {
+    pub fn discover() -> Self {
+        let cache = dirs::cache_dir()
+            .map(|root| root.join("alpacanvas").join("sec"))
+            .unwrap_or_else(std::env::temp_dir);
+        Self::new(cache, user_agent())
+    }
+
+    pub fn new(cache_root: impl Into<PathBuf>, user_agent: impl Into<String>) -> Self {
+        Self {
+            http: reqwest::Client::builder()
+                .user_agent(concat!("AlpaCanvas/", env!("CARGO_PKG_VERSION")))
+                .timeout(Duration::from_secs(30))
+                .build()
+                .unwrap_or_default(),
+            cache: Cache::at(cache_root),
+            user_agent: user_agent.into(),
+            interval: Duration::from_millis(120),
+            next: Mutex::new(Instant::now()),
+        }
+    }
+
+    pub fn with_interval(mut self, interval: Duration) -> Self {
+        self.interval = interval;
+        self
+    }
+
+    pub async fn annual_fundamentals(
+        &self,
+        symbol: &str,
+        as_of: DateTime<Utc>,
+    ) -> Result<AnnualFundamentals> {
+        let symbol = symbol.trim().to_ascii_uppercase();
+        let (cik, entity) = self.cik_for(&symbol).await?;
+        let url = format!("{FACTS}/CIK{cik:010}.json");
+        let name = format!("companyfacts-{cik:010}.json");
+        let body = self
+            .cached(&name, FACTS_TTL, &url)
+            .await
+            .map_err(|error| match error {
+                Error::Auth => Error::Auth,
+                other => other,
+            })?;
+        let value: serde_json::Value = serde_json::from_slice(&body)?;
+        let mut parsed = facts::parse(&symbol, &value, as_of)?;
+        if parsed.entity_name.is_empty() {
+            parsed.entity_name = entity;
+        }
+        Ok(parsed)
+    }
+
+    async fn cik_for(&self, symbol: &str) -> Result<(u64, String)> {
+        let body = self
+            .cached("company_tickers.json", TICKERS_TTL, TICKERS_URL)
+            .await?;
+        let value: serde_json::Value = serde_json::from_slice(&body)?;
+        let rows = value
+            .as_object()
+            .ok_or_else(|| Error::Data("SEC ticker map is not an object".to_string()))?;
+        for row in rows.values() {
+            let ticker = row.get("ticker").and_then(serde_json::Value::as_str);
+            if ticker.is_some_and(|ticker| ticker.eq_ignore_ascii_case(symbol)) {
+                let cik = row
+                    .get("cik_str")
+                    .and_then(serde_json::Value::as_u64)
+                    .ok_or_else(|| Error::Data("SEC ticker row has no CIK".to_string()))?;
+                let title = row
+                    .get("title")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or(symbol)
+                    .to_string();
+                return Ok((cik, title));
+            }
+        }
+        Err(Error::Data(format!("no SEC CIK found for {symbol}")))
+    }
+
+    async fn cached(&self, name: &str, ttl: Duration, url: &str) -> Result<Vec<u8>> {
+        if let Some(body) = self.cache.read_fresh(name, ttl) {
+            return Ok(body);
+        }
+        match self.get(url).await {
+            Ok(body) => {
+                let _ = self.cache.write(name, &body);
+                Ok(body)
+            }
+            Err(error) => {
+                if let Some(body) = self.cache.read_stale(name) {
+                    return Ok(body);
+                }
+                Err(error)
+            }
+        }
+    }
+
+    async fn get(&self, url: &str) -> Result<Vec<u8>> {
+        self.wait().await;
+        let response = self
+            .http
+            .get(url)
+            .header("User-Agent", &self.user_agent)
+            .header("Accept-Encoding", "gzip, deflate")
+            .send()
+            .await
+            .map_err(|error| Error::Http(error.to_string()))?;
+        let status = response.status();
+        if matches!(status.as_u16(), 401 | 403) {
+            return Err(Error::Auth);
+        }
+        if status.as_u16() == 429 {
+            return Err(Error::RateLimit);
+        }
+        if !status.is_success() {
+            return Err(Error::Http(format!("HTTP {}", status.as_u16())));
+        }
+        if response.content_length().unwrap_or(0) as usize > MAX_BYTES {
+            return Err(Error::Data("SEC response is too large".to_string()));
+        }
+        let body = response
+            .bytes()
+            .await
+            .map_err(|error| Error::Http(error.to_string()))?;
+        if body.len() > MAX_BYTES {
+            return Err(Error::Data("SEC response is too large".to_string()));
+        }
+        Ok(body.to_vec())
+    }
+
+    async fn wait(&self) {
+        if self.interval.is_zero() {
+            return;
+        }
+        let mut next = self.next.lock().await;
+        let now = Instant::now();
+        if *next > now {
+            tokio::time::sleep(*next - now).await;
+        }
+        *next = Instant::now() + self.interval;
+    }
+}
+
+/// EDGAR requires a contact string in the User-Agent. One setting covers both
+/// free data clients; the SEC-specific variable stays supported.
+pub(crate) fn user_agent() -> String {
+    ["ALPA_DATA_USER_AGENT", "ALPA_SEC_USER_AGENT"]
+        .iter()
+        .find_map(|name| std::env::var(name).ok())
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(default_user_agent)
+}
+
+fn default_user_agent() -> String {
+    concat!(
+        "AlpaCanvas/",
+        env!("CARGO_PKG_VERSION"),
+        " (contact not configured; set ALPA_DATA_USER_AGENT)"
+    )
+    .to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn user_agent_names_the_app_and_points_at_the_override() {
+        let value = user_agent();
+        assert!(value.contains("AlpaCanvas"));
+        if std::env::var("ALPA_DATA_USER_AGENT").is_err()
+            && std::env::var("ALPA_SEC_USER_AGENT").is_err()
+        {
+            assert!(value.contains("ALPA_DATA_USER_AGENT"));
+        }
+    }
+}

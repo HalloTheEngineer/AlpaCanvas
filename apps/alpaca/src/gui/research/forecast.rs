@@ -33,12 +33,19 @@ pub(crate) struct AnalystTargets {
     pub updated: Option<String>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct FairValueBand {
+    pub(crate) low: f64,
+    pub(crate) base: f64,
+    pub(crate) high: f64,
+}
+
 struct ForecastData {
     run_id: String,
     symbol: String,
     as_of: DateTime<Utc>,
     target: PriceTarget,
+    fair_value: Option<FairValueBand>,
     history: Vec<HistoryPoint>,
     analyst: Option<AnalystTargets>,
     note: Option<String>,
@@ -128,6 +135,13 @@ impl ForecastView {
                 symbol: report.symbol.clone(),
                 as_of: target.as_of.unwrap_or(report.created_at),
                 target: target.clone(),
+                fair_value: report.fair_value.as_ref().and_then(|model| {
+                    model.available().map(|value| FairValueBand {
+                        low: value.low,
+                        base: value.base,
+                        high: value.high,
+                    })
+                }),
                 history: Vec::new(),
                 analyst: None,
                 note: None,
@@ -174,6 +188,18 @@ impl ForecastView {
         self.area.queue_draw();
     }
 
+    /// Move only the fair-value band, keeping history and analyst overlays.
+    pub fn set_fair_value(&self, band: Option<FairValueBand>) {
+        let mut data = self.data.borrow_mut();
+        let Some(forecast) = data.as_mut() else {
+            return;
+        };
+        forecast.fair_value = band;
+        drop(data);
+        self.refresh_labels();
+        self.area.queue_draw();
+    }
+
     pub fn set_note(&self, note: impl Into<String>) {
         let mut data = self.data.borrow_mut();
         let Some(forecast) = data.as_mut() else {
@@ -208,6 +234,12 @@ impl ForecastView {
             target.low,
             target.high
         );
+        if let Some(band) = forecast.fair_value {
+            detail.push_str(&format!(
+                " · fair value {:.2} ({:.2}–{:.2})",
+                band.base, band.low, band.high
+            ));
+        }
         if let Some(analyst) = forecast.analyst.as_ref() {
             detail.push_str(&format!(
                 " · dashed: analyst consensus {:.2}–{:.2}, mean {:.2} ({} analysts)",
@@ -249,6 +281,9 @@ impl ForecastView {
             "target": forecast.target.target,
             "low": forecast.target.low,
             "high": forecast.target.high,
+            "fair_value": forecast.fair_value.map(|band| band.base),
+            "fair_value_low": forecast.fair_value.map(|band| band.low),
+            "fair_value_high": forecast.fair_value.map(|band| band.high),
         })
     }
 }
@@ -325,6 +360,9 @@ fn draw(cr: &cairo::Context, width: f64, height: f64, data: Option<&ForecastData
 
     let fan = fan_points(target, FAN_STEPS);
     let mut values = vec![target.current_price, target.low, target.high, target.target];
+    if let Some(band) = data.fair_value {
+        values.extend([band.low, band.base, band.high]);
+    }
     values.extend(data.history.iter().map(|point| point.close));
     if let Some(analyst) = data.analyst.as_ref() {
         values.extend([analyst.low, analyst.high, analyst.mean]);
@@ -479,6 +517,27 @@ fn draw(cr: &cairo::Context, width: f64, height: f64, data: Option<&ForecastData
         let _ = cr.stroke();
     }
 
+    if let Some(band) = data.fair_value {
+        let (r, g, b) = theme::rgb(Token::Series2);
+        cr.set_source_rgba(r, g, b, 0.10);
+        let top = project_y(band.high);
+        let bottom = project_y(band.low);
+        cr.rectangle(
+            margin_left,
+            top.min(bottom),
+            plot_width,
+            (bottom - top).abs().max(1.0),
+        );
+        let _ = cr.fill();
+        cr.set_source_rgba(r, g, b, 0.85);
+        cr.set_line_width(1.2);
+        cr.set_dash(&[6.0, 4.0], 0.0);
+        cr.move_to(margin_left, project_y(band.base));
+        cr.line_to(margin_left + plot_width, project_y(band.base));
+        let _ = cr.stroke();
+        cr.set_dash(&[], 0.0);
+    }
+
     if let Some(analyst) = data.analyst.as_ref() {
         let (r, g, b) = theme::rgb(Token::Muted);
         cr.set_source_rgba(r, g, b, 0.8);
@@ -507,6 +566,9 @@ fn draw(cr: &cairo::Context, width: f64, height: f64, data: Option<&ForecastData
         (target.target, Token::Text, "Target"),
         (target.low, Token::Down, "Low"),
     ];
+    if let Some(band) = data.fair_value {
+        labels.push((band.base, Token::Series2, "Fair value"));
+    }
     labels.sort_by(|left, right| project_y(left.0).total_cmp(&project_y(right.0)));
     let mut last_y = margin_top + 4.0;
     for (value, token, label) in labels {

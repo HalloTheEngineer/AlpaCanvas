@@ -75,7 +75,11 @@ fn configure_cloud(
         store,
         ScoringPolicy::default(),
     )
-    .map_err(config_error)?;
+    .map_err(config_error)?
+    .with_valuation(std::sync::Arc::new(
+        alpa_research::SecFredValuation::discover(),
+    ))
+    .with_debate(true);
     let web_notice = match (search_enabled, sources.is_empty()) {
         (true, false) => "Brave Search is available for runs that enable web search; curated source reading is enabled".to_string(),
         (true, true) => "Brave Search is available for runs that enable web search; curated source reading needs ALPA_RESEARCH_SOURCES".to_string(),

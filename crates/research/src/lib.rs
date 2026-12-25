@@ -1,5 +1,6 @@
 //! Stock research workflows, evidence, scoring, and local run history.
 
+mod debate;
 mod error;
 mod events;
 mod factors;
@@ -11,9 +12,11 @@ mod prompt;
 mod scoring;
 mod store;
 mod thesis;
+mod valuation;
 mod web;
 mod workflow;
 
+pub use debate::{DebateReview, DebateVerdict, DEBATE_SCHEMA};
 pub use error::{ResearchError, Result};
 pub use events::ResearchEventSink;
 pub(crate) use events::{EventRecorder, EvidenceCollector};
@@ -23,9 +26,9 @@ pub use market::{FinnhubMarketData, MarketDataProvider};
 pub use model::{
     symbol_is_valid, trading_days_for_calendar, EarningsObservation, Evidence, EvidenceKind,
     FactorScore, InsiderBalance, LlmSignal, MarketSnapshot, PeerSnapshot, PillarMetric,
-    PillarScore, Rating, RecommendationSummary, ResearchEvent, ResearchReport, ResearchRequest,
-    RunContext, RunRecord, RunStatus, RunSummary, MAX_RESEARCH_DURATION, RESEARCH_SCHEMA_VERSION,
-    SCORING_VERSION,
+    PillarScore, Rating, RatingSource, RecommendationSummary, ResearchEvent, ResearchReport,
+    ResearchRequest, RunContext, RunRecord, RunStatus, RunSummary, MAX_RESEARCH_DURATION,
+    RESEARCH_SCHEMA_VERSION, SCORING_VERSION,
 };
 pub use price_model::{
     PriceInput, PriceModel, PriceModelUnavailable, PriceTarget, FALLBACK_VOLATILITY,
@@ -38,6 +41,11 @@ pub use scoring::{
 };
 pub use store::{PrunePolicy, PruneReport, RunStore, StorageStats, SymbolActivity};
 pub use thesis::{parse_thesis, ModelThesis, ThesisReview};
+pub use valuation::{
+    compute as compute_fair_value, FairValue, FairValueInput, FairValueModel, FairValueUnavailable,
+    MacroRegime, MacroSnapshot, SecFredValuation, ValuationModel, ValuationProvider,
+    ValuationScenario, FAIR_VALUE_VERSION,
+};
 pub use web::{
     evidence_id, web_tool_registry, BraveSearch, CuratedSources, HttpSourceReader, ReadSourceTool,
     ReadToolOutput, SearchEvidence, SearchResult, SearchToolOutput, SourceDocument, SourcePolicy,

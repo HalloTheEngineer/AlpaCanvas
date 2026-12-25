@@ -36,6 +36,16 @@ pub(super) fn register(app: &Application) {
     string_action(app, "dev-research-scroll", |value| {
         research::dev_scroll(value);
     });
+    simple_action(app, "dev-research-fair-value", || {
+        if !research::dev_fair_value() {
+            tracing::warn!("dev-research-fair-value found no loaded report");
+        }
+    });
+    simple_action(app, "dev-research-debate", || {
+        if !research::dev_debate() {
+            tracing::warn!("dev-research-debate found no loaded report");
+        }
+    });
     simple_action(app, "dev-research-forecast-history", || {
         if !research::dev_forecast_history() {
             tracing::warn!("dev-research-forecast-history found no price model");

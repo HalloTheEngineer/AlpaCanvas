@@ -1,9 +1,9 @@
 use crate::{
-    build_messages, evaluate, parse_thesis, web_tool_registry, CuratedSources, Evaluation,
-    EventRecorder, EvidenceCollector, ForecastRecord, MarketDataProvider, MarketSnapshot,
-    ResearchError, ResearchEventSink, ResearchReport, ResearchRequest, Result, RunContext,
-    RunRecord, RunStatus, RunStore, RunSummary, ScoringPolicy, SourceReader, WebSearchProvider,
-    RESPONSE_SCHEMA,
+    build_messages, debate, evaluate, parse_thesis, web_tool_registry, CuratedSources,
+    DebateReview, Evaluation, EventRecorder, EvidenceCollector, ForecastRecord, MarketDataProvider,
+    MarketSnapshot, Rating, RatingSource, ResearchError, ResearchEventSink, ResearchReport,
+    ResearchRequest, Result, RunContext, RunRecord, RunStatus, RunStore, RunSummary, ScoringPolicy,
+    SourceReader, ValuationProvider, WebSearchProvider, RESPONSE_SCHEMA,
 };
 use alpa_agent::{AgentError, AgentOutcome, AgentRequest, AgentRunner, EventSink};
 use alpa_llm::{LlmProvider, LlmRequest, Message, Role};
@@ -21,6 +21,8 @@ pub struct ResearchService {
     store: RunStore,
     policy: ScoringPolicy,
     sources: CuratedSources,
+    valuation: Option<Arc<dyn ValuationProvider>>,
+    debate: bool,
 }
 
 impl ResearchService {
@@ -45,7 +47,19 @@ impl ResearchService {
             store,
             policy,
             sources,
+            valuation: None,
+            debate: false,
         })
+    }
+
+    pub fn with_valuation(mut self, valuation: Arc<dyn ValuationProvider>) -> Self {
+        self.valuation = Some(valuation);
+        self
+    }
+
+    pub fn with_debate(mut self, enabled: bool) -> Self {
+        self.debate = enabled;
+        self
     }
 
     pub fn store(&self) -> &RunStore {
@@ -235,6 +249,8 @@ impl ResearchService {
         collector.extend_market(&execution.market);
         self.store
             .save_market(&context.symbol, &context.run_id, &execution.market)?;
+        self.load_valuation_data(context, &cancel, hard_deadline, &mut execution)
+            .await;
 
         let messages = match build_messages(context, &execution.market) {
             Ok(messages) => messages,
@@ -271,6 +287,43 @@ impl ResearchService {
         Ok(execution)
     }
 
+    async fn load_valuation_data(
+        &self,
+        context: &RunContext,
+        cancel: &CancellationToken,
+        hard_deadline: Instant,
+        execution: &mut Execution,
+    ) {
+        let Some(provider) = self.valuation.as_ref() else {
+            return;
+        };
+        let as_of = context.created_at;
+        let future = async {
+            let annual = provider.annual(&context.symbol, as_of).await;
+            let macro_data = provider.macro_data(as_of).await;
+            (annual, macro_data)
+        };
+        let loaded = tokio::select! {
+            _ = cancel.cancelled() => None,
+            result = tokio::time::timeout_at(hard_deadline, future) => Some(result),
+        };
+        match loaded {
+            None => {}
+            Some(Err(_)) => execution
+                .warnings
+                .push("SEC and FRED data timed out; fair value is unavailable".to_string()),
+            Some(Ok((annual, macro_data))) => {
+                execution.macro_data = Some(macro_data);
+                match annual {
+                    Ok(fundamentals) => execution.fundamentals = Some(fundamentals),
+                    Err(error) => execution
+                        .warnings
+                        .push(format!("SEC fundamentals unavailable: {error}")),
+                }
+            }
+        }
+    }
+
     async fn build_report(
         &self,
         context: &RunContext,
@@ -280,6 +333,7 @@ impl ResearchService {
         cancel: CancellationToken,
         hard_deadline: Instant,
     ) -> ResearchReport {
+        let debate_cancel = cancel.clone();
         let mut report = ResearchReport::new(context, RunStatus::Running);
         let horizon_trading_days = context.horizon_trading_days();
         let mut evaluation = evaluate(&execution.market, &[], &self.policy, horizon_trading_days);
@@ -364,7 +418,70 @@ impl ResearchService {
                 }
             }
         }
+        if self.debate && execution.failure.is_none() && !report.summary.is_empty() {
+            match self
+                .review_thesis(&report, hard_deadline, debate_cancel)
+                .await
+            {
+                Ok(review) => {
+                    if !review.unsupported_claims.is_empty() {
+                        warnings.push(format!(
+                            "Red-team review flagged {} unsupported claim(s)",
+                            review.unsupported_claims.len()
+                        ));
+                    }
+                    if review.verdict == crate::DebateVerdict::Challenge {
+                        warnings.push("Red-team review challenges the thesis".to_string());
+                    }
+                    report.debate = Some(review);
+                }
+                Err(error) => warnings.push(format!("Red-team review skipped: {error}")),
+            }
+        }
         warnings.extend(evaluation.breakdown.warnings.iter().cloned());
+        if let (Some(fundamentals), Some(macro_data)) =
+            (&execution.fundamentals, &execution.macro_data)
+        {
+            let model = crate::compute_fair_value(&execution.market, fundamentals, macro_data);
+            if let crate::FairValueModel::Available(value) = &model {
+                report.macro_snapshot = Some(value.macro_snapshot.clone());
+                report.expected_return = Some(value.expected_return);
+                report.rating = Rating::from_expected_return(Some(value.expected_return));
+                report.rating_source = RatingSource::ExpectedReturn;
+                warnings.extend(value.warnings.clone());
+            } else {
+                warnings.push(
+                    "Fair value unavailable; rating uses the relative factor score".to_string(),
+                );
+                warnings.extend(model.unavailable_reasons().iter().cloned());
+                if let Some(macro_data) = execution.macro_data.as_ref() {
+                    report.macro_snapshot = Some(crate::MacroSnapshot::from_fred(macro_data));
+                }
+            }
+            report.fair_value = Some(model);
+        } else if self.valuation.is_some() {
+            warnings
+                .push("Fair value unavailable; rating uses the relative factor score".to_string());
+            if let Some(macro_data) = execution.macro_data.as_ref() {
+                report.macro_snapshot = Some(crate::MacroSnapshot::from_fred(macro_data));
+            }
+            let mut reasons = Vec::new();
+            if execution.fundamentals.is_none() {
+                reasons.push(
+                    "SEC annual fundamentals were unavailable; check the network and set ALPA_DATA_USER_AGENT to a contact string"
+                        .to_string(),
+                );
+            }
+            if execution.macro_data.is_none() {
+                reasons.push("FRED macro data was unavailable".to_string());
+            }
+            if reasons.is_empty() {
+                reasons.push("Valuation inputs were incomplete".to_string());
+            }
+            report.fair_value = Some(crate::FairValueModel::Unavailable(
+                crate::FairValueUnavailable { reasons },
+            ));
+        }
         report.price_model = Some(crate::price_model::compute(
             &execution.market,
             &report.pillars,
@@ -386,6 +503,65 @@ impl ResearchService {
         report.status = status;
         report.completed_at = Some(chrono::Utc::now());
         report
+    }
+
+    async fn review_thesis(
+        &self,
+        report: &ResearchReport,
+        hard_deadline: Instant,
+        cancel: CancellationToken,
+    ) -> std::result::Result<DebateReview, String> {
+        let deadline = hard_deadline
+            .checked_sub(Duration::from_secs(5))
+            .ok_or_else(|| "no finalization time remained".to_string())?;
+        if deadline.saturating_duration_since(Instant::now()) < Duration::from_secs(12) {
+            return Err("not enough finalization time remained".to_string());
+        }
+        let thesis = json!({
+            "summary": report.summary,
+            "bull_case": report.bull_case,
+            "bear_case": report.bear_case,
+            "catalysts": report.catalysts,
+            "risks": report.risks,
+        });
+        let evidence = report
+            .evidence
+            .iter()
+            .take(40)
+            .map(|evidence| {
+                format!(
+                    "{} | {} | {}",
+                    evidence.id,
+                    evidence.title,
+                    evidence.summary.chars().take(240).collect::<String>()
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let request = LlmRequest {
+            model: None,
+            messages: vec![
+                Message::system(format!(
+                    "You are a red-team reviewer for an equity research thesis. Challenge unsupported claims, missing evidence, and weak causal links. Use only the supplied thesis and evidence. Do not invent sources, numbers, ratings, or prices. Return only one JSON object matching this schema, with no markdown fence or extra fields:\n{}",
+                    crate::DEBATE_SCHEMA
+                )),
+                Message::user(format!(
+                    "Symbol: {}\nThesis JSON:\n{}\n\nCollected evidence:\n{}",
+                    report.symbol,
+                    bounded(thesis.to_string(), 16_000),
+                    bounded(evidence, 16_000)
+                )),
+            ],
+            tools: Vec::new(),
+            max_tokens: Some(1_500),
+            temperature: Some(0.2),
+            stream: false,
+        };
+        let response = tokio::time::timeout_at(deadline, self.provider.complete(request, cancel))
+            .await
+            .map_err(|_| "the review call timed out".to_string())?
+            .map_err(|error| error.to_string())?;
+        debate::parse(&response.content).map_err(|error| error.to_string())
     }
 
     async fn reformat_thesis(
@@ -432,6 +608,8 @@ fn apply_evaluation(report: &mut ResearchReport, evaluation: &Evaluation) {
 #[derive(Default)]
 struct Execution {
     market: MarketSnapshot,
+    fundamentals: Option<alpa_sec::AnnualFundamentals>,
+    macro_data: Option<alpa_fred::MacroData>,
     messages: Vec<alpa_llm::Message>,
     agent: AgentOutcome,
     failure: Option<ExecutionFailure>,

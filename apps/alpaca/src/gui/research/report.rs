@@ -1,15 +1,19 @@
 use super::action_view;
 use super::evidence::EvidenceExplorer;
+use super::fair_value::FairValueView;
 use super::forecast::ForecastView;
 use super::helpers::{
     card, format_duration_ms, format_score, section_heading, set_rating, text_label, watch_rating,
 };
 use super::narrative::{CitationIndex, CitationUi};
 use super::price_model::PriceModelView;
+use super::report_text::{
+    actions_summary, bullet_list, debate_text, elapsed_ms, optional_number, report_details,
+    supplied,
+};
 use super::scoring::ScoringView;
 use crate::gui::components::{self, Disclosure, OverlaySpec, Tone};
 use alpa_research::{Rating, ResearchEvent, ResearchReport, RunContext};
-use chrono::{DateTime, Utc};
 use gtk4::prelude::*;
 use gtk4::{
     Box as GtkBox, Button, FlowBox, Label, Orientation, ScrolledWindow, Stack, ToggleButton,
@@ -56,7 +60,11 @@ pub(crate) struct ReportView {
     citations: CitationUi,
     scoring: ScoringView,
     price: PriceModelView,
+    fair_value: FairValueView,
     forecast: ForecastView,
+    rating_note: Label,
+    debate_card: GtkBox,
+    debate: Label,
     evidence: Rc<EvidenceExplorer>,
     rating_value: Rc<Cell<Option<Rating>>>,
 }
@@ -135,10 +143,14 @@ impl ReportView {
         score.set_width_chars(8);
         score_box.append(&score);
         let score_caption = text_label("ui-detail");
-        score_caption.set_text("Research score · scale −100…+100");
+        score_caption.set_text("Research score · factors only");
         score_caption.set_halign(gtk4::Align::End);
         score_caption.set_width_chars(24);
         score_box.append(&score_caption);
+        let rating_note = text_label("ui-muted");
+        rating_note.set_halign(gtk4::Align::End);
+        rating_note.set_width_chars(28);
+        score_box.append(&rating_note);
         recommendation.append(&score_box);
         header.append(&recommendation);
 
@@ -170,6 +182,9 @@ impl ReportView {
         status_reason.set_visible(false);
         header.append(&status_reason);
         overview.append(&header);
+
+        let fair_value = FairValueView::new();
+        overview.append(&fair_value.root);
 
         let price = PriceModelView::new();
         overview.append(&price.root);
@@ -206,6 +221,14 @@ impl ReportView {
         bear_card.append(&bear);
         cases.append(&bear_card);
         thesis.append(&cases);
+
+        let debate_card = card("research-debate");
+        debate_card.append(&section_heading("Red-team review"));
+        let debate = text_label("ui-body");
+        debate.set_max_width_chars(100);
+        debate_card.append(&debate);
+        debate_card.set_visible(false);
+        thesis.append(&debate_card);
 
         let risks_and_catalysts = pair_flow();
         let catalyst_card = pair_card("research-catalysts");
@@ -381,7 +404,11 @@ impl ReportView {
             citations,
             scoring,
             price,
+            fair_value,
             forecast,
+            rating_note,
+            debate_card,
+            debate,
             evidence,
             rating_value: Rc::new(Cell::new(None)),
         };
@@ -406,7 +433,11 @@ impl ReportView {
             self.evidence.clear();
             self.scoring.clear();
             self.price.set_model(None);
+            self.fair_value.set_model(None);
             self.forecast.set_report(None);
+            self.rating_note.set_text("");
+            self.debate_card.set_visible(false);
+            self.debate.set_text("");
             self.gauge.set_score(None);
             self.model_output.set_text("");
             self.status_reason.set_visible(false);
@@ -477,7 +508,14 @@ impl ReportView {
             context.map(|context| context.scoring_version.as_str()),
         );
         self.price.set_model(report.price_model.as_ref());
+        self.fair_value.set_model(report.fair_value.as_ref());
         self.forecast.set_report(Some(report));
+        self.rating_note
+            .set_text(&format!("Rating basis · {}", report.rating_source.label()));
+        self.debate_card.set_visible(report.debate.is_some());
+        if let Some(review) = report.debate.as_ref() {
+            self.debate.set_text(&debate_text(review));
+        }
         self.evidence.set_report(report);
         self.model_output
             .set_text(if report.model_output.is_empty() {
@@ -488,6 +526,33 @@ impl ReportView {
         self.details_disclosure.set_expanded(false);
         self.output_disclosure.set_expanded(false);
         self.show_tab(0);
+    }
+
+    /// Update the fair-value card, chart band, and rating basis without
+    /// rebuilding the other tabs. Used by the offline developer fixtures.
+    pub fn set_fair_value(&self, report: &ResearchReport) {
+        self.fair_value.set_model(report.fair_value.as_ref());
+        let band = report
+            .fair_value
+            .as_ref()
+            .and_then(|model| model.available())
+            .map(|value| super::forecast::FairValueBand {
+                low: value.low,
+                base: value.base,
+                high: value.high,
+            });
+        self.forecast.set_fair_value(band);
+        set_rating(&self.rating, &self.rating_value, Some(report.rating));
+        self.rating_note
+            .set_text(&format!("Rating basis · {}", report.rating_source.label()));
+    }
+
+    /// Update only the red-team card.
+    pub fn set_debate(&self, report: &ResearchReport) {
+        self.debate_card.set_visible(report.debate.is_some());
+        if let Some(review) = report.debate.as_ref() {
+            self.debate.set_text(&debate_text(review));
+        }
     }
 
     pub fn set_forecast_history(&self, run_id: &str, points: Vec<super::HistoryPoint>) {
@@ -509,6 +574,10 @@ impl ReportView {
 
     pub fn forecast_status_json(&self) -> serde_json::Value {
         self.forecast.status_json()
+    }
+
+    pub fn fair_value_status_json(&self) -> serde_json::Value {
+        self.fair_value.status_json()
     }
 
     pub fn set_evidence_kind(&self, index: u32) {
@@ -682,113 +751,4 @@ fn pair_flow() -> FlowBox {
     flow.set_row_spacing(10);
     flow.set_homogeneous(true);
     flow
-}
-
-fn actions_summary(events: &[ResearchEvent]) -> String {
-    if events.is_empty() {
-        return "No execution events saved".to_string();
-    }
-    let status = action_view::status_json(events);
-    format!(
-        "{} events · {} tool calls · {} model responses",
-        status["events"], status["tool_calls"], status["model_responses"]
-    )
-}
-
-fn report_details(report: &ResearchReport, context: Option<&RunContext>) -> String {
-    let completed = report
-        .completed_at
-        .map(|date| date.format("%Y-%m-%d %H:%M:%S UTC").to_string())
-        .unwrap_or_else(|| "not completed".to_string());
-    let configuration = context.map_or_else(
-        || "Run context not supplied".to_string(),
-        |context| {
-            format!(
-                "Horizon: {} trading days · maximum runtime: {} · scoring policy: {}\nDeadline: {} · web search: {} · source reading: {}",
-                context.horizon_trading_days(),
-                format_duration_ms(
-                    (context.deadline_at - context.created_at)
-                        .num_milliseconds()
-                        .max(0) as u64
-                ),
-                context.scoring_version,
-                context.deadline_at.format("%Y-%m-%d %H:%M:%S UTC"),
-                context.web_search_enabled,
-                context.source_reading_enabled,
-            )
-        },
-    );
-    format!(
-        "Run ID: {} · Symbol: {} · Model: {}\nCreated: {} · Completed: {} · Steps: {} · Tool calls: {}\n{}\nTokens: prompt {} · completion {} · total {}\nLast response: {} · TTFT: {} · TPS: {}",
-        report.run_id,
-        report.symbol,
-        report.model,
-        report.created_at.format("%Y-%m-%d %H:%M:%S UTC"),
-        completed,
-        report.steps,
-        report.tool_calls,
-        configuration,
-        optional_number(report.usage.prompt_tokens),
-        optional_number(report.usage.completion_tokens),
-        optional_number(report.usage.total_tokens),
-        format_duration_ms(report.metrics.duration_ms),
-        report
-            .metrics
-            .ttft_ms
-            .map(format_duration_ms)
-            .unwrap_or_else(|| "Not supplied".to_string()),
-        report
-            .metrics
-            .tokens_per_second
-            .map(|value| format!("{value:.1}"))
-            .unwrap_or_else(|| "Not supplied".to_string()),
-    )
-}
-
-fn elapsed_ms(created: DateTime<Utc>, completed: Option<DateTime<Utc>>) -> Option<u64> {
-    completed.map(|completed| (completed - created).num_milliseconds().max(0) as u64)
-}
-
-fn optional_number(value: Option<u64>) -> String {
-    value.map_or_else(|| "Not supplied".to_string(), |value| value.to_string())
-}
-
-fn supplied(value: &str) -> String {
-    if value.trim().is_empty() {
-        "Not supplied".to_string()
-    } else {
-        value.to_string()
-    }
-}
-
-fn bullet_list(items: &[String]) -> String {
-    if items.is_empty() {
-        "Not supplied".to_string()
-    } else {
-        items
-            .iter()
-            .map(|item| format!("• {item}"))
-            .collect::<Vec<_>>()
-            .join("\n")
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::elapsed_ms;
-    use chrono::{Duration, Utc};
-
-    #[test]
-    fn total_research_duration_uses_the_whole_run_not_model_latency() {
-        let created = Utc::now();
-        assert_eq!(elapsed_ms(created, None), None);
-        assert_eq!(
-            elapsed_ms(created, Some(created + Duration::milliseconds(15_250))),
-            Some(15_250)
-        );
-        assert_eq!(
-            elapsed_ms(created, Some(created - Duration::seconds(1))),
-            Some(0)
-        );
-    }
 }

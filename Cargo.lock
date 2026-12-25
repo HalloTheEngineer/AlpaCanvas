@@ -161,6 +161,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "alpa-fred"
+version = "0.80.0"
+dependencies = [
+ "chrono",
+ "dirs",
+ "reqwest",
+ "serde",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "alpa-indicators"
 version = "0.80.0"
 dependencies = [
@@ -208,7 +222,9 @@ dependencies = [
  "alpa-client",
  "alpa-domain",
  "alpa-finnhub",
+ "alpa-fred",
  "alpa-llm",
+ "alpa-sec",
  "async-channel",
  "async-trait",
  "chrono",
@@ -240,6 +256,20 @@ dependencies = [
  "thiserror",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "alpa-sec"
+version = "0.80.0"
+dependencies = [
+ "chrono",
+ "dirs",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
 ]
 
 [[package]]
