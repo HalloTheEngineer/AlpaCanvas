@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.79.1 — 2026-12-25
+
+### Fixed
+
+- **Peer cache isolation.** A custom `FINNHUB_BASE_URL` now writes to its own
+  cache file instead of `finnhub.json`. Loopback mocks, fixtures, and
+  self-hosted gateways can no longer leave synthetic metrics where official
+  runs will trust them.
+- **Cache migration.** The Finnhub cache format is now version 2, so caches
+  written before endpoint isolation are ignored and replaced on the next
+  fetch. The local mock-contaminated cache was cleared as part of this release.
+- **Dual-class peers.** Peer snapshots whose profile resolves to the target
+  issuer, or to another peer's issuer, are excluded. GOOG/GOOGL and similar
+  share classes can no longer double-count the same company in the
+  cross-section.
+
 ## 0.79.0 — 2026-12-25
 
 ### Added

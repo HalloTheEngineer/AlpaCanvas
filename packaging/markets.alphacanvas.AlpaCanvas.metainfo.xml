@@ -32,6 +32,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.79.1" date="2026-12-25">
+      <description>
+        <p>Research now isolates custom Finnhub endpoints in separate caches, invalidates pre-isolation cache data, and excludes dual-class or duplicate issuers from peer standardization.</p>
+      </description>
+    </release>
     <release version="0.79.0" date="2026-12-25">
       <description>
         <p>Research now uses a seven-pillar rating model with peer-standardized technical, valuation, quality, growth, and structured factors plus validated LLM event and moat signals, a trading-day horizon, a Grinold–Kahn price scenario, and a prospective calibration ledger.</p>
