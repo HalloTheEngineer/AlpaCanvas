@@ -1,5 +1,6 @@
 use super::action_view;
 use super::evidence::EvidenceExplorer;
+use super::forecast::ForecastView;
 use super::helpers::{
     card, format_duration_ms, format_score, section_heading, set_rating, text_label, watch_rating,
 };
@@ -16,8 +17,12 @@ use gtk4::{
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-const TABS: [&str; 5] = ["overview", "thesis", "score", "evidence", "details"];
-const TAB_LABELS: [&str; 5] = ["Overview", "Thesis", "Score", "Evidence", "Details"];
+const TABS: [&str; 6] = [
+    "overview", "forecast", "thesis", "score", "evidence", "details",
+];
+const TAB_LABELS: [&str; 6] = [
+    "Overview", "Forecast", "Thesis", "Score", "Evidence", "Details",
+];
 
 pub(crate) struct ReportView {
     pub root: GtkBox,
@@ -51,6 +56,7 @@ pub(crate) struct ReportView {
     citations: CitationUi,
     scoring: ScoringView,
     price: PriceModelView,
+    forecast: ForecastView,
     evidence: Rc<EvidenceExplorer>,
     rating_value: Rc<Cell<Option<Rating>>>,
 }
@@ -89,12 +95,14 @@ impl ReportView {
         content.append(&stack);
 
         let (overview, overview_scroll) = page(&stack, TABS[0]);
-        let (thesis, thesis_scroll) = page(&stack, TABS[1]);
-        let (score_page, score_scroll) = page(&stack, TABS[2]);
-        let (evidence_page, evidence_scroll) = page(&stack, TABS[3]);
-        let (details_page, details_scroll) = page(&stack, TABS[4]);
+        let (forecast_page, forecast_scroll) = page(&stack, TABS[1]);
+        let (thesis, thesis_scroll) = page(&stack, TABS[2]);
+        let (score_page, score_scroll) = page(&stack, TABS[3]);
+        let (evidence_page, evidence_scroll) = page(&stack, TABS[4]);
+        let (details_page, details_scroll) = page(&stack, TABS[5]);
         let scrollers = Rc::new(vec![
             overview_scroll,
+            forecast_scroll,
             thesis_scroll,
             score_scroll,
             evidence_scroll,
@@ -165,6 +173,10 @@ impl ReportView {
 
         let price = PriceModelView::new();
         overview.append(&price.root);
+
+        // Forecast tab.
+        let forecast = ForecastView::new();
+        forecast_page.append(&forecast.root);
 
         // Thesis tab.
         let citations = CitationUi::new();
@@ -369,6 +381,7 @@ impl ReportView {
             citations,
             scoring,
             price,
+            forecast,
             evidence,
             rating_value: Rc::new(Cell::new(None)),
         };
@@ -393,6 +406,7 @@ impl ReportView {
             self.evidence.clear();
             self.scoring.clear();
             self.price.set_model(None);
+            self.forecast.set_report(None);
             self.gauge.set_score(None);
             self.model_output.set_text("");
             self.status_reason.set_visible(false);
@@ -463,6 +477,7 @@ impl ReportView {
             context.map(|context| context.scoring_version.as_str()),
         );
         self.price.set_model(report.price_model.as_ref());
+        self.forecast.set_report(Some(report));
         self.evidence.set_report(report);
         self.model_output
             .set_text(if report.model_output.is_empty() {
@@ -473,6 +488,27 @@ impl ReportView {
         self.details_disclosure.set_expanded(false);
         self.output_disclosure.set_expanded(false);
         self.show_tab(0);
+    }
+
+    pub fn set_forecast_history(&self, run_id: &str, points: Vec<super::HistoryPoint>) {
+        self.forecast.set_history(run_id, points);
+    }
+
+    pub fn set_forecast_analyst(
+        &self,
+        run_id: &str,
+        targets: Option<super::AnalystTargets>,
+        note: Option<String>,
+    ) {
+        self.forecast.set_analyst(run_id, targets, note);
+    }
+
+    pub fn forecast_note(&self, note: impl Into<String>) {
+        self.forecast.set_note(note);
+    }
+
+    pub fn forecast_status_json(&self) -> serde_json::Value {
+        self.forecast.status_json()
     }
 
     pub fn set_evidence_kind(&self, index: u32) {

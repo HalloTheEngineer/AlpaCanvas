@@ -51,7 +51,8 @@ method: org.gtk.Actions.Activate
 | `dev-research-step` | `symbol`, `run`, `execution`, or `result` | Move the guided flow to that step when valid |
 | `dev-research-events` | count | Append clearly marked synthetic events for scroll testing only |
 | `dev-research-scroll` | `older` or `latest` | Pause activity following or resume at the latest event |
-| `dev-research-tab` | `overview`, `thesis`, `score`, `evidence`, or `details` | Switch the Result report tab |
+| `dev-research-tab` | `overview`, `forecast`, `thesis`, `score`, `evidence`, or `details` | Switch the Result report tab |
+| `dev-research-forecast-history` | none | Inject a deterministic two-year history into the open forecast chart for offline screenshots |
 | `dev-research-overlay` | `logs`, `details`, `output`, or `actions` | Open that disclosure or the execution-log action view in the overlay window |
 | `dev-research-citation` | evidence ID | Open the citation source popover for that evidence |
 | `dev-research-citation-focus` | evidence ID, or empty | Filter Evidence to that citation; empty clears the focus |

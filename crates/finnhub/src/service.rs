@@ -4,7 +4,10 @@ use crate::{
     cache::Cache,
     client::{Client, Quote},
     error::{Error, Result},
-    market::{EarningsCalendar, EarningsSurprise, InsiderTransaction, NewsItem, Recommendation},
+    market::{
+        EarningsCalendar, EarningsSurprise, InsiderTransaction, NewsItem, PriceTargetConsensus,
+        Recommendation,
+    },
     snapshot::Snapshot,
 };
 use alpa_domain::FundamentalsMap;
@@ -77,6 +80,10 @@ impl Service {
 
     pub async fn quote(&self, symbol: &str) -> Result<Quote> {
         self.client.quote(symbol).await
+    }
+
+    pub async fn price_targets(&self, symbol: &str) -> Result<PriceTargetConsensus> {
+        self.client.price_target(symbol).await
     }
 
     pub async fn recommendation(&self, symbol: &str) -> Result<Vec<Recommendation>> {

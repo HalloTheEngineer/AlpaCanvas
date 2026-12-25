@@ -36,6 +36,11 @@ pub(super) fn register(app: &Application) {
     string_action(app, "dev-research-scroll", |value| {
         research::dev_scroll(value);
     });
+    simple_action(app, "dev-research-forecast-history", || {
+        if !research::dev_forecast_history() {
+            tracing::warn!("dev-research-forecast-history found no price model");
+        }
+    });
     string_action(app, "dev-research-tab", |value| {
         if !research::dev_tab(value) {
             tracing::warn!(%value, "dev-research-tab was rejected");

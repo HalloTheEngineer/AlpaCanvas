@@ -80,6 +80,30 @@ assert "z " in model["method"].lower()
 print("first run reaches the result with a price model ok")
 PY
 
+# The forecast tab renders the saved fan, optional analyst consensus, and
+# a deterministic dev-only history so the screenshot stays offline.
+"$here/action.sh" dev-research-tab forecast
+"$here/wait.sh" 's["research"]["result_tab"] == "forecast" and s["research"]["forecast"]["available"]' 5 >/dev/null
+"$here/action.sh" dev-research-forecast-history
+"$here/wait.sh" 's["research"]["forecast"]["history_points"] == 730' 5 >/dev/null
+snapshot "$UI_RUN_DIR/research-forecast.json"
+python3 - "$UI_RUN_DIR/research-forecast.json" <<'PY'
+import json
+import sys
+status = json.load(open(sys.argv[1]))["research"]
+forecast = status["forecast"]
+assert forecast["available"]
+assert forecast["forecast_points"] == 73
+assert forecast["history_points"] == 730
+assert forecast["analyst"]
+assert not forecast["wide"]
+assert forecast["target"] > 0 and forecast["low"] < forecast["high"]
+print("forecast tab, fan, history, and analyst overlay ok")
+PY
+sleep 0.8
+"$here/shot.sh" "$UI_RUN_DIR/research-forecast.png" 1200x760+0+0 >/dev/null
+cp "$UI_RUN_DIR/research-forecast.png" "$here/../../docs/research-forecast.png"
+
 "$here/action.sh" dev-research-start AAPL
 "$here/wait.sh" 's["research"]["report_status"] == "Completed" and s["research"]["score"] == 35 and s["research"]["runs"] == 2 and not s["research"]["busy"]' 30 >/dev/null
 

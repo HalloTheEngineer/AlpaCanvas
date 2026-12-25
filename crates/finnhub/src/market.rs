@@ -40,6 +40,50 @@ impl Recommendation {
     }
 }
 
+/// Analyst price-target consensus from `/stock/price-target`.
+///
+/// The endpoint is premium-only on many Finnhub plans; callers treat an auth
+/// error as "not available" rather than a failed research run.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct PriceTargetConsensus {
+    pub symbol: String,
+    pub target_high: Option<f64>,
+    pub target_low: Option<f64>,
+    pub target_mean: Option<f64>,
+    pub target_median: Option<f64>,
+    pub number_of_analysts: Option<u32>,
+    pub last_updated: Option<String>,
+}
+
+impl PriceTargetConsensus {
+    pub fn from_value(value: &serde_json::Value) -> Self {
+        Self {
+            symbol: value
+                .get("symbol")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
+            target_high: number(value, "targetHigh"),
+            target_low: number(value, "targetLow"),
+            target_mean: number(value, "targetMean"),
+            target_median: number(value, "targetMedian"),
+            number_of_analysts: value
+                .get("numberOfAnalysts")
+                .and_then(serde_json::Value::as_u64)
+                .and_then(|value| u32::try_from(value).ok()),
+            last_updated: value
+                .get("lastUpdated")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_string),
+        }
+    }
+
+    pub fn is_usable(&self) -> bool {
+        self.target_low.is_some() && self.target_high.is_some() && self.target_mean.is_some()
+    }
+}
+
 /// One reported quarter, with the analyst estimate and the surprise.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -300,6 +344,25 @@ mod tests {
         }));
         assert!(insiders[0].is_sale());
         assert_eq!(insiders[0].change, Some(-2398.0));
+    }
+
+    #[test]
+    fn parses_price_target_consensus() {
+        let consensus = PriceTargetConsensus::from_value(&serde_json::json!({
+            "symbol": "AAPL",
+            "targetHigh": 125.0,
+            "targetLow": 88.0,
+            "targetMean": 112.0,
+            "targetMedian": 111.0,
+            "numberOfAnalysts": 22,
+            "lastUpdated": "2026-12-20"
+        }));
+        assert!(consensus.is_usable());
+        assert_eq!(consensus.target_high, Some(125.0));
+        assert_eq!(consensus.target_low, Some(88.0));
+        assert_eq!(consensus.target_mean, Some(112.0));
+        assert_eq!(consensus.number_of_analysts, Some(22));
+        assert!(!PriceTargetConsensus::default().is_usable());
     }
 
     #[test]

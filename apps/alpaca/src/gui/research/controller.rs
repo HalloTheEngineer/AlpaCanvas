@@ -1,3 +1,4 @@
+use super::{AnalystTargets, HistoryPoint};
 use crate::research::configure_with_ai;
 use alpa_client::ResolveOptions;
 use alpa_research::{
@@ -28,7 +29,19 @@ pub(crate) enum Command {
     Start(StartRequest),
     Cancel,
     LoadRuns(String),
-    LoadRun { symbol: String, run_id: String },
+    LoadRun {
+        symbol: String,
+        run_id: String,
+    },
+    LoadPriceHistory {
+        symbol: String,
+        run_id: String,
+        as_of: chrono::DateTime<chrono::Utc>,
+    },
+    LoadAnalystTargets {
+        symbol: String,
+        run_id: String,
+    },
 }
 
 #[derive(Debug)]
@@ -40,6 +53,17 @@ pub(crate) enum WorkerEvent {
         result: Result<Vec<RunSummary>, String>,
     },
     RunLoaded(Result<RunRecord, String>),
+    PriceHistory {
+        symbol: String,
+        run_id: String,
+        result: Result<Vec<HistoryPoint>, String>,
+    },
+    AnalystTargets {
+        symbol: String,
+        run_id: String,
+        targets: Option<AnalystTargets>,
+        note: Option<String>,
+    },
     Finished(Result<RunRecord, String>),
     Busy,
     Error(String),
@@ -141,7 +165,7 @@ async fn worker(
                         let _ = events.try_send(WorkerEvent::Busy);
                     }
                 }
-                Ok(command) => handle_command(command, &store, &events, None),
+                Ok(command) => handle_command(command, &options, &store, &events, None),
                 Err(_) => break,
             }
             continue;
@@ -161,7 +185,7 @@ async fn worker(
         match next {
             Next::Command(Ok(command)) => {
                 let cancel = active.as_ref().map(|run| run.cancel.clone());
-                handle_command(command, &store, &events, cancel);
+                handle_command(command, &options, &store, &events, cancel);
             }
             Next::Command(Err(_)) => break,
             Next::Finished(result) => {
@@ -182,6 +206,7 @@ async fn worker(
 
 fn handle_command(
     command: Command,
+    options: &ResolveOptions,
     store: &RunStore,
     events: &Sender<WorkerEvent>,
     cancel: Option<CancellationToken>,
@@ -205,7 +230,136 @@ fn handle_command(
                 .map_err(|error| error.to_string());
             let _ = events.try_send(WorkerEvent::RunLoaded(result));
         }
+        Command::LoadPriceHistory {
+            symbol,
+            run_id,
+            as_of,
+        } => {
+            let events = events.clone();
+            tokio::spawn(async move {
+                let result = load_price_history(&symbol, as_of).await;
+                let _ = events
+                    .send(WorkerEvent::PriceHistory {
+                        symbol,
+                        run_id,
+                        result,
+                    })
+                    .await;
+            });
+        }
+        Command::LoadAnalystTargets { symbol, run_id } => {
+            let events = events.clone();
+            let options = options.clone();
+            tokio::spawn(async move {
+                let (targets, note) = load_analyst_targets(options, &symbol).await;
+                let _ = events
+                    .send(WorkerEvent::AnalystTargets {
+                        symbol,
+                        run_id,
+                        targets,
+                        note,
+                    })
+                    .await;
+            });
+        }
     }
+}
+
+async fn load_analyst_targets(
+    options: ResolveOptions,
+    symbol: &str,
+) -> (Option<AnalystTargets>, Option<String>) {
+    let key = match crate::fundamentals::load_key(&options) {
+        Ok(Some(key)) => key,
+        Ok(None) => {
+            return (
+                None,
+                Some("Analyst consensus needs a Finnhub API key in Settings".to_string()),
+            )
+        }
+        Err(error) => {
+            return (
+                None,
+                Some(format!("Analyst consensus unavailable: {error}")),
+            )
+        }
+    };
+    let service = match alpa_finnhub::Service::discover(key) {
+        Ok(service) => service,
+        Err(error) => {
+            return (
+                None,
+                Some(format!("Analyst consensus unavailable: {error}")),
+            )
+        }
+    };
+    match service.price_targets(symbol).await {
+        Ok(consensus) if consensus.is_usable() => {
+            let high = consensus.target_high.unwrap_or_default();
+            let low = consensus.target_low.unwrap_or_default();
+            let mean = consensus.target_mean.unwrap_or_default();
+            (
+                Some(AnalystTargets {
+                    high,
+                    low,
+                    mean,
+                    median: consensus.target_median,
+                    analysts: consensus.number_of_analysts.unwrap_or(0),
+                    updated: consensus.last_updated,
+                }),
+                None,
+            )
+        }
+        Ok(_) => (
+            None,
+            Some("Finnhub returned no usable analyst price targets".to_string()),
+        ),
+        Err(alpa_finnhub::Error::Auth) => (
+            None,
+            Some(
+                "Analyst consensus requires a Finnhub plan that includes /stock/price-target"
+                    .to_string(),
+            ),
+        ),
+        Err(error) => (
+            None,
+            Some(format!("Analyst consensus unavailable: {error}")),
+        ),
+    }
+}
+
+async fn load_price_history(
+    symbol: &str,
+    as_of: chrono::DateTime<chrono::Utc>,
+) -> Result<Vec<HistoryPoint>, String> {
+    use rust_decimal::prelude::ToPrimitive;
+    if std::env::var("ALPA_RESEARCH_HISTORY").is_ok_and(|value| value.eq_ignore_ascii_case("off")) {
+        return Ok(Vec::new());
+    }
+    let calendar_days = (chrono::Utc::now() - as_of).num_days().max(0);
+    let extra = (calendar_days * 252 / 365) as usize;
+    let limit = (520 + extra).min(2_000);
+    let mut client = alpa_tradingview::TvClient::connect()
+        .await
+        .map_err(|error| error.to_string())?;
+    let bars = client
+        .history(symbol, "D", limit, Some(limit), false)
+        .await
+        .map_err(|error| error.to_string())?;
+    let mut points = bars
+        .into_iter()
+        .filter_map(|bar| {
+            bar.close
+                .to_f64()
+                .filter(|close| close.is_finite() && *close > 0.0)
+                .map(|close| HistoryPoint {
+                    at: bar.time,
+                    close,
+                })
+        })
+        .collect::<Vec<_>>();
+    points.sort_by_key(|point| point.at);
+    Ok(points)
 }
 
 fn start(

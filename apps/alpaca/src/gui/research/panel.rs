@@ -17,11 +17,12 @@ use std::time::Duration;
 mod dev;
 #[path = "flow.rs"]
 mod flow;
+mod records;
 #[path = "repair.rs"]
 mod repair;
 pub(crate) use dev::{
-    dev_citation, dev_citation_focus, dev_config, dev_events, dev_load, dev_open, dev_overlay,
-    dev_scroll, dev_start, dev_status, dev_step, dev_tab,
+    dev_citation, dev_citation_focus, dev_config, dev_events, dev_forecast_history, dev_load,
+    dev_open, dev_overlay, dev_scroll, dev_start, dev_status, dev_step, dev_tab,
 };
 
 thread_local! {
@@ -52,6 +53,7 @@ pub(crate) struct ResearchPanel {
     pick_target: Rc<RefCell<Option<Weak<ResearchPanel>>>>,
     pick_handler: Rc<dyn Fn(&str)>,
     recent_handler: RecentHandler,
+    forecast_for: Cell<Option<String>>,
 }
 
 impl ResearchPanel {
@@ -190,6 +192,7 @@ impl ResearchPanel {
             pick_target,
             pick_handler,
             recent_handler,
+            forecast_for: Cell::new(None),
         });
         *panel.pick_target.borrow_mut() = Some(Rc::downgrade(&panel));
         panel.render_quick_picks();
@@ -568,6 +571,38 @@ impl ResearchPanel {
                 Ok(record) => self.show_record(record),
                 Err(error) => self.set_error(&error),
             },
+            WorkerEvent::PriceHistory {
+                symbol,
+                run_id,
+                result,
+            } => {
+                let current = {
+                    let state = self.state.borrow();
+                    state.symbol == symbol && state.selected_run.as_deref() == Some(run_id.as_str())
+                };
+                if current {
+                    match result {
+                        Ok(points) => self.report.set_forecast_history(&run_id, points),
+                        Err(error) => self
+                            .report
+                            .forecast_note(format!("Price history unavailable: {error}")),
+                    }
+                }
+            }
+            WorkerEvent::AnalystTargets {
+                symbol,
+                run_id,
+                targets,
+                note,
+            } => {
+                let current = {
+                    let state = self.state.borrow();
+                    state.symbol == symbol && state.selected_run.as_deref() == Some(run_id.as_str())
+                };
+                if current {
+                    self.report.set_forecast_analyst(&run_id, targets, note);
+                }
+            }
             WorkerEvent::Action(event) => self.handle_action(event),
             WorkerEvent::Finished(result) => {
                 {
@@ -609,51 +644,6 @@ impl ResearchPanel {
         }
         self.render_status();
         self.render_activity_summary();
-    }
-
-    fn finish_record(&self, record: RunRecord) {
-        let summary = record.summary();
-        let run_id = record.context.run_id.clone();
-        let select = {
-            let mut state = self.state.borrow_mut();
-            upsert_run(&mut state.runs, summary);
-            state.follow_active || state.selected_run.as_deref() == Some(&run_id)
-        };
-        if select {
-            self.show_record(record);
-        } else {
-            self.state.borrow_mut().status =
-                "Research finished; open the saved run to view it".to_string();
-            self.render_runs();
-            self.render_status();
-        }
-    }
-
-    fn show_record(&self, record: RunRecord) {
-        if record.context.symbol != self.state.borrow().symbol {
-            return;
-        }
-        {
-            let mut state = self.state.borrow_mut();
-            state.selected_run = Some(record.context.run_id.clone());
-            state.status = record
-                .report
-                .as_ref()
-                .map(|report| format!("{} · {}", report.status.label(), report.rating.label()))
-                .unwrap_or_else(|| "Run loaded".to_string());
-            state.report = record.report.clone();
-            state.context = Some(record.context.clone());
-            state.events = record.events.clone();
-            state.step = Step::Result;
-        }
-        super::state::set_displayed_run(Some(record.context.run_id.clone()));
-        self.report.set_report(
-            record.report.as_ref(),
-            Some(&record.context),
-            &record.events,
-        );
-        self.history.set_events(&record.events);
-        self.apply_step();
     }
 
     fn push_notice(&self, notice: String) {

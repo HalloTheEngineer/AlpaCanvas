@@ -67,6 +67,43 @@ pub(crate) fn dev_tab(name: &str) -> bool {
     })
 }
 
+pub(crate) fn dev_forecast_history() -> bool {
+    DEV_PANEL.with(|slot| {
+        let Some(panel) = slot.borrow().as_ref().and_then(Weak::upgrade) else {
+            return false;
+        };
+        let state = panel.state.borrow();
+        let Some(report) = state.report.as_ref() else {
+            return false;
+        };
+        let Some(run_id) = state.selected_run.clone() else {
+            return false;
+        };
+        let Some(alpa_research::PriceModel::Available(target)) = report.price_model.as_ref() else {
+            return false;
+        };
+        let end = target.as_of.unwrap_or(report.created_at);
+        let current = target.current_price;
+        let count = 730;
+        let mut points = (0..count)
+            .map(|index| {
+                let phase = index as f64 / 18.0;
+                let trend = 0.82 + 0.18 * index as f64 / (count - 1) as f64;
+                let close = current * (trend + 0.06 * phase.sin() + 0.03 * (phase * 2.3).cos());
+                super::super::HistoryPoint {
+                    at: end - chrono::Duration::days((count - 1 - index) as i64),
+                    close,
+                }
+            })
+            .collect::<Vec<_>>();
+        if let Some(last) = points.last_mut() {
+            last.close = current;
+        }
+        panel.report.set_forecast_history(&run_id, points);
+        true
+    })
+}
+
 pub(crate) fn dev_citation(id: &str) -> bool {
     DEV_PANEL.with(|slot| {
         slot.borrow()
@@ -295,6 +332,7 @@ impl ResearchPanel {
             "factor_count": report.map(|report| report.factors.len()),
             "evidence_explorer": self.report.status_json(),
             "price_model": self.report.price_status_json(),
+            "forecast": self.report.forecast_status_json(),
             "result_tab": self.report.tab(),
             "report_gauge": self.report.gauge_json(),
             "report_disclosures": self.report.disclosures_json(),

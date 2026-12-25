@@ -42,11 +42,11 @@ finished steps stay clickable, the active step shows the symbol
    header. Each timeline row shows a status glyph, a human title, the time, and
    the recorded detail. Starting a run advances here automatically; completion
    or cancellation advances to Result.
-4. **Result** — five tabs: **Overview** (rating, **−100…+100** gauge, price
-   scenario bar, confidence and coverage), **Thesis** (summary, bull/bear
-   cases, catalysts, risks, warnings), **Score** (pillar z-scores, horizon
-   weights, contributions, and policy), **Evidence** (filterable explorer), and
-   **Details** (execution log,
+4. **Result** — six tabs: **Overview** (rating, **−100…+100** gauge, price
+   scenario bar, confidence and coverage), **Forecast** (two-year price history
+   and the forward fan), **Thesis** (summary, bull/bear cases, catalysts, risks,
+   warnings), **Score** (pillar z-scores, horizon weights, contributions, and
+   policy), **Evidence** (filterable explorer), and **Details** (execution log,
    telemetry, run details, raw model output). Tabs replace one long page, so
    each concern fits without scanning every other section. **Repair
    narrative**, **Previous runs**, and **New research** sit on the tab row.
@@ -320,6 +320,31 @@ least five forecasts share a cohort, and the same metrics by horizon bucket.
 Fewer than 30 matured forecasts is explicitly labelled indicative, not
 conclusive. Matured forecasts are scored at the first calibration run after
 maturity, using the then-current quote.
+
+## Forecast chart
+
+The **Forecast** tab shows two years of daily closes ending at the run's quote
+time and a forward fan for the saved price model. The history comes from the
+same TradingView guest history the chart tab uses; if it is unavailable, the
+fan is drawn on its own.
+
+![Research forecast fan with history and analyst overlay](research-forecast.png)
+
+- The **solid median** and shaded **80% interval** are read directly from the
+  stored price model. The chart does not recalculate a target.
+- The y-axis switches to a log scale when the interval spans about 3× or more.
+  When the 80% interval is very wide — a log half-width above 0.60 or a high/low
+  ratio above 4× — the card shows **Very wide — low precision** instead of
+  implying a precise target.
+- The current price marker and forecast start are anchored to the run's quote
+  time, not to today. Reopening an old report therefore shows the forecast from
+  that report's date.
+- **Dashed lines** are analyst consensus when the configured Finnhub plan
+  includes `/stock/price-target` (a premium endpoint): low, mean, and high
+  targets plus the analyst count. If the endpoint is not available, the chart
+  keeps the model fan and states that analyst consensus needs a premium plan.
+- The chart is read-only and visualization-only. It does not change the score,
+  rating, or stored price model.
 
 ## Report, evidence, and raw output
 

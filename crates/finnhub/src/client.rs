@@ -3,7 +3,8 @@
 use crate::{
     error::{Error, Result},
     market::{
-        self, EarningsCalendar, EarningsSurprise, InsiderTransaction, NewsItem, Recommendation,
+        self, EarningsCalendar, EarningsSurprise, InsiderTransaction, NewsItem,
+        PriceTargetConsensus, Recommendation,
     },
     snapshot::Profile,
 };
@@ -99,6 +100,13 @@ impl Client {
                     .collect()
             })
             .unwrap_or_default())
+    }
+
+    pub async fn price_target(&self, symbol: &str) -> Result<PriceTargetConsensus> {
+        let value = self
+            .get_json("stock/price-target", &[("symbol", symbol)])
+            .await?;
+        Ok(PriceTargetConsensus::from_value(&value))
     }
 
     pub async fn recommendation(&self, symbol: &str) -> Result<Vec<Recommendation>> {

@@ -69,6 +69,15 @@ def payload(route, symbol):
         return ["MSFT", "GOOGL", "AMZN", "META", "NVDA"]
     if route == "quote":
         return {"c": 100.0, "h": 101.0, "l": 99.0, "o": 100.0, "pc": 99.0, "t": 1798146000}
+    if route == "stock/price-target":
+        return {
+            "targetHigh": 125.0,
+            "targetLow": 88.0,
+            "targetMean": 112.0,
+            "targetMedian": 111.0,
+            "numberOfAnalysts": 22,
+            "lastUpdated": "2026-12-20",
+        }
     if route == "stock/recommendation":
         return [
             {

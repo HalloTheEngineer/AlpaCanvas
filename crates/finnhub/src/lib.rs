@@ -16,7 +16,8 @@ pub use cache::{Cache, Entry};
 pub use client::{Client, Quote};
 pub use error::{Error, Result};
 pub use market::{
-    EarningsCalendar, EarningsSurprise, InsiderTransaction, NewsItem, Recommendation,
+    EarningsCalendar, EarningsSurprise, InsiderTransaction, NewsItem, PriceTargetConsensus,
+    Recommendation,
 };
 pub use sector::canonical;
 pub use service::{Service, MAX_SYMBOLS, METRIC_TTL, PROFILE_TTL};
