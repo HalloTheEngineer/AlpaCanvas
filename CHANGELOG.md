@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.81.1 — 2026-12-25
+
+### Fixed
+
+- **Red-team review reliability.** The review call now gets a 4,000-token
+  budget and retries once with 6,000 tokens when the reply is empty or
+  malformed and enough finalization time remains. An empty reply is reported
+  with its finish reason instead of a JSON parse error, and every attempt
+  records a `debate_completed` event with the attempt, duration, finish
+  reason, and a bounded preview. A real AAOI run had silently skipped the
+  review at the old 1,500-token cap.
+- **Missing review explanation.** Saved runs now explain why a review was
+  skipped, including an empty response and whether reasoning content was
+  present.
+- **Specific valuation reasons.** When a model is skipped, the report names it
+  and the reason, for example “Discounted cash flow skipped: trailing
+  operating margin leaves no positive terminal earnings”, instead of one
+  generic sentence.
+- **Loss-making growers.** When every primary model is unavailable and at
+  least five peers report a price-to-sales multiple, a labelled sales-multiple
+  fallback values trailing-twelve-month revenue. It caps confidence at 45%,
+  widens the band, and warns that it ignores margins. AAOI now gets a fair
+  value near its price instead of no absolute anchor.
+- **Macro visibility.** The fair-value card shows the stored macro snapshot
+  even when the value is unavailable.
+
 ## 0.81.0 — 2026-12-25
 
 ### Added
