@@ -45,7 +45,7 @@ method: org.gtk.Actions.Activate
 | `dev-open-news` | none | Open the News tab with its reader |
 | `dev-open-research` | none | Open the singleton Research tab |
 | `dev-research-start` | symbol | Start a run in the open Research tab and advance to Execution |
-| `dev-research-config` | `key=value` | Set `max-minutes=1..30`, `horizon-days=1..3650`, `web-search=true/false`, `history-search`, `history-rating=0..6`, `evidence-kind=0..6`, `ai-provider`, `ai-base-url`, `ai-model`, or `ai-refresh` |
+| `dev-research-config` | `key=value` | Set `max-minutes=1..30`, `horizon-days=1..3650`, `web-search=true/false`, `history-search`, `history-rating=0..6`, or `evidence-kind=0..6` |
 | `dev-research-load` | symbol | Load that symbol's saved runs and open the Run step |
 | `dev-research-open` | symbol | Open the newest saved run for that symbol in the Result step |
 | `dev-research-step` | `symbol`, `run`, `execution`, or `result` | Move the guided flow to that step when valid |

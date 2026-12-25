@@ -1,28 +1,25 @@
 use super::helpers::{control, section_heading, text_label};
-use crate::gui::ai_selector::AiSelector;
-use crate::gui::components::{self, Disclosure, Tone};
+use crate::ai::AiSettings;
+use crate::gui::components;
 use alpa_client::ResolveOptions;
 use gtk4::prelude::*;
 use gtk4::{pango, Box as GtkBox, Button, CheckButton, Entry, Label, Orientation, SpinButton};
 use std::cell::Cell;
 use std::rc::Rc;
-use std::time::Duration;
 
 pub(crate) struct ResearchConfig {
     pub root: GtkBox,
     pub symbol: Entry,
-    pub ai: Rc<AiSelector>,
     pub horizon: SpinButton,
     pub max_minutes: SpinButton,
     pub start: Button,
-    engine: Disclosure,
     engine_label: Label,
+    edit_engine: Button,
     web_search: CheckButton,
     web_search_note: Label,
     web_search_available: bool,
     notices: Label,
-    source_note: Label,
-    ai_summary: Label,
+    options: ResolveOptions,
     busy: Cell<bool>,
 }
 
@@ -86,13 +83,6 @@ impl ResearchConfig {
         }
         content.append(&presets);
 
-        let source_note = text_label("ui-notice research-mode-note");
-        source_note.set_max_width_chars(110);
-        source_note.set_text(
-            "CLOUD + FINNHUB — public data goes to the configured provider and may incur charges. Provider and Finnhub keys are required.",
-        );
-        components::set_notice_tone(&source_note, Tone::Accent);
-        content.append(&source_note);
         let web_search = CheckButton::with_label("Web search (Brave)");
         web_search.set_active(false);
         web_search.set_valign(gtk4::Align::Center);
@@ -108,8 +98,6 @@ impl ResearchConfig {
         search_row.append(&web_search);
         search_row.append(&web_search_note);
         content.append(&search_row);
-        let ai = AiSelector::compact(options);
-        ai.set_sensitive(false);
 
         let engine_bar = GtkBox::new(Orientation::Horizontal, 8);
         engine_bar.add_css_class("research-engine-bar");
@@ -126,29 +114,6 @@ impl ResearchConfig {
         engine_bar.append(&edit_engine);
         content.append(&engine_bar);
 
-        let ai_summary = text_label("ui-detail");
-        ai_summary.set_max_width_chars(110);
-        let metadata = text_label("ui-detail");
-        metadata.set_text(
-            "Estimated cost: Not supplied · Context window and token limits: Not supplied\nMaximum runtime remains visible above. Refreshing models checks /models; it does not start research.",
-        );
-        metadata.set_max_width_chars(110);
-        let engine_body = GtkBox::new(Orientation::Vertical, 8);
-        engine_body.append(&ai_summary);
-        engine_body.append(&ai.root);
-        engine_body.append(&metadata);
-        let engine = components::disclosure(
-            "Provider, model & credentials",
-            "used only for cloud runs",
-            &engine_body,
-        );
-        engine.root.add_css_class("research-engine-settings");
-        {
-            let toggle = engine.toggle.clone();
-            edit_engine.connect_clicked(move |_| toggle.set_active(!toggle.is_active()));
-        }
-        content.append(&engine.root);
-
         let notices = text_label("ui-status");
         notices.set_max_width_chars(110);
         notices.set_visible(false);
@@ -163,35 +128,26 @@ impl ResearchConfig {
         let config = Rc::new(Self {
             root,
             symbol,
-            ai,
             horizon,
             max_minutes,
             start,
-            engine,
             engine_label,
+            edit_engine,
             web_search,
             web_search_note,
             web_search_available,
             notices,
-            source_note,
-            ai_summary,
+            options,
             busy: Cell::new(false),
         });
-        config.wire();
         config.apply_sensitivity();
-        config.refresh_ai_summary();
+        config.refresh_engine_summary();
         config
     }
 
-    fn wire(self: &Rc<Self>) {
-        let weak = Rc::downgrade(self);
-        gtk4::glib::timeout_add_local(Duration::from_millis(400), move || {
-            let Some(config) = weak.upgrade() else {
-                return gtk4::glib::ControlFlow::Break;
-            };
-            config.refresh_ai_summary();
-            gtk4::glib::ControlFlow::Continue
-        });
+    /// Open Settings → AI from the engine button.
+    pub fn connect_edit_engine<F: Fn() + 'static>(&self, action: F) {
+        self.edit_engine.connect_clicked(move |_| action());
     }
 
     pub fn set_busy(&self, busy: bool) {
@@ -204,21 +160,36 @@ impl ResearchConfig {
         self.notices.set_visible(!notices.is_empty());
     }
 
-    pub fn flush(&self) {
-        self.ai.flush();
-    }
-
     pub fn status_json(&self) -> serde_json::Value {
         serde_json::json!({
             "horizon_days": self.horizon.value_as_int(),
-            "source_note": self.source_note.text().to_string(),
-            "ai_summary": self.ai_summary.text().to_string(),
             "web_search": self.web_search.is_active(),
             "web_search_available": self.web_search_available,
             "engine_summary": self.engine_label.text().to_string(),
-            "engine_expanded": self.engine.is_expanded(),
             "start_visible": self.start.is_visible(),
         })
+    }
+
+    /// Saved AI configuration for dev status and smoke checks.
+    pub fn engine_status_json(&self) -> serde_json::Value {
+        match AiSettings::load_effective(&self.options) {
+            Ok(settings) => serde_json::json!({
+                "provider": settings.provider.id(),
+                "provider_label": settings.provider.label(),
+                "model": settings.model,
+                "configured": settings.configured(),
+            }),
+            Err(error) => serde_json::json!({
+                "configured": false,
+                "error": error.to_string(),
+            }),
+        }
+    }
+
+    pub fn refresh_engine_summary(&self) {
+        let summary = saved_engine_summary(&self.options);
+        self.engine_label.set_text(&summary.replace('\n', " · "));
+        self.engine_label.set_tooltip_text(Some(&summary));
     }
 
     pub fn web_search(&self) -> bool {
@@ -231,7 +202,6 @@ impl ResearchConfig {
 
     fn apply_sensitivity(&self) {
         let busy = self.busy.get();
-        self.ai.set_sensitive(!busy);
         self.web_search
             .set_sensitive(!busy && self.web_search_available);
         self.web_search_note.set_sensitive(!busy);
@@ -245,74 +215,51 @@ impl ResearchConfig {
             "Start research"
         });
     }
+}
 
-    fn refresh_ai_summary(&self) {
-        let summary = connection_summary(&self.ai.status_json());
-        self.engine_label.set_text(&summary.replace('\n', " · "));
-        self.engine_label.set_tooltip_text(Some(&summary));
-        self.ai_summary.set_text(&summary);
+fn saved_engine_summary(options: &ResolveOptions) -> String {
+    match AiSettings::load_effective(options) {
+        Ok(settings) => engine_summary(
+            settings.provider.label(),
+            &settings.model,
+            settings.configured(),
+            &crate::ai::key_status(options, settings.provider, &settings.base_url),
+        ),
+        Err(error) => format!("Cloud AI: configuration unavailable\n{error}"),
     }
 }
 
-fn connection_summary(status: &serde_json::Value) -> String {
-    let provider = status["provider_label"].as_str().unwrap_or("AI provider");
-    let model = status["model"].as_str().unwrap_or("");
+fn engine_summary(provider: &str, model: &str, configured: bool, key: &str) -> String {
     let model = if model.trim().is_empty() {
         "No model selected"
     } else {
-        model
+        model.trim()
     };
-    let detail = status["status"].as_str().unwrap_or("");
-    let connection = if status["refreshing"].as_bool().unwrap_or(false) {
-        "Checking provider connection…"
-    } else if detail.starts_with("Model refresh failed") {
-        "Provider connection failed; see advanced details"
-    } else if detail.contains("model(s) available") {
-        "Provider reachable; model catalog refreshed"
-    } else if status["configured"].as_bool().unwrap_or(false) {
-        "Saved configuration; connection not tested"
+    let connection = if configured {
+        "Saved in Settings → AI; connection tested there"
     } else {
-        "Configuration incomplete; connection not tested"
+        "Configuration incomplete; open Settings → AI"
     };
-    let key = status["key_status"]
-        .as_str()
-        .unwrap_or("Credential status unavailable");
     format!("Cloud AI: {provider} · {model}\n{connection} · {key}")
 }
 
 #[cfg(test)]
 mod tests {
-    use super::connection_summary;
-    use serde_json::json;
+    use super::engine_summary;
 
     #[test]
-    fn connection_status_does_not_claim_an_untested_provider_is_connected() {
-        let summary = connection_summary(&json!({
-            "provider_label": "Custom",
-            "model": "example-model",
-            "configured": true,
-            "refreshing": false,
-            "status": "Custom · example-model · 4 cached model(s)",
-            "key_status": "Saved in keyring",
-        }));
-        assert!(summary.contains("connection not tested"));
-        assert!(!summary.contains("Provider reachable"));
+    fn saved_engine_summary_does_not_claim_a_tested_connection() {
+        let summary = engine_summary("Custom", "example-model", true, "Saved in keyring");
+        assert!(summary.contains("Custom"));
+        assert!(summary.contains("example-model"));
+        assert!(summary.contains("Saved in Settings → AI"));
+        assert!(!summary.contains("reachable"));
     }
 
     #[test]
-    fn connection_status_distinguishes_refresh_success_and_failure() {
-        let base = json!({
-            "provider_label": "Custom",
-            "model": "example-model",
-            "configured": true,
-            "refreshing": false,
-            "key_status": "Saved in keyring",
-        });
-        let mut success = base.clone();
-        success["status"] = json!("4 model(s) available");
-        assert!(connection_summary(&success).contains("Provider reachable"));
-        let mut failure = base;
-        failure["status"] = json!("Model refresh failed: unavailable");
-        assert!(connection_summary(&failure).contains("connection failed"));
+    fn saved_engine_summary_calls_out_an_incomplete_configuration() {
+        let summary = engine_summary("Custom", "  ", false, "No key saved");
+        assert!(summary.contains("No model selected"));
+        assert!(summary.contains("Configuration incomplete"));
     }
 }

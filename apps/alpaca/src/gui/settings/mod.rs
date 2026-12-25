@@ -77,18 +77,30 @@ impl SettingsPage {
     }
 }
 
+pub(crate) type CloseHook = Rc<dyn Fn()>;
+pub(crate) type EngineOpener = Rc<dyn Fn(Option<CloseHook>)>;
+
 thread_local! {
     static LAST_PAGE: Cell<SettingsPage> = const { Cell::new(SettingsPage::MarketData) };
     static DIALOG: RefCell<Option<glib::WeakRef<gtk4::Window>>> = const { RefCell::new(None) };
     static STACK: RefCell<Option<glib::WeakRef<Stack>>> = const { RefCell::new(None) };
+    static CLOSE_HOOK: RefCell<Option<CloseHook>> = const { RefCell::new(None) };
 }
 
 fn clear_dialog_refs() {
     DIALOG.with(|slot| *slot.borrow_mut() = None);
     STACK.with(|slot| *slot.borrow_mut() = None);
+    CLOSE_HOOK.with(|slot| *slot.borrow_mut() = None);
     settings_search::clear_active();
     ai::clear();
     dev_actions::clear_settings();
+}
+
+fn run_close_hook() {
+    let hook = CLOSE_HOOK.with(|slot| slot.borrow_mut().take());
+    if let Some(hook) = hook {
+        hook();
+    }
 }
 
 pub(crate) fn open_settings(
@@ -96,12 +108,40 @@ pub(crate) fn open_settings(
     state: &Rc<RefCell<AppState>>,
     options: &ResolveOptions,
 ) {
+    open_settings_page(parent, state, options, LAST_PAGE.with(Cell::get), None);
+}
+
+/// Open Settings on the AI page. Research's engine line passes a hook so its
+/// summary refreshes when the dialog closes.
+pub(crate) fn open_ai_settings(
+    parent: &ApplicationWindow,
+    state: &Rc<RefCell<AppState>>,
+    options: &ResolveOptions,
+    on_close: Option<CloseHook>,
+) {
+    open_settings_page(parent, state, options, SettingsPage::Ai, on_close);
+}
+
+fn open_settings_page(
+    parent: &ApplicationWindow,
+    state: &Rc<RefCell<AppState>>,
+    options: &ResolveOptions,
+    page: SettingsPage,
+    on_close: Option<CloseHook>,
+) {
     let existing = DIALOG.with(|slot| slot.borrow().as_ref().and_then(|weak| weak.upgrade()));
     if let Some(dialog) = existing.filter(|dialog| dialog.is_visible()) {
+        if let Some(stack) =
+            STACK.with(|slot| slot.borrow().as_ref().and_then(|weak| weak.upgrade()))
+        {
+            select_page(&stack, page.id());
+        }
+        CLOSE_HOOK.with(|slot| *slot.borrow_mut() = on_close);
         dialog.present();
         return;
     }
     clear_dialog_refs();
+    CLOSE_HOOK.with(|slot| *slot.borrow_mut() = on_close);
     news_settings::close_standalone();
 
     let frame = chrome::dialog(parent, "Settings", 960, 720, true, true, false);
@@ -151,7 +191,7 @@ pub(crate) fn open_settings(
             LAST_PAGE.with(|last| last.set(page));
         }
     });
-    stack.set_visible_child_name(LAST_PAGE.with(|last| last.get().id()));
+    stack.set_visible_child_name(page.id());
 
     let sidebar = navigation::sidebar(&stack);
     let settings_search = settings_search::build(&stack);
@@ -228,6 +268,7 @@ pub(crate) fn open_settings(
     });
     dev_actions::register_settings(dialog.clone(), stack.clone());
     dialog.connect_close_request(|_| {
+        run_close_hook();
         clear_dialog_refs();
         glib::Propagation::Proceed
     });

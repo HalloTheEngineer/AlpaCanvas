@@ -28,7 +28,6 @@ pub(crate) struct ReportView {
     status: Label,
     mode_badge: Label,
     gauge: components::ScoreGauge,
-    data_notice: Label,
     status_reason: Label,
     rating: Label,
     score: Label,
@@ -224,11 +223,7 @@ impl ReportView {
         let evidence = EvidenceExplorer::new();
         evidence_page.append(&evidence.root);
 
-        // Details tab: source notice, telemetry, and the untrusted raw output.
-        let data_notice = text_label("ui-notice research-data-notice");
-        data_notice.set_max_width_chars(80);
-        details_page.append(&data_notice);
-
+        // Details tab: telemetry and the untrusted raw output.
         let details_metrics = GtkBox::new(Orientation::Horizontal, 8);
         details_metrics.set_homogeneous(true);
         details_metrics.set_hexpand(true);
@@ -273,7 +268,8 @@ impl ReportView {
 
         let model_output = text_label("ui-code");
         model_output.set_max_width_chars(110);
-        let output_scroll = ScrolledWindow::new();
+        let output_scroll = crate::gui::scroll_motion::scrolled_window();
+        crate::gui::scroll_motion::probe(&output_scroll, "research-output");
         output_scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
         output_scroll.set_max_content_height(240);
         output_scroll.set_propagate_natural_height(true);
@@ -320,7 +316,6 @@ impl ReportView {
             status,
             mode_badge,
             gauge,
-            data_notice,
             status_reason,
             rating,
             score,
@@ -374,10 +369,6 @@ impl ReportView {
         self.status.set_text(report.status.label());
         self.mode_badge.set_text("Cloud + Finnhub");
         components::set_badge_tone(&self.mode_badge, Tone::Accent);
-        let notice = "CLOUD + FINNHUB RESULT — public data was sent to the configured provider. Narrative is untrusted; the rating and score come from the local deterministic scorer.";
-        self.mode_badge.set_tooltip_text(Some(notice));
-        components::set_notice_tone(&self.data_notice, Tone::Accent);
-        self.data_notice.set_text(notice);
 
         match report.status_reason() {
             Some(reason) => {
@@ -526,7 +517,8 @@ impl ReportView {
 fn page(stack: &Stack, name: &str) -> (GtkBox, ScrolledWindow) {
     let content = GtkBox::new(Orientation::Vertical, 12);
     content.add_css_class("research-report");
-    let scroll = ScrolledWindow::new();
+    let scroll = crate::gui::scroll_motion::scrolled_window();
+    crate::gui::scroll_motion::probe(&scroll, "research-report");
     scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
     scroll.set_vexpand(true);
     scroll.set_min_content_height(260);

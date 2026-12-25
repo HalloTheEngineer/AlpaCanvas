@@ -28,9 +28,8 @@ finished steps stay clickable, the active step shows the symbol
    click. Continue only validates the symbol; it starts nothing.
 2. **Run** — choose a saved run for that symbol or start a new one. Saved runs
    show status, rating, score, date, and model. The engine line summarises
-   provider, model, and credential state; **Edit engine** discloses the same
-   settings as stacked fields (label above control, full-width inputs) so they
-   stay readable in the narrow run card.
+   provider, model, and credential state; **Edit engine** opens **Settings →
+   AI**, where the provider, model, credentials, and model refresh live.
    Horizon offers `90 days`, `180 days`, and `365 days` presets above the
    numeric field, and **Start research** is the primary action at the bottom of
    the card. An empty history explains that the symbol has no saved runs yet
@@ -86,8 +85,9 @@ endpoint and caches the returned IDs; **Custom model ID** also accepts a model
 that is not in that catalog. Add the Finnhub key under **Settings → Market
 data**. Then open **New tab → Research**, pick or type a symbol, choose **Start
 new run**, set a **Max runtime** from 1–30 minutes, and choose **Start
-research**. **Edit engine** exposes the same provider, model, and credential
-settings from inside the run card.
+research**. **Edit engine** opens the same **Settings → AI** page; the run
+card itself has no provider controls and always uses the saved configuration
+(environment overrides still take precedence).
 
 Remote providers require HTTPS and an API key. Endpoint URLs must not contain
 userinfo, query parameters, or fragments. Loopback HTTP is allowed for local

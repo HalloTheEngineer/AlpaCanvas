@@ -4,8 +4,7 @@ use crate::gui::widgets;
 use alpa_research::{Evidence, EvidenceKind, ResearchReport};
 use gtk4::prelude::*;
 use gtk4::{
-    Box as GtkBox, Button, DropDown, Expression, Label, Orientation, ScrolledWindow, StringList,
-    StringObject,
+    Box as GtkBox, Button, DropDown, Expression, Label, Orientation, StringList, StringObject,
 };
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
@@ -79,7 +78,8 @@ impl EvidenceExplorer {
         root.append(&focus_row);
 
         let list = GtkBox::new(Orientation::Vertical, 8);
-        let list_scroll = ScrolledWindow::new();
+        let list_scroll = crate::gui::scroll_motion::scrolled_window();
+        crate::gui::scroll_motion::probe(&list_scroll, "research-evidence");
         list_scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
         // The evidence tab owns the only scrollbar; a second one inside the
         // card would trap the wheel for long evidence lists.

@@ -8,7 +8,7 @@ use super::{ActivityHistory, Command, ReportView, ResearchController, StartReque
 use crate::gui::components::{self, Tone};
 use alpa_research::{ResearchEvent, RunRecord};
 use gtk4::prelude::*;
-use gtk4::{glib, Box as GtkBox, Button, Orientation, ScrolledWindow, Stack};
+use gtk4::{glib, Box as GtkBox, Button, Orientation, Stack};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use std::time::Duration;
@@ -117,7 +117,8 @@ impl ResearchPanel {
             choose_columns.append(root);
         }
         choose_content.append(&choose_columns);
-        let choose_scroll = ScrolledWindow::new();
+        let choose_scroll = crate::gui::scroll_motion::scrolled_window();
+        crate::gui::scroll_motion::probe(&choose_scroll, "research-choose");
         choose_scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
         choose_scroll.set_vexpand(true);
         choose_scroll.set_child(Some(&choose_content));
@@ -428,18 +429,7 @@ impl ResearchPanel {
         self.config.symbol.set_text(&symbol);
         self.run_history.symbol.set_text(&symbol);
         LAST_SYMBOL.with(|last| *last.borrow_mut() = symbol.clone());
-        self.config.ai.reload_if_clean();
-        let (model, ai) = if self.config.ai.has_explicit_selection() {
-            if let Err(error) = self.config.ai.save_now() {
-                self.set_error(&format!("Could not save AI settings: {error}"));
-                return;
-            }
-            let settings = self.config.ai.settings();
-            let model = Some(settings.model.clone()).filter(|model| !model.trim().is_empty());
-            (model, Some(settings))
-        } else {
-            (None, None)
-        };
+        self.config.refresh_engine_summary();
         {
             let mut state = self.state.borrow_mut();
             if state.symbol != symbol {
@@ -462,8 +452,6 @@ impl ResearchPanel {
         self.apply_step();
         let request = StartRequest {
             symbol: symbol.clone(),
-            model,
-            ai,
             horizon_days: self.config.horizon.value_as_int().max(1) as u32,
             max_minutes: self.config.max_minutes.value_as_int().clamp(1, 30) as u64,
             web_search: self.config.web_search(),
@@ -749,9 +737,27 @@ impl ResearchPanel {
     }
 
     pub fn close(&self) {
-        self.config.flush();
         if self.state.borrow().busy {
             let _ = self.controller.command_sender().try_send(Command::Cancel);
         }
+    }
+
+    /// Reload the engine line from the saved Settings → AI configuration.
+    pub(crate) fn refresh_engine_summary(&self) {
+        self.config.refresh_engine_summary();
+    }
+
+    /// The engine button opens Settings → AI and refreshes the line on close.
+    pub(crate) fn wire_engine_action(self: &Rc<Self>, open: crate::gui::settings::EngineOpener) {
+        let weak = Rc::downgrade(self);
+        self.config.connect_edit_engine(move || {
+            let weak = weak.clone();
+            let on_close: crate::gui::settings::CloseHook = Rc::new(move || {
+                if let Some(panel) = weak.upgrade() {
+                    panel.refresh_engine_summary();
+                }
+            });
+            open(Some(on_close));
+        });
     }
 }

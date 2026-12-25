@@ -257,13 +257,6 @@ impl ResearchPanel {
                 self.report.set_evidence_kind(index);
                 true
             }
-            "ai-provider" => self.config.ai.select_provider(value),
-            "ai-model" => self.config.ai.select_model(value),
-            "ai-base-url" => self.config.ai.set_base_url(value),
-            "ai-refresh" => {
-                self.config.ai.refresh_models();
-                true
-            }
             _ => false,
         }
     }
@@ -277,7 +270,7 @@ impl ResearchPanel {
             "symbol": state.symbol,
             "new_run_symbol": self.config.symbol.text().to_string(),
             "report_model": report.map(|report| report.model.clone()),
-            "ai": self.config.ai.status_json(),
+            "ai": self.config.engine_status_json(),
             "config": self.config.status_json(),
             "max_minutes": self.config.max_minutes.value_as_int(),
             "busy": state.busy,

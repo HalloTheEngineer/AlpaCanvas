@@ -7,7 +7,7 @@
 use super::{action_row, button, label, settings_body, ButtonTone};
 use crate::gui::chrome;
 use gtk4::prelude::*;
-use gtk4::{pango, ScrolledWindow, Window};
+use gtk4::{pango, Window};
 use std::cell::RefCell;
 
 thread_local! {
@@ -50,7 +50,8 @@ pub(crate) fn open_text(anchor: &impl IsA<gtk4::Widget>, spec: OverlaySpec<'_>) 
     text.set_wrap(true);
     text.set_wrap_mode(pango::WrapMode::Char);
     text.set_width_chars(1);
-    let scroll = ScrolledWindow::new();
+    let scroll = crate::gui::scroll_motion::scrolled_window();
+    crate::gui::scroll_motion::probe(&scroll, "overlay-text");
     scroll.set_policy(gtk4::PolicyType::Automatic, gtk4::PolicyType::Automatic);
     scroll.set_vexpand(true);
     scroll.set_child(Some(&text));

@@ -2,9 +2,7 @@ use super::helpers::{card, control, format_score, rating_label, section_heading,
 use crate::gui::components;
 use alpa_research::{Rating, RunSummary};
 use gtk4::prelude::*;
-use gtk4::{
-    Box as GtkBox, Button, DropDown, Entry, Label, ListBox, ListBoxRow, Orientation, ScrolledWindow,
-};
+use gtk4::{Box as GtkBox, Button, DropDown, Entry, Label, ListBox, ListBoxRow, Orientation};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -61,7 +59,8 @@ impl RunHistory {
         content.append(&count);
         let runs_list = components::selectable_list();
         runs_list.add_css_class("research-run-list");
-        let scroll = ScrolledWindow::new();
+        let scroll = crate::gui::scroll_motion::scrolled_window();
+        crate::gui::scroll_motion::probe(&scroll, "research-runs");
         scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
         scroll.set_vexpand(true);
         scroll.set_min_content_height(180);

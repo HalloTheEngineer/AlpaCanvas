@@ -139,7 +139,7 @@ export ALPA_LLM_MODEL="environment-model"
 "$here/wait.sh" "s['settings']['ai']['selector']['base_url'] == 'http://127.0.0.1:$port/v1' and s['settings']['ai']['selector']['model'] == 'environment-model' and s['settings']['ai']['selector']['provider'] == 'custom' and not s['settings']['ai']['selector']['dirty']" 15 >/dev/null
 "$here/action.sh" dev-close-settings
 "$here/action.sh" dev-open-research
-"$here/wait.sh" "s['research']['open'] and s['research']['ai']['model'] == 'environment-model' and not s['research']['ai']['dirty']" 15 >/dev/null
+"$here/wait.sh" "s['research']['open'] and s['research']['ai']['model'] == 'environment-model'" 15 >/dev/null
 "$here/action.sh" dev-research-config mode=cloud
 "$here/action.sh" dev-research-start AAPL
 "$here/wait.sh" 'not s["research"]["busy"] and any("Finnhub API key" in notice for notice in s["research"]["notices"])' 15 >/dev/null

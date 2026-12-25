@@ -71,7 +71,8 @@ impl ActivityHistory {
         root.append(&new_button);
         let list = GtkBox::new(Orientation::Vertical, 8);
         list.add_css_class("research-event-list");
-        let scrolled = ScrolledWindow::new();
+        let scrolled = crate::gui::scroll_motion::scrolled_window();
+        crate::gui::scroll_motion::probe(&scrolled, "research-history");
         scrolled.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
         scrolled.set_vexpand(true);
         scrolled.set_min_content_height(180);
@@ -79,7 +80,8 @@ impl ActivityHistory {
         root.append(&scrolled);
         let raw_output = text_label("ui-code");
         raw_output.set_max_width_chars(110);
-        let raw_scroll = ScrolledWindow::new();
+        let raw_scroll = crate::gui::scroll_motion::scrolled_window();
+        crate::gui::scroll_motion::probe(&raw_scroll, "research-raw");
         raw_scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
         raw_scroll.set_max_content_height(200);
         raw_scroll.set_propagate_natural_height(true);

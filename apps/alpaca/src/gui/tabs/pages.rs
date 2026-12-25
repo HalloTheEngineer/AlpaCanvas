@@ -122,6 +122,7 @@ impl TabPages {
 
     pub(crate) fn research_page(&self) -> GtkBox {
         if let Some(panel) = self.research.borrow().as_ref() {
+            panel.refresh_engine_summary();
             return panel.root.clone();
         }
         let symbol = self.ctx.state.borrow().selected.clone();
@@ -137,6 +138,15 @@ impl TabPages {
             })
         };
         let panel = ResearchPanel::build(self.ctx.options.clone(), symbol, watchlist);
+        {
+            let state = self.ctx.state.clone();
+            let options = self.ctx.options.clone();
+            let window = self.ctx.window.clone();
+            let open: crate::gui::settings::EngineOpener = Rc::new(move |on_close| {
+                crate::gui::settings::open_ai_settings(&window, &state, &options, on_close);
+            });
+            panel.wire_engine_action(open);
+        }
         let root = panel.root.clone();
         self.stack.add_named(&root, Some("research"));
         *self.research.borrow_mut() = Some(panel);

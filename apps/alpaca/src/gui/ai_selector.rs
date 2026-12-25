@@ -11,15 +11,6 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
-/// Where the selector is used decides how its rows are arranged.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum AiLayout {
-    /// Two-column settings rows for the wide Settings dialog.
-    Dialog,
-    /// Stacked fields for the narrow Research run card.
-    Compact,
-}
-
 pub(crate) struct AiSelector {
     pub root: GtkBox,
     pub provider: DropDown,
@@ -46,15 +37,10 @@ pub(crate) struct AiSelector {
 
 impl AiSelector {
     pub fn new(options: ResolveOptions, advanced: bool) -> Rc<Self> {
-        Self::build(options, advanced, AiLayout::Dialog)
+        Self::build(options, advanced)
     }
 
-    /// Stacked provider, model, and credential fields for a narrow container.
-    pub fn compact(options: ResolveOptions) -> Rc<Self> {
-        Self::build(options, true, AiLayout::Compact)
-    }
-
-    fn build(options: ResolveOptions, advanced: bool, layout: AiLayout) -> Rc<Self> {
+    fn build(options: ResolveOptions, advanced: bool) -> Rc<Self> {
         let (settings, load_error) = match AiSettings::load_effective(&options) {
             Ok(settings) => (settings, None),
             Err(error) => (AiSettings::default(), Some(error.to_string())),
@@ -106,7 +92,6 @@ impl AiSelector {
         let clear_key = components::button("Clear key", components::ButtonTone::Ghost);
         let root = build_root(
             advanced,
-            layout,
             &provider,
             &base_url,
             &model,
@@ -157,10 +142,6 @@ impl AiSelector {
         self.settings.borrow().clone()
     }
 
-    pub fn has_explicit_selection(&self) -> bool {
-        self.dirty.get()
-    }
-
     /// Refresh an untouched selector from the latest saved/environment values.
     /// Explicit Research edits are never overwritten by this reload.
     pub fn reload_if_clean(&self) {
@@ -203,11 +184,6 @@ impl AiSelector {
                 tracing::warn!(%error, "could not flush AI settings");
             }
         }
-    }
-
-    pub fn set_sensitive(&self, sensitive: bool) {
-        self.sensitive.set(sensitive);
-        self.sync_sensitive();
     }
 
     pub fn set_base_url(&self, value: &str) -> bool {
@@ -600,7 +576,6 @@ impl AiSelector {
 #[allow(clippy::too_many_arguments)]
 fn build_root(
     advanced: bool,
-    layout: AiLayout,
     provider: &DropDown,
     base_url: &Entry,
     model: &DropDown,
@@ -612,26 +587,7 @@ fn build_root(
     clear_key: &Button,
     key_status: &Label,
 ) -> GtkBox {
-    let root = GtkBox::new(
-        Orientation::Vertical,
-        if layout == AiLayout::Compact { 12 } else { 8 },
-    );
-    if layout == AiLayout::Compact {
-        build_compact(
-            &root,
-            provider,
-            base_url,
-            model,
-            custom_model,
-            refresh,
-            status,
-            api_key,
-            save_key,
-            clear_key,
-            key_status,
-        );
-        return root;
-    }
+    let root = GtkBox::new(Orientation::Vertical, 8);
     if advanced {
         root.append(&components::section("PROVIDER"));
         root.append(&components::settings_row(
@@ -693,45 +649,4 @@ fn build_root(
         root.append(key_status);
     }
     root
-}
-
-#[allow(clippy::too_many_arguments)]
-fn build_compact(
-    root: &GtkBox,
-    provider: &DropDown,
-    base_url: &Entry,
-    model: &DropDown,
-    custom_model: &Entry,
-    refresh: &Button,
-    status: &Label,
-    api_key: &Entry,
-    save_key: &Button,
-    clear_key: &Button,
-    key_status: &Label,
-) {
-    base_url.set_hexpand(true);
-    model.set_hexpand(true);
-    custom_model.set_hexpand(true);
-    api_key.set_hexpand(true);
-
-    root.append(&components::section("PROVIDER"));
-    root.append(&components::field("AI provider", provider));
-    root.append(&components::field("Base URL", base_url));
-
-    root.append(&components::section("MODEL"));
-    root.append(&components::field("Model", model));
-    root.append(&components::field("Custom model ID", custom_model));
-    let refresh_row = GtkBox::new(Orientation::Horizontal, 0);
-    refresh_row.set_halign(gtk4::Align::Start);
-    refresh_row.append(refresh);
-    root.append(&refresh_row);
-    root.append(status);
-
-    root.append(&components::section("CREDENTIALS"));
-    let key_row = GtkBox::new(Orientation::Horizontal, 8);
-    key_row.append(api_key);
-    key_row.append(save_key);
-    key_row.append(clear_key);
-    root.append(&components::field("API key", &key_row));
-    root.append(key_status);
 }

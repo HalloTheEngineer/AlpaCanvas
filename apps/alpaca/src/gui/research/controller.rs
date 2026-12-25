@@ -1,4 +1,3 @@
-use crate::ai::AiSettings;
 use crate::research::configure_with_ai;
 use alpa_client::ResolveOptions;
 use alpa_research::{
@@ -18,8 +17,6 @@ use tokio_util::sync::CancellationToken;
 #[derive(Clone, Debug)]
 pub(crate) struct StartRequest {
     pub symbol: String,
-    pub model: Option<String>,
-    pub ai: Option<AiSettings>,
     pub horizon_days: u32,
     pub max_minutes: u64,
     pub web_search: bool,
@@ -220,8 +217,8 @@ fn start(
     let cancel = CancellationToken::new();
     let task_cancel = cancel.clone();
     let task = tokio::spawn(async move {
-        let configured = configure_with_ai(&options, request.model, store, request.ai)
-            .map_err(|error| error.to_string())?;
+        let configured =
+            configure_with_ai(&options, None, store, None).map_err(|error| error.to_string())?;
         for notice in &configured.notices {
             let _ = events.try_send(WorkerEvent::Notice(notice.clone()));
         }

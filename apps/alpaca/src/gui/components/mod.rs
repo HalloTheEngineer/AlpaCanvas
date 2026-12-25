@@ -26,8 +26,7 @@ mod text;
 
 pub(crate) use button::{action_row, button, icon_button, ButtonTone};
 pub(crate) use card::{
-    badge, card, card_class, card_with_header, empty_state, notice, set_badge_tone,
-    set_notice_tone, Tone,
+    badge, card, card_class, card_with_header, empty_state, notice, set_badge_tone, Tone,
 };
 pub(crate) use clamp::{clamp, Clamp};
 pub(crate) use dialog::{
