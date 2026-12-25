@@ -41,10 +41,13 @@ impl ResearchConfig {
         symbol.set_tooltip_text(Some(
             "Symbol for the next run; does not change the displayed report",
         ));
-        let horizon = SpinButton::with_range(1.0, 3650.0, 1.0);
-        horizon.set_value(365.0);
+        let horizon = SpinButton::with_range(5.0, 252.0, 1.0);
+        horizon.set_value(63.0);
         horizon.set_numeric(true);
         horizon.set_width_chars(8);
+        horizon.set_tooltip_text(Some(
+            "Forecast horizon in trading days (5-252). Weights shift from technical to fundamental as the horizon lengthens.",
+        ));
         let max_minutes = SpinButton::with_range(1.0, 30.0, 1.0);
         max_minutes.set_value(30.0);
         max_minutes.set_numeric(true);
@@ -56,7 +59,10 @@ impl ResearchConfig {
         let controls = GtkBox::new(Orientation::Horizontal, 10);
         controls.add_css_class("research-controls");
         for (label, widget) in [
-            ("HORIZON DAYS", horizon.clone().upcast::<gtk4::Widget>()),
+            (
+                "HORIZON (TRADING DAYS)",
+                horizon.clone().upcast::<gtk4::Widget>(),
+            ),
             (
                 "MAX RUNTIME (MIN)",
                 max_minutes.clone().upcast::<gtk4::Widget>(),
@@ -70,13 +76,13 @@ impl ResearchConfig {
 
         let presets = GtkBox::new(Orientation::Horizontal, 6);
         presets.add_css_class("research-presets");
-        for days in [90.0, 180.0, 365.0] {
+        for days in [5.0, 21.0, 63.0, 126.0, 252.0] {
             let preset = components::button(
                 &format!("{days:.0} days"),
                 components::ButtonTone::Secondary,
             );
             preset.add_css_class("research-preset");
-            preset.set_tooltip_text(Some("Set the research horizon in days"));
+            preset.set_tooltip_text(Some("Set the research horizon in trading days"));
             let horizon = horizon.clone();
             preset.connect_clicked(move |_| horizon.set_value(days));
             presets.append(&preset);
@@ -162,7 +168,7 @@ impl ResearchConfig {
 
     pub fn status_json(&self) -> serde_json::Value {
         serde_json::json!({
-            "horizon_days": self.horizon.value_as_int(),
+            "horizon_trading_days": self.horizon.value_as_int(),
             "web_search": self.web_search.is_active(),
             "web_search_available": self.web_search_available,
             "engine_summary": self.engine_label.text().to_string(),

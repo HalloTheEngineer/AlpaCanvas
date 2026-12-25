@@ -1,5 +1,5 @@
 use super::helpers::{card, clear, humanize, section_heading, text_label};
-use alpa_research::{FactorScore, ResearchReport, ScoringPolicy};
+use alpa_research::{FactorScore, PillarScore, ResearchReport, ScoringPolicy};
 use gtk4::prelude::*;
 use gtk4::{Box as GtkBox, Label, Orientation};
 
@@ -33,12 +33,30 @@ impl ScoringView {
     pub fn set_report(&self, report: &ResearchReport, scoring_version: Option<&str>) {
         let policy = ScoringPolicy::default();
         self.formula.set_text(&format!(
-            "Policy: {} · minimum coverage: {:.0}%\nScore = Σ(value × weight × confidence) ÷ Σ(weight × confidence), rounded and clamped to −100…+100.\nMissing factors reduce coverage; there is no separate point deduction. Coverage below {:.0}% produces Insufficient Data. Confidence is coverage × average factor confidence, not predictive certainty.",
+            "Policy: {} · minimum coverage: {:.0}% · horizon: {} trading days\nz_comp = Σ(weight × confidence × z) ÷ Σ(weight × confidence); score = 100 × tanh(0.65 × z_comp), rounded and clamped to −100…+100.\nMissing pillars reduce coverage; coverage below {:.0}% produces Insufficient Data. Confidence is coverage × average pillar confidence, not predictive certainty.",
             scoring_version.unwrap_or("not recorded"),
             policy.min_coverage * 100.0,
+            report.horizon_trading_days(),
             policy.min_coverage * 100.0,
         ));
         clear(&self.factors);
+        if !report.pillars.is_empty() {
+            for pillar in &report.pillars {
+                self.factors.append(&pillar_card(pillar));
+            }
+            let total = text_label("ui-detail");
+            total.set_text(&format!(
+                "Composite z: {} · confidence {:.0}% · coverage {:.0}%",
+                report
+                    .composite_z
+                    .map(|z| format!("{z:+.2}"))
+                    .unwrap_or_else(|| "—".to_string()),
+                report.confidence * 100.0,
+                report.coverage * 100.0,
+            ));
+            self.factors.append(&total);
+            return;
+        }
         if report.factors.is_empty() {
             let missing = text_label("ui-muted");
             missing.set_text("No structured factor scores were supplied for this run.");
@@ -54,6 +72,44 @@ impl ScoringView {
             ));
         }
     }
+}
+
+fn pillar_card(pillar: &PillarScore) -> GtkBox {
+    let card = card("research-factor");
+    let heading = GtkBox::new(Orientation::Horizontal, 8);
+    let name = text_label("ui-item-title");
+    name.set_text(&pillar.label);
+    name.set_hexpand(true);
+    heading.append(&name);
+    let value = text_label("ui-value-strong");
+    value.set_text(
+        &pillar
+            .z
+            .map(|z| format!("{z:+.2}"))
+            .unwrap_or_else(|| "Missing".to_string()),
+    );
+    heading.append(&value);
+    card.append(&heading);
+
+    let mut details = format!(
+        "Weight: {:.1}% · Confidence: {:.0}% · Contribution: {:+.3} z\n",
+        pillar.weight * 100.0,
+        pillar.confidence * 100.0,
+        pillar.contribution,
+    );
+    if pillar.z.is_none() {
+        details.push_str("No usable data for this pillar; it reduces coverage.\n");
+    }
+    details.push_str(&pillar.summary);
+    if !pillar.evidence_ids.is_empty() {
+        details.push_str("\nEvidence IDs: ");
+        details.push_str(&pillar.evidence_ids.join(", "));
+    }
+    let details_label = text_label("ui-detail");
+    details_label.set_text(&details);
+    details_label.set_max_width_chars(96);
+    card.append(&details_label);
+    card
 }
 
 fn factor_card(factor: &FactorScore, total_effective: f64, scored: bool) -> GtkBox {

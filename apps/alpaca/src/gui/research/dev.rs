@@ -227,9 +227,7 @@ impl ResearchPanel {
                 let Ok(days) = value.parse::<i32>() else {
                     return false;
                 };
-                self.config
-                    .horizon
-                    .set_value(f64::from(days.clamp(1, 3650)));
+                self.config.horizon.set_value(f64::from(days.clamp(5, 252)));
                 true
             }
             "web-search" => {

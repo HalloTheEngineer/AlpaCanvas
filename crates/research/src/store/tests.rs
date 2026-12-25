@@ -14,6 +14,7 @@ fn context(run_id: &str, created_at: DateTime<Utc>) -> RunContext {
         deadline_at: created_at + chrono::Duration::minutes(30),
         max_steps: 12,
         max_tool_calls: 24,
+        horizon_trading_days: None,
         scoring_version: "research-score-v1".to_string(),
         curated_sources: vec!["example.test".to_string()],
         web_search_enabled: true,
@@ -245,4 +246,36 @@ fn files_and_directories_are_private() {
             & 0o777,
         0o600
     );
+}
+
+#[test]
+fn forecasts_roundtrip_and_skip_malformed_sidecars() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = RunStore::new(directory.path()).unwrap();
+    let context = context("run-1", Utc::now());
+    store.create_run(&context, &[]).unwrap();
+    let forecast = crate::ForecastRecord {
+        schema_version: crate::forecast::FORECAST_SCHEMA_VERSION,
+        run_id: context.run_id.clone(),
+        symbol: context.symbol.clone(),
+        created_at: context.created_at,
+        as_of: None,
+        horizon_trading_days: 63,
+        score: 42,
+        rating: Rating::Buy,
+        composite_z: 0.8,
+        current_price: 100.0,
+        target: 104.0,
+        low: 90.0,
+        high: 118.0,
+        sigma_annual: Some(0.28),
+        ic_effective: Some(0.04),
+        n_eff: Some(2.2),
+        scoring_version: "research-score-v2".to_string(),
+        price_model_version: "price-model-v2".to_string(),
+    };
+    store.save_forecast(&forecast).unwrap();
+    let loaded = store.forecasts().unwrap();
+    assert_eq!(loaded.len(), 1);
+    assert_eq!(loaded[0], forecast);
 }

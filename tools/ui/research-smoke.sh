@@ -63,7 +63,7 @@ cp "$UI_RUN_DIR/research-symbol.png" "$here/../../docs/research-symbol.png"
 "$here/action.sh" dev-research-config max-minutes=7
 "$here/wait.sh" 's["research"]["max_minutes"] == 7' 5 >/dev/null
 "$here/action.sh" dev-research-start AAPL
-"$here/wait.sh" 's["research"]["step"] == "Result" and s["research"]["report_status"] == "Completed" and s["research"]["score"] == 40 and s["research"]["runs"] == 1' 30 >/dev/null
+"$here/wait.sh" 's["research"]["step"] == "Result" and s["research"]["report_status"] == "Completed" and s["research"]["score"] == 35 and s["research"]["runs"] == 1' 30 >/dev/null
 
 snapshot "$UI_RUN_DIR/research-first.json"
 python3 - "$UI_RUN_DIR/research-first.json" <<'PY'
@@ -74,13 +74,14 @@ assert status["step"] == "Result"
 model = status["price_model"]
 assert model["target_visible"] and not model["unavailable_visible"]
 assert model["target"].startswith("$") and model["upside"].startswith("+")
-assert model["horizon"] == "365 days"
-assert "mechanical scenario" in model["method"].lower() or "score-implied" in model["method"].lower()
+assert model["horizon"] == "63 trading days"
+assert "grinold" in model["method"].lower()
+assert "z " in model["method"].lower()
 print("first run reaches the result with a price model ok")
 PY
 
 "$here/action.sh" dev-research-start AAPL
-"$here/wait.sh" 's["research"]["report_status"] == "Completed" and s["research"]["score"] == 40 and s["research"]["runs"] == 2 and not s["research"]["busy"]' 30 >/dev/null
+"$here/wait.sh" 's["research"]["report_status"] == "Completed" and s["research"]["score"] == 35 and s["research"]["runs"] == 2 and not s["research"]["busy"]' 30 >/dev/null
 
 # Step 1 shows the newest runs across symbols and counts saved runs per chip.
 "$here/action.sh" dev-research-step symbol
@@ -114,11 +115,11 @@ import sys
 status = json.load(open(sys.argv[1]))["research"]
 assert status["step"] == "Result"
 assert status["ai"]["provider"] == "custom"
-assert status["rating"] == "Buy" and status["score"] == 40
+assert status["rating"] == "Buy" and status["score"] == 35
 assert status["runs"] == 2 and status["events"] > 0
 assert status["report_model"] == "mock-research"
-assert status["factor_count"] == 2 and status["evidence_items"] == 8
-assert status["scoring_version"] == "research-score-v1"
+assert status["factor_count"] == 7 and status["evidence_items"] == 9
+assert status["scoring_version"] == "research-score-v2"
 assert status["evidence_explorer"]["loaded"] == status["evidence_items"]
 assert status["history"]["timeline_events"] == status["events"]
 assert status["synthetic_events"] == 0 and not status["busy"]
@@ -126,7 +127,7 @@ history = status["history"]
 assert history["auto_scroll"] and history["new_events"] == 0
 runs = [path for path in (Path(sys.argv[2]) / "AAPL").iterdir() if path.is_dir()]
 assert len(runs) == 2
-required = {"context.json", "events.jsonl", "history.json", "market.json", "report.json", "snapshot.json"}
+required = {"context.json", "events.jsonl", "forecast.json", "history.json", "market.json", "report.json", "snapshot.json"}
 for run in runs:
     assert required <= {path.name for path in run.iterdir()}
     context = json.loads((run / "context.json").read_text())
@@ -157,7 +158,7 @@ import json
 import sys
 status = json.load(open(sys.argv[1]))["research"]
 gauge = status["report_gauge"]
-assert gauge["marker_visible"] and abs(gauge["fraction"] - 0.7) < 0.001
+assert gauge["marker_visible"] and abs(gauge["fraction"] - (status["score"] + 100) / 200) < 0.001
 assert status["report_disclosures"] == {"details": False, "output": False}
 bar = status["price_model"]["bar"]
 assert bar["visible"] and 0.0 < bar["target_fraction"] < 1.0
@@ -281,7 +282,7 @@ assert abs(history["value"] + history["page_size"] - history["upper"]) < 2
 print("scroll resume ok")
 PY
 
-# A long requested horizon is capped for the price model.
+# The longest supported horizon is clamped to 252 trading days.
 "$here/action.sh" dev-research-config horizon-days=3650
 "$here/action.sh" dev-research-start AAPL
 "$here/wait.sh" 's["research"]["step"] == "Result" and s["research"]["report_status"] == "Completed" and s["research"]["runs"] == 3' 30 >/dev/null
@@ -291,9 +292,8 @@ import json
 import sys
 status = json.load(open(sys.argv[1]))["research"]
 model = status["price_model"]
-assert model["target_visible"] and model["horizon"] == "365 days"
-assert "capped" in model["warnings"].lower()
-print("capped price-model horizon ok")
+assert model["target_visible"] and model["horizon"] == "252 trading days"
+print("maximum price-model horizon ok")
 PY
 "$here/action.sh" dev-research-config horizon-days=365
 
@@ -318,7 +318,7 @@ PY
 "$here/wait.sh" 's["research"]["step"] == "Result" and s["research"]["report_status"] == "Completed" and s["research"]["runs"] == 3 and s["research"]["layout"]["narrow"]' 20 >/dev/null
 
 "$here/action.sh" dev-research-config evidence-kind=2
-"$here/wait.sh" 's["research"]["evidence_explorer"]["visible"] == 1 and s["research"]["evidence_explorer"]["loaded"] == 8' 5 >/dev/null
+"$here/wait.sh" 's["research"]["evidence_explorer"]["visible"] == 1 and s["research"]["evidence_explorer"]["loaded"] == 9' 5 >/dev/null
 "$here/action.sh" dev-research-config evidence-kind=0
 "$here/wait.sh" 's["research"]["evidence_explorer"]["visible"] == s["research"]["evidence_explorer"]["loaded"]' 5 >/dev/null
 
@@ -332,7 +332,7 @@ assert status["layout"]["width"] <= 900 and status["layout"]["clamp_width"] <= 9
 assert status["step"] == "Result"
 assert status["report_model"] == "mock-research"
 assert status["price_model"]["target_visible"]
-assert status["factor_count"] == 2 and status["evidence_items"] == 8
+assert status["factor_count"] == 7 and status["evidence_items"] == 9
 print("narrow layout, evidence filter, and price model ok")
 PY
 "$here/shot.sh" "$UI_RUN_DIR/research-narrow.png" 900x760+0+0 >/dev/null

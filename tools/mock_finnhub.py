@@ -32,13 +32,41 @@ def payload(route, symbol):
             "weburl": "https://example.test/research",
         }
     if route == "stock/metric":
+        # Deterministic variation so peer z-scores have a cross-section.
+        offset = sum(ord(ch) for ch in symbol) % 7
         return {
             "metric": {
-                "peTTM": 25.0,
-                "netProfitMarginTTM": 18.0,
+                "13WeekPriceReturnDaily": 6.0 + offset,
+                "26WeekPriceReturnDaily": 9.0 + offset,
+                "52WeekPriceReturnDaily": 14.0 + offset,
+                "monthToDatePriceReturnDaily": 1.5 + offset / 2.0,
+                "52WeekHigh": 118.0 + offset,
+                "peTTM": 18.0 + offset,
+                "pb": 3.5 + offset / 4.0,
+                "psTTM": 4.0 + offset / 3.0,
+                "evEbitdaTTM": 11.0 + offset,
+                "pfcfShareTTM": 20.0 + offset,
+                "grossMarginTTM": 40.0 + offset,
+                "operatingMarginTTM": 16.0 + offset,
+                "netProfitMarginTTM": 14.0 + offset,
+                "roeTTM": 18.0 + offset,
+                "roaTTM": 8.0 + offset,
+                "currentRatioQuarterly": 1.6 + offset / 10.0,
+                "totalDebt/totalEquityQuarterly": 0.7 + offset / 20.0,
+                "revenueGrowthTTMYoy": 8.0 + offset,
+                "revenueGrowthQuarterlyYoy": 7.0 + offset,
+                "revenueGrowth3Y": 9.0 + offset,
+                "revenueGrowth5Y": 10.0 + offset,
+                "epsGrowthTTMYoy": 11.0 + offset,
+                "epsGrowthQuarterlyYoy": 10.0 + offset,
+                "epsGrowth3Y": 9.0 + offset,
+                "epsGrowth5Y": 8.0 + offset,
+                "3MonthADReturnStd": 26.0 + offset,
                 "marketCapitalization": 100000.0,
             }
         }
+    if route == "stock/peers":
+        return ["MSFT", "GOOGL", "AMZN", "META", "NVDA"]
     if route == "quote":
         return {"c": 100.0, "h": 101.0, "l": 99.0, "o": 100.0, "pc": 99.0, "t": 1798146000}
     if route == "stock/recommendation":

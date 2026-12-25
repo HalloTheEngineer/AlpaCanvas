@@ -11,6 +11,7 @@ pub struct ResearchCliRequest {
     pub symbol: Option<String>,
     pub model: Option<String>,
     pub horizon_days: u32,
+    pub horizon_trading_days: Option<u32>,
     pub max_minutes: u64,
     pub list: bool,
     pub web_search: bool,
@@ -19,6 +20,7 @@ pub struct ResearchCliRequest {
     pub keep: usize,
     pub days: u64,
     pub dry_run: bool,
+    pub calibrate: bool,
 }
 
 pub async fn research(
@@ -27,6 +29,9 @@ pub async fn research(
     json: bool,
 ) -> Result<(), Error> {
     let store = RunStore::discover().map_err(config_error)?;
+    if request.calibrate {
+        return calibrate_forecasts(options, &store, json).await;
+    }
     if request.repair_latest {
         let symbol = request
             .symbol
@@ -93,6 +98,7 @@ pub async fn research(
     }
     let mut research_request = ResearchRequest::new(&symbol, configured.model);
     research_request.horizon_days = request.horizon_days;
+    research_request.horizon_trading_days = request.horizon_trading_days;
     research_request.web_search = request.web_search;
     research_request.max_duration = Duration::from_secs(request.max_minutes.saturating_mul(60));
     let emit: ResearchEventSink = Arc::new(move |event| {
@@ -126,6 +132,131 @@ pub async fn research(
         print_report(&report, store.root());
     }
     Ok(())
+}
+
+async fn calibrate_forecasts(
+    options: &ResolveOptions,
+    store: &RunStore,
+    json: bool,
+) -> Result<(), Error> {
+    let forecasts = store.forecasts().map_err(config_error)?;
+    if forecasts.is_empty() {
+        println!("No forecast records found. Run research first; v2 reports write forecast.json.");
+        return Ok(());
+    }
+    let key = crate::fundamentals::load_key(options)?.ok_or_else(|| {
+        Error::Config(
+            "Finnhub API key is not set; add it in Settings or set FINNHUB_API_KEY".to_string(),
+        )
+    })?;
+    let service = alpa_finnhub::Service::discover(key).map_err(config_error)?;
+    let now = chrono::Utc::now();
+    let mut quotes = std::collections::BTreeMap::new();
+    let mut observations = Vec::new();
+    let mut pending = 0;
+    let mut failed = 0;
+    for forecast in forecasts {
+        if forecast.matures_at() > now {
+            pending += 1;
+            continue;
+        }
+        let price = if let Some(price) = quotes.get(&forecast.symbol) {
+            *price
+        } else {
+            match service.quote(&forecast.symbol).await {
+                Ok(quote) => {
+                    quotes.insert(forecast.symbol.clone(), quote.price);
+                    quote.price
+                }
+                Err(error) => {
+                    failed += 1;
+                    eprintln!("quote unavailable for {}: {error}", forecast.symbol);
+                    continue;
+                }
+            }
+        };
+        observations.push(alpa_research::RealizedObservation {
+            forecast,
+            realized_price: price,
+            realized_at: now,
+        });
+    }
+    let report = alpa_research::calibrate(&observations);
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&report).map_err(config_error)?
+        );
+        return Ok(());
+    }
+    println!(
+        "Calibration · {} matured · {} pending · {} quote failure(s)",
+        observations.len(),
+        pending,
+        failed
+    );
+    print_optional(
+        "Direction accuracy",
+        report
+            .direction_accuracy
+            .map(|value| format!("{:.1}%", value * 100.0)),
+    );
+    print_optional(
+        "Brier score",
+        report.brier_score.map(|value| format!("{value:.3}")),
+    );
+    print_optional(
+        "80% interval coverage",
+        report
+            .interval_coverage
+            .map(|value| format!("{:.1}%", value * 100.0)),
+    );
+    print_optional(
+        "Mean interval score",
+        report
+            .mean_interval_score
+            .map(|value| format!("{value:.4}")),
+    );
+    print_optional(
+        "Mean absolute return error",
+        report
+            .mean_absolute_return_error
+            .map(|value| format!("{:.2}%", value * 100.0)),
+    );
+    print_optional(
+        "Rank IC",
+        report.rank_ic.map(|value| format!("{value:+.3}")),
+    );
+    if !report.by_horizon.is_empty() {
+        println!("\nBy horizon");
+        for bucket in &report.by_horizon {
+            println!(
+                "  {:<14} n={:<3} direction {} · Brier {} · coverage {}",
+                bucket.label,
+                bucket.observations,
+                bucket
+                    .direction_accuracy
+                    .map(|value| format!("{:.0}%", value * 100.0))
+                    .unwrap_or_else(|| "—".to_string()),
+                bucket
+                    .brier_score
+                    .map(|value| format!("{value:.3}"))
+                    .unwrap_or_else(|| "—".to_string()),
+                bucket
+                    .interval_coverage
+                    .map(|value| format!("{:.0}%", value * 100.0))
+                    .unwrap_or_else(|| "—".to_string()),
+            );
+        }
+    }
+    for note in &report.notes {
+        println!("- {note}");
+    }
+    Ok(())
+}
+
+fn print_optional(label: &str, value: Option<String>) {
+    println!("{label:<28} {}", value.unwrap_or_else(|| "—".to_string()));
 }
 
 fn print_prune(report: &PruneReport, json: bool) -> Result<(), Error> {
@@ -197,14 +328,31 @@ fn print_report(report: &ResearchReport, store_root: &std::path::Path) {
     );
     println!("Run ID: {}", report.run_id);
     println!(
-        "Score: {} · confidence {:.0}% · coverage {:.0}%",
+        "Score: {} · confidence {:.0}% · coverage {:.0}% · {} trading days",
         report
             .score
             .map(|score| score.to_string())
             .unwrap_or_else(|| "—".to_string()),
         report.confidence * 100.0,
-        report.coverage * 100.0
+        report.coverage * 100.0,
+        report.horizon_trading_days()
     );
+    if !report.pillars.is_empty() {
+        println!("\nPillars (z · weight · contribution)");
+        for pillar in &report.pillars {
+            println!(
+                "  {:<18} {:>6} · {:>5.1}% · {:>+6.2} · confidence {:>3.0}%",
+                pillar.label,
+                pillar
+                    .z
+                    .map(|z| format!("{z:+.2}"))
+                    .unwrap_or_else(|| "—".to_string()),
+                pillar.weight * 100.0,
+                pillar.contribution,
+                pillar.confidence * 100.0
+            );
+        }
+    }
     if let Some(reason) = report.status_reason() {
         println!("\nStatus: {}", report.status.label());
         println!("{reason}");
@@ -215,13 +363,13 @@ fn print_report(report: &ResearchReport, store_root: &std::path::Path) {
             alpa_research::PriceModel::Available(target) => {
                 println!("\nPrice model · {}", target.version);
                 println!(
-                    "Current {:.2} · target {:.2} ({:+.1}%) · range {:.2}–{:.2} · {} days",
+                    "Current {:.2} · target {:.2} ({:+.1}%) · range {:.2}–{:.2} · {} trading days",
                     target.current_price,
                     target.target,
                     target.expected_return * 100.0,
                     target.low,
                     target.high,
-                    target.horizon_days
+                    target.horizon_trading_days.unwrap_or(target.horizon_days)
                 );
                 println!("{}", target.method);
                 for warning in &target.warnings {

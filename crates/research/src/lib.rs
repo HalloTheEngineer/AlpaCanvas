@@ -2,6 +2,8 @@
 
 mod error;
 mod events;
+mod factors;
+mod forecast;
 mod market;
 mod model;
 mod price_model;
@@ -15,21 +17,24 @@ mod workflow;
 pub use error::{ResearchError, Result};
 pub use events::ResearchEventSink;
 pub(crate) use events::{EventRecorder, EvidenceCollector};
+pub use factors::{compute_pillars, metric_keys, pillar_evidence, PILLAR_NAMES};
+pub use forecast::{calibrate, CalibrationReport, ForecastRecord, RealizedObservation};
 pub use market::{FinnhubMarketData, MarketDataProvider};
 pub use model::{
-    symbol_is_valid, EarningsObservation, Evidence, EvidenceKind, FactorScore, MarketSnapshot,
-    Rating, RecommendationSummary, ResearchEvent, ResearchReport, ResearchRequest, RunContext,
-    RunRecord, RunStatus, RunSummary, MAX_RESEARCH_DURATION, RESEARCH_SCHEMA_VERSION,
+    symbol_is_valid, trading_days_for_calendar, EarningsObservation, Evidence, EvidenceKind,
+    FactorScore, InsiderBalance, LlmSignal, MarketSnapshot, PeerSnapshot, PillarMetric,
+    PillarScore, Rating, RecommendationSummary, ResearchEvent, ResearchReport, ResearchRequest,
+    RunContext, RunRecord, RunStatus, RunSummary, MAX_RESEARCH_DURATION, RESEARCH_SCHEMA_VERSION,
     SCORING_VERSION,
 };
 pub use price_model::{
-    PriceInput, PriceModel, PriceModelUnavailable, PriceTarget, MAX_HORIZON_DAYS,
-    PRICE_MODEL_VERSION,
+    PriceInput, PriceModel, PriceModelUnavailable, PriceTarget, FALLBACK_VOLATILITY,
+    MAX_HORIZON_DAYS, PRICE_MODEL_VERSION,
 };
 pub use prompt::{build_messages, RESPONSE_SCHEMA};
 pub use scoring::{
-    factors_for_snapshot, score_factors, ScoreBreakdown, ScoringPolicy, ANALYST_FACTOR,
-    EARNINGS_FACTOR,
+    effective_ic, evaluate, Evaluation, IcPriors, PillarWeights, ScoreBreakdown, ScoringPolicy,
+    ANALYST_FACTOR, EARNINGS_FACTOR, MAX_TRADING_DAYS, MIN_TRADING_DAYS,
 };
 pub use store::{PrunePolicy, PruneReport, RunStore, StorageStats, SymbolActivity};
 pub use thesis::{parse_thesis, ModelThesis, ThesisReview};

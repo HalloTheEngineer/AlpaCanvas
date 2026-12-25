@@ -27,7 +27,7 @@ impl PriceModelView {
         root.append(&section_heading("Price model · mechanical scenario"));
         let detail = text_label("ui-detail");
         detail.set_text(
-            "Derived from the local research score, confidence, and horizon. The model never asks the language model for a price.",
+            "Grinold–Kahn scenario from the local composite z-score, volatility, and horizon. The model never asks the language model for a price.",
         );
         detail.set_max_width_chars(100);
         root.append(&detail);
@@ -137,8 +137,10 @@ impl PriceModelView {
                     "{currency}{:.2} – {currency}{:.2}",
                     target.low, target.high
                 ));
-                self.horizon
-                    .set_text(&format!("{} days", target.horizon_days));
+                self.horizon.set_text(&format!(
+                    "{} trading days",
+                    target.horizon_trading_days.unwrap_or(target.horizon_days)
+                ));
                 self.method.set_text(&target.method);
                 self.inputs.set_text(
                     &target

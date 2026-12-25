@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{collections::BTreeMap, time::Duration};
 
-pub const RESEARCH_SCHEMA_VERSION: u32 = 2;
-pub const SCORING_VERSION: &str = "research-score-v1";
+pub const RESEARCH_SCHEMA_VERSION: u32 = 3;
+pub const SCORING_VERSION: &str = "research-score-v2";
 pub const MAX_RESEARCH_DURATION: Duration = Duration::from_secs(30 * 60);
 
 /// Return whether a symbol is safe to use as one local directory component.
@@ -45,6 +45,9 @@ pub struct ResearchRequest {
     pub max_duration: Duration,
     pub max_steps: usize,
     pub max_tool_calls: usize,
+    /// Forecaster horizon in trading days (5-252). When absent it is derived
+    /// from `horizon_days` so existing callers keep working.
+    pub horizon_trading_days: Option<u32>,
     /// Enables the web_search tool for this run when the service has one.
     pub web_search: bool,
 }
@@ -58,6 +61,7 @@ impl ResearchRequest {
             max_duration: MAX_RESEARCH_DURATION,
             max_steps: 12,
             max_tool_calls: 24,
+            horizon_trading_days: None,
             web_search: true,
         }
     }
@@ -78,6 +82,13 @@ impl ResearchRequest {
             return Err(crate::ResearchError::Config(
                 "research horizon must be positive".to_string(),
             ));
+        }
+        if let Some(days) = self.horizon_trading_days {
+            if !(1..=252).contains(&days) {
+                return Err(crate::ResearchError::Config(
+                    "trading-day horizon must be between 1 and 252".to_string(),
+                ));
+            }
         }
         if self.max_duration.is_zero() || self.max_duration > MAX_RESEARCH_DURATION {
             return Err(crate::ResearchError::Config(
@@ -104,6 +115,9 @@ pub struct RunContext {
     pub deadline_at: DateTime<Utc>,
     pub max_steps: usize,
     pub max_tool_calls: usize,
+    /// Forecast horizon in trading days. Absent in runs saved before v3.
+    #[serde(default)]
+    pub horizon_trading_days: Option<u32>,
     pub scoring_version: String,
     pub curated_sources: Vec<String>,
     #[serde(default)]
@@ -132,12 +146,28 @@ impl RunContext {
             deadline_at: now + duration,
             max_steps: request.max_steps,
             max_tool_calls: request.max_tool_calls,
+            horizon_trading_days: Some(
+                request
+                    .horizon_trading_days
+                    .unwrap_or_else(|| trading_days_for_calendar(request.horizon_days)),
+            ),
             scoring_version: SCORING_VERSION.to_string(),
             curated_sources: sources,
             web_search_enabled: web,
             source_reading_enabled: web,
         }
     }
+
+    /// Trading-day horizon used by this run.
+    pub fn horizon_trading_days(&self) -> u32 {
+        self.horizon_trading_days
+            .unwrap_or_else(|| trading_days_for_calendar(self.horizon_days))
+    }
+}
+
+/// Convert a calendar-day horizon to the equivalent trading-day horizon.
+pub fn trading_days_for_calendar(days: u32) -> u32 {
+    ((f64::from(days) * 252.0 / 365.0).round() as u32).clamp(1, 252)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -272,6 +302,72 @@ pub struct EarningsObservation {
     pub surprise_percent: Option<f64>,
 }
 
+/// Cross-sectional peer data used to standardize the deterministic pillars.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct PeerSnapshot {
+    pub symbol: String,
+    #[serde(default)]
+    pub metrics: BTreeMap<String, f64>,
+}
+
+/// Aggregated open-market insider activity used by the structured pillar.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct InsiderBalance {
+    pub buys: u32,
+    pub sells: u32,
+    #[serde(default)]
+    pub bought_shares: f64,
+    #[serde(default)]
+    pub sold_shares: f64,
+}
+
+/// A structured, schema-validated signal returned by the language model.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct LlmSignal {
+    /// `llm_event` or `llm_moat`.
+    pub pillar: String,
+    /// Direction and strength, roughly a z-score in -3..3.
+    pub score_raw: f64,
+    /// Self-reported evidence strength in 0..1.
+    pub confidence: f64,
+    #[serde(default)]
+    pub horizon_trading_days: Option<u32>,
+    #[serde(default)]
+    pub event_flags: Vec<String>,
+    #[serde(default)]
+    pub evidence: Vec<String>,
+    #[serde(default)]
+    pub source_doc_hash: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct PillarMetric {
+    pub key: String,
+    pub label: String,
+    pub raw: f64,
+    /// Standardized value after orientation, winsorized to -3..3.
+    pub z: f64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct PillarScore {
+    pub name: String,
+    pub label: String,
+    /// Horizon-weighted pillar z-score, absent when the pillar has no data.
+    pub z: Option<f64>,
+    /// 0..1 data completeness for this pillar.
+    pub confidence: f64,
+    /// Horizon weight assigned by the scoring policy.
+    pub weight: f64,
+    /// Contribution to the composite z before the tanh transform.
+    pub contribution: f64,
+    #[serde(default)]
+    pub metrics: Vec<PillarMetric>,
+    pub summary: String,
+    #[serde(default)]
+    pub evidence_ids: Vec<String>,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct MarketSnapshot {
     pub symbol: String,
@@ -284,6 +380,12 @@ pub struct MarketSnapshot {
     pub price_at: Option<DateTime<Utc>>,
     #[serde(default)]
     pub metrics: BTreeMap<String, f64>,
+    /// Peer metric maps for cross-sectional standardization; best effort.
+    #[serde(default)]
+    pub peers: Vec<PeerSnapshot>,
+    /// Open-market insider activity in the recent window.
+    #[serde(default)]
+    pub insiders: Option<InsiderBalance>,
     pub recommendation: Option<RecommendationSummary>,
     #[serde(default)]
     pub earnings: Vec<EarningsObservation>,
@@ -330,8 +432,21 @@ pub struct ResearchReport {
     pub catalysts: Vec<String>,
     #[serde(default)]
     pub risks: Vec<String>,
+    /// Legacy per-pillar factor cards; kept so older reports stay readable.
     #[serde(default)]
     pub factors: Vec<FactorScore>,
+    /// Deterministic v2 pillars with z-scores and horizon weights.
+    #[serde(default)]
+    pub pillars: Vec<PillarScore>,
+    /// Horizon-weighted composite z before the tanh transform.
+    #[serde(default)]
+    pub composite_z: Option<f64>,
+    /// Forecast horizon in trading days used by the v2 policy.
+    #[serde(default)]
+    pub horizon_trading_days: Option<u32>,
+    /// Structured LLM signals that fed the event and moat pillars.
+    #[serde(default)]
+    pub signals: Vec<LlmSignal>,
     /// Deterministic price scenario; absent for runs created before the model.
     #[serde(default)]
     pub price_model: Option<crate::PriceModel>,
@@ -368,6 +483,10 @@ impl ResearchReport {
             catalysts: Vec::new(),
             risks: Vec::new(),
             factors: Vec::new(),
+            pillars: Vec::new(),
+            composite_z: None,
+            horizon_trading_days: Some(context.horizon_trading_days()),
+            signals: Vec::new(),
             price_model: None,
             evidence: Vec::new(),
             warnings: Vec::new(),
@@ -384,6 +503,12 @@ impl ResearchReport {
 
     pub fn rating_label(&self) -> &'static str {
         self.rating.label()
+    }
+
+    /// Trading-day horizon used by the report, derived for older runs.
+    pub fn horizon_trading_days(&self) -> u32 {
+        self.horizon_trading_days
+            .unwrap_or_else(|| trading_days_for_calendar(365))
     }
 
     /// Rebuild the narrative from the stored model output without another
@@ -505,124 +630,7 @@ impl ResearchReport {
 }
 
 #[cfg(test)]
-mod report_tests {
-    use super::*;
-
-    fn context() -> RunContext {
-        let now = Utc::now();
-        RunContext {
-            schema_version: RESEARCH_SCHEMA_VERSION,
-            run_id: "run".to_string(),
-            symbol: "AAPL".to_string(),
-            model: "test".to_string(),
-            horizon_days: 90,
-            created_at: now,
-            deadline_at: now + chrono::Duration::minutes(30),
-            max_steps: 12,
-            max_tool_calls: 24,
-            scoring_version: SCORING_VERSION.to_string(),
-            curated_sources: Vec::new(),
-            web_search_enabled: false,
-            source_reading_enabled: false,
-        }
-    }
-
-    #[test]
-    fn protocol_failures_explain_the_local_rating_is_kept() {
-        let mut report = ResearchReport::new(&context(), RunStatus::Partial);
-        report
-            .warnings
-            .push("research protocol error: invalid JSON".to_string());
-        let reason = report.status_reason().expect("reason");
-        assert!(reason.contains("not valid JSON"));
-        assert!(reason.contains("local evidence"));
-    }
-
-    #[test]
-    fn partial_reason_prefers_citation_and_budget_failures() {
-        let mut report = ResearchReport::new(&context(), RunStatus::Partial);
-        report.warnings = vec![
-            "Coverage excludes full financial statements".to_string(),
-            "search query budget exhausted; finalize with the evidence already collected"
-                .to_string(),
-            "Model cited unknown evidence ID web:8b8e76d52cf12cb".to_string(),
-        ];
-        let reason = report.status_reason().expect("reason");
-        assert!(reason.contains("unknown evidence ID"));
-        assert!(reason.contains("repair the narrative"));
-
-        report
-            .warnings
-            .retain(|warning| !warning.contains("unknown evidence"));
-        let reason = report.status_reason().expect("reason");
-        assert!(reason.contains("search query budget exhausted"));
-    }
-
-    #[test]
-    fn repair_corrects_a_near_match_citation() {
-        let mut report = ResearchReport::new(&context(), RunStatus::Partial);
-        report.score = Some(60);
-        report.evidence = vec![Evidence::new(
-            "web:8b8e76d52cf12bcb",
-            EvidenceKind::WebSearch,
-            "source",
-            "title",
-            "summary",
-        )];
-        report.model_output = r#"{"summary":"thesis [web:8b8e76d52cf12cb]","bull_case":"bull [web:8b8e76d52cf12cb]","bear_case":"bear [web:8b8e76d52cf12bcb]","evidence_ids":["web:8b8e76d52cf12cb"]}"#.to_string();
-        assert!(report.repair_thesis_from_output());
-        assert_eq!(report.status, RunStatus::Completed);
-        assert!(report.summary.contains("web:8b8e76d52cf12bcb"));
-        assert!(!report
-            .warnings
-            .iter()
-            .any(|warning| warning.contains("unknown evidence")));
-    }
-
-    #[test]
-    fn repair_does_not_promote_an_invalid_citation() {
-        let mut report = ResearchReport::new(&context(), RunStatus::Partial);
-        report.score = Some(60);
-        report.evidence = vec![Evidence::new(
-            "evidence-1",
-            EvidenceKind::MarketData,
-            "source",
-            "title",
-            "summary",
-        )];
-        report.model_output = r#"{"summary":"thesis [web:deadbeefdeadbeef]","bull_case":"bull [web:deadbeefdeadbeef]","bear_case":"bear [web:deadbeefdeadbeef]","evidence_ids":["web:deadbeefdeadbeef"]}"#.to_string();
-        assert!(report.repair_thesis_from_output());
-        assert_eq!(report.status, RunStatus::Partial);
-        assert!(report
-            .warnings
-            .iter()
-            .any(|warning| warning.contains("citation warnings")));
-    }
-
-    #[test]
-    fn repair_promotes_a_partial_report_from_saved_output() {
-        let mut report = ResearchReport::new(&context(), RunStatus::Partial);
-        report.score = Some(20);
-        report.evidence = vec![Evidence::new(
-            "evidence-1",
-            EvidenceKind::MarketData,
-            "source",
-            "title",
-            "summary",
-        )];
-        report.model_output = r#"{"summary":"thesis [evidence-1]","bull_case":"bull [evidence-1]","bear_case":"bear [evidence-1]","catalysts":"one [evidence-1]","risks":"a [evidence-1]", "b [evidence-1]","evidence_ids":["evidence-1"]}"#.to_string();
-        report
-            .warnings
-            .push("research protocol error: invalid JSON".to_string());
-        assert!(report.repair_thesis_from_output());
-        assert_eq!(report.status, RunStatus::Completed);
-        assert_eq!(report.risks.len(), 2);
-        assert!(report
-            .warnings
-            .iter()
-            .any(|warning| warning.contains("repaired from saved")));
-    }
-}
+mod report_tests;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ResearchEvent {

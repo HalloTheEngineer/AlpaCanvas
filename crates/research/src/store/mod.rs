@@ -1,6 +1,6 @@
 use crate::{
-    symbol_is_valid, MarketSnapshot, ResearchError, ResearchEvent, ResearchReport, Result,
-    RunContext, RunRecord, RunSummary,
+    symbol_is_valid, ForecastRecord, MarketSnapshot, ResearchError, ResearchEvent, ResearchReport,
+    Result, RunContext, RunRecord, RunSummary,
 };
 use alpa_llm::Message;
 use chrono::{DateTime, Utc};
@@ -189,6 +189,53 @@ impl RunStore {
         let run_dir = self.run_dir(&record.context.symbol, &record.context.run_id)?;
         atomic_write(&run_dir.join("report.json"), &pretty(report)?)?;
         self.save_snapshot_unlocked(record)
+    }
+
+    /// Persist the prospective forecast record for calibration.
+    pub fn save_forecast(&self, forecast: &ForecastRecord) -> Result<()> {
+        let _guard = self.lock();
+        let run_dir = self.run_dir(&forecast.symbol, &forecast.run_id)?;
+        atomic_write(&run_dir.join("forecast.json"), &pretty(forecast)?)
+    }
+
+    /// Read every saved forecast. Malformed sidecars are skipped so one old
+    /// run cannot break calibration.
+    pub fn forecasts(&self) -> Result<Vec<ForecastRecord>> {
+        let mut forecasts = Vec::new();
+        let entries = match fs::read_dir(&self.root) {
+            Ok(entries) => entries,
+            Err(_) => return Ok(forecasts),
+        };
+        for symbol_entry in entries.flatten() {
+            if !symbol_entry
+                .file_type()
+                .map(|kind| kind.is_dir())
+                .unwrap_or(false)
+            {
+                continue;
+            }
+            let runs = match fs::read_dir(symbol_entry.path()) {
+                Ok(runs) => runs,
+                Err(_) => continue,
+            };
+            for run_entry in runs.flatten() {
+                if !run_entry
+                    .file_type()
+                    .map(|kind| kind.is_dir())
+                    .unwrap_or(false)
+                {
+                    continue;
+                }
+                let path = run_entry.path().join("forecast.json");
+                if let Ok(text) = fs::read_to_string(&path) {
+                    if let Ok(forecast) = serde_json::from_str::<ForecastRecord>(&text) {
+                        forecasts.push(forecast);
+                    }
+                }
+            }
+        }
+        forecasts.sort_by_key(|forecast| std::cmp::Reverse(forecast.created_at));
+        Ok(forecasts)
     }
 
     pub fn list_runs(&self, symbol: &str) -> Result<Vec<RunSummary>> {
@@ -448,7 +495,13 @@ impl RunStore {
         let history = read_optional_json(&run_dir.join("history.json"))?.unwrap_or_default();
         let market = read_optional_json(&run_dir.join("market.json"))?
             .unwrap_or_else(|| MarketSnapshot::empty(symbol));
-        let report = read_optional_json(&run_dir.join("report.json"))?;
+        let mut report: Option<crate::ResearchReport> =
+            read_optional_json(&run_dir.join("report.json"))?;
+        if let Some(report) = report.as_mut() {
+            if report.horizon_trading_days.is_none() {
+                report.horizon_trading_days = Some(context.horizon_trading_days());
+            }
+        }
         Ok(RunRecord {
             context,
             events,

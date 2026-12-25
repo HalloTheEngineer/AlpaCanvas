@@ -346,6 +346,7 @@ mod tests {
             deadline_at: Utc::now(),
             max_steps: 12,
             max_tool_calls: 24,
+            horizon_trading_days: None,
             scoring_version: "research-score-v1".to_string(),
             curated_sources: Vec::new(),
             web_search_enabled: false,

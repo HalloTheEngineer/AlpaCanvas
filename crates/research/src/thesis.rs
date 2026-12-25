@@ -1,4 +1,4 @@
-use crate::{ResearchError, Result};
+use crate::{factors, LlmSignal, ResearchError, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
@@ -14,6 +14,10 @@ pub struct ModelThesis {
     pub risks: Vec<String>,
     #[serde(default, deserialize_with = "one_or_many")]
     pub evidence_ids: Vec<String>,
+    /// Structured event and moat signals. Optional so older model outputs and
+    /// saved reports remain valid; a missing list simply reduces coverage.
+    #[serde(default)]
+    pub signals: Vec<LlmSignal>,
 }
 
 fn one_or_many<'de, D>(deserializer: D) -> std::result::Result<Vec<String>, D::Error>
@@ -113,7 +117,15 @@ pub fn parse_thesis(
                 apply_corrections(text, &corrections);
             }
         }
+        for signal in &mut thesis.signals {
+            for id in &mut signal.evidence {
+                if let Some(corrected) = corrections.get(id) {
+                    *id = corrected.clone();
+                }
+            }
+        }
     }
+    clean_signals(&mut thesis.signals, known_evidence, &mut warnings);
     if thesis.evidence_ids.len() > 50 {
         valid = false;
         warnings.push("Model supplied too many evidence citations".to_string());
@@ -150,6 +162,111 @@ pub fn parse_thesis(
         warnings,
         valid,
     })
+}
+
+/// Keep only well-formed signals whose evidence resolves locally.
+///
+/// A bad signal is dropped with a warning instead of failing the whole thesis:
+/// the deterministic pillars and the narrative remain usable.
+fn clean_signals(
+    signals: &mut Vec<LlmSignal>,
+    known_evidence: &BTreeSet<String>,
+    warnings: &mut Vec<String>,
+) {
+    if signals.len() > 8 {
+        warnings.push(
+            "Model supplied more than eight structured signals; extras were dropped".to_string(),
+        );
+        signals.truncate(8);
+    }
+    let mut kept = Vec::new();
+    for signal in signals.drain(..) {
+        let name = signal.pillar.trim().to_ascii_lowercase();
+        if name != factors::LLM_EVENT && name != factors::LLM_MOAT {
+            warnings.push(format!(
+                "Dropped structured signal with unknown pillar {}",
+                signal.pillar
+            ));
+            continue;
+        }
+        if !signal.score_raw.is_finite() || !(-3.0..=3.0).contains(&signal.score_raw) {
+            warnings.push(format!("Dropped {name} signal with score outside -3..3"));
+            continue;
+        }
+        if !signal.confidence.is_finite() || !(0.0..=1.0).contains(&signal.confidence) {
+            warnings.push(format!(
+                "Dropped {name} signal with confidence outside 0..1"
+            ));
+            continue;
+        }
+        if let Some(days) = signal.horizon_trading_days {
+            if days == 0 || days > 252 {
+                warnings.push(format!("Dropped {name} signal with an invalid horizon"));
+                continue;
+            }
+        }
+        if signal
+            .source_doc_hash
+            .as_deref()
+            .is_some_and(|hash| !is_sha256(hash))
+        {
+            warnings.push(format!(
+                "Dropped {name} signal with a malformed source hash"
+            ));
+            continue;
+        }
+        let mut evidence = Vec::new();
+        let mut unknown = false;
+        for id in &signal.evidence {
+            let id = id.trim();
+            if id.is_empty() || id.len() > 200 {
+                continue;
+            }
+            if known_evidence.contains(id) {
+                if !evidence.iter().any(|known| known == id) {
+                    evidence.push(id.to_string());
+                }
+            } else if let Some(corrected) = nearest_known(id, known_evidence) {
+                warnings.push(format!(
+                    "Corrected near-match citation {id} to {corrected} in a structured signal"
+                ));
+                if !evidence.iter().any(|known| known == corrected) {
+                    evidence.push(corrected.to_string());
+                }
+            } else {
+                unknown = true;
+                warnings.push(format!(
+                    "Structured {name} signal cites unknown evidence ID {id}"
+                ));
+            }
+        }
+        if unknown || evidence.is_empty() {
+            if !unknown {
+                warnings.push(format!("Dropped {name} signal without local evidence"));
+            }
+            continue;
+        }
+        kept.push(LlmSignal {
+            pillar: name,
+            score_raw: signal.score_raw,
+            confidence: signal.confidence,
+            horizon_trading_days: signal.horizon_trading_days,
+            event_flags: signal
+                .event_flags
+                .into_iter()
+                .map(|flag| flag.trim().to_string())
+                .filter(|flag| !flag.is_empty() && flag.len() <= 60)
+                .take(8)
+                .collect(),
+            evidence,
+            source_doc_hash: signal.source_doc_hash,
+        });
+    }
+    *signals = kept;
+}
+
+fn is_sha256(value: &str) -> bool {
+    value.len() == 64 && value.chars().all(|ch| ch.is_ascii_hexdigit())
 }
 
 /// Correct a citation that differs from a known evidence ID by one edit.
@@ -466,6 +583,51 @@ mod tests {
             .warnings
             .iter()
             .any(|warning| warning.contains("Corrected near-match citation")));
+    }
+
+    #[test]
+    fn structured_signals_are_validated_individually() {
+        let raw = json!({
+            "summary": "Thesis [evidence-1]",
+            "bull_case": "Bull [evidence-1]",
+            "bear_case": "Bear [evidence-1]",
+            "evidence_ids": ["evidence-1"],
+            "signals": [
+                {
+                    "pillar": "llm_event",
+                    "score_raw": 1.2,
+                    "confidence": 0.7,
+                    "horizon_trading_days": 63,
+                    "event_flags": ["guidance_cut"],
+                    "evidence": ["evidence-1"]
+                },
+                {
+                    "pillar": "llm_moat",
+                    "score_raw": 4.5,
+                    "confidence": 0.5,
+                    "evidence": ["evidence-1"]
+                },
+                {
+                    "pillar": "llm_event",
+                    "score_raw": 0.5,
+                    "confidence": 0.5,
+                    "evidence": ["web:unknown"]
+                }
+            ]
+        })
+        .to_string();
+        let review = parse_thesis(&raw, &known(), Some(20)).unwrap();
+        assert!(review.valid);
+        assert_eq!(review.thesis.signals.len(), 1);
+        assert_eq!(review.thesis.signals[0].pillar, "llm_event");
+        assert!(review
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("outside -3..3")));
+        assert!(review
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("unknown evidence ID")));
     }
 
     #[test]

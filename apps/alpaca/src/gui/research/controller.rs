@@ -18,6 +18,7 @@ use tokio_util::sync::CancellationToken;
 pub(crate) struct StartRequest {
     pub symbol: String,
     pub horizon_days: u32,
+    pub horizon_trading_days: u32,
     pub max_minutes: u64,
     pub web_search: bool,
 }
@@ -224,6 +225,7 @@ fn start(
         }
         let mut research_request = ResearchRequest::new(&request.symbol, configured.model);
         research_request.horizon_days = request.horizon_days;
+        research_request.horizon_trading_days = Some(request.horizon_trading_days);
         research_request.web_search = request.web_search;
         research_request.max_duration = Duration::from_secs(request.max_minutes.clamp(1, 30) * 60);
         let emit: ResearchEventSink = Arc::new(move |event| {

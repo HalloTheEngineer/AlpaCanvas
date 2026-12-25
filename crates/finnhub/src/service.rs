@@ -70,6 +70,11 @@ impl Service {
             .ok_or_else(|| Error::Protocol(format!("no snapshot for {symbol}")))
     }
 
+    /// Batch profiles and metrics, used for cross-sectional peer factors.
+    pub async fn snapshot_batch(&self, symbols: &[String]) -> Result<BTreeMap<String, Snapshot>> {
+        self.snapshots(symbols).await
+    }
+
     pub async fn quote(&self, symbol: &str) -> Result<Quote> {
         self.client.quote(symbol).await
     }

@@ -32,6 +32,22 @@ THESIS = {
         "finnhub:recommendation:2026-12-01",
         "finnhub:earnings:2026-09-30:0",
     ],
+    "signals": [
+        {
+            "pillar": "llm_event",
+            "score_raw": 0.8,
+            "confidence": 0.7,
+            "horizon_trading_days": 63,
+            "event_flags": ["earnings_beat"],
+            "evidence": ["finnhub:earnings:2026-09-30:0"],
+        },
+        {
+            "pillar": "llm_moat",
+            "score_raw": 0.4,
+            "confidence": 0.6,
+            "evidence": ["finnhub:profile"],
+        },
+    ],
 }
 
 

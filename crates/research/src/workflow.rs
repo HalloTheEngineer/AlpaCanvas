@@ -1,6 +1,6 @@
 use crate::{
-    build_messages, factors_for_snapshot, parse_thesis, score_factors, web_tool_registry,
-    CuratedSources, EventRecorder, EvidenceCollector, MarketDataProvider, MarketSnapshot,
+    build_messages, evaluate, parse_thesis, web_tool_registry, CuratedSources, Evaluation,
+    EventRecorder, EvidenceCollector, ForecastRecord, MarketDataProvider, MarketSnapshot,
     ResearchError, ResearchEventSink, ResearchReport, ResearchRequest, Result, RunContext,
     RunRecord, RunStatus, RunStore, RunSummary, ScoringPolicy, SourceReader, WebSearchProvider,
     RESPONSE_SCHEMA,
@@ -132,7 +132,7 @@ impl ResearchService {
             .await?;
         recorder.check()?;
         let status = execution_status(&execution, hard_deadline);
-        let report = self
+        let mut report = self
             .build_report(
                 &context,
                 &execution,
@@ -157,6 +157,13 @@ impl ResearchService {
             "rating": report.rating,
         });
 
+        if let Some(forecast) = ForecastRecord::from_report(&report, &self.policy.version) {
+            if let Err(error) = self.store.save_forecast(&forecast) {
+                report.warnings.push(format!(
+                    "Forecast ledger was not saved; calibration will miss this run: {error}"
+                ));
+            }
+        }
         record.market = execution.market.clone();
         record.history = execution.messages.clone();
         record.events = recorder.events();
@@ -274,21 +281,9 @@ impl ResearchService {
         hard_deadline: Instant,
     ) -> ResearchReport {
         let mut report = ResearchReport::new(context, RunStatus::Running);
-        report.factors = factors_for_snapshot(&execution.market, &self.policy);
-        let breakdown = score_factors(&report.factors, &self.policy);
-        report.score = breakdown.score;
-        report.rating = breakdown.rating;
-        report.confidence = breakdown.confidence;
-        report.coverage = breakdown.coverage;
-        report.price_model = Some(crate::price_model::compute(
-            &execution.market,
-            &report.factors,
-            report.score,
-            report.confidence,
-            report.coverage,
-            context.horizon_days,
-            self.policy.min_coverage,
-        ));
+        let horizon_trading_days = context.horizon_trading_days();
+        let mut evaluation = evaluate(&execution.market, &[], &self.policy, horizon_trading_days);
+        apply_evaluation(&mut report, &evaluation);
         report.evidence = collector.evidence();
         report.usage = execution.agent.usage.clone();
         report.metrics = execution.agent.metrics.clone();
@@ -309,7 +304,6 @@ impl ResearchService {
         warnings.extend(execution.market.warnings.clone());
         warnings.extend(execution.warnings.clone());
         warnings.extend(collector.warnings());
-        warnings.extend(breakdown.warnings);
         if let Some(failure) = &execution.failure {
             warnings.push(failure.message());
         }
@@ -351,6 +345,16 @@ impl ResearchService {
                     report.bear_case = review.thesis.bear_case;
                     report.catalysts = review.thesis.catalysts;
                     report.risks = review.thesis.risks;
+                    report.signals = review.thesis.signals;
+                    if !report.signals.is_empty() {
+                        evaluation = evaluate(
+                            &execution.market,
+                            &report.signals,
+                            &self.policy,
+                            horizon_trading_days,
+                        );
+                        apply_evaluation(&mut report, &evaluation);
+                    }
                 }
                 Err(error) => {
                     if status == RunStatus::Completed {
@@ -360,6 +364,17 @@ impl ResearchService {
                 }
             }
         }
+        warnings.extend(evaluation.breakdown.warnings.iter().cloned());
+        report.price_model = Some(crate::price_model::compute(
+            &execution.market,
+            &report.pillars,
+            evaluation.composite_z,
+            report.score,
+            report.confidence,
+            report.coverage,
+            horizon_trading_days,
+            &self.policy,
+        ));
         if report.summary.is_empty() {
             report.summary = execution
                 .failure
@@ -402,6 +417,16 @@ impl ResearchService {
                 .ok()?;
         Some(response.content).filter(|content| !content.trim().is_empty())
     }
+}
+
+fn apply_evaluation(report: &mut ResearchReport, evaluation: &Evaluation) {
+    report.factors = evaluation.factors.clone();
+    report.pillars = evaluation.pillars.clone();
+    report.composite_z = evaluation.composite_z;
+    report.score = evaluation.breakdown.score;
+    report.rating = evaluation.breakdown.rating;
+    report.confidence = evaluation.breakdown.confidence;
+    report.coverage = evaluation.breakdown.coverage;
 }
 
 #[derive(Default)]

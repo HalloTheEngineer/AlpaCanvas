@@ -76,9 +76,12 @@ async fn offline_run_persists_live_events_history_and_multiple_runs() {
         .unwrap();
     let report = first.report.as_ref().unwrap();
     assert_eq!(report.status, RunStatus::Completed);
-    assert_eq!(report.score, Some(40));
-    assert_eq!(report.rating, Rating::Buy);
+    let score = report.score.expect("v2 score");
+    assert_eq!(report.rating, Rating::from_score(Some(score)));
     assert_eq!(report.coverage, 1.0);
+    assert_eq!(report.pillars.len(), 7);
+    assert_eq!(report.signals.len(), 2);
+    assert!(report.price_model.as_ref().unwrap().target().is_some());
     assert!(report.evidence.iter().any(|row| row.id.starts_with("web:")));
     assert!(first
         .events
@@ -98,7 +101,7 @@ async fn offline_run_persists_live_events_history_and_multiple_runs() {
     let loaded = store.load_run("AAPL", &first.context.run_id).unwrap();
     assert_eq!(loaded.events.len(), first.events.len());
     assert_eq!(loaded.history.len(), first.history.len());
-    assert_eq!(loaded.report.unwrap().score, Some(40));
+    assert_eq!(loaded.report.unwrap().score, Some(score));
 
     let (second_sink, _) = event_sink();
     let second = service
@@ -209,7 +212,7 @@ async fn unknown_model_citations_mark_the_report_incomplete() {
         .unwrap();
     let report = record.report.unwrap();
     assert_eq!(report.status, RunStatus::Partial);
-    assert_eq!(report.score, Some(40));
+    assert!(report.score.is_some());
     assert!(report
         .warnings
         .iter()

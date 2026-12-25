@@ -144,11 +144,11 @@ impl ReportView {
         for (name, tooltip) in [
             (
                 "Confidence",
-                "Coverage × average factor confidence; not predictive certainty",
+                "Coverage × average pillar confidence; not predictive certainty",
             ),
             (
-                "Factor coverage",
-                "Share of configured scoring-factor weight with usable data; not evidence completeness",
+                "Pillar coverage",
+                "Share of configured pillar weight with usable data; not evidence completeness",
             ),
         ] {
             let (card, value) = metric_card(name, tooltip);
@@ -668,8 +668,8 @@ fn report_details(report: &ResearchReport, context: Option<&RunContext>) -> Stri
         || "Run context not supplied".to_string(),
         |context| {
             format!(
-                "Horizon: {} days · maximum runtime: {} · scoring policy: {}\nDeadline: {} · web search: {} · source reading: {}",
-                context.horizon_days,
+                "Horizon: {} trading days · maximum runtime: {} · scoring policy: {}\nDeadline: {} · web search: {} · source reading: {}",
+                context.horizon_trading_days(),
                 format_duration_ms(
                     (context.deadline_at - context.created_at)
                         .num_milliseconds()

@@ -276,15 +276,19 @@ enum Command {
 
     /// Run evidence-backed research, list saved runs, or prune local history
     Research {
-        /// Plain asset symbol, for example AAPL. Required unless --prune is set.
-        #[arg(required_unless_present = "prune")]
+        /// Plain asset symbol, for example AAPL. Required unless --prune or
+        /// --calibrate is set.
+        #[arg(required_unless_present_any = ["prune", "calibrate"])]
         symbol: Option<String>,
         /// Override the configured cloud model
         #[arg(long)]
         model: Option<String>,
-        /// Research horizon in days
+        /// Research horizon in calendar days
         #[arg(long, default_value_t = 365)]
         horizon_days: u32,
+        /// Forecast horizon in trading days (5-252); overrides --horizon-days
+        #[arg(long, value_parser = clap::value_parser!(u32).range(1..=252))]
+        horizon_trading_days: Option<u32>,
         /// Hard maximum duration in minutes (1-30)
         #[arg(long, default_value_t = 30, value_parser = clap::value_parser!(u64).range(1..=30))]
         max_minutes: u64,
@@ -309,6 +313,9 @@ enum Command {
         /// Report what pruning would remove without deleting anything
         #[arg(long)]
         dry_run: bool,
+        /// Score matured forecasts against realized quotes
+        #[arg(long)]
+        calibrate: bool,
     },
 
     /// Check read-only access end to end
@@ -569,6 +576,7 @@ async fn run(cli: Cli) -> Result<(), Error> {
             symbol,
             model,
             horizon_days,
+            horizon_trading_days,
             max_minutes,
             list,
             web_search,
@@ -577,6 +585,7 @@ async fn run(cli: Cli) -> Result<(), Error> {
             keep,
             days,
             dry_run,
+            calibrate,
         } => {
             commands::research(
                 &options,
@@ -584,6 +593,7 @@ async fn run(cli: Cli) -> Result<(), Error> {
                     symbol,
                     model,
                     horizon_days,
+                    horizon_trading_days,
                     max_minutes,
                     list,
                     web_search,
@@ -592,6 +602,7 @@ async fn run(cli: Cli) -> Result<(), Error> {
                     keep,
                     days,
                     dry_run,
+                    calibrate,
                 },
                 json,
             )

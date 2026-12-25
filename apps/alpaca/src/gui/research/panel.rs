@@ -450,9 +450,13 @@ impl ResearchPanel {
         self.report.set_report(None, None, &[]);
         self.history.clear();
         self.apply_step();
+        let horizon_trading_days = self.config.horizon.value_as_int().clamp(5, 252) as u32;
         let request = StartRequest {
             symbol: symbol.clone(),
-            horizon_days: self.config.horizon.value_as_int().max(1) as u32,
+            horizon_trading_days,
+            horizon_days: (f64::from(horizon_trading_days) * 365.0 / 252.0)
+                .round()
+                .max(1.0) as u32,
             max_minutes: self.config.max_minutes.value_as_int().clamp(1, 30) as u64,
             web_search: self.config.web_search(),
         };

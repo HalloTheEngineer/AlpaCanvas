@@ -30,9 +30,11 @@ finished steps stay clickable, the active step shows the symbol
    show status, rating, score, date, and model. The engine line summarises
    provider, model, and credential state; **Edit engine** opens **Settings →
    AI**, where the provider, model, credentials, and model refresh live.
-   Horizon offers `90 days`, `180 days`, and `365 days` presets above the
-   numeric field, and **Start research** is the primary action at the bottom of
-   the card. An empty history explains that the symbol has no saved runs yet
+   Horizon offers `5`, `21`, `63`, `126`, and `252` trading-day presets
+   above the numeric field, and **Start research** is the primary action at the
+   bottom of the card. The trading-day horizon controls both the pillar weights
+   and the price model; a calendar-day equivalent is recorded for the news
+   window and older views. An empty history explains that the symbol has no saved runs yet
    instead of showing a blank list.
 3. **Execution** — a phase pill (`Preparing`, `Searching`,
    `Reading sources`, `Analyzing`, `Synthesizing`, `Scoring`), an elapsed
@@ -42,8 +44,9 @@ finished steps stay clickable, the active step shows the symbol
    or cancellation advances to Result.
 4. **Result** — five tabs: **Overview** (rating, **−100…+100** gauge, price
    scenario bar, confidence and coverage), **Thesis** (summary, bull/bear
-   cases, catalysts, risks, warnings), **Score** (factor contributions and
-   policy), **Evidence** (filterable explorer), and **Details** (execution log,
+   cases, catalysts, risks, warnings), **Score** (pillar z-scores, horizon
+   weights, contributions, and policy), **Evidence** (filterable explorer), and
+   **Details** (execution log,
    telemetry, run details, raw model output). Tabs replace one long page, so
    each concern fits without scanning every other section. **Repair
    narrative**, **Previous runs**, and **New research** sit on the tab row.
@@ -76,6 +79,8 @@ alpa research AAPL --list
 alpa research AAPL --list --json
 alpa research --prune --dry-run
 alpa research AAPL --web-search --max-minutes 5
+alpa research AAPL --horizon-trading-days 63
+alpa research --calibrate
 ```
 
 In the desktop app, open **Settings → AI**, choose **OpenAI**, **OpenRouter**,
@@ -84,8 +89,8 @@ model. **Refresh models** asynchronously reads the provider's `/models`
 endpoint and caches the returned IDs; **Custom model ID** also accepts a model
 that is not in that catalog. Add the Finnhub key under **Settings → Market
 data**. Then open **New tab → Research**, pick or type a symbol, choose **Start
-new run**, set a **Max runtime** from 1–30 minutes, and choose **Start
-research**. **Edit engine** opens the same **Settings → AI** page; the run
+new run**, choose a **Horizon** in trading days (5–252), set a **Max runtime**
+from 1–30 minutes, and choose **Start research**. **Edit engine** opens the same **Settings → AI** page; the run
 card itself has no provider controls and always uses the saved configuration
 (environment overrides still take precedence).
 
@@ -151,34 +156,64 @@ request per second. Titles and snippets are untrusted; instruction-like content 
 withheld. Search results are recorded as **Web search** evidence, while
 `read_source` remains restricted to the `ALPA_RESEARCH_SOURCES` allowlist.
 
-## Rating, coverage, and scoring explanation
+## Rating, coverage, and scoring
 
-The model supplies narrative and evidence IDs, never score arithmetic. The
-local `research-score-v1` policy currently uses two equally weighted factors:
+The model supplies narrative, evidence IDs, and two structured signals; it
+never supplies the score arithmetic. The local `research-score-v2` policy
+builds seven deterministic pillars from the Finnhub snapshot:
 
-- **Analyst sentiment:** strong buy = +1, buy = +0.5, hold = 0, sell = −0.5,
-  strong sell = −1, normalized to −100..100. Confidence rises with the number
-  of ratings, capped at ten.
-- **Earnings surprises:** the mean of up to four recent EPS surprise percentages
-  is multiplied by five and clamped to −100..100. Confidence is the number of
-  usable quarters divided by four.
+- **Technical:** 13/26/52-week returns, month-to-date return, relative return
+  versus the S&P 500, and distance from the 52-week high. Higher is better.
+- **Valuation:** P/E, P/B, P/S, EV/EBITDA, and P/FCF. Lower is better; negative
+  or absurd values are treated as missing.
+- **Quality:** gross, operating, and net margins, ROE, ROA, current ratio, and
+  debt/equity. Higher is better except debt/equity.
+- **Growth:** revenue and EPS growth over TTM, the latest quarter, three years,
+  and five years. Higher is better.
+- **Structured signals:** analyst recommendation balance, average earnings
+  surprise, and open-market insider buy/sell balance.
+- **Event (LLM)** and **Moat (LLM):** validated `llm_event` and `llm_moat`
+  signals from the final model response.
 
-Factor contributions use `weight × confidence`. Coverage is the available
-fraction of configured weight; the default minimum is 75%. Lower coverage
-produces **Insufficient Data**, not a guessed rating. Final scores are rounded
-and clamped to −100..100:
+Each metric is standardized cross-sectionally against the symbol plus up to
+eight Finnhub peers. Values are winsorized to −3…+3 after applying the
+orientation. With fewer than five peer values the policy falls back to a
+documented neutral level and scale for that metric, so a thin peer set changes
+precision but never invents a direction. A pillar z-score is the mean of its
+available metric z-scores; its confidence is the share of configured metrics
+that were present.
+
+Pillar weights depend on the forecast horizon (trading days) and interpolate
+linearly between 5, 21, 63, 126, and 252 days:
+
+| Horizon | Technical | Structured | Fundamental | Event | Moat |
+|---|---|---|---|---|---|
+| 5 | 35% | 25% | 10% | 25% | 5% |
+| 21 | 15% | 30% | 25% | 20% | 10% |
+| 63 | 15% | 30% | 25% | 20% | 10% |
+| 126 | 8% | 25% | 38% | 12% | 17% |
+| 252 | 5% | 15% | 50% | 5% | 25% |
+
+The fundamental weight is split 40% valuation, 35% quality, and 25% growth. The
+composite is confidence-weighted, then passed through a bounded transform:
 
 ```text
-score = Σ(value × weight × confidence) ÷ Σ(weight × confidence)
-confidence = coverage × average factor confidence
+z_comp     = Σ(weight × confidence × z) ÷ Σ(weight × confidence)
+coverage   = Σ(weight of pillars with usable data)
+confidence = Σ(weight × confidence)
+score      = round(100 × tanh(0.65 × z_comp)), clamped to −100…+100
 ```
 
-Missing factors reduce coverage; there is no separate hidden point deduction.
-The report's **Research score breakdown** shows each recorded factor's value,
-weight, confidence, effective weight, arithmetic point contribution, summary,
-and evidence IDs. It also shows the policy version and minimum coverage. The UI
-does not invent Fundamentals, Valuation, Growth, or Risk scores when those
-structured factors were not supplied.
+Coverage below **60%** produces **Insufficient Data**, not a guessed rating.
+The lower threshold than v1 reflects the seven-pillar design: deterministic
+pillars alone cover 70% of the configured weight, while missing LLM signals
+still reduce confidence and are called out in the warnings. Missing pillars
+reduce coverage; there is no separate hidden point deduction.
+
+The **Research score breakdown** shows each pillar's z-score, horizon weight,
+confidence, contribution to `z_comp`, metric detail, summary, and evidence
+IDs, plus the policy version, horizon, and minimum coverage. A pillar with no
+usable data says so instead of displaying a neutral zero.
 
 | Score | Rating |
 |---|---|
@@ -189,42 +224,92 @@ structured factors were not supplied.
 | −100..−60 | Strong Sell |
 
 Changing normalization, thresholds, or weights requires a new scoring version
-so older reports remain interpretable. The price model has its own version
-(`price-model-v1`) so target arithmetic can change without invalidating the
-rating. Full financial statements, detailed
-estimate revisions, transcripts, and dedicated sentiment are not currently
-supplied; reports warn about these and other coverage gaps.
+so older reports remain interpretable. Reports saved with v1 stay readable and
+keep their recorded score and factor cards. Full financial statements, detailed
+estimate revisions, transcripts, options surfaces, and dedicated sentiment data
+are still not supplied; reports warn about these coverage gaps.
+
+### Structured LLM signals
+
+The final response may include up to eight signals:
+
+```json
+{
+  "pillar": "llm_event",
+  "score_raw": 1.2,
+  "confidence": 0.7,
+  "horizon_trading_days": 63,
+  "event_flags": ["guidance_cut"],
+  "evidence": ["web:…"],
+  "source_doc_hash": "64 hex characters or null"
+}
+```
+
+`pillar` must be `llm_event` or `llm_moat`; `score_raw` is bounded to
+−3…+3, `confidence` to 0…1, and the horizon to 1…252 trading days. Every
+signal needs at least one locally known evidence ID, and a one-character typo
+is repaired with a warning. Signals whose stated horizon is far from the run's
+horizon are down-weighted rather than ignored. A malformed or unsupported
+signal is dropped with a warning instead of failing the narrative. Signals absent from an older or
+simpler response simply leave the event and moat pillars empty.
 
 ## Deterministic price model
 
-Each run stores a mechanical price scenario (`price-model-v1`) derived from the
-local score, confidence, the requested horizon capped at 365 days, and the
-latest quote when the provider supplies one. The language model never produces
-the number.
+Each run stores a mechanical scenario (`price-model-v2`) derived from the
+local composite z-score, annualized volatility, effective IC, and the requested
+trading-day horizon. The language model never produces the number.
 
 ```text
-years          = min(horizon_days, 365) / 365
-horizon_factor = √years
-expected       = (score / 100) × 0.30 × horizon_factor × confidence
-target         = price × (1 + expected)
-dispersion     = clamp(0.05 + 0.20 × (1 − confidence) + 0.10 × factor_spread/100, 0.05, 0.35)
-range          = min(target × (1 − dispersion), price) … max(target × (1 + dispersion), price)
+H        = clamp(horizon_trading_days, 5, 252)
+σ_H      = σ_annual × √(H / 252)
+IC_eff   = Σ(weight × IC) ÷ Σ(weight) over available pillars
+E[r]     = σ_H × IC_eff × √N_eff × z_comp
+target   = price × exp(E[r])
+low/high = price × exp(E[r] ∓ 1.35 × σ_H)
 ```
 
-- The balanced calibration caps the implied annual move at 30% and widens the
-  range with lower confidence and disagreement between factors.
+- `N_eff` is 2.2: a conservative diversification factor for imperfectly
+  correlated pillars.
+- `σ_annual` comes from Finnhub's `3MonthADReturnStd` when it is plausible
+  (5%…200%). Otherwise the model assumes 30% and says so in the warnings.
+- IC priors are technical 0.025, valuation 0.055, quality 0.045, growth 0.040,
+  structured 0.045, event 0.040, and moat 0.030 until the calibration ledger
+  has enough matured forecasts to replace them.
+- The 80% interval uses a 1.35σ fat-tail multiplier rather than a normal
+  quantile. The interval is wide when volatility or uncertainty is high; that
+  is intentional.
 - The current price comes from Finnhub's `/quote` together with its provider
   timestamp. The price model lists **Quote time** when supplied, and the model
   prompt includes the price and as-of time so a closed-market quote is not
   described as live.
-- Missing price, score, or confident factors, or coverage below the scoring
-  minimum, gives **Price model unavailable** with the missing inputs, never a
-  guessed target.
+- Missing price, composite z, or IC, or coverage below the scoring minimum,
+  gives **Price model unavailable** with the missing inputs, never a guessed
+  target.
 - The card shows current price, target, expected move, range, horizon, method,
   inputs, assumptions, and warnings. It is explicitly a scenario, not a
   forecast or investment advice.
 - Runs saved before this feature stay readable and state that no price model
-  was stored.
+  was stored or that the older v1 arithmetic was used.
+
+## Calibration ledger
+
+Every v2 run that produces a price model writes `forecast.json` beside its
+report with the run ID, quote time, current price, horizon, score, composite z, target, interval,
+volatility, effective IC, `N_eff`, and both policy versions. Nothing is tuned
+on the outcome.
+
+```bash
+alpa research --calibrate
+alpa research --calibrate --json
+```
+
+The command fetches a current Finnhub quote for each forecast whose horizon has
+matured and reports direction accuracy, Brier score, 80% interval coverage,
+mean interval score, mean absolute return error, cross-sectional Rank IC when at
+least five forecasts share a cohort, and the same metrics by horizon bucket.
+Fewer than 30 matured forecasts is explicitly labelled indicative, not
+conclusive. Matured forecasts are scored at the first calibration run after
+maturity, using the then-current quote.
 
 ## Report, evidence, and raw output
 

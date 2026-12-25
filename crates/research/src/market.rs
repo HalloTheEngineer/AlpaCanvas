@@ -112,7 +112,11 @@ impl MarketDataProvider for FinnhubMarketData {
             if snapshot.is_empty() {
                 warnings.push("No company profile or metrics were returned".to_string());
             }
+            push_metrics_evidence(&mut output);
         }
+
+        self.load_peers(&symbol, &cancel, &mut output, &mut warnings)
+            .await?;
 
         if let Some(quote) = self
             .settle(
@@ -226,6 +230,21 @@ impl MarketDataProvider for FinnhubMarketData {
         {
             let mut rows = rows;
             rows.sort_by(|left, right| right.filing_date.cmp(&left.filing_date));
+            let mut balance = crate::InsiderBalance::default();
+            for row in &rows {
+                let code = row.transaction_code.trim().to_ascii_uppercase();
+                let shares = row.share.unwrap_or(0.0).abs();
+                if code == "P" {
+                    balance.buys += 1;
+                    balance.bought_shares += shares;
+                } else if code == "S" {
+                    balance.sells += 1;
+                    balance.sold_shares += shares;
+                }
+            }
+            if balance.buys + balance.sells > 0 {
+                output.insiders = Some(balance);
+            }
             for (index, row) in rows.into_iter().take(10).enumerate() {
                 let mut evidence = Evidence::new(
                     format!("finnhub:insider:{}:{}", row.filing_date, index),
@@ -253,6 +272,113 @@ impl MarketDataProvider for FinnhubMarketData {
         output.warnings = warnings;
         Ok(output)
     }
+}
+
+impl FinnhubMarketData {
+    /// Best-effort peer metric maps for cross-sectional standardization.
+    async fn load_peers(
+        &self,
+        symbol: &str,
+        cancel: &CancellationToken,
+        output: &mut MarketSnapshot,
+        warnings: &mut Vec<String>,
+    ) -> Result<()> {
+        let Some(rows) = self
+            .settle(self.service.peers(symbol), cancel, "Peer list", warnings)
+            .await?
+        else {
+            return Ok(());
+        };
+        let mut peers = rows
+            .into_iter()
+            .map(|peer| peer.trim().to_ascii_uppercase())
+            .filter(|peer| !peer.is_empty() && peer != symbol)
+            .collect::<Vec<_>>();
+        peers.sort();
+        peers.dedup();
+        peers.truncate(8);
+        if peers.len() < 5 {
+            warnings.push(format!(
+                "Only {} peer(s) were returned; pillar z-scores fall back to policy priors",
+                peers.len()
+            ));
+        }
+        if peers.is_empty() {
+            return Ok(());
+        }
+        let Some(snapshots) = self
+            .settle(
+                self.service.snapshot_batch(&peers),
+                cancel,
+                "Peer metrics",
+                warnings,
+            )
+            .await?
+        else {
+            return Ok(());
+        };
+        let keys = crate::metric_keys();
+        for (peer, snapshot) in snapshots {
+            let metrics = snapshot
+                .metrics
+                .iter()
+                .filter(|(key, _)| keys.contains(key.as_str()))
+                .filter_map(|(key, value)| numeric(value).map(|value| (key.clone(), value)))
+                .collect::<std::collections::BTreeMap<_, _>>();
+            if !metrics.is_empty() {
+                output.peers.push(crate::PeerSnapshot {
+                    symbol: peer,
+                    metrics,
+                });
+            }
+        }
+        Ok(())
+    }
+}
+
+fn push_metrics_evidence(output: &mut MarketSnapshot) {
+    if output.metrics.is_empty() {
+        return;
+    }
+    let highlights = [
+        "peTTM",
+        "pb",
+        "evEbitdaTTM",
+        "grossMarginTTM",
+        "operatingMarginTTM",
+        "netProfitMarginTTM",
+        "roeTTM",
+        "revenueGrowthTTMYoy",
+        "epsGrowthTTMYoy",
+        "52WeekPriceReturnDaily",
+        "3MonthADReturnStd",
+    ]
+    .iter()
+    .filter_map(|key| {
+        output
+            .metrics
+            .get(*key)
+            .map(|value| format!("{key} {value:.2}"))
+    })
+    .collect::<Vec<_>>()
+    .join(", ");
+    let mut evidence = Evidence::new(
+        "finnhub:metrics",
+        EvidenceKind::MarketData,
+        "Finnhub basic financials",
+        "Basic financial metrics",
+        format!(
+            "{} metric(s) available{}",
+            output.metrics.len(),
+            if highlights.is_empty() {
+                String::new()
+            } else {
+                format!(": {highlights}")
+            }
+        ),
+    );
+    evidence.metadata = json!({"factor": "metrics"});
+    output.evidence.push(evidence);
 }
 
 fn apply_earnings(

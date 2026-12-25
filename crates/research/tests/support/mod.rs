@@ -38,8 +38,32 @@ impl FixtureMarketData {
         // same price-model layout as a cloud run.
         snapshot.price = Some(100.0);
         snapshot.metrics = BTreeMap::from([
+            ("13WeekPriceReturnDaily".to_string(), 8.0),
+            ("26WeekPriceReturnDaily".to_string(), 12.0),
+            ("52WeekPriceReturnDaily".to_string(), 18.0),
+            ("monthToDatePriceReturnDaily".to_string(), 2.0),
+            ("52WeekHigh".to_string(), 120.0),
             ("peTTM".to_string(), 25.0),
+            ("pb".to_string(), 5.0),
+            ("psTTM".to_string(), 6.0),
+            ("evEbitdaTTM".to_string(), 15.0),
+            ("pfcfShareTTM".to_string(), 28.0),
+            ("grossMarginTTM".to_string(), 45.0),
+            ("operatingMarginTTM".to_string(), 20.0),
             ("netProfitMarginTTM".to_string(), 18.0),
+            ("roeTTM".to_string(), 22.0),
+            ("roaTTM".to_string(), 10.0),
+            ("currentRatioQuarterly".to_string(), 2.0),
+            ("totalDebt/totalEquityQuarterly".to_string(), 0.8),
+            ("revenueGrowthTTMYoy".to_string(), 12.0),
+            ("revenueGrowthQuarterlyYoy".to_string(), 10.0),
+            ("revenueGrowth3Y".to_string(), 14.0),
+            ("revenueGrowth5Y".to_string(), 15.0),
+            ("epsGrowthTTMYoy".to_string(), 16.0),
+            ("epsGrowthQuarterlyYoy".to_string(), 14.0),
+            ("epsGrowth3Y".to_string(), 13.0),
+            ("epsGrowth5Y".to_string(), 12.0),
+            ("3MonthADReturnStd".to_string(), 28.0),
         ]);
         snapshot.recommendation = Some(RecommendationSummary {
             strong_buy: 8,
@@ -91,6 +115,14 @@ impl FixtureMarketData {
             "Average invented EPS surprise 2.00% across four quarters",
         );
         earnings.metadata = json!({"factor": EARNINGS_FACTOR, "fixture": true});
+        let mut metrics = Evidence::new(
+            "fixture:metrics",
+            EvidenceKind::MarketData,
+            "Offline fixture",
+            "Fictional basic financial metrics",
+            "Invented fundamentals used only to exercise deterministic pillars",
+        );
+        metrics.metadata = json!({"factor": "metrics", "fixture": true});
         let mut news = Evidence::new(
             "fixture:news",
             EvidenceKind::News,
@@ -99,7 +131,13 @@ impl FixtureMarketData {
             "Invented headline used only to exercise the research UI",
         );
         news.metadata = json!({"factor": "news", "fixture": true});
-        snapshot.evidence = vec![profile, recommendation, earnings, news];
+        snapshot.evidence = vec![profile, recommendation, earnings, metrics, news];
+        snapshot.insiders = Some(alpa_research::InsiderBalance {
+            buys: 4,
+            sells: 2,
+            bought_shares: 12_000.0,
+            sold_shares: 5_000.0,
+        });
         snapshot.warnings = vec![
             "Offline fixture data only — not real market evidence or investment advice".to_string(),
         ];
@@ -262,6 +300,22 @@ fn fixture_thesis() -> String {
         "catalysts": [format!("Fictional product cycle [{web_id}]")],
         "risks": ["Fictional execution risk [fixture:recommendation]"],
         "evidence_ids": ["fixture:recommendation", "fixture:earnings", web_id],
+        "signals": [
+            {
+                "pillar": "llm_event",
+                "score_raw": 0.8,
+                "confidence": 0.7,
+                "horizon_trading_days": 63,
+                "event_flags": ["product_cycle"],
+                "evidence": ["fixture:news"]
+            },
+            {
+                "pillar": "llm_moat",
+                "score_raw": 0.6,
+                "confidence": 0.6,
+                "evidence": [web_id]
+            }
+        ],
     })
     .to_string()
 }
@@ -276,9 +330,10 @@ mod tests {
         let second = FixtureMarketData::snapshot_for("AAPL");
         assert_eq!(first.recommendation, second.recommendation);
         assert_eq!(first.earnings, second.earnings);
-        let factors = alpa_research::factors_for_snapshot(&first, &ScoringPolicy::default());
-        let score = alpa_research::score_factors(&factors, &ScoringPolicy::default());
-        assert_eq!(score.score, Some(40));
-        assert_eq!(score.coverage, 1.0);
+        let evaluation = alpa_research::evaluate(&first, &[], &ScoringPolicy::default(), 63);
+        assert_eq!(evaluation.pillars.len(), 7);
+        assert_eq!(evaluation.breakdown.coverage, 0.70);
+        assert!(evaluation.composite_z.is_some());
+        assert!(evaluation.breakdown.score.is_some());
     }
 }
