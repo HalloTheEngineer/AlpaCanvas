@@ -1,5 +1,48 @@
 # Changelog
 
+## 0.79.0 — 2026-12-25
+
+### Added
+
+- **Seven-pillar rating model.** `research-score-v2` fuses technical,
+  valuation, quality, growth, structured-signal, LLM-event, and LLM-moat
+  pillars. Deterministic metrics are standardized against up to eight Finnhub
+  peers (or a documented prior when the peer set is thin), winsorized to −3…+3,
+  and combined with horizon-dependent weights and a bounded
+  `100 × tanh(0.65 × z_comp)` transform. v1 reports remain readable.
+- **Horizon in trading days.** The Research tab and `--horizon-trading-days`
+  select a 5–252 trading-day horizon, with weights interpolated between 5, 21,
+  63, 126, and 252 days. A calendar equivalent is still recorded for the news
+  window and older views.
+- **Structured LLM signals.** The final response can return validated
+  `llm_event` and `llm_moat` signals with a −3…+3 score, 0…1 confidence,
+  horizon, event flags, evidence IDs, and an optional source hash. Invalid
+  signals are dropped with a warning instead of failing the thesis.
+- **Grinold–Kahn price model.** `price-model-v2` derives a log expected return
+  from horizon volatility, effective IC, `N_eff`, and the composite z, then
+  builds a median target and a fat-tailed 80% interval. Volatility comes from
+  Finnhub; a 30% fallback is warned about.
+- **Calibration ledger.** Completed v2 runs write `forecast.json`.
+  `alpa research --calibrate` scores matured forecasts for direction accuracy,
+  Brier score, interval coverage, mean interval score, mean absolute error, and
+  cohort Rank IC, overall and by horizon bucket.
+
+### Changed
+
+- **Coverage label.** **Factor coverage** is now **Pillar coverage** in the v2
+  Overview, with a tooltip naming configured pillar weight rather than evidence
+  completeness.
+- **Score tab.** The breakdown now shows pillar z-scores, horizon weights,
+  confidence, contribution, metric detail, and the composite z instead of the
+  v1 two-factor arithmetic.
+- **CLI output.** Research prints the pillar table and trading-day horizon; the
+  price model line reports the v2 scenario.
+
+### Fixed
+
+- **Peer fallback.** A thin or unavailable peer set no longer prevents a score;
+  the policy prior is labelled and coverage still reflects missing metrics.
+
 ## 0.78.1 — 2026-12-25
 
 ### Fixed

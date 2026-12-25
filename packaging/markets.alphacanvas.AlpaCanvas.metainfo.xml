@@ -32,6 +32,11 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.79.0" date="2026-12-25">
+      <description>
+        <p>Research now uses a seven-pillar rating model with peer-standardized technical, valuation, quality, growth, and structured factors plus validated LLM event and moat signals, a trading-day horizon, a Grinold–Kahn price scenario, and a prospective calibration ledger.</p>
+      </description>
+    </release>
     <release version="0.78.1" date="2026-12-25">
       <description>
         <p>Research now repairs one-character citation typos, keeps repaired reports Incomplete when validation fails, names actionable status reasons, and shows a price range that includes the current price and its quote time.</p>
