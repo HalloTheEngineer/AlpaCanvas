@@ -29,13 +29,13 @@ impl Service {
         let base = std::env::var("FINNHUB_BASE_URL")
             .ok()
             .filter(|value| !value.trim().is_empty());
-        let client = match base {
-            Some(base) => Client::with_base(key, &base)?,
+        let client = match base.as_deref() {
+            Some(base) => Client::with_base(key, base)?,
             None => Client::new(key)?,
         };
         Ok(Self {
             client,
-            cache: Cache::discover(),
+            cache: Cache::discover_for(base.as_deref()),
         })
     }
 

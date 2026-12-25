@@ -102,6 +102,10 @@ backend; the key is never written to `config.toml`, prompts, tool payloads,
 logs, or run history. Environment credentials take precedence over saved
 keys. Finnhub continues to use **Settings → Market data** or `FINNHUB_API_KEY`.
 
+The Finnhub cache is best-effort and local. Changing `FINNHUB_BASE_URL`
+switches to a separate cache file rather than reusing official-endpoint data;
+the first run against a different endpoint refetches profiles and metrics.
+
 For headless use, configure the same provider in the environment and then run:
 
 ```bash
@@ -176,10 +180,16 @@ builds seven deterministic pillars from the Finnhub snapshot:
   signals from the final model response.
 
 Each metric is standardized cross-sectionally against the symbol plus up to
-eight Finnhub peers. Values are winsorized to −3…+3 after applying the
-orientation. With fewer than five peer values the policy falls back to a
-documented neutral level and scale for that metric, so a thin peer set changes
-precision but never invents a direction. A pillar z-score is the mean of its
+eight Finnhub peers. A peer whose profile resolves to the same issuer (for
+example GOOG and GOOGL) or duplicates another peer's issuer is excluded, so
+dual-class listings cannot double-count the target. Values are winsorized to
+−3…+3 after applying the orientation. With fewer than five peer values the
+policy falls back to a documented neutral level and scale for that metric, so a
+thin peer set changes precision but never invents a direction.
+
+A custom `FINNHUB_BASE_URL` gets its own cache file under the Finnhub cache
+directory. Loopback mocks, fixtures, and self-hosted gateways therefore cannot
+mix snapshots with the official API cache. A pillar z-score is the mean of its
 available metric z-scores; its confidence is the share of configured metrics
 that were present.
 

@@ -296,13 +296,9 @@ impl FinnhubMarketData {
             .collect::<Vec<_>>();
         peers.sort();
         peers.dedup();
-        peers.truncate(8);
-        if peers.len() < 5 {
-            warnings.push(format!(
-                "Only {} peer(s) were returned; pillar z-scores fall back to policy priors",
-                peers.len()
-            ));
-        }
+        // Fetch a couple of extra candidates because same-issuer classes and
+        // duplicate names are filtered after the profiles arrive.
+        peers.truncate(10);
         if peers.is_empty() {
             return Ok(());
         }
@@ -318,7 +314,24 @@ impl FinnhubMarketData {
             return Ok(());
         };
         let keys = crate::metric_keys();
+        let target_name = output.name.clone();
+        let mut seen_issuers = std::collections::BTreeSet::new();
+        let mut excluded = 0_usize;
         for (peer, snapshot) in snapshots {
+            let peer_name = snapshot.profile.name.as_deref();
+            if same_issuer(target_name.as_deref(), peer_name) {
+                excluded += 1;
+                continue;
+            }
+            if let Some(issuer) = peer_name.and_then(normalized_issuer) {
+                if !seen_issuers.insert(issuer) {
+                    excluded += 1;
+                    continue;
+                }
+            }
+            if output.peers.len() >= 8 {
+                break;
+            }
             let metrics = snapshot
                 .metrics
                 .iter()
@@ -332,7 +345,69 @@ impl FinnhubMarketData {
                 });
             }
         }
+        if excluded > 0 {
+            warnings.push(format!(
+                "Excluded {excluded} peer snapshot(s) that share the target issuer or duplicate another peer"
+            ));
+        }
+        if output.peers.len() < 5 {
+            warnings.push(format!(
+                "Only {} peer(s) were usable; pillar z-scores fall back to policy priors for some metrics",
+                output.peers.len()
+            ));
+        }
         Ok(())
+    }
+}
+
+/// Company names often differ only by legal suffix or share-class marker.
+/// Normalizing those lets the peer filter drop both classes of the same issuer.
+fn normalized_issuer(name: &str) -> Option<String> {
+    const SUFFIXES: &[&str] = &[
+        "inc",
+        "incorporated",
+        "corp",
+        "corporation",
+        "co",
+        "company",
+        "ltd",
+        "limited",
+        "plc",
+        "holdings",
+        "holding",
+        "group",
+        "the",
+        "class",
+        "series",
+        "common",
+        "stock",
+        "a",
+        "b",
+        "c",
+    ];
+    let mut tokens = name
+        .to_lowercase()
+        .split(|ch: char| !ch.is_alphanumeric())
+        .filter(|token| !token.is_empty())
+        .map(str::to_string)
+        .collect::<Vec<_>>();
+    while tokens
+        .last()
+        .is_some_and(|token| SUFFIXES.contains(&token.as_str()))
+    {
+        tokens.pop();
+    }
+    let normalized = tokens.join(" ");
+    (!normalized.is_empty()).then_some(normalized)
+}
+
+fn same_issuer(target: Option<&str>, peer: Option<&str>) -> bool {
+    match (
+        target.and_then(normalized_issuer),
+        peer.and_then(normalized_issuer),
+    ) {
+        (Some(target), Some(peer)) => target == peer,
+        _ => false,
     }
 }
 
@@ -480,6 +555,31 @@ mod tests {
         assert_eq!(
             recommendation_text(&row),
             "10 total: 6 strong buy, 2 buy, 1 hold, 1 sell, 0 strong sell"
+        );
+    }
+
+    #[test]
+    fn dual_class_names_share_an_issuer() {
+        assert!(same_issuer(
+            Some("Alphabet Inc."),
+            Some("Alphabet Inc. Class A")
+        ));
+        assert!(same_issuer(
+            Some("Berkshire Hathaway Inc. Class A"),
+            Some("Berkshire Hathaway Inc. Class B")
+        ));
+        assert!(same_issuer(
+            Some("Meta Platforms, Inc."),
+            Some("Meta Platforms, Inc. Class A")
+        ));
+        assert!(!same_issuer(
+            Some("Alphabet Inc."),
+            Some("Meta Platforms, Inc.")
+        ));
+        assert!(!same_issuer(None, Some("Alphabet Inc.")));
+        assert_eq!(
+            normalized_issuer("Alphabet Inc. Class A").as_deref(),
+            Some("alphabet")
         );
     }
 

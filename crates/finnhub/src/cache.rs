@@ -15,8 +15,13 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const VERSION: u32 = 1;
+// v2 invalidates caches written before custom FINNHUB_BASE_URL endpoints were
+// isolated. A mock or self-hosted endpoint could otherwise leave synthetic
+// metrics in the production cache until the TTL expired.
+const VERSION: u32 = 2;
 const FILE: &str = "finnhub.json";
+const CUSTOM_PREFIX: &str = "finnhub-";
+const OFFICIAL_BASE: &str = "https://finnhub.io/api/v1";
 const MAX_ENTRIES: usize = 2_000;
 const PRUNE_AFTER_DAYS: i64 = 90;
 
@@ -63,26 +68,53 @@ impl Default for CacheFile {
     }
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct Cache {
     root: Option<PathBuf>,
+    file: String,
+}
+
+impl Default for Cache {
+    fn default() -> Self {
+        Self {
+            root: None,
+            file: FILE.to_string(),
+        }
+    }
 }
 
 impl Cache {
     pub fn discover() -> Self {
-        Self {
-            root: dirs::cache_dir().map(|dir| dir.join("alpacanvas").join("fundamentals")),
+        Self::discover_for(None)
+    }
+
+    /// Discover the default cache root. A custom Finnhub base gets its own
+    /// cache file so loopback and self-hosted endpoints cannot mix snapshots
+    /// with the official API.
+    pub fn discover_for(base: Option<&str>) -> Self {
+        let root = dirs::cache_dir().map(|dir| dir.join("alpacanvas").join("fundamentals"));
+        match root {
+            Some(root) => Self::new_for(root, base),
+            None => Self::default(),
         }
     }
 
     pub fn new_at(root: impl Into<PathBuf>) -> Self {
         Self {
             root: Some(root.into()),
+            file: FILE.to_string(),
+        }
+    }
+
+    pub fn new_for(root: impl Into<PathBuf>, base: Option<&str>) -> Self {
+        Self {
+            root: Some(root.into()),
+            file: cache_file(base),
         }
     }
 
     pub fn path(&self) -> Option<PathBuf> {
-        self.root.as_ref().map(|root| root.join(FILE))
+        self.root.as_ref().map(|root| root.join(&self.file))
     }
 
     pub fn load(&self) -> BTreeMap<String, Entry> {
@@ -124,8 +156,28 @@ impl Cache {
         })
         .map_err(|error| Error::Cache(error.to_string()))?;
         fs::create_dir_all(root).map_err(|error| Error::Cache(error.to_string()))?;
-        write_atomic(&root.join(FILE), &body)
+        write_atomic(&root.join(&self.file), &body)
     }
+}
+
+fn cache_file(base: Option<&str>) -> String {
+    let Some(base) = base.map(str::trim).filter(|base| !base.is_empty()) else {
+        return FILE.to_string();
+    };
+    let normalized = base.trim_end_matches('/');
+    if normalized.eq_ignore_ascii_case(OFFICIAL_BASE) {
+        return FILE.to_string();
+    }
+    format!("{CUSTOM_PREFIX}{:016x}.json", fnv1a(normalized.as_bytes()))
+}
+
+fn fnv1a(bytes: &[u8]) -> u64 {
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    for byte in bytes {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash
 }
 
 fn write_atomic(path: &Path, body: &[u8]) -> Result<()> {
@@ -208,6 +260,34 @@ mod tests {
             entry("Old", now - Duration::days(91), now - Duration::days(91)),
         )]);
         cache.save(&entries).unwrap();
+        assert!(cache.load().is_empty());
+    }
+
+    #[test]
+    fn custom_endpoints_get_separate_cache_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let official = Cache::new_for(dir.path(), None);
+        let first = Cache::new_for(dir.path(), Some("http://127.0.0.1:8771/api/v1"));
+        let second = Cache::new_for(dir.path(), Some("http://127.0.0.1:8772/api/v1/"));
+        assert_eq!(official.path().unwrap().file_name().unwrap(), FILE);
+        assert_ne!(first.path(), official.path());
+        assert_ne!(first.path(), second.path());
+        let repeat = Cache::new_for(dir.path(), Some("http://127.0.0.1:8771/api/v1"));
+        assert_eq!(first.path(), repeat.path());
+        let official_override = Cache::new_for(dir.path(), Some(OFFICIAL_BASE));
+        assert_eq!(official_override.path(), official.path());
+    }
+
+    #[test]
+    fn version_one_caches_are_ignored() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = Cache::new_at(dir.path());
+        fs::create_dir_all(dir.path()).unwrap();
+        fs::write(
+            dir.path().join(FILE),
+            r#"{"version":1,"entries":{"AAPL":{"snapshot":{"symbol":"AAPL"}}}}"#,
+        )
+        .unwrap();
         assert!(cache.load().is_empty());
     }
 
