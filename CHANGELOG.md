@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.78.1 — 2026-12-25
+
+### Fixed
+
+- **Citation typos.** A citation one edit away from exactly one known evidence
+  ID is corrected in both the ID list and the narrative, with a warning naming
+  the correction. Ambiguous or distant IDs stay unknown, and a one-character
+  hash typo no longer turns a valid report into Incomplete.
+- **Repair status.** **Repair narrative** no longer marks a report Completed
+  while citation validation still fails; stale validation warnings are replaced
+  by the revalidated set.
+- **Status reason.** Incomplete reports name the actionable cause first —
+  unknown citation, exhausted search budget, or a missing thesis section —
+  instead of the generic coverage note.
+- **Price range.** The low/high scenario range now always contains the current
+  price.
+- **Quote time.** Finnhub quote timestamps are stored with the price, listed in
+  the price-model inputs, and included in the research prompt so a closed-market
+  quote is not presented as live.
+- **Search volume.** Each web query keeps at most ten results, reducing evidence
+  and prompt bloat.
+
+### Changed
+
+- **Coverage label.** “Evidence coverage” is now **Factor coverage**, with a
+  tooltip clarifying that it measures configured scoring weight, not evidence
+  completeness.
+
 ## 0.78.0 — 2026-12-25
 
 ### Added
