@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.80.0 — 2026-12-25
+
+### Added
+
+- **Forecast tab.** Research results now include a sixth tab with two years of
+  daily closes ending at the run's quote time and a forward fan for the saved
+  price model. The chart shows the current marker, median target, 80% interval,
+  right-edge low/target/high labels, and a shaded cone.
+- **Wide-interval handling.** The chart switches to a log price axis when the
+  plotted range spans about 3× and shows **Very wide — low precision** when the
+  interval is not actionable. The raw volatility and stored target are not
+  changed.
+- **Analyst consensus overlay.** When the configured Finnhub plan includes the
+  premium `/stock/price-target` endpoint, the chart adds dashed low/mean/high
+  analyst targets, the analyst count, and the update date. The overlay is
+  best-effort: a premium/auth error leaves the model fan in place with a note.
+  Analyst targets are not added to the LLM prompt.
+- **Offline forecast fixture.** `dev-research-forecast-history` injects a
+  deterministic two-year history for smoke tests and screenshots; UI smokes
+  default to `ALPA_RESEARCH_HISTORY=off` and never depend on the live
+  TradingView feed.
+
+### Changed
+
+- **Result navigation.** The Result view now has six tabs: Overview, Forecast,
+  Thesis, Score, Evidence, and Details.
+- **Price-card context.** The forecast card labels analyst consensus as dashed
+  and keeps the model scenario visually separate.
+
 ## 0.79.1 — 2026-12-25
 
 ### Fixed
