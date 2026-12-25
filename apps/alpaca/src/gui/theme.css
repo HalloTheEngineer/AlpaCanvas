@@ -2951,6 +2951,7 @@ menubutton.overview-picker > button {
     padding: 2px 8px 8px 2px;
 }
 
+
 button.research-new-events {
     background-color: @accent;
     background-image: none;
@@ -3064,4 +3065,86 @@ button.research-new-events {
     color: @accent_bright;
     font-size: 12px;
     font-weight: 600;
+}
+
+/* Result Details execution log and its action overlay. */
+.research-execution-row {
+    padding: 12px 16px;
+}
+
+.research-action-list {
+    padding: 2px 8px 8px 2px;
+}
+
+.research-action-group {
+    padding: 0;
+}
+
+.research-action-step-title {
+    color: @muted;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+}
+
+.research-action {
+    padding: 12px 14px;
+}
+
+.research-action-glyph {
+    color: @muted;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.research-action-model .research-action-glyph {
+    color: @accent_bright;
+}
+
+.research-action-tool {
+    border-left: 3px solid @accent;
+}
+
+.research-action-tool.research-action-ok {
+    border-left-color: @accent_bright;
+}
+
+.research-action-tool.research-action-failed {
+    border-left-color: @danger;
+}
+
+.research-action-tool.research-action-pending {
+    border-left-color: @warning;
+}
+
+.research-action-warning {
+    border-left: 3px solid @warning;
+}
+
+.research-action-warning .research-action-glyph {
+    color: @warning;
+}
+
+.research-action-failed .research-action-glyph {
+    color: @danger;
+}
+
+.research-action-section {
+    color: @muted;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+}
+
+.research-action-result {
+    background-color: @panel;
+    border-radius: 6px;
+    padding: 8px 10px;
+}
+
+.research-action-thinking {
+    background-color: @bg;
+    border-left: 2px solid @border_strong;
+    border-radius: 6px;
+    padding: 8px 10px;
 }

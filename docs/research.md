@@ -43,7 +43,7 @@ finished steps stay clickable, the active step shows the symbol
 4. **Result** — five tabs: **Overview** (rating, **−100…+100** gauge, price
    scenario bar, confidence and coverage), **Thesis** (summary, bull/bear
    cases, catalysts, risks, warnings), **Score** (factor contributions and
-   policy), **Evidence** (filterable explorer), and **Details** (source notice,
+   policy), **Evidence** (filterable explorer), and **Details** (execution log,
    telemetry, run details, raw model output). Tabs replace one long page, so
    each concern fits without scanning every other section. **Repair
    narrative**, **Previous runs**, and **New research** sit on the tab row.
@@ -264,6 +264,18 @@ model output** are collapsed disclosures in **Details**; each one can be opened
 in a resizable overlay window, so long JSON and telemetry stay readable without
 stretching the page. Raw output and raw evidence metadata are explicitly
 untrusted.
+
+**Execution log** in **Details** opens an action view of the saved run events,
+grouped by agent step. Model cards show the emitted text, token usage, and any
+reasoning the provider returned under a collapsed **Thinking** block. Tool
+cards show the call ID, pretty-printed arguments, and structured results:
+search rows, read-source metadata and text, or generic JSON. Large arguments and
+results open in a second overlay, and failed calls and warnings keep their
+status tone. Hidden chain-of-thought is not requested; providers that do not
+return reasoning simply omit the **Thinking** block. The developer-log JSON in
+the Execution step remains available for raw inspection.
+
+![Execution log action view with model text and tool calls](research-actions.png)
 
 ## Deadlines, cancellation, and local history
 

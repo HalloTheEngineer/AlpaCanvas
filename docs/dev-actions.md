@@ -52,7 +52,7 @@ method: org.gtk.Actions.Activate
 | `dev-research-events` | count | Append clearly marked synthetic events for scroll testing only |
 | `dev-research-scroll` | `older` or `latest` | Pause activity following or resume at the latest event |
 | `dev-research-tab` | `overview`, `thesis`, `score`, `evidence`, or `details` | Switch the Result report tab |
-| `dev-research-overlay` | `logs`, `details`, or `output` | Open that disclosure's content in the overlay window |
+| `dev-research-overlay` | `logs`, `details`, `output`, or `actions` | Open that disclosure or the execution-log action view in the overlay window |
 | `dev-research-citation` | evidence ID | Open the citation source popover for that evidence |
 | `dev-research-citation-focus` | evidence ID, or empty | Filter Evidence to that citation; empty clears the focus |
 | `dev-select-news` | headline fragment or id | Select a story in the open news tab |

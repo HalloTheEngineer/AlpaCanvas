@@ -327,7 +327,7 @@ impl ResearchPanel {
                 state.report = None;
                 state.context = None;
                 state.events.clear();
-                self.report.set_report(None, None);
+                self.report.set_report(None, None, &[]);
                 self.history.clear();
             }
             state.symbol = symbol.clone();
@@ -447,7 +447,7 @@ impl ResearchPanel {
             state.status = format!("Starting research for {symbol}…");
             state.notices.clear();
         }
-        self.report.set_report(None, None);
+        self.report.set_report(None, None, &[]);
         self.history.clear();
         self.apply_step();
         let request = StartRequest {
@@ -496,7 +496,7 @@ impl ResearchPanel {
             changed
         };
         if changed {
-            self.report.set_report(None, None);
+            self.report.set_report(None, None, &[]);
             self.history.clear();
         }
         self.run_history.symbol.set_text(&symbol);
@@ -643,8 +643,11 @@ impl ResearchPanel {
             state.step = Step::Result;
         }
         super::state::set_displayed_run(Some(record.context.run_id.clone()));
-        self.report
-            .set_report(record.report.as_ref(), Some(&record.context));
+        self.report.set_report(
+            record.report.as_ref(),
+            Some(&record.context),
+            &record.events,
+        );
         self.history.set_events(&record.events);
         self.apply_step();
     }

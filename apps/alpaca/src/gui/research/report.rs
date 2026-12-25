@@ -1,3 +1,4 @@
+use super::action_view;
 use super::evidence::EvidenceExplorer;
 use super::helpers::{
     card, format_duration_ms, format_score, section_heading, set_rating, text_label, watch_rating,
@@ -6,11 +7,13 @@ use super::narrative::{CitationIndex, CitationUi};
 use super::price_model::PriceModelView;
 use super::scoring::ScoringView;
 use crate::gui::components::{self, Disclosure, OverlaySpec, Tone};
-use alpa_research::{Rating, ResearchReport, RunContext};
+use alpa_research::{Rating, ResearchEvent, ResearchReport, RunContext};
 use chrono::{DateTime, Utc};
 use gtk4::prelude::*;
-use gtk4::{Box as GtkBox, FlowBox, Label, Orientation, ScrolledWindow, Stack, ToggleButton};
-use std::cell::Cell;
+use gtk4::{
+    Box as GtkBox, Button, FlowBox, Label, Orientation, ScrolledWindow, Stack, ToggleButton,
+};
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 const TABS: [&str; 5] = ["overview", "thesis", "score", "evidence", "details"];
@@ -32,6 +35,9 @@ pub(crate) struct ReportView {
     rating: Label,
     score: Label,
     metric_values: Vec<Label>,
+    actions_button: Button,
+    actions_summary: Label,
+    events: Rc<RefCell<Vec<ResearchEvent>>>,
     details: Label,
     details_disclosure: Disclosure,
     summary: Label,
@@ -248,6 +254,33 @@ impl ReportView {
         }
         details_page.append(&details_metrics);
 
+        let actions_row = card("research-execution-row");
+        let actions_line = GtkBox::new(Orientation::Horizontal, 8);
+        let actions_text = GtkBox::new(Orientation::Vertical, 2);
+        actions_text.set_hexpand(true);
+        actions_text.append(&components::label("Execution log", "ui-item-title"));
+        let actions_summary = text_label("ui-detail");
+        actions_summary.set_text("No execution events saved");
+        actions_summary.set_max_width_chars(96);
+        actions_text.append(&actions_summary);
+        actions_line.append(&actions_text);
+        let actions_button = components::button("Show", components::ButtonTone::Secondary);
+        actions_button.set_valign(gtk4::Align::Center);
+        actions_button.set_halign(gtk4::Align::End);
+        actions_line.append(&actions_button);
+        actions_row.append(&actions_line);
+        details_page.append(&actions_row);
+
+        let events = Rc::new(RefCell::new(Vec::<ResearchEvent>::new()));
+        {
+            let events = events.clone();
+            let anchor = actions_row.clone();
+            actions_button.connect_clicked(move |_| {
+                let events = events.borrow();
+                let _ = action_view::open(&anchor, &events);
+            });
+        }
+
         let details = text_label("ui-detail");
         details.set_max_width_chars(110);
         let details_disclosure = components::disclosure(
@@ -320,6 +353,9 @@ impl ReportView {
             rating,
             score,
             metric_values,
+            actions_button,
+            actions_summary,
+            events,
             details,
             details_disclosure,
             summary,
@@ -337,12 +373,20 @@ impl ReportView {
             rating_value: Rc::new(Cell::new(None)),
         };
         watch_rating(&view.rating, &view.rating_value);
-        view.set_report(None, None);
+        view.set_report(None, None, &[]);
         view
     }
 
-    pub fn set_report(&self, report: Option<&ResearchReport>, context: Option<&RunContext>) {
+    pub fn set_report(
+        &self,
+        report: Option<&ResearchReport>,
+        context: Option<&RunContext>,
+        events: &[ResearchEvent],
+    ) {
+        self.events.borrow_mut().clear();
         let Some(report) = report else {
+            self.actions_summary.set_text("No execution events saved");
+            self.actions_button.set_sensitive(false);
             self.content.set_visible(false);
             self.empty.set_visible(true);
             set_rating(&self.rating, &self.rating_value, None);
@@ -363,6 +407,9 @@ impl ReportView {
         };
         self.empty.set_visible(false);
         self.content.set_visible(true);
+        self.events.borrow_mut().extend_from_slice(events);
+        self.actions_button.set_sensitive(!events.is_empty());
+        self.actions_summary.set_text(&actions_summary(events));
 
         self.title
             .set_text(&format!("{} Research Report", report.symbol));
@@ -482,6 +529,29 @@ impl ReportView {
         self.output_disclosure.open.activate()
     }
 
+    pub fn open_actions_overlay(&self) -> bool {
+        let events = self.events.borrow();
+        action_view::open(&self.actions_button, &events)
+    }
+
+    /// Developer-only sample with thinking, a tool call, and a result.
+    pub fn open_sample_actions_overlay(&self) -> bool {
+        let events = action_view::sample_events();
+        action_view::open(&self.actions_button, &events)
+    }
+
+    pub fn actions_status_json(&self) -> serde_json::Value {
+        let events = self.events.borrow();
+        let mut status = action_view::status_json(&events);
+        if let Some(object) = status.as_object_mut() {
+            object.insert(
+                "available".to_string(),
+                serde_json::json!(!events.is_empty()),
+            );
+        }
+        status
+    }
+
     pub fn gauge_json(&self) -> serde_json::Value {
         self.gauge.status_json()
     }
@@ -576,6 +646,17 @@ fn pair_flow() -> FlowBox {
     flow.set_row_spacing(10);
     flow.set_homogeneous(true);
     flow
+}
+
+fn actions_summary(events: &[ResearchEvent]) -> String {
+    if events.is_empty() {
+        return "No execution events saved".to_string();
+    }
+    let status = action_view::status_json(events);
+    format!(
+        "{} events · {} tool calls · {} model responses",
+        status["events"], status["tool_calls"], status["model_responses"]
+    )
 }
 
 fn report_details(report: &ResearchReport, context: Option<&RunContext>) -> String {

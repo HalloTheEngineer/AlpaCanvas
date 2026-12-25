@@ -134,6 +134,10 @@ impl AgentRunner {
                 step,
                 EventKind::LlmCompleted {
                     content: preview(&response.content, 4_000),
+                    reasoning: response
+                        .reasoning
+                        .as_deref()
+                        .map(|value| preview(value, 4_000)),
                     tool_calls: response.tool_calls.len(),
                     usage: response.usage.clone(),
                     metrics: response.metrics.clone(),

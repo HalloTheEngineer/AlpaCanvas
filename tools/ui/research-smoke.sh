@@ -168,6 +168,31 @@ PY
 "$here/wait.sh" 's["research"]["overlay"] == "Run details & telemetry"' 5 >/dev/null
 "$here/key.sh" Escape
 sleep 0.4
+
+# The execution log opens the grouped action view.
+"$here/action.sh" dev-research-overlay actions
+"$here/wait.sh" 's["research"]["overlay"] == "Execution log"' 5 >/dev/null
+snapshot "$UI_RUN_DIR/research-actions.json"
+python3 - "$UI_RUN_DIR/research-actions.json" <<'PY'
+import json
+import sys
+status = json.load(open(sys.argv[1]))["research"]
+actions = status["report_actions"]
+assert actions["available"]
+assert actions["model_responses"] >= 1 and actions["steps"] >= 1
+assert actions["events"] > 0
+print("execution-log action view ok")
+PY
+"$here/key.sh" Escape
+sleep 0.4
+
+# The sample shows provider thinking, a tool call, and search results.
+"$here/action.sh" dev-research-overlay actions-sample
+"$here/wait.sh" 's["research"]["overlay"] == "Execution log"' 5 >/dev/null
+"$here/shot.sh" "$UI_RUN_DIR/research-actions.png" 1200x760+0+0 >/dev/null
+cp "$UI_RUN_DIR/research-actions.png" "$here/../../docs/research-actions.png"
+"$here/key.sh" Escape
+sleep 0.4
 "$here/action.sh" dev-research-tab overview
 "$here/wait.sh" 's["research"]["result_tab"] == "overview"' 5 >/dev/null
 

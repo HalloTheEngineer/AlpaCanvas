@@ -206,6 +206,8 @@ impl ResearchPanel {
             "logs" => self.history.open_raw_overlay(),
             "details" => self.report.open_details_overlay(),
             "output" => self.report.open_output_overlay(),
+            "actions" => self.report.open_actions_overlay(),
+            "actions-sample" => self.report.open_sample_actions_overlay(),
             _ => false,
         }
     }
@@ -298,6 +300,7 @@ impl ResearchPanel {
             "result_tab": self.report.tab(),
             "report_gauge": self.report.gauge_json(),
             "report_disclosures": self.report.disclosures_json(),
+            "report_actions": self.report.actions_status_json(),
             "overlay": crate::gui::components::last_overlay(),
             "scoring_version": state.context.as_ref().map(|context| context.scoring_version.clone()),
             "follow_active": state.follow_active,

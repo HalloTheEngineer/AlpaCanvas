@@ -118,6 +118,8 @@ pub enum EventKind {
     },
     LlmCompleted {
         content: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reasoning: Option<String>,
         tool_calls: usize,
         usage: Usage,
         metrics: ResponseMetrics,

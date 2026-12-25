@@ -29,6 +29,33 @@ pub(crate) struct OverlaySpec<'a> {
 ///
 /// Returns false when the anchor is not attached to a window yet, which only
 /// happens if a caller opens the overlay before the page is mapped.
+/// Open custom content in the shared modal frame.
+pub(crate) fn open_panel(
+    anchor: &impl IsA<gtk4::Widget>,
+    title: &str,
+    subtitle: &str,
+    content: &impl IsA<gtk4::Widget>,
+    footer: &gtk4::Box,
+) -> bool {
+    let Some(parent) = anchor.root().and_downcast::<Window>() else {
+        return false;
+    };
+    let frame = chrome::dialog_window(&parent, title, 1000, 780, true, true, true);
+    let body = settings_body();
+    if !subtitle.is_empty() {
+        let subtitle = label(subtitle, "ui-muted");
+        subtitle.set_wrap(true);
+        subtitle.set_max_width_chars(96);
+        body.append(&subtitle);
+    }
+    body.append(content);
+    body.append(footer);
+    frame.content.append(&body);
+    LAST_OPENED.with(|slot| *slot.borrow_mut() = Some(title.to_string()));
+    frame.window.present();
+    true
+}
+
 pub(crate) fn open_text(anchor: &impl IsA<gtk4::Widget>, spec: OverlaySpec<'_>) -> bool {
     let Some(parent) = anchor.root().and_downcast::<Window>() else {
         return false;

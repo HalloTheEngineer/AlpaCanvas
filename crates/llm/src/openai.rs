@@ -339,6 +339,14 @@ fn parse_response(value: Value, started: Instant) -> Result<LlmResponse> {
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_string();
+    // DeepSeek and OpenRouter expose reasoning beside the content. Other
+    // providers omit it; never synthesize it.
+    let reasoning = ["reasoning_content", "reasoning"]
+        .iter()
+        .find_map(|key| message.get(*key).and_then(Value::as_str))
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
     let tool_calls = message
         .get("tool_calls")
         .and_then(Value::as_array)
@@ -353,6 +361,7 @@ fn parse_response(value: Value, started: Instant) -> Result<LlmResponse> {
         .map(|tokens| tokens as f64 / duration);
     Ok(LlmResponse {
         content,
+        reasoning,
         tool_calls,
         finish_reason: choice
             .get("finish_reason")
@@ -480,6 +489,7 @@ impl StreamAccumulator {
         };
         let response = LlmResponse {
             content: self.content,
+            reasoning: None,
             tool_calls,
             finish_reason: self.finish_reason,
             usage: self.usage,
@@ -542,6 +552,34 @@ mod tests {
         assert_eq!(response.tool_calls[0].name, "web_search");
         assert_eq!(response.tool_calls[0].arguments["query"], "AAPL");
         assert_eq!(response.usage.total_tokens, Some(14));
+    }
+
+    #[test]
+    fn parses_provider_reasoning_beside_content() {
+        for key in ["reasoning_content", "reasoning"] {
+            let value = json!({
+                "choices": [{
+                    "message": {
+                        "content": "The answer",
+                        key: "  First inspect earnings.  ",
+                    },
+                    "finish_reason": "stop"
+                }]
+            });
+            let response = parse_response(value, Instant::now()).unwrap();
+            assert_eq!(
+                response.reasoning.as_deref(),
+                Some("First inspect earnings."),
+                "{key}"
+            );
+        }
+        let value = json!({
+            "choices": [{"message": {"content": "No reasoning", "reasoning": 7}}]
+        });
+        assert_eq!(
+            parse_response(value, Instant::now()).unwrap().reasoning,
+            None
+        );
     }
 
     #[test]

@@ -445,8 +445,15 @@ fn event_status(kind: &str) -> &'static str {
 }
 
 fn event_detail(event: &ResearchEvent) -> String {
-    for kind in ["tool_requested", "tool_completed", "tool_failed"] {
-        if let Some(data) = event.data.get(kind) {
+    // Current events store fields beside the "kind" tag. Older saved runs used
+    // a wrapper named after the kind; accept both so both shapes stay readable.
+    let data = event
+        .data
+        .get(&event.kind)
+        .or_else(|| event.data.get("kind").map(|_| &event.data))
+        .unwrap_or(&event.data);
+    match event.kind.as_str() {
+        "tool_requested" | "tool_completed" | "tool_failed" => {
             let name = data
                 .get("name")
                 .and_then(Value::as_str)
@@ -455,52 +462,46 @@ fn event_detail(event: &ResearchEvent) -> String {
                 .get("call_id")
                 .and_then(Value::as_str)
                 .unwrap_or("no call ID");
-            return format!("Tool: {name} · Call: {call}");
+            format!("Tool: {name} · Call: {call}")
         }
-    }
-    if let Some(data) = event.data.get("llm_completed") {
-        let tokens = data
-            .get("usage")
-            .and_then(|usage| usage.get("total_tokens"))
-            .and_then(Value::as_u64)
-            .map(|value| value.to_string())
-            .unwrap_or_else(|| "not supplied".to_string());
-        let milliseconds = data
-            .get("metrics")
-            .and_then(|metrics| metrics.get("duration_ms"))
-            .and_then(Value::as_u64)
-            .unwrap_or(0);
-        return format!(
-            "Tokens: {tokens} · response: {}",
-            super::helpers::format_duration_ms(milliseconds)
-        );
-    }
-    for kind in ["run_started", "llm_requested", "research_started"] {
-        if let Some(model) = event
-            .data
-            .get(kind)
-            .and_then(|data| data.get("model"))
-            .and_then(Value::as_str)
-            .or_else(|| event.data.get("model").and_then(Value::as_str))
-        {
-            return format!("Model: {model}");
+        "llm_completed" => {
+            let tokens = data
+                .get("usage")
+                .and_then(|usage| usage.get("total_tokens"))
+                .and_then(Value::as_u64)
+                .map(|value| value.to_string())
+                .unwrap_or_else(|| "not supplied".to_string());
+            let milliseconds = data
+                .get("metrics")
+                .and_then(|metrics| metrics.get("duration_ms"))
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
+            format!(
+                "Tokens: {tokens} · response: {}",
+                super::helpers::format_duration_ms(milliseconds)
+            )
         }
-    }
-    if event.kind == "research_finished" {
-        let status = event
-            .data
-            .get("status")
+        "run_started" | "llm_requested" | "research_started" => data
+            .get("model")
             .and_then(Value::as_str)
-            .unwrap_or("status not supplied");
-        let score = event
-            .data
-            .get("score")
-            .and_then(Value::as_i64)
-            .map(|value| value.to_string())
-            .unwrap_or_else(|| "—".to_string());
-        return format!("Status: {status} · score: {score}");
+            .map(|model| format!("Model: {model}"))
+            .unwrap_or_default(),
+        "research_finished" => {
+            let status = event
+                .data
+                .get("status")
+                .and_then(Value::as_str)
+                .unwrap_or("status not supplied");
+            let score = event
+                .data
+                .get("score")
+                .and_then(Value::as_i64)
+                .map(|value| value.to_string())
+                .unwrap_or_else(|| "—".to_string());
+            format!("Status: {status} · score: {score}")
+        }
+        _ => String::new(),
     }
-    String::new()
 }
 
 fn raw_logs(events: &[ResearchEvent]) -> String {
@@ -598,5 +599,27 @@ mod tests {
             data: json!({"tool_completed": {"name": "read_source", "call_id": "call-1"}}),
         };
         assert_eq!(event_detail(&event), "Tool: read_source · Call: call-1");
+
+        // Events written since the agent sink use the flat tag shape.
+        let flat = ResearchEvent {
+            kind: "tool_completed".to_string(),
+            data: json!({
+                "kind": "tool_completed",
+                "name": "web_search",
+                "call_id": "call-2",
+            }),
+            ..event
+        };
+        assert_eq!(event_detail(&flat), "Tool: web_search · Call: call-2");
+        let flat_llm = ResearchEvent {
+            kind: "llm_completed".to_string(),
+            data: json!({
+                "kind": "llm_completed",
+                "usage": {"total_tokens": 42},
+                "metrics": {"duration_ms": 500},
+            }),
+            ..flat
+        };
+        assert!(event_detail(&flat_llm).contains("Tokens: 42"));
     }
 }

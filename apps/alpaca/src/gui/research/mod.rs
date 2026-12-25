@@ -1,5 +1,6 @@
 //! Read-only agent research panel and its dedicated worker.
 
+mod action_view;
 mod chrome;
 mod config;
 mod controller;

@@ -26,7 +26,8 @@ mod text;
 
 pub(crate) use button::{action_row, button, icon_button, ButtonTone};
 pub(crate) use card::{
-    badge, card, card_class, card_with_header, empty_state, notice, set_badge_tone, Tone,
+    badge, card, card_class, card_with_header, empty_state, notice, set_badge_tone,
+    set_notice_tone, Tone,
 };
 pub(crate) use clamp::{clamp, Clamp};
 pub(crate) use dialog::{
@@ -41,7 +42,9 @@ pub(crate) use layout::{
     clear, detail_grid, flow, flow_append, flow_class, metric_flow, metric_tiles,
 };
 pub(crate) use list::{header_row, menu_list, message_row, row, selectable_list};
-pub(crate) use overlay::{last_opened as last_overlay, open_text as open_overlay, OverlaySpec};
+pub(crate) use overlay::{
+    last_opened as last_overlay, open_panel, open_text as open_overlay, OverlaySpec,
+};
 pub(crate) use range_bar::PriceRangeBar;
 pub(crate) use search::{search_entry, text_entry};
 pub(crate) use state::StateView;

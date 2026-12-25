@@ -121,6 +121,9 @@ pub struct ResponseMetrics {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct LlmResponse {
     pub content: String,
+    /// Provider-returned reasoning text, when the endpoint supplies it.
+    #[serde(default)]
+    pub reasoning: Option<String>,
     #[serde(default)]
     pub tool_calls: Vec<ToolCall>,
     pub finish_reason: Option<String>,
