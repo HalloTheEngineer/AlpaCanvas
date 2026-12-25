@@ -279,6 +279,9 @@ pub struct MarketSnapshot {
     /// Latest traded price when the provider supplies one.
     #[serde(default)]
     pub price: Option<f64>,
+    /// Provider timestamp for the latest price, when supplied.
+    #[serde(default)]
+    pub price_at: Option<DateTime<Utc>>,
     #[serde(default)]
     pub metrics: BTreeMap<String, f64>,
     pub recommendation: Option<RecommendationSummary>,
@@ -405,6 +408,14 @@ impl ResearchReport {
         self.warnings.retain(|warning| {
             !warning.starts_with("research protocol error:")
                 && !warning.starts_with("Thesis reformat retry")
+                && !warning.starts_with("Model cited unknown evidence ID")
+                && !warning.starts_with("Model supplied too many evidence citations")
+                && !warning.starts_with("A rated thesis")
+                && !warning.starts_with("Model thesis")
+                && !warning.starts_with("Rated thesis")
+                && !warning.starts_with("Evidence ")
+                && !warning.starts_with("Narrative repaired")
+                && !warning.starts_with("Repaired narrative")
         });
         self.warnings
             .push("Narrative repaired from saved model output".to_string());
@@ -414,8 +425,10 @@ impl ResearchReport {
                 "Repaired narrative has citation warnings; review them before relying on it"
                     .to_string(),
             );
-        }
-        if !self.summary.is_empty() && !self.bull_case.is_empty() && !self.bear_case.is_empty() {
+        } else if !self.summary.is_empty()
+            && !self.bull_case.is_empty()
+            && !self.bear_case.is_empty()
+        {
             self.status = RunStatus::Completed;
         }
         let mut seen = std::collections::BTreeSet::new();
@@ -458,7 +471,34 @@ impl ResearchReport {
             RunStatus::Failed => {
                 Some("The run failed before a complete thesis could be produced.".to_string())
             }
-            RunStatus::Partial => self.warnings.first().cloned(),
+            RunStatus::Partial => {
+                if let Some(warning) = self
+                    .warnings
+                    .iter()
+                    .find(|warning| warning.starts_with("Model cited unknown evidence ID"))
+                {
+                    return Some(format!(
+                        "{warning}. Review the citation or repair the narrative."
+                    ));
+                }
+                if let Some(warning) = self
+                    .warnings
+                    .iter()
+                    .find(|warning| warning.contains("search query budget exhausted"))
+                {
+                    return Some(format!(
+                        "{warning}. The rating still uses the evidence collected before the limit."
+                    ));
+                }
+                if let Some(warning) = self.warnings.iter().find(|warning| {
+                    warning.starts_with("A rated thesis")
+                        || warning.starts_with("Model thesis")
+                        || warning.starts_with("Rated thesis")
+                }) {
+                    return Some(warning.clone());
+                }
+                self.warnings.first().cloned()
+            }
             RunStatus::Running | RunStatus::Completed => None,
         }
     }
@@ -496,6 +536,67 @@ mod report_tests {
         let reason = report.status_reason().expect("reason");
         assert!(reason.contains("not valid JSON"));
         assert!(reason.contains("local evidence"));
+    }
+
+    #[test]
+    fn partial_reason_prefers_citation_and_budget_failures() {
+        let mut report = ResearchReport::new(&context(), RunStatus::Partial);
+        report.warnings = vec![
+            "Coverage excludes full financial statements".to_string(),
+            "search query budget exhausted; finalize with the evidence already collected"
+                .to_string(),
+            "Model cited unknown evidence ID web:8b8e76d52cf12cb".to_string(),
+        ];
+        let reason = report.status_reason().expect("reason");
+        assert!(reason.contains("unknown evidence ID"));
+        assert!(reason.contains("repair the narrative"));
+
+        report
+            .warnings
+            .retain(|warning| !warning.contains("unknown evidence"));
+        let reason = report.status_reason().expect("reason");
+        assert!(reason.contains("search query budget exhausted"));
+    }
+
+    #[test]
+    fn repair_corrects_a_near_match_citation() {
+        let mut report = ResearchReport::new(&context(), RunStatus::Partial);
+        report.score = Some(60);
+        report.evidence = vec![Evidence::new(
+            "web:8b8e76d52cf12bcb",
+            EvidenceKind::WebSearch,
+            "source",
+            "title",
+            "summary",
+        )];
+        report.model_output = r#"{"summary":"thesis [web:8b8e76d52cf12cb]","bull_case":"bull [web:8b8e76d52cf12cb]","bear_case":"bear [web:8b8e76d52cf12bcb]","evidence_ids":["web:8b8e76d52cf12cb"]}"#.to_string();
+        assert!(report.repair_thesis_from_output());
+        assert_eq!(report.status, RunStatus::Completed);
+        assert!(report.summary.contains("web:8b8e76d52cf12bcb"));
+        assert!(!report
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("unknown evidence")));
+    }
+
+    #[test]
+    fn repair_does_not_promote_an_invalid_citation() {
+        let mut report = ResearchReport::new(&context(), RunStatus::Partial);
+        report.score = Some(60);
+        report.evidence = vec![Evidence::new(
+            "evidence-1",
+            EvidenceKind::MarketData,
+            "source",
+            "title",
+            "summary",
+        )];
+        report.model_output = r#"{"summary":"thesis [web:deadbeefdeadbeef]","bull_case":"bull [web:deadbeefdeadbeef]","bear_case":"bear [web:deadbeefdeadbeef]","evidence_ids":["web:deadbeefdeadbeef"]}"#.to_string();
+        assert!(report.repair_thesis_from_output());
+        assert_eq!(report.status, RunStatus::Partial);
+        assert!(report
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("citation warnings")));
     }
 
     #[test]

@@ -147,8 +147,8 @@ impl ReportView {
                 "Coverage × average factor confidence; not predictive certainty",
             ),
             (
-                "Evidence coverage",
-                "Available share of configured scoring-factor weight",
+                "Factor coverage",
+                "Share of configured scoring-factor weight with usable data; not evidence completeness",
             ),
         ] {
             let (card, value) = metric_card(name, tooltip);

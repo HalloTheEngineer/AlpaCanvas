@@ -13,7 +13,7 @@ mod service;
 mod snapshot;
 
 pub use cache::{Cache, Entry};
-pub use client::Client;
+pub use client::{Client, Quote};
 pub use error::{Error, Result};
 pub use market::{
     EarningsCalendar, EarningsSurprise, InsiderTransaction, NewsItem, Recommendation,

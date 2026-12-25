@@ -7,6 +7,7 @@ use crate::{
     },
     snapshot::Profile,
 };
+use chrono::{TimeZone, Utc};
 use serde_json::Value;
 use std::{collections::BTreeMap, time::Duration};
 use tokio::{
@@ -19,6 +20,13 @@ const TIMEOUT: Duration = Duration::from_secs(20);
 const MAX_BYTES: usize = 2 * 1024 * 1024;
 const RETRIES: usize = 1;
 const BODY_PREVIEW: usize = 200;
+
+/// Latest quote and the provider timestamp when one is supplied.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Quote {
+    pub price: f64,
+    pub at: Option<chrono::DateTime<Utc>>,
+}
 
 /// A Finnhub client. The key travels in the `X-Finnhub-Token` header and
 /// never appears in a URL, an error, or a log line.
@@ -72,13 +80,9 @@ impl Client {
     }
 
     /// Latest quote. Finnhub returns zero for fields it cannot fill.
-    pub async fn quote(&self, symbol: &str) -> Result<f64> {
+    pub async fn quote(&self, symbol: &str) -> Result<Quote> {
         let value = self.get_json("quote", &[("symbol", symbol)]).await?;
-        value
-            .get("c")
-            .and_then(Value::as_f64)
-            .filter(|price| price.is_finite() && *price > 0.0)
-            .ok_or_else(|| Error::Protocol(format!("no current price for {symbol}")))
+        parse_quote(&value, symbol)
     }
 
     pub async fn metrics(&self, symbol: &str) -> Result<BTreeMap<String, Value>> {
@@ -224,6 +228,20 @@ fn truncate(body: &str) -> String {
     body.chars().take(BODY_PREVIEW).collect()
 }
 
+fn parse_quote(value: &Value, symbol: &str) -> Result<Quote> {
+    let price = value
+        .get("c")
+        .and_then(Value::as_f64)
+        .filter(|price| price.is_finite() && *price > 0.0)
+        .ok_or_else(|| Error::Protocol(format!("no current price for {symbol}")))?;
+    let at = value
+        .get("t")
+        .and_then(Value::as_i64)
+        .filter(|seconds| *seconds > 0)
+        .and_then(|seconds| Utc.timestamp_opt(seconds, 0).single());
+    Ok(Quote { price, at })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -366,6 +384,21 @@ mod tests {
             let lower = request.to_ascii_lowercase();
             assert!(lower.contains(path), "{lower}");
         }
+    }
+
+    #[test]
+    fn quotes_keep_the_provider_timestamp_when_present() {
+        let quote = parse_quote(
+            &serde_json::json!({"c": 398.42, "t": 1_798_675_200_i64}),
+            "AVGO",
+        )
+        .unwrap();
+        assert_eq!(quote.price, 398.42);
+        assert_eq!(quote.at.unwrap().timestamp(), 1_798_675_200);
+
+        let quote = parse_quote(&serde_json::json!({"c": 398.42, "t": 0}), "AVGO").unwrap();
+        assert_eq!(quote.at, None);
+        assert!(parse_quote(&serde_json::json!({"c": 0}), "AVGO").is_err());
     }
 
     #[tokio::test]

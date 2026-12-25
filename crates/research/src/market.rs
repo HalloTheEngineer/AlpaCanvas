@@ -114,7 +114,7 @@ impl MarketDataProvider for FinnhubMarketData {
             }
         }
 
-        if let Some(price) = self
+        if let Some(quote) = self
             .settle(
                 self.service.quote(&symbol),
                 &cancel,
@@ -123,7 +123,8 @@ impl MarketDataProvider for FinnhubMarketData {
             )
             .await?
         {
-            output.price = Some(price);
+            output.price = Some(quote.price);
+            output.price_at = quote.at;
         }
 
         if let Some(rows) = self

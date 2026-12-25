@@ -79,6 +79,7 @@ pub fn parse_thesis(
 
     let mut seen = BTreeSet::new();
     let mut evidence_ids = Vec::new();
+    let mut corrections = std::collections::BTreeMap::new();
     for id in &thesis.evidence_ids {
         let id = id.trim();
         if id.is_empty() || id.len() > 200 || !seen.insert(id.to_string()) {
@@ -86,9 +87,31 @@ pub fn parse_thesis(
         }
         if known_evidence.contains(id) {
             evidence_ids.push(id.to_string());
+            continue;
+        }
+        if let Some(corrected) = nearest_known(id, known_evidence) {
+            corrections.insert(id.to_string(), corrected.to_string());
+            warnings.push(format!("Corrected near-match citation {id} to {corrected}"));
+            if seen.insert(corrected.to_string()) {
+                evidence_ids.push(corrected.to_string());
+            }
         } else {
             valid = false;
             warnings.push(format!("Model cited unknown evidence ID {id}"));
+        }
+    }
+    if !corrections.is_empty() {
+        for text in [
+            &mut thesis.summary,
+            &mut thesis.bull_case,
+            &mut thesis.bear_case,
+        ] {
+            apply_corrections(text, &corrections);
+        }
+        for list in [&mut thesis.catalysts, &mut thesis.risks] {
+            for text in list {
+                apply_corrections(text, &corrections);
+            }
         }
     }
     if thesis.evidence_ids.len() > 50 {
@@ -127,6 +150,62 @@ pub fn parse_thesis(
         warnings,
         valid,
     })
+}
+
+/// Correct a citation that differs from a known evidence ID by one edit.
+///
+/// Hashes are long and model typos are common; only a unique one-edit match in
+/// the same ID family is corrected. Anything ambiguous stays an unknown
+/// citation and keeps the report partial.
+fn nearest_known<'a>(id: &str, known: &'a BTreeSet<String>) -> Option<&'a str> {
+    if id.len() < 8 {
+        return None;
+    }
+    let family = id.split(':').next()?;
+    let mut matches = Vec::new();
+    for candidate in known {
+        if candidate.split(':').next() != Some(family) {
+            continue;
+        }
+        if candidate.len().abs_diff(id.len()) > 1 {
+            continue;
+        }
+        if within_one_edit(id, candidate) {
+            matches.push(candidate.as_str());
+        }
+    }
+    (matches.len() == 1).then(|| matches[0])
+}
+
+fn within_one_edit(left: &str, right: &str) -> bool {
+    let left = left.chars().collect::<Vec<_>>();
+    let right = right.chars().collect::<Vec<_>>();
+    if left.len().abs_diff(right.len()) > 1 {
+        return false;
+    }
+    let mut previous = (0..=right.len()).collect::<Vec<_>>();
+    for (row, left_char) in left.iter().enumerate() {
+        let mut current = vec![row + 1];
+        for (column, right_char) in right.iter().enumerate() {
+            let substitution = previous[column] + usize::from(left_char != right_char);
+            current.push(
+                (previous[column + 1] + 1)
+                    .min(current[column] + 1)
+                    .min(substitution),
+            );
+        }
+        if current.iter().all(|distance| *distance > 1) {
+            return false;
+        }
+        previous = current;
+    }
+    previous[right.len()] <= 1
+}
+
+fn apply_corrections(text: &mut String, corrections: &std::collections::BTreeMap<String, String>) {
+    for (wrong, right) in corrections {
+        *text = text.replace(&format!("[{wrong}]"), &format!("[{right}]"));
+    }
 }
 
 fn normalize_thesis_json(json: &str) -> String {
@@ -360,6 +439,51 @@ mod tests {
         let review = parse_thesis(&raw, &known(), Some(20)).unwrap();
         assert_eq!(review.thesis.catalysts.len(), 1);
         assert_eq!(review.thesis.risks.len(), 1);
+    }
+
+    #[test]
+    fn corrects_a_unique_one_edit_citation_typo() {
+        let known = BTreeSet::from([
+            "web:8b8e76d52cf12bcb".to_string(),
+            "web:2eb8b56ca200d526".to_string(),
+        ]);
+        let raw = json!({
+            "summary": "Rates could double [web:8b8e76d52cf12cb]",
+            "bull_case": "Contracted pricing [web:8b8e76d52cf12cb]",
+            "bear_case": "Cycle risk [web:8b8e76d52cf12bcb]",
+            "catalysts": ["price resets [web:8b8e76d52cf12cb]"],
+            "risks": ["valuation"],
+            "evidence_ids": ["web:8b8e76d52cf12cb"]
+        })
+        .to_string();
+        let review = parse_thesis(&raw, &known, Some(60)).unwrap();
+        assert!(review.valid);
+        assert_eq!(review.thesis.evidence_ids, vec!["web:8b8e76d52cf12bcb"]);
+        assert!(review.thesis.summary.contains("web:8b8e76d52cf12bcb"));
+        assert!(!review.thesis.summary.contains("web:8b8e76d52cf12cb]"));
+        assert!(review.thesis.catalysts[0].contains("web:8b8e76d52cf12bcb"));
+        assert!(review
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("Corrected near-match citation")));
+    }
+
+    #[test]
+    fn ambiguous_or_distant_citations_stay_invalid() {
+        let known = BTreeSet::from([
+            "web:aaaaaaaaaaaaaaaa".to_string(),
+            "web:aaaaaaaaaaaaaaab".to_string(),
+        ]);
+        let raw = json!({
+            "summary": "Unknown [web:aaaaaaaaaaaaaaac]",
+            "bull_case": "Bull",
+            "bear_case": "Bear",
+            "evidence_ids": ["web:aaaaaaaaaaaaaaac"]
+        })
+        .to_string();
+        let review = parse_thesis(&raw, &known, Some(20)).unwrap();
+        assert!(!review.valid);
+        assert!(review.thesis.evidence_ids.is_empty());
     }
 
     #[test]

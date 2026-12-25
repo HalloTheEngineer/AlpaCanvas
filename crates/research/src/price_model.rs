@@ -6,6 +6,7 @@
 //! reproducible.
 
 use crate::{FactorScore, MarketSnapshot};
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 pub const PRICE_MODEL_VERSION: &str = "price-model-v1";
@@ -43,6 +44,9 @@ impl PriceModel {
 pub struct PriceTarget {
     pub version: String,
     pub current_price: f64,
+    /// When the provider last printed the current price, if supplied.
+    #[serde(default)]
+    pub as_of: Option<DateTime<Utc>>,
     pub target: f64,
     pub low: f64,
     pub high: f64,
@@ -121,8 +125,8 @@ pub fn compute(
     let spread = factor_spread(factors, f64::from(score));
     let dispersion = (MIN_DISPERSION + 0.20 * (1.0 - confidence) + 0.10 * spread / 100.0)
         .clamp(MIN_DISPERSION, MAX_DISPERSION);
-    let low = target * (1.0 - dispersion);
-    let high = target * (1.0 + dispersion);
+    let low = (target * (1.0 - dispersion)).min(price);
+    let high = (target * (1.0 + dispersion)).max(price);
 
     let mut warnings = Vec::new();
     if requested_horizon_days > MAX_HORIZON_DAYS {
@@ -140,7 +144,7 @@ pub fn compute(
             ANNUAL_CAP * 100.0
         ),
         format!(
-            "Range adds a dispersion term from confidence and factor disagreement, clamped to {:.0}–{:.0}%.",
+            "Range adds a dispersion term from confidence and factor disagreement, clamped to {:.0}–{:.0}%, and always includes the current price.",
             MIN_DISPERSION * 100.0,
             MAX_DISPERSION * 100.0
         ),
@@ -148,9 +152,26 @@ pub fn compute(
             .to_string(),
     ];
 
+    let mut inputs = vec![
+        input("Current price", format!("{price:.2}")),
+        input("Research score", format!("{score:+}")),
+        input("Confidence", format!("{:.0}%", confidence * 100.0)),
+        input("Horizon", format!("{horizon_days} days")),
+        input("Expected move", format!("{:+.2}%", expected_return * 100.0)),
+        input("Factor spread", format!("{spread:.0} points")),
+        input("Range", format!("±{:.0}%", dispersion * 100.0)),
+    ];
+    if let Some(at) = market.price_at {
+        inputs.insert(
+            1,
+            input("Quote time", at.format("%Y-%m-%d %H:%M UTC").to_string()),
+        );
+    }
+
     PriceModel::Available(PriceTarget {
         version: PRICE_MODEL_VERSION.to_string(),
         current_price: price,
+        as_of: market.price_at,
         target,
         low,
         high,
@@ -163,15 +184,7 @@ pub fn compute(
             confidence * 100.0,
             expected_return * 100.0
         ),
-        inputs: vec![
-            input("Current price", format!("{price:.2}")),
-            input("Research score", format!("{score:+}")),
-            input("Confidence", format!("{:.0}%", confidence * 100.0)),
-            input("Horizon", format!("{horizon_days} days")),
-            input("Expected move", format!("{:+.2}%", expected_return * 100.0)),
-            input("Factor spread", format!("{spread:.0} points")),
-            input("Range", format!("±{:.0}%", dispersion * 100.0)),
-        ],
+        inputs,
         assumptions,
         warnings,
     })
@@ -254,6 +267,27 @@ mod tests {
     }
 
     #[test]
+    fn quote_time_is_recorded_with_the_scenario() {
+        let mut market = market(100.0);
+        market.price_at = Some(Utc::now());
+        let model = compute(
+            &market,
+            &[factor(Some(50.0), 1.0, 1.0)],
+            Some(50),
+            1.0,
+            1.0,
+            365,
+            0.75,
+        );
+        let target = model.target().expect("available");
+        assert_eq!(target.as_of, market.price_at);
+        assert!(target
+            .inputs
+            .iter()
+            .any(|input| input.label == "Quote time"));
+    }
+
+    #[test]
     fn quarter_year_uses_square_root_scaling() {
         let model = compute(
             &market(100.0),
@@ -282,6 +316,7 @@ mod tests {
         let target = model.target().expect("available");
         assert!((target.target - 100.0).abs() < 0.001);
         assert!(target.low < target.target && target.high > target.target);
+        assert!(target.low <= target.current_price && target.high >= target.current_price);
     }
 
     #[test]

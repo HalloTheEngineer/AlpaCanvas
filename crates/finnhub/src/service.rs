@@ -2,7 +2,7 @@
 
 use crate::{
     cache::Cache,
-    client::Client,
+    client::{Client, Quote},
     error::{Error, Result},
     market::{EarningsCalendar, EarningsSurprise, InsiderTransaction, NewsItem, Recommendation},
     snapshot::Snapshot,
@@ -70,7 +70,7 @@ impl Service {
             .ok_or_else(|| Error::Protocol(format!("no snapshot for {symbol}")))
     }
 
-    pub async fn quote(&self, symbol: &str) -> Result<f64> {
+    pub async fn quote(&self, symbol: &str) -> Result<Quote> {
         self.client.quote(symbol).await
     }
 

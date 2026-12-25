@@ -40,7 +40,7 @@ def payload(route, symbol):
             }
         }
     if route == "quote":
-        return {"c": 100.0, "h": 101.0, "l": 99.0, "o": 100.0, "pc": 99.0}
+        return {"c": 100.0, "h": 101.0, "l": 99.0, "o": 100.0, "pc": 99.0, "t": 1798146000}
     if route == "stock/recommendation":
         return [
             {

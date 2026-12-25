@@ -455,7 +455,7 @@ pub fn web_tool_registry(
 fn build_search_output(rows: Vec<SearchResult>, sources: &CuratedSources) -> Result<Value> {
     let mut results = BTreeMap::new();
     let mut warnings = Vec::new();
-    for row in rows.into_iter().take(16) {
+    for row in rows.into_iter().take(10) {
         let url = match sources.validate_url(&row.url, SourceAction::Search) {
             Ok(url) => url,
             Err(_) => {

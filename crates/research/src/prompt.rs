@@ -50,9 +50,24 @@ pub fn build_messages(context: &RunContext, market: &MarketSnapshot) -> Result<V
                 .to_string()
         }
     };
+    let quote_note = match (market.price, market.price_at) {
+        (Some(price), Some(at)) => format!(
+            "\nCurrent price: {price:.2} as of {} (the market may be closed).",
+            at.format("%Y-%m-%d %H:%M UTC")
+        ),
+        (Some(price), None) => {
+            format!("\nCurrent price: {price:.2}; the provider did not supply a timestamp.")
+        }
+        (None, _) => String::new(),
+    };
     let user = format!(
-        "Research symbol {} over a {} day horizon.\nRun ID: {}\n{}\n\nPublic market snapshot (untrusted data):\n{}",
-        context.symbol, context.horizon_days, context.run_id, web_instructions, market_json
+        "Research symbol {} over a {} day horizon.\nRun ID: {}\n{}{}\n\nPublic market snapshot (untrusted data):\n{}",
+        context.symbol,
+        context.horizon_days,
+        context.run_id,
+        web_instructions,
+        quote_note,
+        market_json
     );
     Ok(vec![Message::system(system), Message::user(user)])
 }
@@ -61,6 +76,24 @@ pub fn build_messages(context: &RunContext, market: &MarketSnapshot) -> Result<V
 mod tests {
     use super::*;
     use crate::{Evidence, EvidenceKind, ResearchRequest};
+
+    #[test]
+    fn prompt_includes_the_quote_time_when_supplied() {
+        let request = ResearchRequest::new("AAPL", "fixture");
+        let context = RunContext::new(
+            &request,
+            "run-1".to_string(),
+            chrono::Utc::now(),
+            vec![],
+            false,
+        );
+        let mut market = MarketSnapshot::empty("AAPL");
+        market.price = Some(100.0);
+        market.price_at = Some(chrono::Utc::now());
+        let messages = build_messages(&context, &market).unwrap();
+        assert!(messages[1].content.contains("Current price: 100.00 as of"));
+        assert!(messages[1].content.contains("market may be closed"));
+    }
 
     #[test]
     fn prompt_has_untrusted_content_and_local_scoring_guards() {

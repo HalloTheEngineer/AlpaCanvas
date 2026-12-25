@@ -208,12 +208,15 @@ horizon_factor = √years
 expected       = (score / 100) × 0.30 × horizon_factor × confidence
 target         = price × (1 + expected)
 dispersion     = clamp(0.05 + 0.20 × (1 − confidence) + 0.10 × factor_spread/100, 0.05, 0.35)
-range          = target × (1 ∓ dispersion)
+range          = min(target × (1 − dispersion), price) … max(target × (1 + dispersion), price)
 ```
 
 - The balanced calibration caps the implied annual move at 30% and widens the
   range with lower confidence and disagreement between factors.
-- The current price comes from Finnhub's `/quote`.
+- The current price comes from Finnhub's `/quote` together with its provider
+  timestamp. The price model lists **Quote time** when supplied, and the model
+  prompt includes the price and as-of time so a closed-market quote is not
+  described as live.
 - Missing price, score, or confident factors, or coverage below the scoring
   minimum, gives **Price model unavailable** with the missing inputs, never a
   guessed target.
@@ -251,6 +254,12 @@ that focus. A citation the model invented is numbered in the warning tone and
 is not clickable, which keeps hallucinated references visible without pretending
 they resolve.
 
+A citation that differs from exactly one known evidence ID by a single character
+is treated as a typo and corrected in both the ID list and the narrative, with a
+warning naming the correction. Ambiguous or distant IDs stay unknown. This
+keeps a one-character hash typo from turning an otherwise valid report into an
+Incomplete one.
+
 **Inline citation matched** means the evidence ID occurs in the report narrative
 and matches a local evidence item. It does **not** mean the underlying source or
 claim has been proven true. Items not cited inline are labeled as available
@@ -284,7 +293,11 @@ set with **Max runtime** in the Research tab or `--max-minutes` in the CLI. Up
 to 60 seconds (or 10% for shorter configured runs) is reserved for finalization.
 Cancellation, deadlines, step/tool limits, provider failures, and invalid
 citations save an appropriate `Cancelled`, `Timed out`, `Incomplete`, or
-`Failed` report whenever the run was created. The GUI permits one active run
+`Failed` report whenever the run was created. An Incomplete report names the
+first actionable cause — an unknown citation, exhausted search budget, or
+missing thesis section — before the generic coverage notes. **Repair narrative**
+revalidates the saved output locally and only marks the report Completed when
+that validation passes. The GUI permits one active run
 across Research tab recreation to bound cloud spending; saved runs for the same
 asset coexist and can be loaded while another run is finishing.
 
