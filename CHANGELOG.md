@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.78.0 — 2026-12-25
+
+### Added
+
+- **Execution log action view.** The result Details tab now has an **Execution
+  log** row with a **Show** button. It opens a grouped action view of the saved
+  run events: model text and provider-returned reasoning, tool calls with
+  pretty-printed arguments, structured search/read results, warnings, and
+  failures, with large output in a second overlay and the raw JSON one click
+  away.
+- **Provider reasoning.** OpenAI-compatible responses that return
+  `reasoning_content` or `reasoning` now carry it into the event log and show
+  it under **Thinking**; providers that return none omit the block.
+
+### Fixed
+
+- **Timeline details.** The execution timeline read a legacy event shape, so
+  token and latency details were missing for current runs. Both shapes are
+  supported now.
+
 ## 0.77.2 — 2026-12-25
 
 ### Changed

@@ -50,8 +50,8 @@ No order-submission code. The screenshot uses synthetic fixture data.</p>
 Download both files from the [latest release](https://github.com/HalloTheEngineer/AlpaCanvas/releases/latest), then:
 
 ```bash
-sha256sum -c alpacanvas-0.77.2-x86_64-linux.tar.gz.sha256
-tar -xzf alpacanvas-0.77.2-x86_64-linux.tar.gz
+sha256sum -c alpacanvas-0.78.0-x86_64-linux.tar.gz.sha256
+tar -xzf alpacanvas-0.78.0-x86_64-linux.tar.gz
 cd alpacanvas
 ./install.sh
 alpa
