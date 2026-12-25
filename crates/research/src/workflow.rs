@@ -154,6 +154,7 @@ impl ResearchService {
                 status,
                 report_cancel,
                 hard_deadline,
+                &recorder,
             )
             .await;
         let finished_message = format!(
@@ -324,6 +325,7 @@ impl ResearchService {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn build_report(
         &self,
         context: &RunContext,
@@ -332,6 +334,7 @@ impl ResearchService {
         mut status: RunStatus,
         cancel: CancellationToken,
         hard_deadline: Instant,
+        recorder: &EventRecorder,
     ) -> ResearchReport {
         let debate_cancel = cancel.clone();
         let mut report = ResearchReport::new(context, RunStatus::Running);
@@ -420,7 +423,7 @@ impl ResearchService {
         }
         if self.debate && execution.failure.is_none() && !report.summary.is_empty() {
             match self
-                .review_thesis(&report, hard_deadline, debate_cancel)
+                .review_thesis(&report, hard_deadline, debate_cancel, recorder)
                 .await
             {
                 Ok(review) => {
@@ -510,6 +513,7 @@ impl ResearchService {
         report: &ResearchReport,
         hard_deadline: Instant,
         cancel: CancellationToken,
+        recorder: &EventRecorder,
     ) -> std::result::Result<DebateReview, String> {
         let deadline = hard_deadline
             .checked_sub(Duration::from_secs(5))
@@ -538,30 +542,91 @@ impl ResearchService {
             })
             .collect::<Vec<_>>()
             .join("\n");
-        let request = LlmRequest {
-            model: None,
-            messages: vec![
-                Message::system(format!(
-                    "You are a red-team reviewer for an equity research thesis. Challenge unsupported claims, missing evidence, and weak causal links. Use only the supplied thesis and evidence. Do not invent sources, numbers, ratings, or prices. Return only one JSON object matching this schema, with no markdown fence or extra fields:\n{}",
-                    crate::DEBATE_SCHEMA
-                )),
-                Message::user(format!(
-                    "Symbol: {}\nThesis JSON:\n{}\n\nCollected evidence:\n{}",
-                    report.symbol,
-                    bounded(thesis.to_string(), 16_000),
-                    bounded(evidence, 16_000)
-                )),
-            ],
-            tools: Vec::new(),
-            max_tokens: Some(1_500),
-            temperature: Some(0.2),
-            stream: false,
-        };
-        let response = tokio::time::timeout_at(deadline, self.provider.complete(request, cancel))
+        let user = format!(
+            "Symbol: {}\nThesis JSON:\n{}\n\nCollected evidence:\n{}",
+            report.symbol,
+            bounded(thesis.to_string(), 16_000),
+            bounded(evidence, 16_000)
+        );
+        let mut last_error = String::new();
+        for (attempt, budget) in [(1_u32, 4_000_u32), (2, 6_000)] {
+            if deadline.saturating_duration_since(Instant::now()) < Duration::from_secs(8) {
+                if attempt > 1 {
+                    last_error = "not enough finalization time remained for a retry".to_string();
+                }
+                break;
+            }
+            let retry_note = if attempt > 1 {
+                "\nThe previous reply was not usable. Reply with one JSON object only."
+            } else {
+                ""
+            };
+            let request = LlmRequest {
+                model: None,
+                messages: vec![
+                    Message::system(format!(
+                        "You are a red-team reviewer for an equity research thesis. Challenge unsupported claims, missing evidence, and weak causal links. Use only the supplied thesis and evidence. Do not invent sources, numbers, ratings, or prices. Return only one JSON object matching this schema, with no markdown fence or extra fields:\n{}{retry_note}",
+                        crate::DEBATE_SCHEMA
+                    )),
+                    Message::user(user.clone()),
+                ],
+                tools: Vec::new(),
+                max_tokens: Some(budget),
+                temperature: Some(0.2),
+                stream: false,
+            };
+            let started = Instant::now();
+            let response = match tokio::time::timeout_at(
+                deadline,
+                self.provider.complete(request, cancel.clone()),
+            )
             .await
-            .map_err(|_| "the review call timed out".to_string())?
-            .map_err(|error| error.to_string())?;
-        debate::parse(&response.content).map_err(|error| error.to_string())
+            {
+                Err(_) => {
+                    last_error = "the review call timed out".to_string();
+                    break;
+                }
+                Ok(Err(error)) => {
+                    last_error = error.to_string();
+                    break;
+                }
+                Ok(Ok(response)) => response,
+            };
+            let duration_ms = started.elapsed().as_millis() as u64;
+            let content = response.content.trim().to_string();
+            if content.is_empty() {
+                last_error = empty_review_message(&response);
+            } else {
+                match debate::parse(&content) {
+                    Ok(review) => {
+                        let _ = recorder.emit(
+                            "debate_completed",
+                            format!("Red-team review: {}", review.verdict.label()),
+                            json!({
+                                "status": "completed",
+                                "verdict": review.verdict,
+                                "confidence": review.confidence,
+                                "duration_ms": duration_ms,
+                                "finish_reason": response.finish_reason,
+                                "attempt": attempt,
+                                "preview": bounded(content, 200),
+                            }),
+                        );
+                        return Ok(review);
+                    }
+                    Err(error) => last_error = error.to_string(),
+                }
+            }
+        }
+        if last_error.is_empty() {
+            last_error = "the review call did not run".to_string();
+        }
+        let _ = recorder.emit(
+            "debate_completed",
+            format!("Red-team review skipped: {last_error}"),
+            json!({"status": "skipped", "reason": last_error}),
+        );
+        Err(last_error)
     }
 
     async fn reformat_thesis(
@@ -669,6 +734,16 @@ fn deduplicate(warnings: Vec<String>) -> Vec<String> {
         .into_iter()
         .filter(|warning| seen.insert(warning.clone()))
         .collect()
+}
+
+fn empty_review_message(response: &alpa_llm::LlmResponse) -> String {
+    let finish = response.finish_reason.as_deref().unwrap_or("unknown");
+    let reasoning = if response.reasoning.is_some() {
+        " with reasoning content"
+    } else {
+        ""
+    };
+    format!("the review response was empty (finish: {finish}{reasoning})")
 }
 
 fn bounded(value: String, limit: usize) -> String {

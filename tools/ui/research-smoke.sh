@@ -125,6 +125,7 @@ assert status["rating_source"] == "Expected return to fair value"
 assert fair["headline"].startswith("Base USD")
 assert "range USD" in fair["headline"]
 assert "WACC" in fair["detail"]
+assert "Macro:" in fair["macro"]
 assert not fair["unavailable_visible"]
 forecast = status["forecast"]
 assert forecast["fair_value"] > 0 and forecast["fair_value_low"] < forecast["fair_value_high"]

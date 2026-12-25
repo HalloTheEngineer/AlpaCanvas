@@ -3,10 +3,15 @@
 
 use super::{ForecastInputs, FORECAST_YEARS};
 
-pub(super) fn value(inputs: &ForecastInputs) -> Option<f64> {
-    if inputs.revenue <= 0.0 || inputs.shares <= 0.0 || inputs.wacc <= inputs.terminal_growth + 0.01
-    {
-        return None;
+pub(super) fn value(inputs: &ForecastInputs) -> Result<f64, &'static str> {
+    if inputs.revenue <= 0.0 {
+        return Err("trailing revenue is not positive");
+    }
+    if inputs.shares <= 0.0 {
+        return Err("no usable share count");
+    }
+    if inputs.wacc <= inputs.terminal_growth + 0.01 {
+        return Err("the discount rate leaves no room for terminal growth");
     }
     let mut revenue = inputs.revenue;
     let mut present_value = 0.0;
@@ -17,7 +22,7 @@ pub(super) fn value(inputs: &ForecastInputs) -> Option<f64> {
         let previous = revenue;
         revenue *= 1.0 + growth;
         if !revenue.is_finite() || revenue <= 0.0 {
-            return None;
+            return Err("the revenue forecast produced no usable value");
         }
         let ebit = revenue * inputs.margin;
         let nopat = ebit * (1.0 - inputs.tax);
@@ -26,19 +31,22 @@ pub(super) fn value(inputs: &ForecastInputs) -> Option<f64> {
         let working_capital = (revenue - previous) * inputs.nwc_pct;
         let fcff = nopat + da - capex - working_capital;
         if !fcff.is_finite() {
-            return None;
+            return Err("the cash-flow forecast produced no usable value");
         }
         present_value += fcff / (1.0 + inputs.wacc).powi(year as i32);
         final_revenue = revenue;
     }
     if final_revenue <= 0.0 {
-        return None;
+        return Err("the revenue forecast produced no usable value");
     }
     let terminal_nopat = final_revenue * inputs.margin * (1.0 - inputs.tax);
+    if terminal_nopat <= 0.0 {
+        return Err("trailing operating margin leaves no positive terminal earnings");
+    }
     let reinvestment = terminal_reinvestment(inputs, terminal_nopat);
     let terminal_fcff = terminal_nopat * (1.0 - reinvestment);
     if terminal_fcff <= 0.0 {
-        return None;
+        return Err("terminal reinvestment leaves no positive free cash flow");
     }
     let terminal =
         terminal_fcff * (1.0 + inputs.terminal_growth) / (inputs.wacc - inputs.terminal_growth);
@@ -46,7 +54,10 @@ pub(super) fn value(inputs: &ForecastInputs) -> Option<f64> {
     let enterprise = present_value + terminal_present;
     let equity = enterprise - inputs.net_debt;
     let value = equity / inputs.shares;
-    (value.is_finite() && value > 0.0).then_some(value)
+    if !value.is_finite() || value <= 0.0 {
+        return Err("net debt exceeds the enterprise value");
+    }
+    Ok(value)
 }
 
 /// Terminal reinvestment follows growth ÷ ROIC instead of holding the latest

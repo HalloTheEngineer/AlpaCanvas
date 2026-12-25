@@ -61,6 +61,7 @@ fn market() -> MarketSnapshot {
                 ("peTTM".to_string(), 15.0 + index as f64),
                 ("evEbitdaTTM".to_string(), 10.0 + index as f64),
                 ("pfcfShareTTM".to_string(), 18.0 + index as f64),
+                ("psTTM".to_string(), 12.0 + index as f64),
             ]),
         })
         .collect();
@@ -121,6 +122,81 @@ fn a_single_model_widens_the_band_and_caps_confidence() {
     assert_eq!(value.models.len(), 1);
     assert!(value.confidence <= 0.60);
     assert!(value.high / value.low >= 1.4);
+}
+
+fn loss_making() -> AnnualFundamentals {
+    let mut fundamentals = fundamentals();
+    for year in &mut fundamentals.years {
+        year.net_income = Some(-10.0);
+        year.operating_income = Some(-5.0);
+        year.operating_cash_flow = Some(-8.0);
+        year.capex = Some(30.0);
+        year.depreciation_amortization = Some(5.0);
+    }
+    fundamentals
+}
+
+#[test]
+fn a_loss_maker_gets_a_labelled_sales_multiple_fallback() {
+    let model = compute(&market(), &loss_making(), &macro_data());
+    let value = model
+        .available()
+        .unwrap_or_else(|| panic!("{:?}", model.unavailable_reasons()));
+    assert_eq!(value.models.len(), 1);
+    assert_eq!(value.models[0].name, "Sales multiple (fallback)");
+    assert!(value.confidence <= 0.45);
+    assert!(value
+        .warnings
+        .iter()
+        .any(|warning| warning.contains("Sales multiple only")));
+    assert!(value.high / value.low > 1.4);
+}
+
+#[test]
+fn sales_fallback_prefers_trailing_revenue() {
+    let mut market = market();
+    market.metrics.insert("revenuePerShareTTM".to_string(), 5.0);
+    let model = compute(&market, &loss_making(), &macro_data());
+    let value = model
+        .available()
+        .unwrap_or_else(|| panic!("{:?}", model.unavailable_reasons()));
+    // Peer P/S median is 14, trailing revenue is 5 × 100 shares.
+    assert!((value.models[0].value - 70.0).abs() < 1e-6);
+}
+
+#[test]
+fn skipped_models_report_their_specific_reasons() {
+    let mut market = market();
+    for peer in &mut market.peers {
+        peer.metrics.remove("psTTM");
+    }
+    let model = compute(&market, &loss_making(), &macro_data());
+    assert!(model.available().is_none());
+    let reasons = model.unavailable_reasons();
+    assert!(reasons
+        .iter()
+        .any(|reason| reason.contains("Discounted cash flow skipped")));
+    assert!(reasons
+        .iter()
+        .any(|reason| reason.contains("Residual income skipped")));
+    assert!(reasons
+        .iter()
+        .any(|reason| reason.contains("Peer multiples skipped")));
+    assert!(reasons
+        .iter()
+        .any(|reason| reason.contains("Sales multiple skipped")));
+}
+
+#[test]
+fn sales_fallback_needs_five_peers() {
+    let mut market = market();
+    market.peers.truncate(4);
+    let model = compute(&market, &loss_making(), &macro_data());
+    assert!(model.available().is_none());
+    assert!(model
+        .unavailable_reasons()
+        .iter()
+        .any(|reason| reason.contains("fewer than five peers")));
 }
 
 #[test]

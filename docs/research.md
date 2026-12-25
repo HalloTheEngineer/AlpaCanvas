@@ -389,8 +389,16 @@ Three models are computed and blended:
 If a model cannot be computed — no positive revenue, no positive earnings,
 fewer than three usable peers, or an equity book under 20% of market value
 (buyback-heavy companies where clean surplus stops holding) — its weight is
-dropped and the remaining weights are renormalized. When no model survives, the report stores explicit reasons
-instead of a fake number.
+dropped and the remaining weights are renormalized. The report names the skipped
+model and its reason, for example “Discounted cash flow skipped: trailing
+operating margin leaves no positive terminal earnings”.
+
+When every primary model is missing and at least five peers report a
+price-to-sales multiple, a **sales multiple fallback** values trailing revenue.
+It prefers the snapshot's trailing-twelve-month revenue per share over the
+latest 10-K, is labelled as a fallback, caps confidence at 45%, gets a wider
+band, and warns that it ignores margins. Loss-making growers therefore get a rough
+absolute anchor instead of only a relative score.
 
 Growth fades from the trailing five-year revenue CAGR (clamped to −5%…+20%) to
 terminal growth over a ten-year explicit forecast. Operating margin, tax rate, capex, and depreciation use the
@@ -418,17 +426,21 @@ its weight, the macro line, and the weighted bear/base/bull scenarios.
 
 Confidence rises with more usable models, a present risk-free rate, a real peer
 set, and at least five years of fundamentals. It falls when the models disagree:
-a model spread above 75% of base value is called out, and one surviving model
-lowers confidence. Nothing here is tuned on outcomes.
+a model spread above 75% of base value is called out, one surviving model
+lowers confidence, and the sales fallback caps confidence at 45%. Nothing here
+is tuned on outcomes.
 
 ### Red-team review
 
 After the thesis is parsed, one bounded adversarial call reviews it against the
 collected evidence. It returns strict JSON: verdict, strongest bull and bear
-points, unsupported claims, missing evidence, and confidence. Malformed or empty
-reviews are rejected and skipped with a warning. The review is stored with the
-report and shown in the thesis tab; it never changes the score, fair value, or
-rating.
+points, unsupported claims, missing evidence, and confidence. The call gets a
+4,000-token budget and is retried once with 6,000 tokens when the reply is empty
+or malformed and enough finalization time remains. Malformed or empty reviews are
+skipped with a warning that names the reason, including an empty response and
+its finish reason. Every attempt records a `debate_completed` event so a saved
+run explains a missing review. The review is stored with the report and shown in
+the thesis tab; it never changes the score, fair value, or rating.
 
 ![Red-team review in the thesis tab](research-debate.png)
 

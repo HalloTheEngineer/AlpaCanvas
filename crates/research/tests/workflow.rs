@@ -317,3 +317,29 @@ async fn fair_value_rating_replaces_the_relative_rating_when_data_is_available()
         Rating::from_expected_return(report.expected_return)
     );
 }
+
+#[tokio::test]
+async fn an_empty_red_team_response_is_retried_and_reported() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = RunStore::new(directory.path()).unwrap();
+    let service = fixture_service(store).unwrap().with_debate(true);
+    let (sink, _) = event_sink();
+    let record = service
+        .run(fixture_request("AAPL"), CancellationToken::new(), sink)
+        .await
+        .unwrap();
+    let report = record.report.unwrap();
+    assert!(report.debate.is_none());
+    assert!(report
+        .warnings
+        .iter()
+        .any(|warning| warning.contains("Red-team review skipped")));
+    let events = record
+        .events
+        .iter()
+        .filter(|event| event.kind == "debate_completed")
+        .collect::<Vec<_>>();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].data["status"], "skipped");
+    assert!(events[0].data["reason"].as_str().unwrap().contains("empty"));
+}

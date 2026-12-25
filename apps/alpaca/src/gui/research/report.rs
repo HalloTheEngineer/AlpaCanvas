@@ -433,7 +433,7 @@ impl ReportView {
             self.evidence.clear();
             self.scoring.clear();
             self.price.set_model(None);
-            self.fair_value.set_model(None);
+            self.fair_value.set_model(None, None);
             self.forecast.set_report(None);
             self.rating_note.set_text("");
             self.debate_card.set_visible(false);
@@ -508,7 +508,8 @@ impl ReportView {
             context.map(|context| context.scoring_version.as_str()),
         );
         self.price.set_model(report.price_model.as_ref());
-        self.fair_value.set_model(report.fair_value.as_ref());
+        self.fair_value
+            .set_model(report.fair_value.as_ref(), report.macro_snapshot.as_ref());
         self.forecast.set_report(Some(report));
         self.rating_note
             .set_text(&format!("Rating basis · {}", report.rating_source.label()));
@@ -531,7 +532,8 @@ impl ReportView {
     /// Update the fair-value card, chart band, and rating basis without
     /// rebuilding the other tabs. Used by the offline developer fixtures.
     pub fn set_fair_value(&self, report: &ResearchReport) {
-        self.fair_value.set_model(report.fair_value.as_ref());
+        self.fair_value
+            .set_model(report.fair_value.as_ref(), report.macro_snapshot.as_ref());
         let band = report
             .fair_value
             .as_ref()

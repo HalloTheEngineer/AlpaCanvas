@@ -50,6 +50,11 @@ pub const DEBATE_SCHEMA: &str = r#"{
 }"#;
 
 pub fn parse(raw: &str) -> Result<DebateReview> {
+    if raw.trim().is_empty() {
+        return Err(ResearchError::Protocol(
+            "red-team review response was empty".to_string(),
+        ));
+    }
     let json = extract_json(raw)?;
     let mut review: DebateReview = serde_json::from_str(&json).map_err(|error| {
         ResearchError::Protocol(format!("red-team review is not valid JSON: {error}"))
@@ -123,5 +128,7 @@ mod tests {
     #[test]
     fn empty_reviews_are_rejected() {
         assert!(parse(r#"{"verdict":"mixed","confidence":0.5}"#).is_err());
+        let error = parse("   ").unwrap_err();
+        assert!(error.to_string().contains("response was empty"));
     }
 }

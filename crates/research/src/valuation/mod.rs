@@ -181,35 +181,52 @@ pub fn compute(
 
     let dcf = dcf::value(&inputs);
     let residual = residual::value(&inputs);
-    if residual.is_none() && residual::skipped_for_thin_book(&inputs) {
-        warnings.push(
-            "Residual income skipped: equity book is under 20% of market value, which usually means buybacks or an asset-light model"
-                .to_string(),
-        );
-    }
     let multiples = multiples::value(&inputs, market);
     let mut models = Vec::new();
-    let mut weight_total = 0.0;
-    for (name, value, weight) in [
+    let mut skipped = Vec::new();
+    for (name, result, weight) in [
         ("Discounted cash flow", dcf, 0.45),
         ("Residual income", residual, 0.30),
         ("Peer multiples", multiples, 0.25),
     ] {
-        if let Some(value) = value.filter(|value| value.is_finite() && *value > 0.0) {
-            weight_total += weight;
-            models.push(ValuationModel {
-                name: name.to_string(),
-                value,
-                weight,
-            });
+        match result {
+            Ok(value) if value.is_finite() && value > 0.0 => {
+                models.push(ValuationModel {
+                    name: name.to_string(),
+                    value,
+                    weight,
+                });
+            }
+            Ok(_) => skipped.push(format!(
+                "{name} skipped: the model produced no usable value"
+            )),
+            Err(reason) => skipped.push(format!("{name} skipped: {reason}")),
+        }
+    }
+    let mut used_sales_fallback = false;
+    if models.is_empty() {
+        match multiples::sales_value(&inputs, market) {
+            Ok(value) => {
+                used_sales_fallback = true;
+                models.push(ValuationModel {
+                    name: "Sales multiple (fallback)".to_string(),
+                    value,
+                    weight: 1.0,
+                });
+                warnings.push(
+                    "Sales multiple only: it ignores margins, so treat the value as a rough anchor"
+                        .to_string(),
+                );
+            }
+            Err(reason) => skipped.push(format!("Sales multiple skipped: {reason}")),
         }
     }
     if models.is_empty() {
-        warnings.push(
-            "No valuation model had enough positive revenue, earnings, or peer data".to_string(),
-        );
+        warnings.extend(skipped);
         return FairValueModel::Unavailable(FairValueUnavailable { reasons: warnings });
     }
+    warnings.extend(skipped);
+    let weight_total: f64 = models.iter().map(|model| model.weight).sum();
     for model in &mut models {
         model.weight /= weight_total;
     }
@@ -230,10 +247,12 @@ pub fn compute(
         .fold(f64::NEG_INFINITY, f64::max);
     let model_spread = (model_max - model_min) / base;
     let single_model_penalty = if models.len() == 1 { 0.12 } else { 0.0 };
+    let fallback_penalty = if used_sales_fallback { 0.10 } else { 0.0 };
     let dispersion = (model_spread * 0.40
         + (1.0 - confidence_seed(&inputs, models.len())) * 0.20
-        + single_model_penalty)
-        .clamp(0.12, 0.65);
+        + single_model_penalty
+        + fallback_penalty)
+        .clamp(0.12, 0.70);
     let low = model_min.min(base * (1.0 - dispersion));
     let high = model_max.max(base * (1.0 + dispersion));
     let dividend_yield = market
@@ -245,7 +264,10 @@ pub fn compute(
     let dividend_yield = dividend_yield.clamp(0.0, 0.10);
     let expected_return = (base / price - 1.0 + dividend_yield).clamp(-0.80, 2.0);
     let margin_of_safety = base / price - 1.0;
-    let confidence = confidence(&inputs, models.len(), model_spread, &macro_snapshot, market);
+    let mut confidence = confidence(&inputs, models.len(), model_spread, &macro_snapshot, market);
+    if used_sales_fallback {
+        confidence = confidence.min(0.45);
+    }
 
     let (bear_p, base_p, bull_p) = macro_snapshot.scenario_probabilities();
     let scenarios = vec![

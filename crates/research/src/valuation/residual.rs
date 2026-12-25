@@ -11,22 +11,29 @@ pub(super) fn skipped_for_thin_book(inputs: &ForecastInputs) -> bool {
     market_cap > 0.0 && book / market_cap < 0.20
 }
 
-pub(super) fn value(inputs: &ForecastInputs) -> Option<f64> {
-    let book = inputs.latest.equity.filter(|value| *value > 0.0)?;
-    let net_income = inputs.latest.net_income?;
+pub(super) fn value(inputs: &ForecastInputs) -> Result<f64, &'static str> {
+    let Some(book) = inputs.latest.equity.filter(|value| *value > 0.0) else {
+        return Err("trailing equity book is unavailable");
+    };
     let shares = inputs.shares;
-    let cost = inputs.cost_of_equity;
-    if shares <= 0.0 || cost <= inputs.terminal_growth + 0.01 {
-        return None;
+    if shares <= 0.0 {
+        return Err("no usable share count");
     }
     if skipped_for_thin_book(inputs) {
-        // Buybacks shrink book equity until a clean-surplus residual income
-        // model stops being an anchor for value.
-        return None;
+        return Err(
+            "equity book is under 20% of market value, which usually means buybacks or an asset-light model",
+        );
     }
+    let cost = inputs.cost_of_equity;
+    if cost <= inputs.terminal_growth + 0.01 {
+        return Err("the cost of equity leaves no room for terminal growth");
+    }
+    let Some(net_income) = inputs.latest.net_income else {
+        return Err("trailing net income is unavailable");
+    };
     let roe = net_income / book;
     if !roe.is_finite() || roe <= 0.0 {
-        return None;
+        return Err("trailing net income is negative");
     }
     let initial_book = book;
     let payout = inputs
@@ -45,7 +52,7 @@ pub(super) fn value(inputs: &ForecastInputs) -> Option<f64> {
         let dividends = earnings * payout;
         let residual = earnings - cost * book;
         if !residual.is_finite() {
-            return None;
+            return Err("the residual-income forecast produced no usable value");
         }
         present_value += residual / (1.0 + cost).powi(year as i32);
         book += earnings - dividends;
@@ -59,5 +66,8 @@ pub(super) fn value(inputs: &ForecastInputs) -> Option<f64> {
     let terminal_present = terminal / (1.0 + cost).powi(FORECAST_YEARS as i32);
     let equity = initial_book + present_value + terminal_present;
     let value = equity / shares;
-    (value.is_finite() && value > 0.0).then_some(value)
+    if !value.is_finite() || value <= 0.0 {
+        return Err("the residual-income value is not positive");
+    }
+    Ok(value)
 }

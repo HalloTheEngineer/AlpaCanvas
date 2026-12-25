@@ -1,7 +1,7 @@
 //! Deterministic fair-value card for a research report.
 
 use super::helpers::{card, section_heading, text_label};
-use alpa_research::{FairValue, FairValueModel};
+use alpa_research::{FairValue, FairValueModel, MacroSnapshot};
 use gtk4::prelude::*;
 use gtk4::{Box as GtkBox, Label};
 
@@ -66,18 +66,27 @@ impl FairValueView {
             warnings,
             unavailable,
         };
-        view.set_model(None);
+        view.set_model(None, None);
         view
     }
 
-    pub fn set_model(&self, model: Option<&FairValueModel>) {
+    pub fn set_model(
+        &self,
+        model: Option<&FairValueModel>,
+        macro_snapshot: Option<&MacroSnapshot>,
+    ) {
         let Some(model) = model else {
-            self.show_unavailable(&["No fair value was saved for this run.".to_string()]);
+            self.show_unavailable(
+                &["No fair value was saved for this run.".to_string()],
+                macro_snapshot,
+            );
             return;
         };
         match model {
             FairValueModel::Available(value) => self.show_value(value),
-            FairValueModel::Unavailable(model) => self.show_unavailable(&model.reasons),
+            FairValueModel::Unavailable(model) => {
+                self.show_unavailable(&model.reasons, macro_snapshot)
+            }
         }
     }
 
@@ -111,16 +120,7 @@ impl FairValueView {
                 .collect::<Vec<_>>()
                 .join("  ·  "),
         );
-        let macro_snapshot = &value.macro_snapshot;
-        self.macro_line.set_text(&format!(
-            "Macro: {}  ·  10Y {:.2}%  ·  ERP {:.2}%  ·  breakeven {:.2}%  ·  credit {:.2}%  ·  CPI {:.2}%",
-            macro_snapshot.regime.label(),
-            macro_snapshot.risk_free.unwrap_or(0.0) * 100.0,
-            macro_snapshot.equity_risk_premium * 100.0,
-            macro_snapshot.breakeven_inflation.unwrap_or(0.0) * 100.0,
-            macro_snapshot.credit_spread.unwrap_or(0.0) * 100.0,
-            macro_snapshot.cpi_yoy.unwrap_or(0.0) * 100.0,
-        ));
+        self.macro_line.set_text(&macro_text(&value.macro_snapshot));
         self.scenarios.set_text(
             &value
                 .scenarios
@@ -141,11 +141,12 @@ impl FairValueView {
         self.warnings.set_text(&value.warnings.join("\n"));
     }
 
-    fn show_unavailable(&self, reasons: &[String]) {
+    fn show_unavailable(&self, reasons: &[String], macro_snapshot: Option<&MacroSnapshot>) {
         self.headline.set_text("Fair value unavailable");
         self.detail.set_text("");
         self.models.set_text("");
-        self.macro_line.set_text("");
+        self.macro_line
+            .set_text(&macro_snapshot.map(macro_text).unwrap_or_default());
         self.scenarios.set_text("");
         self.warnings.set_visible(false);
         self.unavailable.set_visible(true);
@@ -162,7 +163,20 @@ impl FairValueView {
         serde_json::json!({
             "headline": self.headline.text().to_string(),
             "detail": self.detail.text().to_string(),
+            "macro": self.macro_line.text().to_string(),
             "unavailable_visible": self.unavailable.is_visible(),
         })
     }
+}
+
+fn macro_text(macro_snapshot: &MacroSnapshot) -> String {
+    format!(
+        "Macro: {}  ·  10Y {:.2}%  ·  ERP {:.2}%  ·  breakeven {:.2}%  ·  credit {:.2}%  ·  CPI {:.2}%",
+        macro_snapshot.regime.label(),
+        macro_snapshot.risk_free.unwrap_or(0.0) * 100.0,
+        macro_snapshot.equity_risk_premium * 100.0,
+        macro_snapshot.breakeven_inflation.unwrap_or(0.0) * 100.0,
+        macro_snapshot.credit_spread.unwrap_or(0.0) * 100.0,
+        macro_snapshot.cpi_yoy.unwrap_or(0.0) * 100.0,
+    )
 }
