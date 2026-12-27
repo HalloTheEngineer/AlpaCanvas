@@ -3,7 +3,7 @@
 use super::model::{ChartSession, TabKind, TabSet, MAX_CLOSED_TABS, MAX_TABS};
 use super::pages::TabPages;
 use super::strip::TabStrip;
-use super::workspace::{saved_tab, session_from_saved, WorkspaceFile};
+use super::workspace::{session_from_saved, WorkspaceFile};
 use crate::gui::chart_offset;
 use crate::gui::heatmap;
 use crate::gui::search::SearchActivation;
@@ -19,6 +19,7 @@ use tracing::warn;
 
 mod navigation;
 mod open;
+mod persistence;
 mod recent;
 mod scroll;
 
@@ -60,6 +61,8 @@ pub(crate) struct TabHost {
     recent: RefCell<Vec<String>>,
     recent_tabs: RefCell<recent::RecentTabs>,
     workspace_revision: Cell<u64>,
+    workspace_save: RefCell<Option<glib::SourceId>>,
+    close_without_saving: Cell<bool>,
     last_chart: Cell<Option<u64>>,
     strip: TabStrip,
     pages: TabPages,
@@ -82,6 +85,8 @@ pub(crate) fn init(shell: Shell) {
         recent: RefCell::new(Vec::new()),
         recent_tabs: RefCell::new(recent::RecentTabs::default()),
         workspace_revision: Cell::new(0),
+        workspace_save: RefCell::new(None),
+        close_without_saving: Cell::new(false),
         last_chart: Cell::new(None),
         strip,
         pages,
@@ -92,14 +97,6 @@ pub(crate) fn init(shell: Shell) {
     host.mount_recent();
     host.start_title_timer();
 
-    let weak = Rc::downgrade(&host);
-    host.ctx.window.connect_close_request(move |_| {
-        if let Some(host) = weak.upgrade() {
-            host.cancel_recent();
-            host.save();
-        }
-        glib::Propagation::Proceed
-    });
     host.ctx.window.connect_destroy(|_| {
         HOST.with(|slot| *slot.borrow_mut() = None);
     });
@@ -270,6 +267,14 @@ impl TabHost {
             }
             TabKind::Screener => {
                 let page = self.pages.screener_page();
+                self.stack.set_visible_child(&page);
+            }
+            TabKind::Movers => {
+                let page = self.pages.movers_page();
+                self.stack.set_visible_child(&page);
+            }
+            TabKind::Calendar => {
+                let page = self.pages.calendar_page();
                 self.stack.set_visible_child(&page);
             }
             TabKind::News => {
@@ -524,26 +529,6 @@ impl TabHost {
             glib::ControlFlow::Continue
         });
     }
-
-    fn save(&self) {
-        self.capture();
-        self.workspace_revision
-            .set(self.workspace_revision.get().wrapping_add(1));
-        let (tabs, active, recent) = {
-            let set = self.set.borrow();
-            self.recent_tabs.borrow_mut().record(&set);
-            let tabs = set.tabs().iter().map(saved_tab).collect::<Vec<_>>();
-            (tabs, set.active_index(), self.recent.borrow().clone())
-        };
-        let file = WorkspaceFile {
-            tabs,
-            active,
-            recent_symbols: recent,
-        };
-        if let Err(error) = file.save(&self.ctx.options) {
-            warn!(%error, "could not save workspace");
-        }
-    }
 }
 
 pub(crate) fn ensure_chart() {
@@ -620,6 +605,14 @@ pub(crate) fn open_screener() {
     with_host(|host| host.open_singleton(TabKind::Screener));
 }
 
+pub(crate) fn open_movers() {
+    with_host(|host| host.open_singleton(TabKind::Movers));
+}
+
+pub(crate) fn open_calendar() {
+    with_host(|host| host.open_singleton(TabKind::Calendar));
+}
+
 pub(crate) fn open_news() {
     with_host(|host| host.open_singleton(TabKind::News));
 }
@@ -650,6 +643,8 @@ pub(crate) fn tab_status() -> serde_json::Value {
             "recent_tabs": host.recent_tabs.borrow().status(),
             "tab_strip": host.strip.status(),
             "workspace_revision": host.workspace_revision.get(),
+            "workspace_save_pending": host.workspace_save.borrow().is_some(),
+            "workspace_save_error": host.strip.has_save_error(),
         })
     })
 }
@@ -752,6 +747,14 @@ pub(crate) fn open_parameter(value: &str) -> bool {
             open_screener();
             true
         }
+        TabKind::Movers => {
+            open_movers();
+            true
+        }
+        TabKind::Calendar => {
+            open_calendar();
+            true
+        }
         TabKind::News => {
             open_news();
             true
@@ -786,3 +789,5 @@ pub(crate) fn search_activation(ctx: &WatchCtx) -> SearchActivation {
         options: ctx.options.clone(),
     }
 }
+
+pub(crate) use persistence::flush_before_close;

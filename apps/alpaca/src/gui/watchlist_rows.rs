@@ -3,6 +3,30 @@
 use super::*;
 use crate::gui::chart_offset;
 
+/// Drop everything held for one symbol: its bars on every timeframe, the
+/// display-only marks, the filtered drawing cache, and pending older-history
+/// loads. All of it describes the venue that was selected before.
+fn forget_series(state: &mut AppState, symbol: &str) {
+    state.bars.retain(|(kept, _), _| kept != symbol);
+    state.chart_bars.retain(|(kept, _), _| kept != symbol);
+    state.fallback_series.retain(|(kept, _)| kept != symbol);
+    state.history.retain(|(kept, _), _| kept != symbol);
+}
+
+/// Whether activating `symbol` has to reload the series.
+///
+/// A different symbol always does. The same symbol does too when another venue
+/// is now selected: the series on screen belongs to the previous listing, and a
+/// symbol string cannot tell the two apart.
+pub(crate) fn needs_reselect(
+    selected: &str,
+    symbol: &str,
+    selected_listing: Option<u64>,
+    listing: Option<u64>,
+) -> bool {
+    selected != symbol || selected_listing != listing
+}
+
 pub(crate) fn apply_symbol(
     symbol: &str,
     state: &Rc<RefCell<AppState>>,
@@ -23,12 +47,21 @@ pub(crate) fn apply_symbol(
         }
     }
     ensure_chart();
+    let listing = crate::gui::search_webull::listing_for(&symbol).map(|listing| listing.ticker_id);
     let mut st = state.borrow_mut();
-    if st.selected == symbol {
+    if !needs_reselect(&st.selected, &symbol, st.selected_listing, listing) {
         return;
+    }
+    // A listing switch can keep the symbol, so the series held for it belongs to
+    // another venue and must not survive as this listing's history. Every
+    // timeframe goes, not only the one on screen: switching interval afterwards
+    // would otherwise show the other venue's candles straight from the cache.
+    if st.selected == symbol {
+        forget_series(&mut st, &symbol);
     }
     super::replay::exit_context(&mut st);
     st.selected = symbol.clone();
+    st.selected_listing = listing;
     st.offset = chart_offset::latest(st.chart_candle_offset);
     crate::gui::chart_widget::cancel_motion(&mut st);
     st.price_range = None;
@@ -42,6 +75,7 @@ pub(crate) fn apply_symbol(
     let _ = st.commands.try_send(Command::Select {
         symbol: symbol.clone(),
         timeframe,
+        listing,
     });
     drop(st);
     super::watchlist::sync_watchlist(state);
@@ -123,5 +157,42 @@ pub(crate) fn select_symbol_rows(
         } else {
             ui.list_box.unselect_all();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::needs_reselect;
+
+    #[test]
+    fn the_same_symbol_on_the_same_venue_is_already_selected() {
+        assert!(!needs_reselect(
+            "BRK.B",
+            "BRK.B",
+            Some(916_040_668),
+            Some(916_040_668)
+        ));
+        // A plain provider symbol with no remembered listing stays put.
+        assert!(!needs_reselect("AAPL", "AAPL", None, None));
+    }
+
+    #[test]
+    fn the_same_symbol_on_another_venue_has_to_reload() {
+        // The chart cannot tell the two apart by symbol, so the series behind
+        // the old listing must be replaced rather than kept.
+        assert!(needs_reselect(
+            "BRK.B",
+            "BRK.B",
+            Some(916_040_668),
+            Some(913_254_241)
+        ));
+        // A listing appears for a symbol that had none, and the reverse.
+        assert!(needs_reselect("AAPL", "AAPL", None, Some(913_256_135)));
+        assert!(needs_reselect("AAPL", "AAPL", Some(913_256_135), None));
+    }
+
+    #[test]
+    fn a_different_symbol_always_reloads() {
+        assert!(needs_reselect("AAPL", "MSFT", None, None));
     }
 }

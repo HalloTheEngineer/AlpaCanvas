@@ -302,7 +302,8 @@ marker = "[motion]"
 assert marker in text
 text = text.replace(marker, addition + marker, 1)
 text = text.replace('look = "classic"', 'look = "tradingview"', 1)
-text, widths = re.subn(r"(?m)^window_width = [0-9]+$", "window_width = 900", text, count=1)
+# 940 keeps the five watchlist columns inside the window.
+text, widths = re.subn(r"(?m)^window_width = [0-9]+$", "window_width = 950", text, count=1)
 text, heights = re.subn(r"(?m)^window_height = [0-9]+$", "window_height = 600", text, count=1)
 assert widths == heights == 1
 path.write_text(text)
@@ -325,7 +326,7 @@ print("two-list startup restores pages and rows without animation")
 PY
 
 # The label previews first; the stack transition starts only at the commit.
-"$here/scroll-probe.sh" 760 130 down 1 "$UI_RUN_DIR/motion-switch-preview.json"
+"$here/scroll-probe.sh" 798 130 down 1 "$UI_RUN_DIR/motion-switch-preview.json"
 python3 - "$UI_RUN_DIR/motion-switch-preview.json" <<'PY'
 import json
 import sys
@@ -338,7 +339,7 @@ print("watchlist preview leaves the committed stack page and chart unchanged")
 PY
 UI_WAIT_INTERVAL=0.005 "$here/wait.sh"   's["watch_sort"]["selected_list"] == 1 and s["watch_sort"]["watch_transition_running"]'   3 >/dev/null
 "$here/status.sh" "$UI_RUN_DIR/motion-switch-mid.json" >/dev/null
-"$here/shot.sh" "$UI_RUN_DIR/motion-switch-mid.png" 900x600+0+0
+"$here/shot.sh" "$UI_RUN_DIR/motion-switch-mid.png" 950x600+0+0
 python3 - "$UI_RUN_DIR/motion-switch-mid.json" <<'PY'
 import json
 import sys
@@ -365,7 +366,7 @@ PY
 # Scrolling over an open menu is rejected and cannot leave a deferred switch.
 "$here/action.sh" dev-open-watch-picker
 "$here/wait.sh" 's["watch_sort"]["watch_picker_open"]' 5 >/dev/null
-"$here/scroll.sh" 760 130 down 1
+"$here/scroll.sh" 798 130 down 1
 sleep 0.2
 "$here/status.sh" "$UI_RUN_DIR/motion-switch-rejected.json" >/dev/null
 python3 - "$UI_RUN_DIR/motion-switch-rejected.json" <<'PY'
@@ -598,7 +599,7 @@ for rows in after["lists"].values():
 print("disabled preference applies automatic quote swaps without animation")
 PY
 "$here/action.sh" dev-set-watch-sort symbol:asc
-"$here/scroll.sh" 760 130 down 1
+"$here/scroll.sh" 798 130 down 1
 UI_WAIT_INTERVAL=0.005 "$here/wait.sh" 's["watch_sort"]["selected_list"] == 1' 3 >/dev/null
 sleep 0.2
 "$here/status.sh" "$UI_RUN_DIR/motion-disabled-switch.json" >/dev/null

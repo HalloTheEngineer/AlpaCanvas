@@ -3,6 +3,7 @@
 mod auto_scale;
 mod candles;
 mod crosshair;
+mod events;
 mod feedback;
 mod geometry;
 mod gestures;

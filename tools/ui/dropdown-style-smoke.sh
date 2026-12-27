@@ -44,9 +44,15 @@ sleep 0.3
 sleep 0.3
 "$here/shot.sh" "$UI_RUN_DIR/dropdown-settings-dark.png" 1200x760+0+0 >/dev/null
 "$here/key.sh" Escape
-"$here/scroll.sh" 600 600 down 7 >/dev/null
+# Search for the Theme row and open it, so the dropdown sits at a stable place
+# instead of depending on how far the Appearance page happens to be scrolled.
+"$here/click.sh" 773 78
 sleep 0.2
-"$here/click.sh" 395 507
+"$here/type.sh" "theme"
+sleep 0.5
+"$here/click.sh" 640 147
+sleep 0.6
+"$here/click.sh" 400 207
 sleep 0.3
 "$here/shot.sh" "$UI_RUN_DIR/dropdown-theme-dark.png" 1200x760+0+0 >/dev/null
 "$here/key.sh" Down
@@ -58,14 +64,20 @@ for _ in $(seq 1 30); do
   sleep 0.1
 done
 grep -q '^theme = "light"' "$UI_CONFIG/alpa/ui.toml"
-"$here/click.sh" 395 507
+"$here/click.sh" 400 207
 sleep 0.3
 "$here/shot.sh" "$UI_RUN_DIR/dropdown-theme-light.png" 1200x760+0+0 >/dev/null
 "$here/key.sh" Escape
 
 # Return to the static UI-scale dropdown in Light and select 125% by keyboard.
-"$here/scroll.sh" 600 600 up 7 >/dev/null
-sleep 0.3
+# The dialog is reopened rather than scrolled, so the search that navigated to
+# Theme cannot leave the Appearance controls filtered out.
+sleep 0.2
+"$here/action.sh" dev-close-settings >/dev/null
+sleep 0.4
+"$here/action.sh" dev-open-settings >/dev/null
+"$here/action.sh" dev-settings-page appearance >/dev/null
+sleep 0.4
 "$here/click.sh" 865 250
 sleep 0.3
 "$here/shot.sh" "$UI_RUN_DIR/dropdown-settings-light.png" 1200x760+0+0 >/dev/null

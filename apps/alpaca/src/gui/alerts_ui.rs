@@ -1,6 +1,6 @@
 //! Price-alert dialog and notification handling.
 
-use super::alerts::{self, AlertCondition, AlertEvent};
+use super::alerts::{self, AlertCondition, AlertEvent, ReminderLead};
 use super::{chrome, AppState};
 use crate::gui::{components, scroll_window, theme};
 use alpa_client::ResolveOptions;
@@ -14,13 +14,28 @@ use tracing::warn;
 
 const USD: &str = "$";
 
-pub fn check(ui: &super::Ui, state: &Rc<RefCell<AppState>>, symbol: &str, price: f64) {
+pub(super) fn observe_trade(
+    ui: &super::Ui,
+    state: &Rc<RefCell<AppState>>,
+    symbol: &str,
+    price: Option<rust_decimal::Decimal>,
+    observed_at: Option<chrono::DateTime<Utc>>,
+) {
+    let (Some(price), Some(observed_at)) = (price, observed_at) else {
+        return;
+    };
     let triggered = {
         let mut state = state.borrow_mut();
         if state.alerts.active.is_empty() {
             return;
         }
-        let events = alerts::check(&mut state.alerts, symbol, price, Utc::now());
+        let events = alerts::check(
+            &mut state.alerts,
+            symbol,
+            alpa_chart::to_f64(price),
+            observed_at,
+            Utc::now(),
+        );
         if events.is_empty() {
             return;
         }
@@ -32,7 +47,7 @@ pub fn check(ui: &super::Ui, state: &Rc<RefCell<AppState>>, symbol: &str, price:
 
     tracing::debug!(
         symbol,
-        price,
+        %price,
         count = triggered.len(),
         "price alerts triggered"
     );
@@ -62,6 +77,236 @@ pub fn check(ui: &super::Ui, state: &Rc<RefCell<AppState>>, symbol: &str, price:
         theme::warning_hex(),
         glib::markup_escape_text(&message)
     ));
+}
+
+/// Check watchlist earnings once a minute and notify inside the lead window.
+pub fn install_earnings_reminders(
+    state: &Rc<RefCell<AppState>>,
+    status: &Label,
+    options: &ResolveOptions,
+) {
+    REMIND_NOW.with(|slot| {
+        *slot.borrow_mut() = Some(Rc::new({
+            let state = state.clone();
+            let status = status.clone();
+            let options = options.clone();
+            move || check_reminders(&state, &status, &options)
+        }));
+    });
+    let state = state.clone();
+    let status = status.clone();
+    let options = options.clone();
+    glib::timeout_add_seconds_local(60, move || {
+        check_reminders(&state, &status, &options);
+        glib::ControlFlow::Continue
+    });
+}
+
+/// Both reminder kinds share one clock and one persisted delivery record.
+fn check_reminders(state: &Rc<RefCell<AppState>>, status: &Label, options: &ResolveOptions) {
+    check_earnings_reminders(state, status, options);
+    check_dividend_reminders(state, status, options);
+}
+
+fn check_dividend_reminders(
+    state: &Rc<RefCell<AppState>>,
+    status: &Label,
+    options: &ResolveOptions,
+) {
+    let (events, infos) = {
+        let mut st = state.borrow_mut();
+        if !st.alerts.dividend_reminders.enabled {
+            return;
+        }
+        let now = Utc::now();
+        // A date fetched too long ago may have moved, so it is never announced.
+        let known = st.watch_dividends.reminder_candidates(now);
+        if known.is_empty() {
+            return;
+        }
+        let infos = known
+            .iter()
+            .filter_map(|(symbol, _, _, _)| {
+                st.watch_dividends
+                    .next
+                    .get(symbol)
+                    .map(|info| (symbol.clone(), info.clone()))
+            })
+            .collect::<std::collections::HashMap<_, _>>();
+        let events = alerts::due_dividend_reminders(
+            &mut st.alerts,
+            known
+                .iter()
+                .map(|(symbol, listing, id, date)| (symbol.as_str(), *listing, id.as_str(), *date)),
+            now,
+        );
+        if events.is_empty() {
+            return;
+        }
+        if let Err(error) = alerts::save(options, &st.alerts) {
+            warn!(%error, "saving dividend reminders failed");
+        }
+        (events, infos)
+    };
+    tracing::debug!(count = events.len(), "dividend reminders due");
+    for event in &events {
+        notify_dividend(event, infos.get(&event.symbol));
+    }
+    let first = &events[0];
+    let cash = infos
+        .get(&first.symbol)
+        .map(|info| info.cash_label())
+        .unwrap_or_else(|| "dividend".to_string());
+    let message = format!(
+        "{} dividend {} · ex {}",
+        first.symbol, cash, first.release_date
+    );
+    status.set_markup(&format!(
+        "<span foreground=\"{}\">{}</span>",
+        theme::warning_hex(),
+        glib::markup_escape_text(&message)
+    ));
+}
+
+fn notify_dividend(
+    event: &alerts::ReminderEvent,
+    info: Option<&crate::gui::watch_dividends::DividendInfo>,
+) {
+    let app = gtk4::Application::default();
+    if !app.is_registered() {
+        return;
+    }
+    let title = format!("{} dividend reminder", event.symbol);
+    let body = match info {
+        Some(info) => format!(
+            "Ex-date {} · {}{}",
+            info.ex_date,
+            info.cash_label(),
+            info.currency
+                .as_deref()
+                .map(|currency| format!(" per share ({currency})"))
+                .unwrap_or_else(|| " per share".to_string())
+        ),
+        None => format!("Ex-date {}", event.release_date),
+    };
+    send_notification(
+        &app,
+        &format!(
+            "alpacanvas-dividend-{}-{}",
+            event.symbol, event.release_date
+        ),
+        &title,
+        &body,
+    );
+}
+
+type RemindNow = Rc<dyn Fn()>;
+
+thread_local! {
+    static REMIND_NOW: RefCell<Option<RemindNow>> = const { RefCell::new(None) };
+}
+
+/// Run the reminder check immediately, for the developer status action.
+pub(crate) fn reminders_now() -> bool {
+    let callback = REMIND_NOW.with(|slot| slot.borrow().clone());
+    match callback {
+        Some(callback) => {
+            callback();
+            true
+        }
+        None => false,
+    }
+}
+
+fn check_earnings_reminders(
+    state: &Rc<RefCell<AppState>>,
+    status: &Label,
+    options: &ResolveOptions,
+) {
+    let (events, infos) = {
+        let mut st = state.borrow_mut();
+        if !st.alerts.earnings_reminders.enabled {
+            return;
+        }
+        // Cached dates stay in the column as context, but only a recent fetch
+        // is trustworthy enough to announce: the report may have moved.
+        let now = Utc::now();
+        let known = st
+            .watch_earnings
+            .next
+            .iter()
+            .filter(|(_, info)| info.can_remind(now))
+            .map(|(symbol, info)| (symbol.clone(), info.release_date))
+            .collect::<Vec<_>>();
+        if known.is_empty() {
+            return;
+        }
+        let infos = known
+            .iter()
+            .filter_map(|(symbol, _)| {
+                st.watch_earnings
+                    .info(symbol)
+                    .map(|info| (symbol.clone(), info.clone()))
+            })
+            .collect::<std::collections::HashMap<_, _>>();
+        let events = alerts::due_reminders(
+            &mut st.alerts,
+            known.iter().map(|(symbol, date)| (symbol.as_str(), *date)),
+            Utc::now(),
+        );
+        if events.is_empty() {
+            return;
+        }
+        if let Err(error) = alerts::save(options, &st.alerts) {
+            warn!(%error, "saving earnings reminders failed");
+        }
+        (events, infos)
+    };
+    tracing::debug!(count = events.len(), "earnings reminders due");
+    for event in &events {
+        notify_earnings(event, infos.get(&event.symbol));
+    }
+    let first = &events[0];
+    let message = match infos.get(&first.symbol) {
+        Some(info) => format!("{} reports {}", first.symbol, info.release_date),
+        None => format!("{} reports {}", first.symbol, first.release_date),
+    };
+    status.set_markup(&format!(
+        "<span foreground=\"{}\">{}</span>",
+        theme::warning_hex(),
+        glib::markup_escape_text(&message)
+    ));
+}
+
+fn notify_earnings(
+    event: &alerts::ReminderEvent,
+    info: Option<&crate::gui::watch_earnings::EarningsInfo>,
+) {
+    let app = gtk4::Application::default();
+    if !app.is_registered() {
+        return;
+    }
+    let title = format!("{} earnings reminder", event.symbol);
+    let body = match info {
+        Some(info) => format!(
+            "Reports {} · est EPS {} · est revenue ${:.1}M",
+            info.release_date,
+            info.eps_estimate
+                .map(|value| format!("{value:+.2}"))
+                .unwrap_or_else(|| "n/a".to_string()),
+            info.revenue_estimate.unwrap_or(0.0) / 1e6
+        ),
+        None => format!("Reports {}", event.release_date),
+    };
+    send_notification(
+        &app,
+        &format!(
+            "alpacanvas-earnings-{}-{}",
+            event.symbol, event.release_date
+        ),
+        &title,
+        &body,
+    );
 }
 
 fn notify(event: &AlertEvent) -> bool {
@@ -137,6 +382,133 @@ pub fn open(parent: &ApplicationWindow, state: &Rc<RefCell<AppState>>, options: 
 
     let error = components::dialog_error();
     body.append(&error);
+
+    body.append(&super::section_label("EARNINGS REMINDERS"));
+    let reminders_on = crate::gui::widgets::switch();
+    reminders_on.set_valign(gtk4::Align::Center);
+    reminders_on.set_active(state.borrow().alerts.earnings_reminders.enabled);
+    let reminder_lead =
+        crate::gui::widgets::custom_drop_down(&ReminderLead::ALL.map(ReminderLead::label));
+    reminder_lead.set_valign(gtk4::Align::Center);
+    reminder_lead.set_selected(
+        ReminderLead::ALL
+            .iter()
+            .position(|lead| *lead == state.borrow().alerts.earnings_reminders.lead)
+            .unwrap_or(0) as u32,
+    );
+    reminder_lead.set_sensitive(state.borrow().alerts.earnings_reminders.enabled);
+    let reminders_row = gtk4::Box::new(Orientation::Horizontal, 8);
+    let reminders_text = components::wrapped_text(
+        "Notify once for each watchlist symbol before its scheduled earnings report. The Webull guest calendar supplies the date.",
+        components::ROW_DETAIL_CLASS,
+    );
+    reminders_text.set_hexpand(true);
+    reminders_row.append(&reminders_text);
+    reminders_row.append(&reminder_lead);
+    reminders_row.append(&reminders_on);
+    body.append(&reminders_row);
+    {
+        let st = state.clone();
+        let options = options.clone();
+        let lead = reminder_lead.clone();
+        reminders_on.connect_active_notify(move |control| {
+            let enabled = control.is_active();
+            lead.set_sensitive(enabled);
+            let mut st = st.borrow_mut();
+            if st.alerts.earnings_reminders.enabled == enabled {
+                return;
+            }
+            st.alerts.earnings_reminders.enabled = enabled;
+            if let Err(error) = alerts::save(&options, &st.alerts) {
+                warn!(%error, "saving earnings reminders failed");
+            }
+        });
+    }
+    {
+        let st = state.clone();
+        let options = options.clone();
+        reminder_lead.connect_selected_notify(move |dropdown| {
+            let Some(lead) = ReminderLead::ALL.get(dropdown.selected() as usize).copied() else {
+                return;
+            };
+            let mut st = st.borrow_mut();
+            if st.alerts.earnings_reminders.lead == lead {
+                return;
+            }
+            st.alerts.earnings_reminders.lead = lead;
+            if let Err(error) = alerts::save(&options, &st.alerts) {
+                warn!(%error, "saving earnings reminders failed");
+            }
+        });
+    }
+
+    body.append(&super::section_label("DIVIDEND REMINDERS"));
+    let dividends_on = crate::gui::widgets::switch();
+    dividends_on.set_valign(gtk4::Align::Center);
+    dividends_on.set_active(state.borrow().alerts.dividend_reminders.enabled);
+    let dividend_lead =
+        crate::gui::widgets::custom_drop_down(&ReminderLead::ALL.map(ReminderLead::label));
+    dividend_lead.set_valign(gtk4::Align::Center);
+    dividend_lead.set_selected(
+        ReminderLead::ALL
+            .iter()
+            .position(|lead| *lead == state.borrow().alerts.dividend_reminders.lead)
+            .unwrap_or(0) as u32,
+    );
+    dividend_lead.set_sensitive(state.borrow().alerts.dividend_reminders.enabled);
+    let dividends_row = gtk4::Box::new(Orientation::Horizontal, 8);
+    let dividends_text = components::wrapped_text(
+        "Notify once for each watchlist symbol before its next dividend ex-date. The Webull guest calendar supplies the date; a revised date is announced on its new schedule.",
+        components::ROW_DETAIL_CLASS,
+    );
+    dividends_text.set_hexpand(true);
+    dividends_row.append(&dividends_text);
+    dividends_row.append(&dividend_lead);
+    dividends_row.append(&dividends_on);
+    body.append(&dividends_row);
+    {
+        let st = state.clone();
+        let options = options.clone();
+        let lead = dividend_lead.clone();
+        let state_request = state.clone();
+        dividends_on.connect_active_notify(move |control| {
+            let enabled = control.is_active();
+            lead.set_sensitive(enabled);
+            let changed = {
+                let mut st = st.borrow_mut();
+                if st.alerts.dividend_reminders.enabled == enabled {
+                    false
+                } else {
+                    st.alerts.dividend_reminders.enabled = enabled;
+                    if let Err(error) = alerts::save(&options, &st.alerts) {
+                        warn!(%error, "saving dividend reminders failed");
+                    }
+                    true
+                }
+            };
+            if changed && enabled {
+                // Fetch the calendar only now that a reminder needs it.
+                crate::gui::watch_dividends::request(&state_request, true);
+            }
+        });
+    }
+    {
+        let st = state.clone();
+        let options = options.clone();
+        dividend_lead.connect_selected_notify(move |dropdown| {
+            let Some(lead) = ReminderLead::ALL.get(dropdown.selected() as usize).copied() else {
+                return;
+            };
+            let mut st = st.borrow_mut();
+            if st.alerts.dividend_reminders.lead == lead {
+                return;
+            }
+            st.alerts.dividend_reminders.lead = lead;
+            if let Err(error) = alerts::save(&options, &st.alerts) {
+                warn!(%error, "saving dividend reminders failed");
+            }
+        });
+    }
 
     body.append(&super::section_label("ACTIVE"));
     let active_list = gtk4::Box::new(Orientation::Vertical, 4);

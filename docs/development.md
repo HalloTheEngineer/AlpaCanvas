@@ -53,6 +53,10 @@ screenshots. Click and scroll helpers accept optional `alt`, `ctrl`, `shift`, or
 `super` modifiers. State lives under `$UI_RUN_DIR` (default
 `/tmp/opencode/alpacanvas-ui`).
 
+CI runs `tools/ui/research-smoke.sh --quick` for pull requests. It exercises
+workspace save recovery, chart-tab restore, cached alert prices, and one
+Research run against local fixtures without rewriting screenshots.
+
 ## Developer actions
 
 `ALPA_DEV_ACTIONS=1 alpa gui` registers the actions listed in

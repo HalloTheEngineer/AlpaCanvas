@@ -150,6 +150,10 @@ pub(crate) fn dev_debate() -> bool {
             ],
             unsupported_claims: Vec::new(),
             missing_evidence: vec!["Segment-level demand and forward guidance".to_string()],
+            weakest_assumption: Some("Operating margins recover".to_string()),
+            invalidation: Some(
+                "The next filing shows a further decline in operating margins".to_string(),
+            ),
             confidence: 0.72,
         });
         panel.state.borrow_mut().report = Some(report.clone());
@@ -199,23 +203,27 @@ fn fixture_fair_value(price: f64) -> alpa_research::FairValueModel {
         scenarios: vec![
             ValuationScenario {
                 name: "Bear".to_string(),
-                probability: 0.25,
+                probability: None,
+                assumptions: Some("lower growth and margins".to_string()),
                 value: low,
                 return_pct: low / price - 1.0,
             },
             ValuationScenario {
                 name: "Base".to_string(),
-                probability: 0.50,
+                probability: None,
+                assumptions: Some("base assumptions".to_string()),
                 value: base,
                 return_pct: base / price - 1.0,
             },
             ValuationScenario {
                 name: "Bull".to_string(),
-                probability: 0.25,
+                probability: None,
+                assumptions: Some("higher growth and margins".to_string()),
                 value: high,
                 return_pct: high / price - 1.0,
             },
         ],
+        largest_dcf_sensitivity: None,
         inputs: vec![
             FairValueInput {
                 label: "Revenue".to_string(),
@@ -499,6 +507,7 @@ impl ResearchPanel {
             "history": self.history.status(),
         });
         status["fair_value"] = self.report.fair_value_status_json();
+        status["decision_brief"] = self.report.decision_status_json();
         status["rating_source"] =
             serde_json::json!(report.map(|report| report.rating_source.label()));
         status["debate"] =
@@ -547,5 +556,137 @@ impl ResearchPanel {
             self.history.push_event(&event);
         }
         self.render_activity_summary();
+    }
+}
+
+/// Inject a deterministic earnings calendar so the decision brief can be
+/// exercised offline.
+pub(crate) fn dev_earnings() -> bool {
+    with_panel(|panel| {
+        let Some(report) = panel.state.borrow().report.clone() else {
+            return;
+        };
+        let mut report = report;
+        report.earnings = Some(fixture_earnings(report.created_at));
+        report.decision = None;
+        panel.state.borrow_mut().report = Some(report.clone());
+        panel.report.refresh_decision(&report);
+    })
+}
+
+fn fixture_earnings(as_of: chrono::DateTime<chrono::Utc>) -> alpa_research::EarningsReport {
+    use alpa_research::{EarningsQuarter, EarningsReport, EpsBasis};
+    let quarter = |year: i32,
+                   quarter: i32,
+                   release: &str,
+                   upcoming: bool,
+                   actual: Option<f64>,
+                   estimate: Option<f64>,
+                   actual_revenue: f64,
+                   estimated_revenue: f64| {
+        EarningsQuarter {
+            fiscal_year: year,
+            fiscal_quarter: quarter,
+            release_date: chrono::NaiveDate::parse_from_str(release, "%Y-%m-%d")
+                .expect("fixture date"),
+            release_at: None,
+            actual_eps: actual,
+            estimated_eps: estimate,
+            actual_revenue: (!upcoming).then_some(actual_revenue),
+            estimated_revenue: Some(estimated_revenue),
+            estimate_date: chrono::NaiveDate::parse_from_str(release, "%Y-%m-%d").ok(),
+            upcoming,
+            surprise_eps: actual
+                .zip(estimate)
+                .filter(|(_, estimate)| estimate.abs() > f64::EPSILON)
+                .map(|(actual, estimate)| (actual - estimate) / estimate.abs()),
+            surprise_revenue: None,
+            // The guest calendar does not label its estimate basis, so the
+            // fixture keeps it unconfirmed like live data.
+            eps_basis: EpsBasis::Unconfirmed,
+        }
+    };
+    EarningsReport {
+        source: "Webull guest earnings calendar (fixture)".to_string(),
+        as_of,
+        fetched_at: Some(as_of),
+        symbol: "AAOI".to_string(),
+        next: Some(quarter(
+            2026,
+            4,
+            "2027-02-24",
+            true,
+            None,
+            Some(0.39),
+            0.0,
+            399_880_670.0,
+        )),
+        recent: vec![
+            quarter(
+                2026,
+                3,
+                "2026-11-05",
+                false,
+                Some(0.07),
+                Some(0.01),
+                269_875_000.0,
+                266_461_750.0,
+            ),
+            quarter(
+                2026,
+                2,
+                "2026-08-06",
+                false,
+                Some(-0.28),
+                Some(-0.03),
+                245_300_000.0,
+                238_900_000.0,
+            ),
+        ],
+        warnings: vec!["Webull does not state whether estimates are GAAP or adjusted".to_string()],
+        checks: vec![alpa_research::EarningsCheck {
+            quarter: "FY2026 Q3".to_string(),
+            release_date: chrono::NaiveDate::parse_from_str("2026-11-05", "%Y-%m-%d")
+                .expect("fixture date"),
+            actual_eps: Some(0.07),
+            sources: vec![
+                alpa_research::SourceCheck {
+                    source: "Webull".to_string(),
+                    actual_eps: Some(0.07),
+                    actual_revenue: Some(269_875_000.0),
+                    basis: alpa_research::ReportBasis::Unstated,
+                    reference: None,
+                },
+                alpa_research::SourceCheck {
+                    source: "Finnhub".to_string(),
+                    actual_eps: Some(0.07),
+                    actual_revenue: Some(269_875_000.0),
+                    basis: alpa_research::ReportBasis::Unstated,
+                    reference: Some("2026-11-05".to_string()),
+                },
+                alpa_research::SourceCheck {
+                    source: "SEC 10-Q".to_string(),
+                    actual_eps: Some(0.069),
+                    actual_revenue: Some(269_875_000.0),
+                    basis: alpa_research::ReportBasis::GaapDiluted,
+                    reference: Some("2026-11-06".to_string()),
+                },
+            ],
+            verdict: alpa_research::CheckVerdict::Agrees,
+            notes: vec![
+                "the reference states GAAP diluted EPS; agreement covers the reported figure only and the estimate basis stays unconfirmed"
+                    .to_string(),
+            ],
+            // Fixture citation: the period and filing date, without a link.
+            period_end: Some(
+                chrono::NaiveDate::parse_from_str("2026-09-30", "%Y-%m-%d")
+                    .expect("fixture date"),
+            ),
+            filed: Some(
+                chrono::NaiveDate::parse_from_str("2026-11-06", "%Y-%m-%d")
+                    .expect("fixture date"),
+            ),
+            filing: None,
+        }],
     }
 }

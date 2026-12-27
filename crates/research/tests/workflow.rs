@@ -1,8 +1,9 @@
 use alpa_llm::{LlmProvider, MockProvider};
 use alpa_research::{
-    CuratedSources, MarketDataProvider, MarketSnapshot, Rating, RatingSource, ResearchError,
-    ResearchEvent, ResearchEventSink, ResearchService, Result, RunStatus, RunStore, ScoringPolicy,
-    SourceReader, UnavailableWeb, ValuationProvider, WebSearchProvider,
+    CuratedSources, EarningsProvider, EarningsReport, MarketDataProvider, MarketSnapshot, Rating,
+    RatingSource, ResearchError, ResearchEvent, ResearchEventSink, ResearchService, Result,
+    RunStatus, RunStore, ScoringPolicy, SourceReader, UnavailableWeb, ValuationProvider,
+    WebSearchProvider,
 };
 use async_trait::async_trait;
 use serde_json::json;
@@ -49,6 +50,7 @@ impl ValuationProvider for FakeValuation {
             cik: 1,
             entity_name: "Fake Valuation Inc.".to_string(),
             years,
+            quarters: Vec::new(),
             warnings: Vec::new(),
         })
     }
@@ -168,6 +170,8 @@ async fn offline_run_persists_live_events_history_and_multiple_runs() {
         .await
         .unwrap();
     assert_ne!(first.context.run_id, second.context.run_id);
+    let brief = second.report.unwrap().decision_brief();
+    assert_eq!(brief.previous.unwrap().run_id, first.context.run_id);
     assert_eq!(service.list_runs("AAPL").unwrap().len(), 2);
 }
 
@@ -291,7 +295,7 @@ async fn invalid_requests_do_not_create_run_directories() {
 }
 
 #[tokio::test]
-async fn fair_value_rating_replaces_the_relative_rating_when_data_is_available() {
+async fn decision_keeps_valuation_and_factor_outlook_separate() {
     let directory = tempfile::tempdir().unwrap();
     let store = RunStore::new(directory.path()).unwrap();
     let service = fixture_service(store.clone())
@@ -303,8 +307,25 @@ async fn fair_value_rating_replaces_the_relative_rating_when_data_is_available()
         .await
         .unwrap();
     let report = record.report.unwrap();
-    assert_eq!(report.rating_source, RatingSource::ExpectedReturn);
-    assert!(report.expected_return.is_some());
+    assert_eq!(report.rating_source, RatingSource::Relative);
+    assert_eq!(report.rating, Rating::from_score(report.score));
+    let brief = report.decision_brief();
+    assert!(brief.fair_value_gap.is_some());
+    assert_eq!(
+        brief.outlook,
+        alpa_research::FactorOutlook::from_score(report.score)
+    );
+    assert!(report.evidence.iter().any(|item| item.id == "sec:annual"));
+    assert!(report
+        .evidence
+        .iter()
+        .any(|item| item.id == "valuation:local"));
+    assert!(store
+        .root()
+        .join("AAPL")
+        .join(&report.run_id)
+        .join("valuation-inputs.json")
+        .exists());
     let fair_value = report
         .fair_value
         .as_ref()
@@ -312,10 +333,6 @@ async fn fair_value_rating_replaces_the_relative_rating_when_data_is_available()
         .expect("fair value");
     assert!(fair_value.base > 0.0);
     assert!(!fair_value.models.is_empty());
-    assert_eq!(
-        report.rating,
-        Rating::from_expected_return(report.expected_return)
-    );
 }
 
 #[tokio::test]
@@ -342,4 +359,85 @@ async fn an_empty_red_team_response_is_retried_and_reported() {
     assert_eq!(events.len(), 1);
     assert_eq!(events[0].data["status"], "skipped");
     assert!(events[0].data["reason"].as_str().unwrap().contains("empty"));
+}
+
+struct FakeEarnings;
+
+#[async_trait]
+impl EarningsProvider for FakeEarnings {
+    async fn earnings(
+        &self,
+        symbol: &str,
+        as_of: chrono::DateTime<chrono::Utc>,
+    ) -> Result<EarningsReport> {
+        use alpa_webull::EarningsEvent;
+        let date = |value: &str| chrono::NaiveDate::parse_from_str(value, "%Y-%m-%d").unwrap();
+        Ok(EarningsReport::from_events(
+            symbol,
+            as_of,
+            vec![
+                EarningsEvent {
+                    symbol: symbol.to_string(),
+                    fiscal_year: 2026,
+                    fiscal_quarter: 3,
+                    release_date: date("2026-11-05"),
+                    release_at: None,
+                    actual_eps: Some(0.07),
+                    estimated_eps: Some(0.01),
+                    actual_revenue: Some(269_875_000.0),
+                    estimated_revenue: Some(266_461_750.0),
+                    estimate_date: Some(date("2026-11-05")),
+                    upcoming: false,
+                    time_period: Some(1),
+                },
+                EarningsEvent {
+                    symbol: symbol.to_string(),
+                    fiscal_year: 2026,
+                    fiscal_quarter: 4,
+                    release_date: date("2027-02-24"),
+                    release_at: None,
+                    actual_eps: None,
+                    estimated_eps: Some(0.39),
+                    actual_revenue: None,
+                    estimated_revenue: Some(399_880_670.0),
+                    estimate_date: Some(date("2026-12-11")),
+                    upcoming: true,
+                    time_period: Some(1),
+                },
+            ],
+        ))
+    }
+}
+
+#[tokio::test]
+async fn earnings_evidence_is_attached_without_changing_the_score() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = RunStore::new(directory.path()).unwrap();
+    let service = fixture_service(store)
+        .unwrap()
+        .with_earnings(Arc::new(FakeEarnings));
+    let (sink, _) = event_sink();
+    let record = service
+        .run(fixture_request("AAPL"), CancellationToken::new(), sink)
+        .await
+        .unwrap();
+    let report = record.report.unwrap();
+    let earnings = report.earnings.as_ref().expect("earnings calendar");
+    assert_eq!(earnings.next.as_ref().unwrap().label(), "FY2026 Q4");
+    assert_eq!(earnings.recent[0].label(), "FY2026 Q3");
+    assert!(report
+        .evidence
+        .iter()
+        .any(|item| item.id == "webull:earnings:2026Q4:upcoming"));
+    assert!(report
+        .evidence
+        .iter()
+        .any(|item| item.id == "webull:earnings:2026Q3"));
+    assert_eq!(report.rating_source, RatingSource::Relative);
+    let brief = report.decision_brief();
+    assert!(brief
+        .next_check
+        .as_deref()
+        .is_some_and(|check| check.contains("2027-02-24")));
+    assert!(brief.earnings.is_some());
 }

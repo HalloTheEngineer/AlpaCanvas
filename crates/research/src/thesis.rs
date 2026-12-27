@@ -164,6 +164,92 @@ pub fn parse_thesis(
     })
 }
 
+pub(crate) fn decision_evidence_ids(evidence: &[crate::Evidence]) -> BTreeSet<String> {
+    evidence
+        .iter()
+        .filter(|item| {
+            !matches!(item.kind, crate::EvidenceKind::ModelDerived)
+                && item
+                    .metadata
+                    .get("factor")
+                    .and_then(serde_json::Value::as_str)
+                    != Some("web_search")
+        })
+        .map(|item| item.id.clone())
+        .collect()
+}
+
+pub(crate) fn cited_ids<'a>(texts: impl IntoIterator<Item = &'a str>) -> BTreeSet<&'a str> {
+    texts
+        .into_iter()
+        .flat_map(|text| {
+            text.split('[')
+                .skip(1)
+                .filter_map(|part| part.split_once(']').map(|(id, _)| id))
+        })
+        .collect()
+}
+
+pub(crate) fn parse_grounded_thesis(
+    raw: &str,
+    known_evidence: &BTreeSet<String>,
+    score: Option<i32>,
+) -> Result<ThesisReview> {
+    let mut review = parse_thesis(raw, known_evidence, score)?;
+    let thesis = &review.thesis;
+    // A data-only response can state that evidence is insufficient. Every
+    // substantive section, risk and catalyst must identify its source locally.
+    let data_only = score.is_none()
+        && thesis.bull_case.is_empty()
+        && thesis.bear_case.is_empty()
+        && thesis.risks.is_empty()
+        && thesis.catalysts.is_empty()
+        && thesis.signals.is_empty()
+        && thesis.evidence_ids.is_empty()
+        && thesis.summary.to_lowercase().starts_with("insufficient");
+    if data_only {
+        return Ok(review);
+    }
+    let mut cited = BTreeSet::new();
+    for (label, text) in [
+        ("Summary", thesis.summary.as_str()),
+        ("Bull case", thesis.bull_case.as_str()),
+        ("Bear case", thesis.bear_case.as_str()),
+    ]
+    .into_iter()
+    .chain(
+        thesis
+            .catalysts
+            .iter()
+            .map(|text| ("Catalyst", text.as_str())),
+    )
+    .chain(thesis.risks.iter().map(|text| ("Risk", text.as_str())))
+    {
+        for claim in text.split('\n').filter(|claim| !claim.trim().is_empty()) {
+            let ids = cited_ids([claim]);
+            if ids.is_empty() || ids.iter().any(|id| !known_evidence.contains(*id)) {
+                review.valid = false;
+                review.warnings.push(format!(
+                    "{label} claim needs an exact inline evidence citation: {}",
+                    claim.chars().take(120).collect::<String>()
+                ));
+            }
+            cited.extend(ids);
+        }
+    }
+    if review
+        .warnings
+        .iter()
+        .any(|warning| warning.starts_with("Corrected near-match citation"))
+    {
+        review.valid = false;
+    }
+    if review.valid {
+        review.thesis.evidence_ids = cited.into_iter().map(str::to_string).collect();
+    }
+    Ok(review)
+}
+
 /// Keep only well-formed signals whose evidence resolves locally.
 ///
 /// A bad signal is dropped with a warning instead of failing the whole thesis:
@@ -495,6 +581,29 @@ mod tests {
 
     fn known() -> BTreeSet<String> {
         BTreeSet::from(["evidence-1".to_string()])
+    }
+
+    #[test]
+    fn grounded_thesis_rejects_an_uncited_risk_and_bracketless_claim() {
+        let evidence = BTreeSet::from(["sec:annual".to_string()]);
+        let raw = serde_json::json!({
+            "summary": "Operating margins improved [sec:annual]",
+            "bull_case": "Margins could persist [sec:annual]",
+            "bear_case": "sec:annual notes weak demand",
+            "risks": ["Market share is falling"],
+            "evidence_ids": ["sec:annual"]
+        })
+        .to_string();
+        let review = parse_grounded_thesis(&raw, &evidence, Some(35)).unwrap();
+        assert!(!review.valid);
+        assert!(review
+            .warnings
+            .iter()
+            .any(|warning| warning.starts_with("Risk claim")));
+        assert!(review
+            .warnings
+            .iter()
+            .any(|warning| warning.starts_with("Bear case claim")));
     }
 
     #[test]

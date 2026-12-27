@@ -91,7 +91,7 @@ wait_mock_overview_requests() {
 "$here/status.sh" "$UI_RUN_DIR/scroll-screener-before-status.json" >/dev/null
 "$here/action.sh" dev-export-network "$UI_RUN_DIR/scroll-screener-before.jsonl"
 before_generation="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["screener"]["generation"])' "$UI_RUN_DIR/scroll-screener-before-status.json")"
-"$here/scroll-probe.sh" 140 270 down 7 "$UI_RUN_DIR/scroll-screener-preview-status.json"
+"$here/scroll-probe.sh" 140 240 down 7 "$UI_RUN_DIR/scroll-screener-preview-status.json"
 python3 - "$UI_RUN_DIR/scroll-screener-before-status.json" "$UI_RUN_DIR/scroll-screener-preview-status.json" <<'PY'
 import json
 import sys

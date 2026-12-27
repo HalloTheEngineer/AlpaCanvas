@@ -15,6 +15,8 @@ pub(crate) enum TabKind {
     Account,
     Heatmap,
     Screener,
+    Movers,
+    Calendar,
     News,
     Research,
     Overview,
@@ -28,6 +30,8 @@ impl TabKind {
             Self::Account => "account",
             Self::Heatmap => "heatmap",
             Self::Screener => "screener",
+            Self::Movers => "movers",
+            Self::Calendar => "calendar",
             Self::News => "news",
             Self::Research => "research",
             Self::Overview => "overview",
@@ -41,6 +45,8 @@ impl TabKind {
             "account" | "equity" => Some(Self::Account),
             "heatmap" => Some(Self::Heatmap),
             "screener" | "screen" => Some(Self::Screener),
+            "movers" | "mover" => Some(Self::Movers),
+            "calendar" | "cal" => Some(Self::Calendar),
             "news" => Some(Self::News),
             "research" | "analyst" => Some(Self::Research),
             "overview" => Some(Self::Overview),
@@ -55,6 +61,8 @@ impl TabKind {
             Self::Account => "avatar-default-symbolic",
             Self::Heatmap => "view-app-grid-symbolic",
             Self::Screener => "view-list-symbolic",
+            Self::Movers => "view-sort-descending-symbolic",
+            Self::Calendar => "x-office-calendar-symbolic",
             Self::News => "x-office-document-symbolic",
             Self::Research => "system-search-symbolic",
             Self::Overview => "dialog-information-symbolic",
@@ -68,6 +76,8 @@ impl TabKind {
             Self::Account => "Account",
             Self::Heatmap => "Heatmap",
             Self::Screener => "Screener",
+            Self::Movers => "Movers",
+            Self::Calendar => "Calendar",
             Self::News => "News",
             Self::Research => "Research",
             Self::Overview => "Overview",
@@ -82,6 +92,8 @@ impl TabKind {
             Self::Account
                 | Self::Heatmap
                 | Self::Screener
+                | Self::Movers
+                | Self::Calendar
                 | Self::News
                 | Self::Research
                 | Self::Launcher

@@ -13,20 +13,25 @@ use alpa_theme::{Color, Token};
 use std::path::Path;
 
 mod ai;
+mod calendar;
 mod chart;
 mod helpers;
+mod movers;
 mod research_actions;
+mod screener;
 mod scroll;
 mod search;
-mod watch;
+mod ui;
+pub(crate) mod watch;
 use helpers::{apply_theme, editor, refresh_settings};
 pub(crate) use helpers::{
     clear_editor, clear_settings, register_editor, register_settings, set_settings_refresh,
 };
 pub(crate) use search::{register_search, SearchHandle};
+pub(crate) use ui::install_handles;
+pub(crate) use ui::{register_ui, with_handles, with_ui, Handles};
 
 thread_local! {
-    static HANDLES: RefCell<Option<Handles>> = const { RefCell::new(None) };
     static EDITOR: RefCell<Option<EditorHandle>> = const { RefCell::new(None) };
     static SETTINGS: RefCell<Option<gtk4::Window>> = const { RefCell::new(None) };
     static SETTINGS_STACK: RefCell<Option<gtk4::Stack>> = const { RefCell::new(None) };
@@ -34,12 +39,6 @@ thread_local! {
     static SCREENER: RefCell<Option<SearchActivation>> = const { RefCell::new(None) };
     static HEATMAP: RefCell<Option<Rc<dyn Fn()>>> = const { RefCell::new(None) };
     static WATCH_PICKER: RefCell<Option<gtk4::MenuButton>> = const { RefCell::new(None) };
-}
-
-struct Handles {
-    window: ApplicationWindow,
-    state: Rc<RefCell<AppState>>,
-    options: ResolveOptions,
 }
 
 pub(crate) struct EditorHandle {
@@ -80,12 +79,10 @@ pub(crate) fn install(
         return;
     }
     eprintln!("AlpaCanvas developer actions enabled (ALPA_DEV_ACTIONS=1)");
-    HANDLES.with(|slot| {
-        *slot.borrow_mut() = Some(Handles {
-            window: window.clone(),
-            state: state.clone(),
-            options: options.clone(),
-        });
+    install_handles(Handles {
+        window: window.clone(),
+        state: state.clone(),
+        options: options.clone(),
     });
 
     simple_action(app, "dev-open-devtools", || {
@@ -193,6 +190,9 @@ pub(crate) fn install(
     });
     simple_action(app, "dev-new-tab", tabs::new_tab);
     simple_action(app, "dev-close-tab", tabs::close_active);
+    simple_action(app, "dev-close-window", || {
+        with_handles(|handles| handles.window.close());
+    });
     simple_action(app, "dev-reopen-tab", tabs::reopen_closed);
     simple_action(app, "dev-next-tab", tabs::next_tab);
     simple_action(app, "dev-previous-tab", tabs::previous_tab);
@@ -345,23 +345,31 @@ pub(crate) fn install(
                 map.insert("overview".to_string(), overview::dev_status());
                 map.insert("dropdowns".to_string(), widgets::scroll_dev_status());
                 map.insert("asset_search".to_string(), search::status());
-                map.insert("scroll_motion".to_string(), scroll_motion::dev_status());
                 {
+                    // The listing the app actually selected, which row activation
+                    // sets. A symbol alone does not prove the listing was kept.
                     let state = handles.state.borrow();
                     map.insert(
-                        "screener".to_string(),
+                        "webull_listing".to_string(),
                         serde_json::json!({
-                            "provider": state.screener.provider.as_str(),
-                            "loading": state.screener.loading,
-                            "generation": state.screener.generation,
-                            "updated": state.screener.updated,
+                            "selected": crate::gui::search_webull::listing_for(&state.selected)
+                                .map(|listing| serde_json::json!({
+                                    "symbol": listing.symbol,
+                                    "ticker_id": listing.ticker_id,
+                                    "exchange": listing.exchange,
+                                })),
                         }),
                     );
                 }
-                map.insert(
-                    "watch_sort".to_string(),
-                    crate::gui::watch_sort_ui::dev_status(),
-                );
+                map.insert("scroll_motion".to_string(), scroll_motion::dev_status());
+                map.insert("watch_drawer".into(), watch::drawer_status(handles));
+                {
+                    let state = handles.state.borrow();
+                    map.insert("screener".to_string(), screener::status(&state));
+                    map.insert("movers".to_string(), movers::status(&state));
+                    map.insert("calendar".to_string(), calendar::status(&state));
+                }
+                watch::status_entries(map, &handles.state);
                 if let Some(window) = tabs::heatmap_view() {
                     map.insert(
                         "heatmap".to_string(),
@@ -437,6 +445,9 @@ pub(crate) fn install(
                     "chart".to_string(),
                     serde_json::json!({
                         "symbol": state.selected,
+                        // The listing the visible series was built for. Two
+                        // venues can share a symbol, so this is not implied.
+                        "listing": state.selected_listing,
                         "timeframe": state.timeframe.as_api(),
                         "style": state.chart_style.candle.as_id(),
                         "presentation_last": presentation_last,
@@ -471,6 +482,10 @@ pub(crate) fn install(
                         "volume_profile": volume_profile::dev_status(&state),
                         "indicator_last_values": indicator_last_values,
                         "indicator_points": indicator_points,
+                        "fallback": state
+                            .fallback_series
+                            .contains(&(state.selected.clone(), state.timeframe)),
+                        "status": state.status,
                         "auto_scale": state.auto_scale,
                         "log_scale": state.log_scale,
                         "extended": state.chart_extended_hours,
@@ -479,6 +494,8 @@ pub(crate) fn install(
                         "range": crate::gui::chart_widget::current_price_range(&state),
                         "history_loading": state.history.get(&key).is_some_and(|load| load.loading),
                         "indicator_warmup": crate::gui::history::indicator_warmup(&state),
+                        "events": state.chart_events.status_json(&state.selected),
+                        "event_error": state.chart_events.error(&state.selected),
                     }),
                 );
             }
@@ -499,20 +516,9 @@ pub(crate) fn install(
     });
     string_action(app, "dev-overview-tab", overview::show_tab);
     simple_action(app, "dev-close-overview", overview::close_all);
-    simple_action(app, "dev-open-screener", || {
-        with_handles(|handles| {
-            SCREENER.with(|slot| {
-                if let Some(activation) = slot.borrow().clone() {
-                    screener_ui::open(
-                        &handles.window,
-                        &handles.state,
-                        &activation,
-                        &handles.options,
-                    );
-                }
-            });
-        });
-    });
+    calendar::install(app);
+    screener::install(app);
+    movers::install(app);
     simple_action(app, "dev-open-heatmap", || {
         HEATMAP.with(|slot| {
             if let Some(open) = slot.borrow().as_ref() {
@@ -767,14 +773,6 @@ pub(crate) fn install(
         clear_settings();
         if let Some(window) = window {
             window.close();
-        }
-    });
-}
-
-fn with_handles(callback: impl FnOnce(&Handles)) {
-    HANDLES.with(|slot| {
-        if let Some(handles) = slot.borrow().as_ref() {
-            callback(handles);
         }
     });
 }

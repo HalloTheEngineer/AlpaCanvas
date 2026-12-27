@@ -22,7 +22,7 @@ use std::sync::Arc;
 
 pub use macro_snapshot::{MacroRegime, MacroSnapshot};
 
-pub const FAIR_VALUE_VERSION: &str = "fair-value-v1";
+pub const FAIR_VALUE_VERSION: &str = "fair-value-v2";
 
 /// Free fundamental and macro data used by the valuation layer.
 #[async_trait]
@@ -113,6 +113,8 @@ pub struct FairValue {
     pub terminal_growth: Option<f64>,
     pub models: Vec<ValuationModel>,
     pub scenarios: Vec<ValuationScenario>,
+    #[serde(default)]
+    pub largest_dcf_sensitivity: Option<ValuationSensitivity>,
     pub inputs: Vec<FairValueInput>,
     pub assumptions: Vec<String>,
     pub warnings: Vec<String>,
@@ -129,9 +131,18 @@ pub struct ValuationModel {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct ValuationScenario {
     pub name: String,
-    pub probability: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub probability: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assumptions: Option<String>,
     pub value: f64,
     pub return_pct: f64,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct ValuationSensitivity {
+    pub assumption: String,
+    pub value_change: f64,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -140,12 +151,13 @@ pub struct FairValueInput {
     pub value: String,
 }
 
+#[derive(Clone)]
 pub(super) struct ForecastInputs {
     pub latest: AnnualYear,
     pub current_price: f64,
     pub revenue: f64,
     pub growth: f64,
-    pub margin: f64,
+    pub margin: Option<f64>,
     pub tax: f64,
     pub da_pct: f64,
     pub capex_pct: f64,
@@ -154,7 +166,7 @@ pub(super) struct ForecastInputs {
     pub cost_of_equity: f64,
     pub terminal_growth: f64,
     pub shares: f64,
-    pub net_debt: f64,
+    pub net_debt: Option<f64>,
 }
 
 /// Compute a fair value range from free data. The current price is required
@@ -179,6 +191,26 @@ pub fn compute(
     let mut warnings = fundamentals.warnings.clone();
     warnings.extend(macro_snapshot.warnings.clone());
 
+    if inputs.latest.shares.is_none() && inputs.shares > 0.0 {
+        warnings.push(
+            "Shares were inferred from market capitalization and the reference price".to_string(),
+        );
+    }
+    if average_tax(&fundamentals.years).is_none() {
+        warnings.push("No usable tax history; assumed a 21% tax rate".to_string());
+    }
+    if average_ratio(&fundamentals.years, |year| year.capex).is_none() {
+        warnings.push(
+            "No capital expenditure history; capex was assumed equal to depreciation".to_string(),
+        );
+    }
+    if market
+        .metrics
+        .get("beta")
+        .is_none_or(|beta| !beta.is_finite())
+    {
+        warnings.push("No usable beta; assumed a beta of 1.0".to_string());
+    }
     let dcf = dcf::value(&inputs);
     let residual = residual::value(&inputs);
     let multiples = multiples::value(&inputs, market);
@@ -269,27 +301,7 @@ pub fn compute(
         confidence = confidence.min(0.45);
     }
 
-    let (bear_p, base_p, bull_p) = macro_snapshot.scenario_probabilities();
-    let scenarios = vec![
-        ValuationScenario {
-            name: "Bear".to_string(),
-            probability: bear_p,
-            value: low,
-            return_pct: low / price - 1.0,
-        },
-        ValuationScenario {
-            name: "Base".to_string(),
-            probability: base_p,
-            value: base,
-            return_pct: base / price - 1.0,
-        },
-        ValuationScenario {
-            name: "Bull".to_string(),
-            probability: bull_p,
-            value: high,
-            return_pct: high / price - 1.0,
-        },
-    ];
+    let scenarios = dcf::scenarios(&inputs);
 
     if models.len() < 2 {
         warnings.push("Only one valuation model was available; confidence is reduced".to_string());
@@ -332,13 +344,15 @@ pub fn compute(
         terminal_growth: Some(inputs.terminal_growth),
         models,
         scenarios,
+        largest_dcf_sensitivity: dcf::largest_sensitivity(&inputs),
         inputs: vec![
             input("Revenue", inputs.latest.revenue, "USD"),
             input("Net income", inputs.latest.net_income, "USD"),
             input("EBITDA", inputs.latest.ebitda(), "USD"),
             input("Free cash flow", inputs.latest.free_cash_flow(), "USD"),
             input("Equity book", inputs.latest.equity, "USD"),
-            input("Net debt", Some(inputs.net_debt), "USD"),
+            input("Net debt", inputs.net_debt, "USD"),
+            input("Historical operating margin", inputs.margin.map(|margin| margin * 100.0), "%"),
             input("Shares", Some(inputs.shares), "shares"),
             input(
                 "Beta",
@@ -348,10 +362,9 @@ pub fn compute(
         ],
         assumptions: vec![
             format!(
-                "Ten-year explicit forecast, revenue growth {:.1}% fading to {:.1}%, EBIT margin {:.1}%.",
+                "Ten-year DCF revenue growth {:.1}% fading to {:.1}%.",
                 inputs.growth * 100.0,
-                inputs.terminal_growth * 100.0,
-                inputs.margin * 100.0
+                inputs.terminal_growth * 100.0
             ),
             format!(
                 "WACC {:.1}%, cost of equity {:.1}%, terminal growth {:.1}%; Gordon terminal value with growth ÷ ROIC reinvestment.",
@@ -378,7 +391,7 @@ impl ForecastInputs {
     ) -> Self {
         let revenue = latest.revenue.unwrap_or(0.0);
         let growth = historical_growth(years);
-        let margin = average_margin(years).unwrap_or(0.10).clamp(0.01, 0.50);
+        let margin = average_margin(years).map(|margin| margin.clamp(-0.50, 0.50));
         let tax = average_tax(years).unwrap_or(0.21).clamp(0.10, 0.35);
         let da_pct = average_ratio(years, |year| year.depreciation_amortization)
             .unwrap_or(0.04)
@@ -429,7 +442,7 @@ impl ForecastInputs {
             .filter(|value| *value > 0.0)
             .or_else(|| market_cap.map(|value| value / current_price))
             .unwrap_or(0.0);
-        let net_debt = latest.debt.unwrap_or(0.0) - latest.cash.unwrap_or(0.0);
+        let net_debt = latest.debt.zip(latest.cash).map(|(debt, cash)| debt - cash);
         Self {
             latest,
             current_price,
@@ -482,9 +495,7 @@ fn average_margin(years: &[AnnualYear]) -> Option<f64> {
             if revenue <= 0.0 {
                 return None;
             }
-            year.operating_income
-                .map(|income| income / revenue)
-                .or_else(|| year.net_income.map(|income| income / revenue))
+            year.operating_income.map(|income| income / revenue)
         })
         .collect::<Vec<_>>();
     average(&values)

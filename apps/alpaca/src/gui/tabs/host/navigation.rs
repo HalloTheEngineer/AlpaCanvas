@@ -96,7 +96,7 @@ impl TabHost {
         self.switch_to(index);
     }
 
-    pub(super) fn finish_recent(&self) {
+    pub(super) fn finish_recent(self: &Rc<Self>) {
         if self.recent_tabs.borrow_mut().commit().is_some() {
             // The only workspace write for a held-Ctrl navigation session.
             self.save();

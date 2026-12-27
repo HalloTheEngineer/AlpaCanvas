@@ -46,6 +46,7 @@ impl WatchCtx {
             &self.sort_controls,
             false,
         );
+        watch_earnings::request(&self.state, &self.rows, &self.watches, false);
     }
 
     pub(crate) fn save(&self) {

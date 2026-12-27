@@ -23,6 +23,16 @@ pub(crate) fn bars_older(
         let chart_view = state.view == ui_state::ChartView::Chart;
         let replay_active = current && state.replay.is_some();
         let key = (symbol.clone(), timeframe);
+        // A fallback series is display-only and single-provider. An older page
+        // from the primary provider must never be merged into it, so the page
+        // is dropped and the load flag cleared.
+        if state.fallback_series.contains(&key) {
+            if let Some(entry) = state.history.get_mut(&key) {
+                entry.loading = false;
+                entry.exhausted = true;
+            }
+            return;
+        }
         // Keep a live tail that is newer than the REST snapshot, the same way
         // a full snapshot update does.
         let live_tail = if state.market_data == ui_state::MarketDataSource::TradingView {

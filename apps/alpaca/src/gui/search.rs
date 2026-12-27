@@ -81,6 +81,9 @@ pub(crate) struct SearchHit {
     pub(crate) category: SearchCategory,
     pub(crate) exchange: String,
     pub(crate) provider: String,
+    /// The exact Webull listing this row came from, if any. Carried on the row
+    /// so activating it cannot pick up a listing another search observed.
+    pub(crate) webull: Option<alpa_webull::Instrument>,
 }
 
 pub(crate) fn completion_display(symbol: &str, name: &str) -> String {
@@ -120,35 +123,6 @@ impl SearchActivation {
     pub(crate) fn activate_new_tab(&self, symbol: &str) {
         super::watchlist_rows::activate_symbol_in_new_tab(symbol, &self.watches, &self.rows);
     }
-}
-
-/// Wire screener rows to reuse a Chart on primary activation and open a new
-/// Chart on middle-click. Kept here so the screener module stays size-bounded.
-pub(crate) fn install_screener_activation(list: &ListBox, activation: &SearchActivation) {
-    list.set_tooltip_text(Some(
-        "Click to show on a Chart\nMiddle-click to open a new Chart tab",
-    ));
-    let primary = activation.clone();
-    list.connect_row_activated(move |_, row| {
-        let symbol = row.widget_name().to_string();
-        let plain = symbol.rsplit(':').next().unwrap_or(&symbol).to_string();
-        if plain.is_empty() {
-            return;
-        }
-        primary.activate(&plain);
-    });
-
-    let new_tab = activation.clone();
-    crate::gui::widgets::on_list_middle_click(list, move |row| {
-        if !row.is_activatable() {
-            return;
-        }
-        let symbol = row.widget_name().to_string();
-        let plain = symbol.rsplit(':').next().unwrap_or(&symbol).to_string();
-        if !plain.is_empty() {
-            new_tab.activate_new_tab(&plain);
-        }
-    });
 }
 
 fn chart_destination(symbol: &str) -> String {
@@ -222,6 +196,7 @@ pub(crate) fn search_hits_filtered(
                     category: asset_category(asset),
                     exchange: asset.exchange.clone(),
                     provider: "Alpaca".to_string(),
+                    webull: None,
                 },
                 true,
                 &mut candidates,
@@ -235,6 +210,7 @@ pub(crate) fn search_hits_filtered(
                     category: inferred_category(symbol),
                     exchange: String::new(),
                     provider: "Watchlist".to_string(),
+                    webull: None,
                 },
                 true,
                 &mut candidates,
@@ -251,6 +227,7 @@ pub(crate) fn search_hits_filtered(
                     category: inferred_category(symbol),
                     exchange: String::new(),
                     provider: "Built-in".to_string(),
+                    webull: None,
                 },
                 false,
                 &mut candidates,
@@ -268,6 +245,7 @@ pub(crate) fn search_hits_filtered(
                     category: asset_category(asset),
                     exchange: asset.exchange.clone(),
                     provider: "Alpaca".to_string(),
+                    webull: None,
                 },
                 false,
                 &mut candidates,
@@ -308,6 +286,25 @@ pub(crate) fn search_hits_filtered(
     }
     output.truncate(limit);
     output
+}
+
+/// Append provider hits that the local list does not already contain. Local
+/// results keep their ranking so typing is never reordered by a slow request.
+pub(crate) fn merge_hits(local: &[SearchHit], extra: Vec<SearchHit>) -> Vec<SearchHit> {
+    let mut seen = local
+        .iter()
+        .map(|hit| chart_destination(&hit.symbol))
+        .collect::<HashSet<_>>();
+    let mut merged = local.to_vec();
+    for hit in extra {
+        if merged.len() >= SEARCH_RESULT_LIMIT {
+            break;
+        }
+        if seen.insert(chart_destination(&hit.symbol)) {
+            merged.push(hit);
+        }
+    }
+    merged
 }
 
 #[cfg(test)]

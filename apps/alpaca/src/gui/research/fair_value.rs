@@ -97,9 +97,8 @@ impl FairValueView {
             value.base, value.low, value.high, value.current_price
         ));
         self.detail.set_text(&format!(
-            "Expected return {:+.1}%  ·  margin of safety {:+.1}%  ·  confidence {:.0}%  ·  WACC {:.1}%  ·  cost of equity {:.1}%  ·  terminal growth {:.1}%",
-            value.expected_return * 100.0,
-            value.margin_of_safety * 100.0,
+            "Gap to base fair value {:+.1}%  ·  confidence {:.0}%  ·  WACC {:.1}%  ·  cost of equity {:.1}%  ·  terminal growth {:.1}%",
+            (value.base / value.current_price - 1.0) * 100.0,
             value.confidence * 100.0,
             value.wacc.unwrap_or(0.0) * 100.0,
             value.cost_of_equity.unwrap_or(0.0) * 100.0,
@@ -126,16 +125,19 @@ impl FairValueView {
                 .scenarios
                 .iter()
                 .map(|scenario| {
+                    let assumptions = scenario
+                        .assumptions
+                        .as_deref()
+                        .unwrap_or("archived scenario");
                     format!(
-                        "{} {:.0}%  USD {:.2} ({:+.1}%)",
+                        "{} · USD {:.2} ({:+.1}%) · {assumptions}",
                         scenario.name,
-                        scenario.probability * 100.0,
                         scenario.value,
                         scenario.return_pct * 100.0
                     )
                 })
                 .collect::<Vec<_>>()
-                .join("  ·  "),
+                .join("\n"),
         );
         self.warnings.set_visible(!value.warnings.is_empty());
         self.warnings.set_text(&value.warnings.join("\n"));

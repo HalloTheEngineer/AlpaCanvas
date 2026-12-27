@@ -10,6 +10,24 @@ use gtk4::{Button, DropDown, Entry, Expression, Label, StringList};
 use std::cell::RefCell;
 use std::rc::Rc;
 
+/// Why a saved screen's provider cannot run right now.
+fn unavailable_note(provider: ScreenProvider) -> &'static str {
+    match provider {
+        ScreenProvider::Webull => "Webull is off; set ALPA_WEBULL to include screener",
+        _ => "this provider is not available",
+    }
+}
+
+/// The saved-screen row: picker, name field, save, and delete.
+pub(crate) fn row(controls: &SavedControls) -> gtk4::Box {
+    let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    row.append(&controls.dropdown);
+    row.append(&controls.name);
+    row.append(&controls.save);
+    row.append(&controls.delete);
+    row
+}
+
 pub(crate) struct SavedControls {
     pub(crate) dropdown: DropDown,
     pub(crate) name: Entry,
@@ -50,6 +68,7 @@ pub(crate) fn wire(
     status: &Label,
     apply_provider: Rc<dyn Fn(ScreenProvider)>,
     populate: Rc<dyn Fn(&ScreenQuery)>,
+    providers: Rc<Vec<ScreenProvider>>,
 ) {
     let rebuild: Rc<dyn Fn()> = Rc::new({
         let state = state.clone();
@@ -139,14 +158,23 @@ pub(crate) fn wire(
                 .get(index - 1)
                 .map(|screen| (screen.provider, screen.query.clone()));
             if let Some((provider, query)) = saved {
-                state.borrow_mut().screener.provider = provider;
-                provider_dd.set_selected(if provider == ScreenProvider::Local {
-                    1
-                } else {
-                    0
-                });
-                apply_provider(provider);
+                // The filters are restored whether or not the provider can run,
+                // so a saved Webull screen is still there once its capability
+                // is switched on.
                 populate(&query);
+                let Some(index) = providers.iter().position(|entry| *entry == provider) else {
+                    // Selecting it must not leave the picker and the state
+                    // disagreeing about which provider is active.
+                    status.set_text(&format!(
+                        "Saved screen uses {} · {}",
+                        provider.label(),
+                        unavailable_note(provider)
+                    ));
+                    return;
+                };
+                state.borrow_mut().screener.provider = provider;
+                provider_dd.set_selected(index as u32);
+                apply_provider(provider);
                 persist(&options, &state);
                 status.set_text("Loaded saved screen.");
                 screener::run(&state, &options, query);

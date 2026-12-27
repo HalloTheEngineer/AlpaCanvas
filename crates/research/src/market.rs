@@ -2,9 +2,9 @@ use crate::{
     EarningsObservation, Evidence, EvidenceKind, MarketSnapshot, RecommendationSummary,
     ResearchError, Result, ANALYST_FACTOR, EARNINGS_FACTOR,
 };
-use alpa_finnhub::{EarningsSurprise, Recommendation, Service};
+use alpa_finnhub::{EarningsCalendar, EarningsSurprise, Recommendation, Service};
 use async_trait::async_trait;
-use chrono::{Duration, Utc};
+use chrono::{Duration, NaiveDate, Utc};
 use serde_json::{json, Value};
 use std::{future::Future, sync::Arc};
 use tokio_util::sync::CancellationToken;
@@ -169,6 +169,22 @@ impl MarketDataProvider for FinnhubMarketData {
             .await?
         {
             apply_earnings(&mut output, rows, &mut warnings);
+        }
+
+        // Announced quarters are only used to check Webull's reported actual.
+        let today = Utc::now().date_naive();
+        let from = (today - Duration::days(400)).format("%Y-%m-%d").to_string();
+        let to = (today + Duration::days(14)).format("%Y-%m-%d").to_string();
+        if let Some(rows) = self
+            .settle(
+                self.service.earnings_calendar(&symbol, &from, &to),
+                &cancel,
+                "Earnings calendar",
+                &mut warnings,
+            )
+            .await?
+        {
+            apply_announcements(&mut output, rows);
         }
 
         let now = Utc::now();
@@ -456,6 +472,31 @@ fn push_metrics_evidence(output: &mut MarketSnapshot) {
     output.evidence.push(evidence);
 }
 
+/// Keep the announced quarters that another source can be matched against.
+fn apply_announcements(output: &mut MarketSnapshot, rows: Vec<EarningsCalendar>) {
+    output.announcements = rows
+        .into_iter()
+        .filter_map(|row| {
+            let date = NaiveDate::parse_from_str(&row.date, "%Y-%m-%d").ok()?;
+            Some(crate::EarningsAnnouncement {
+                symbol: row.symbol,
+                // Finnhub does not say whether its figure is GAAP or adjusted.
+                source: "Finnhub".to_string(),
+                basis: crate::ReportBasis::Unstated,
+                date: Some(date),
+                fiscal_year: row.year.and_then(|value| i32::try_from(value).ok()),
+                fiscal_quarter: row.quarter.and_then(|value| i32::try_from(value).ok()),
+                actual_eps: row.eps_actual,
+                estimate_eps: row.eps_estimate,
+                actual_revenue: row.revenue_actual,
+                period_end: None,
+                filed: None,
+                filing: None,
+            })
+        })
+        .collect();
+}
+
 fn apply_earnings(
     output: &mut MarketSnapshot,
     rows: Vec<EarningsSurprise>,
@@ -581,6 +622,35 @@ mod tests {
             normalized_issuer("Alphabet Inc. Class A").as_deref(),
             Some("alphabet")
         );
+    }
+
+    #[test]
+    fn announced_quarters_are_kept_for_the_earnings_check() {
+        let mut output = MarketSnapshot::empty("AAOI");
+        apply_announcements(
+            &mut output,
+            vec![
+                EarningsCalendar {
+                    symbol: "AAOI".to_string(),
+                    date: "2026-11-05".to_string(),
+                    quarter: Some(3),
+                    year: Some(2026),
+                    eps_actual: Some(0.07),
+                    eps_estimate: Some(0.01),
+                    ..EarningsCalendar::default()
+                },
+                // A row without a usable date cannot be matched to a quarter.
+                EarningsCalendar {
+                    date: "unknown".to_string(),
+                    ..EarningsCalendar::default()
+                },
+            ],
+        );
+        assert_eq!(output.announcements.len(), 1);
+        let row = &output.announcements[0];
+        assert_eq!(row.fiscal_year, Some(2026));
+        assert_eq!(row.fiscal_quarter, Some(3));
+        assert_eq!(row.actual_eps, Some(0.07));
     }
 
     #[test]

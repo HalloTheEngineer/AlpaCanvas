@@ -1,6 +1,6 @@
 //! updates.
 
-use super::chart_series::{refresh_key, series};
+use super::chart_series::refresh_key;
 use super::watchlist::sync_watchlist;
 use super::watchlist_row::ChangeDirection;
 use super::*;
@@ -336,71 +336,11 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
             bars,
             at,
             cached,
-        } => {
-            let count = bars.len();
-            let last_price = bars.last().map(|last| last.close);
-            let (current, chart_view, replay_active, status_text) = {
-                let mut state = state.borrow_mut();
-                let current = state.selected == symbol && state.timeframe == timeframe;
-                let chart_view = state.view == ui_state::ChartView::Chart;
-                let replay_active = current && state.replay.is_some();
-                let key = (symbol.clone(), timeframe);
-                // Keep a live tail that is newer than the REST snapshot; otherwise
-                // the 20s reconciliation would erase the forming candle.
-                // TradingView snapshots are already authoritative and carry
-                // cumulative volume; do not merge a stale local tail into them.
-                let live_tail = if state.market_data == ui_state::MarketDataSource::TradingView {
-                    None
-                } else {
-                    state
-                        .bars
-                        .get(&key)
-                        .and_then(|series| series.last().cloned())
-                };
-                state.bars.insert(key.clone(), bars);
-                if let Some(tail) = live_tail {
-                    if let Some(series) = state.bars.get_mut(&key) {
-                        merge_live_tail(series, tail);
-                    }
-                }
-                refresh_key(&mut state, &key);
-                let display_count = series(&state, &key).map(|bars| bars.len()).unwrap_or(count);
-                if current {
-                    state.loading = false;
-                    if chart_view && !replay_active {
-                        state.status = if cached {
-                            format!(
-                                "{display_count} bars · cached · updated {} ET",
-                                alpa_chart::et_hms(at)
-                            )
-                        } else {
-                            format!(
-                                "{display_count} bars · updated {} ET",
-                                alpa_chart::et_hms(at)
-                            )
-                        };
-                    }
-                }
-                (current, chart_view, replay_active, state.status.clone())
-            };
-            if current {
-                if chart_view {
-                    ui.status.set_text(&status_text);
-                }
-                let view = state.borrow().view;
-                ui.chart_stack.set_visible_child_name(chart_page(view));
-                if !replay_active {
-                    chart_widget::blend_auto_range(state);
-                    ui.chart.queue_draw();
-                }
-            }
-            if let Some(price) = last_price {
-                // Chart bars are a price fallback only. They must not drive the
-                // watchlist percentage, which is based on daily sessions.
-                apply_watch_price(state, &symbol, price);
-                alerts_ui::check(ui, state, &symbol, alpa_chart::to_f64(price));
-            }
-        }
+            fallback,
+            listing,
+        } => updates_bars::bars(
+            ui, state, symbol, timeframe, bars, at, cached, fallback, listing,
+        ),
         Update::BarsOlder {
             symbol,
             timeframe,
@@ -412,13 +352,19 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
         }
         Update::WatchQuote {
             symbol,
+            source,
             price,
             extended,
+            trade_at,
+            extended_trade_at,
             last_close,
             prior_close,
             last_close_date,
             direct_change,
         } => {
+            if state.borrow().market_data != source {
+                return;
+            }
             apply_watch_quote(
                 state,
                 &symbol,
@@ -431,28 +377,32 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
                     direct_change,
                 },
             );
-            if price.is_some() || extended.is_some() {
-                // Alerts follow the price shown on the row, which is the
-                // extended trade outside the regular session.
-                let shown = {
-                    let state = state.borrow();
-                    let phase = app::quote_phase(state.clock, Utc::now());
-                    state
-                        .quotes
-                        .get(&symbol)
-                        .map(|quote| quote.display_price(phase))
-                };
-                if let Some(shown) = shown {
-                    alerts_ui::check(ui, state, &symbol, alpa_chart::to_f64(shown));
-                }
-            }
+            // Match the watchlist's session price, but only evaluate a trade
+            // when this update supplies the timestamp for that price.
+            let phase = app::quote_phase(state.borrow().clock, Utc::now());
+            let (price, at) = if phase != app::QuotePhase::Regular
+                && state
+                    .borrow()
+                    .quotes
+                    .get(&symbol)
+                    .is_some_and(|quote| quote.extended.is_some())
+            {
+                (extended, extended_trade_at)
+            } else {
+                (price, trade_at)
+            };
+            alerts_ui::observe_trade(ui, state, &symbol, price, at);
         }
-        Update::WatchPrice { symbol, price } => {
+        Update::WatchPrice {
+            symbol,
+            price,
+            trade_at,
+        } => {
             if state.borrow().market_data == ui_state::MarketDataSource::TradingView {
                 return;
             }
             apply_watch_price(state, &symbol, price);
-            alerts_ui::check(ui, state, &symbol, alpa_chart::to_f64(price));
+            alerts_ui::observe_trade(ui, state, &symbol, Some(price), trade_at);
         }
         Update::TradingViewAccount { account } => {
             state.borrow_mut().tv_account = account;
@@ -498,6 +448,9 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
             }
             let timeframe = state.timeframe;
             let crypto = Market::from_symbol(&symbol).is_crypto();
+            if state.fallback_series.contains(&(symbol.clone(), timeframe)) {
+                return;
+            }
             tracing::trace!(%symbol, %price, ?time, ?timeframe, "live trade");
             if let Some(bars) = state.bars.get_mut(&(symbol.clone(), timeframe)) {
                 alpa_chart::merge_trade(bars, time, price, timeframe, crypto);
@@ -513,7 +466,6 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
                 refresh_key(&mut state, &(symbol.clone(), Timeframe::Min1));
             }
             drop(state);
-            alerts_ui::check(ui, &state_rc, &symbol, alpa_chart::to_f64(price));
             redraw_live_chart(ui, &state_rc);
         }
         Update::TvBar { symbol, bar } => {
@@ -523,6 +475,9 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
             }
             let timeframe = state.timeframe;
             let crypto = Market::from_symbol(&symbol).is_crypto();
+            if state.fallback_series.contains(&(symbol.clone(), timeframe)) {
+                return;
+            }
             tracing::trace!(%symbol, time = ?bar.time, close = %bar.close, volume = bar.volume, "snapshot bar");
             if let Some(bars) = state.bars.get_mut(&(symbol.clone(), timeframe)) {
                 alpa_chart::replace_live_bar(bars, bar, timeframe, crypto);
@@ -543,6 +498,9 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
             }
             let timeframe = state.timeframe;
             let crypto = Market::from_symbol(&symbol).is_crypto();
+            if state.fallback_series.contains(&(symbol.clone(), timeframe)) {
+                return;
+            }
             tracing::trace!(%symbol, bar_time = ?bar.time, close = %bar.close, ?timeframe, "live bar");
             if let Some(bars) = state.bars.get_mut(&(symbol.clone(), timeframe)) {
                 alpa_chart::merge_live_bar(bars, bar.clone(), timeframe, crypto);

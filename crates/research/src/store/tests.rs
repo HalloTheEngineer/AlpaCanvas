@@ -278,4 +278,29 @@ fn forecasts_roundtrip_and_skip_malformed_sidecars() {
     let loaded = store.forecasts().unwrap();
     assert_eq!(loaded.len(), 1);
     assert_eq!(loaded[0], forecast);
+
+    let close = forecast.matures_at().unwrap();
+    let outcome = crate::ForecastOutcome {
+        session_close: close,
+        bar_at: close - chrono::TimeDelta::minutes(1),
+        price: 105.0,
+        source: "test:raw".to_string(),
+        benchmark: None,
+    };
+    assert!(store.forecast_outcome(&forecast).unwrap().is_none());
+    assert_eq!(
+        store.save_forecast_outcome(&forecast, &outcome).unwrap(),
+        outcome
+    );
+    let second_instance = RunStore::new(directory.path()).unwrap();
+    let revision = crate::ForecastOutcome {
+        price: 108.0,
+        ..outcome.clone()
+    };
+    assert_eq!(
+        second_instance
+            .save_forecast_outcome(&forecast, &revision)
+            .unwrap(),
+        outcome
+    );
 }

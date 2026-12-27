@@ -188,6 +188,7 @@ async fn forward_event(event: StreamEvent, updates: &Sender<Update>, symbol: &st
             let _ = updates.try_send(Update::WatchPrice {
                 symbol: trade_symbol.clone(),
                 price,
+                trade_at: time,
             });
             if trade_symbol == symbol {
                 let _ = updates.try_send(Update::Trade {

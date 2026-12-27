@@ -14,6 +14,7 @@ struct TabButton {
 
 pub(crate) struct TabStrip {
     row: GtkBox,
+    save_warning: Label,
     buttons: RefCell<Vec<TabButton>>,
     plus: RefCell<Option<Button>>,
 }
@@ -33,11 +34,25 @@ impl TabStrip {
         scroll.add_css_class("tab-scroll");
         slot.add_css_class("tab-strip");
         slot.append(&scroll);
+        let save_warning = Label::new(Some("Workspace not saved"));
+        save_warning.add_css_class("warning");
+        save_warning.set_visible(false);
+        slot.append(&save_warning);
         Self {
             row,
+            save_warning,
             buttons: RefCell::new(Vec::new()),
             plus: RefCell::new(None),
         }
+    }
+
+    pub(super) fn set_save_error(&self, error: Option<&str>) {
+        self.save_warning.set_tooltip_text(error);
+        self.save_warning.set_visible(error.is_some());
+    }
+
+    pub(super) fn has_save_error(&self) -> bool {
+        self.save_warning.is_visible()
     }
 
     pub(crate) fn connect_scroll(&self, select: impl Fn(f64) + 'static) {

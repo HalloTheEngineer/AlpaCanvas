@@ -34,6 +34,7 @@ method: org.gtk.Actions.Activate
 | `dev-settings-search` | query | Search individual settings and show ranked results |
 | `dev-settings-search-activate` | none | Open and highlight the first Settings search result |
 | `dev-new-tab` | none | Open the new-tab launcher |
+| `dev-close-window` | none | Close the main window through its normal workspace save path |
 | `dev-close-tab` | none | Close the active tab |
 | `dev-reopen-tab` | none | Reopen the most recently closed tab |
 | `dev-next-tab` | none | Activate the next tab |
@@ -55,6 +56,21 @@ method: org.gtk.Actions.Activate
 | `dev-research-forecast-history` | none | Inject a deterministic two-year history into the open forecast chart for offline screenshots |
 | `dev-research-fair-value` | none | Inject a deterministic fair value, macro snapshot, and expected-return rating into the loaded report for offline screenshots |
 | `dev-research-debate` | none | Inject a deterministic red-team review into the loaded report for offline screenshots |
+| `dev-research-earnings` | none | Inject a deterministic earnings calendar and refresh the decision brief for offline screenshots |
+| `dev-watch-earnings` | none | Inject deterministic watchlist earnings dates for offline column and reminder checks |
+| `dev-refresh-watch-earnings` | none | Refresh watchlist earnings dates through the guest client |
+| `dev-check-earnings-reminders` | none | Run the earnings reminder check immediately |
+| `dev-set-refresh` | seconds | Set the market-data refresh interval |
+| `dev-webull-fallback` | none | Show a deterministic Webull fallback series for the selected symbol |
+| `dev-webull-primary` | none | Replace it with a deterministic primary series |
+| `dev-bars-older` | none | Send an older-history page from the primary provider |
+| `dev-set-timeframe` | `1Day`, `1Week`, … | Switch the chart's timeframe through the same path the timeframe buttons take |
+| `dev-refresh-chart` | none | Send the chart's own refresh command, without waiting for the periodic tick |
+| `dev-chart-events` | none | Inject reported, scheduled, dividend, and split markers |
+| `dev-open-watch-snapshots` | none | Open the Webull snapshot popover without injecting rows |
+| `dev-watch-snapshots` | none | Inject deterministic Webull snapshots, including one missing row |
+| `dev-watch-snapshots-error` | none | Simulate a snapshot refresh failure while rows stay visible |
+| `dev-watch-snapshots-refresh` | none | Read the selected watchlist again, leaving injected rows alone |
 | `dev-research-overlay` | `logs`, `details`, `output`, or `actions` | Open that disclosure or the execution-log action view in the overlay window |
 | `dev-research-citation` | evidence ID | Open the citation source popover for that evidence |
 | `dev-research-citation-focus` | evidence ID, or empty | Filter Evidence to that citation; empty clears the focus |
@@ -64,6 +80,19 @@ method: org.gtk.Actions.Activate
 | `dev-news-provider` | `all`, `alpaca`, `tradingview`, or `rss` | Set the provider filter |
 | `dev-news-refresh` | none | Refetch headlines |
 | `dev-open-watch-picker` | none | Open the TradingView watchlist picker |
+| `dev-screener-provider` | `tradingview`, `local`, or `webull` | Choose the screener provider before the panel is built |
+| `dev-screener-run` | none | Re-run the scan already on screen, without touching the controls |
+| `dev-screener-activate` | zero-based row index | Activate a result through the same path a click takes, so the row's exact listing is remembered |
+| `dev-open-movers` | none | Open or focus the Movers tab |
+| `dev-movers-side` | `gainers` or `losers` | Fetch one side of the daily ranking |
+| `dev-movers-refresh` | none | Refetch the ranking side already shown |
+| `dev-open-calendar` | none | Open or focus the Calendar tab |
+| `dev-calendar-refresh` | none | Re-ask the feeds behind the current calendar view |
+| `dev-calendar-view` | `watchlist`, `us`, `splits`, `dividends` | Switch the Calendar tab between its four views |
+| `dev-calendar-day` | `0`–`6` | Change the U.S. dividend ex-date (days after today) and read it again |
+| `dev-calendar-range` | `7`, `14`, `30` | Change the active U.S. window (earnings or splits) and read it again |
+| `dev-calendar-clear` | none | Empty both watchlist calendar feeds without touching the network |
+| `dev-watch-remove` | `SYMBOL` | Remove a symbol from the visible watchlist through the row-menu path |
 | `dev-close-watch-picker` | none | Close the watchlist picker |
 | `dev-select-watch-list` | zero-based index or exact list name | Commit a watchlist page selection through the real selection handler |
 | `dev-reorder-watch-list` | `SOURCE_ID\|TARGET_ID\|before/after` | Move a picker entry through the real reorder handler while preserving selection |
@@ -71,7 +100,7 @@ method: org.gtk.Actions.Activate
 | `dev-set-font-apply-all` | `on` or `off` | Apply the interface font to all non-numeric app text |
 | `dev-set-ui-scale` | `100`, `125`, `150`, `175`, or `200` | Apply and persist whole-app UI scaling |
 | `dev-set-numeric-font` | numeric font id | Apply and persist a numeric font |
-| `dev-status` | file path | Write a JSON snapshot of tabs, recent-tab preference/MRU navigation, tab-strip plus-button geometry (tab_strip), fonts, font override, text/UI scales, news, Settings open/page/search/AI state, chart viewport and price state (visible bars, actual/relative offsets, configured candle offset, right blank slots, animation targets and eased range, Auto/Log state, manual range, history loading, bar/volume counts), raw versus replay display series, cursor/playback state, active chart style and presentation values, drawing/measuring state, Volume Profile preferences/calculations, and indicator output counts/last values, watchlist field/direction, picker order/drag state and popover visibility, manual versus displayed row order, selection and drag state, per-row motion offsets/generations, stack transition state, app/GTK animation flags, shared scroll targets/values/geometry under `scroll_motion`, metric snapshots, generations and loading/errors, screener provider/loading/generation, news generation, Research step/run/report/price-model/scroll state, overview symbol/active tab/core loaded/render revision, visible dropdown labels/selected indexes under `dropdowns`, asset-search visibility/focus/categories/results/geometry/scroll under `asset_search`, plus heatmap zoom and pan when open |
+| `dev-status` | file path | Write a JSON snapshot of tabs, recent-tab preference/MRU navigation, tab-strip plus-button geometry (tab_strip), fonts, font override, text/UI scales, news, Settings open/page/search/AI state, chart viewport and price state (visible bars, actual/relative offsets, configured candle offset, right blank slots, animation targets and eased range, Auto/Log state, manual range, history loading, bar/volume counts), raw versus replay display series, cursor/playback state, active chart style and presentation values, drawing/measuring state, Volume Profile preferences/calculations, and indicator output counts/last values, watchlist field/direction, actual drawer and chart widths and saved drawer preference under `watch_drawer`, picker order/drag state and popover visibility, manual versus displayed row order, selection and drag state, per-row motion offsets/generations, stack transition state, app/GTK animation flags, shared scroll targets/values/geometry under `scroll_motion`, metric snapshots, generations and loading/errors, screener provider/loading/generation, news generation, Research step/run/report/price-model/scroll state, overview symbol/active tab/core loaded/render revision, visible dropdown labels/selected indexes under `dropdowns`, asset-search visibility/focus/categories/results/geometry/scroll under `asset_search`, plus heatmap zoom and pan when open |
 | `dev-open-news-settings` | none | Open standalone News settings, or focus the embedded News page when Settings is open |
 | `dev-close-settings` | none | Close the Settings dialog |
 | `dev-open-theme-editor` | `new` or a theme ID | Open the color editor |

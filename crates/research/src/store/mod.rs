@@ -1,6 +1,6 @@
 use crate::{
-    symbol_is_valid, ForecastRecord, MarketSnapshot, ResearchError, ResearchEvent, ResearchReport,
-    Result, RunContext, RunRecord, RunSummary,
+    symbol_is_valid, ForecastOutcome, ForecastRecord, MarketSnapshot, ResearchError, ResearchEvent,
+    ResearchReport, Result, RunContext, RunRecord, RunSummary,
 };
 use alpa_llm::Message;
 use chrono::{DateTime, Utc};
@@ -176,6 +176,22 @@ impl RunStore {
         atomic_write(&path, &pretty(market)?)
     }
 
+    pub(crate) fn save_valuation_inputs(
+        &self,
+        context: &RunContext,
+        annual: Option<&alpa_sec::AnnualFundamentals>,
+        macro_data: Option<&alpa_fred::MacroData>,
+    ) -> Result<()> {
+        let _guard = self.lock();
+        let path = self
+            .run_dir(&context.symbol, &context.run_id)?
+            .join("valuation-inputs.json");
+        atomic_write(
+            &path,
+            &pretty(&serde_json::json!({"sec_annual": annual, "fred": macro_data}))?,
+        )
+    }
+
     pub fn save_snapshot(&self, record: &RunRecord) -> Result<()> {
         let _guard = self.lock();
         self.save_snapshot_unlocked(record)
@@ -185,9 +201,13 @@ impl RunStore {
         let report = record.report.as_ref().ok_or_else(|| {
             ResearchError::Store("cannot save a run without a report".to_string())
         })?;
+        // The saved file follows the same basis rule as the GUI, so a raw
+        // percentage for an unconfirmed basis never reaches disk.
+        let mut report = report.clone();
+        report.sanitize_earnings();
         let _guard = self.lock();
         let run_dir = self.run_dir(&record.context.symbol, &record.context.run_id)?;
-        atomic_write(&run_dir.join("report.json"), &pretty(report)?)?;
+        atomic_write(&run_dir.join("report.json"), &pretty(&report)?)?;
         self.save_snapshot_unlocked(record)
     }
 
@@ -196,6 +216,40 @@ impl RunStore {
         let _guard = self.lock();
         let run_dir = self.run_dir(&forecast.symbol, &forecast.run_id)?;
         atomic_write(&run_dir.join("forecast.json"), &pretty(forecast)?)
+    }
+
+    pub fn forecast_outcome(&self, forecast: &ForecastRecord) -> Result<Option<ForecastOutcome>> {
+        let path = self
+            .run_dir(&forecast.symbol, &forecast.run_id)?
+            .join("outcome.json");
+        match fs::read(&path) {
+            Ok(bytes) => serde_json::from_slice(&bytes)
+                .map(Some)
+                .map_err(|error| ResearchError::Store(format!("{}: {error}", path.display()))),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(store_io(&path, error)),
+        }
+    }
+
+    /// Publish once and return the stored outcome, even if another process won the race.
+    pub fn save_forecast_outcome(
+        &self,
+        forecast: &ForecastRecord,
+        outcome: &ForecastOutcome,
+    ) -> Result<ForecastOutcome> {
+        let run_dir = self.run_dir(&forecast.symbol, &forecast.run_id)?;
+        let path = run_dir.join("outcome.json");
+        atomic_write_with(
+            &path,
+            &pretty(outcome)?,
+            |temporary, path| match fs::hard_link(temporary, path) {
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
+                result => result,
+            },
+        )?;
+        self.forecast_outcome(forecast)?.ok_or_else(|| {
+            ResearchError::Store(format!("forecast outcome missing at {}", path.display()))
+        })
     }
 
     /// Read every saved forecast. Malformed sidecars are skipped so one old
@@ -498,6 +552,9 @@ impl RunStore {
         let mut report: Option<crate::ResearchReport> =
             read_optional_json(&run_dir.join("report.json"))?;
         if let Some(report) = report.as_mut() {
+            // A report written before the basis rule can still carry a raw
+            // percentage; withholding it here covers every reader.
+            report.sanitize_earnings();
             if report.horizon_trading_days.is_none() {
                 report.horizon_trading_days = Some(context.horizon_trading_days());
             }
@@ -609,6 +666,14 @@ fn atomic_write(path: &Path, data: &[u8]) -> Result<()> {
     if let Some(parent) = path.parent() {
         create_private_dir(parent)?;
     }
+    atomic_write_with(path, data, |temporary, path| fs::rename(temporary, path))
+}
+
+fn atomic_write_with(
+    path: &Path,
+    data: &[u8],
+    publish: impl FnOnce(&Path, &Path) -> std::io::Result<()>,
+) -> Result<()> {
     let file_name = path
         .file_name()
         .and_then(|name| name.to_str())
@@ -618,22 +683,19 @@ fn atomic_write(path: &Path, data: &[u8]) -> Result<()> {
         std::process::id(),
         random_hex(4)?
     ));
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temporary)
+        .map_err(|error| store_io(&temporary, error))?;
     let result = (|| -> Result<()> {
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temporary)
-            .map_err(|error| store_io(&temporary, error))?;
         set_private_file(&temporary)?;
         file.write_all(data)
             .and_then(|()| file.sync_all())
             .map_err(|error| store_io(&temporary, error))?;
-        fs::rename(&temporary, path).map_err(|error| store_io(path, error))?;
-        Ok(())
+        publish(&temporary, path).map_err(|error| store_io(path, error))
     })();
-    if result.is_err() {
-        let _ = fs::remove_file(&temporary);
-    }
+    let _ = fs::remove_file(&temporary);
     result
 }
 

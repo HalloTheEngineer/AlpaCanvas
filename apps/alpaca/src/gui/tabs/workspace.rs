@@ -10,7 +10,6 @@ use std::str::FromStr;
 use std::{
     fs,
     io::{self, Write},
-    path::Path,
 };
 use tracing::warn;
 
@@ -73,7 +72,15 @@ impl WorkspaceFile {
         let paths = Paths::discover(options.config_dir.clone(), options.env.config_dir.clone());
         paths.ensure().map_err(|error| error.to_string())?;
         let body = toml::to_string(self).map_err(|error| error.to_string())?;
-        write_atomic(&workspace_path(options), body.as_bytes()).map_err(|error| error.to_string())
+        let path = paths.root().join("workspace.toml");
+        let write = || -> io::Result<()> {
+            let mut temporary = tempfile::NamedTempFile::new_in(paths.root())?;
+            temporary.write_all(body.as_bytes())?;
+            temporary.as_file().sync_all()?;
+            temporary.persist(&path).map_err(|error| error.error)?;
+            Ok(())
+        };
+        write().map_err(|error| format!("{}: {error}", path.display()))
     }
 
     fn normalize(&mut self) {
@@ -88,34 +95,6 @@ impl WorkspaceFile {
 fn workspace_path(options: &ResolveOptions) -> std::path::PathBuf {
     let paths = Paths::discover(options.config_dir.clone(), options.env.config_dir.clone());
     paths.root().join("workspace.toml")
-}
-
-fn write_atomic(path: &Path, body: &[u8]) -> io::Result<()> {
-    let temporary = path.with_file_name("workspace.toml.tmp");
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-        let mut file = fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(&temporary)?;
-        file.write_all(body)?;
-        file.sync_all()?;
-        fs::set_permissions(&temporary, fs::Permissions::from_mode(0o600))?;
-    }
-    #[cfg(not(unix))]
-    {
-        let mut file = fs::File::create(&temporary)?;
-        file.write_all(body)?;
-        file.sync_all()?;
-    }
-    if let Err(error) = fs::rename(&temporary, path) {
-        let _ = fs::remove_file(&temporary);
-        return Err(error);
-    }
-    Ok(())
 }
 
 pub(crate) fn saved_tab(tab: &Tab) -> SavedTab {
@@ -170,6 +149,7 @@ pub(crate) fn session_from_saved(saved: &SavedTab, ctx: &WatchCtx) -> ChartSessi
 mod tests {
     use super::*;
     use alpa_client::{Backend, EnvSnapshot};
+    use std::path::Path;
 
     fn options(dir: &Path) -> ResolveOptions {
         ResolveOptions {

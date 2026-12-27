@@ -79,6 +79,8 @@ pub(super) async fn refresh(
                         bars: update,
                         at: Utc::now(),
                         cached: false,
+                        fallback: false,
+                        listing: None,
                     })
                     .await;
             }
@@ -120,6 +122,8 @@ pub(super) async fn refresh(
                             bars,
                             at: Utc::now(),
                             cached: false,
+                            fallback: false,
+                            listing: None,
                         })
                         .await;
                 }
@@ -243,6 +247,12 @@ pub(super) fn load_disk_series(
     market_open: bool,
 ) -> Option<(CachedSeries, DateTime<Utc>, bool)> {
     let cached = disk.load(key)?;
+    // A saved series with no bars records a provider that answered with
+    // nothing. Treating it as data would serve an empty chart and skip the
+    // refresh that finds a fallback series.
+    if cached.bars.is_empty() {
+        return None;
+    }
     let fresh = Utc::now()
         .signed_duration_since(cached.fetched_at)
         .to_std()

@@ -105,13 +105,6 @@ pub(crate) fn build_watch_panel(
         watch_header.append(&watch_header_label);
     }
     let sort_controls = watch_sort_ui::build(state);
-    watch_header.append(&add_ticker);
-    watch_header.append(&sort_controls.button);
-    let (column_bar, column_header) = build_column_header(state.borrow().watch_columns);
-
-    let rail_spacing = if tradingview { 2 } else { 6 };
-    let watch_rail_entries = gtk4::Box::new(Orientation::Vertical, rail_spacing);
-    watch_rail_entries.add_css_class("watch-rail-entries");
     let selected_watch_id = {
         let state = state.borrow();
         let saved = state.layout.watchlist_name(&state.watchlists);
@@ -124,6 +117,15 @@ pub(crate) fn build_watch_panel(
             .unwrap_or(0)
     };
     let selected_watch_id = Rc::new(StdCell::new(selected_watch_id));
+    let snapshots = watch_snapshots::build(state, &selected_watch_id);
+    watch_header.append(&add_ticker);
+    watch_header.append(&snapshots.button);
+    watch_header.append(&sort_controls.button);
+    let (column_bar, column_header) = build_column_header(state.borrow().watch_columns);
+
+    let rail_spacing = if tradingview { 2 } else { 6 };
+    let watch_rail_entries = gtk4::Box::new(Orientation::Vertical, rail_spacing);
+    watch_rail_entries.add_css_class("watch-rail-entries");
     let right_open = Rc::new(StdCell::new(state.borrow().layout.watch_open));
     let open_right_slot: OpenRightSlot = Rc::new(RefCell::new(None));
     let open_right_for_ctx: Rc<dyn Fn()> = Rc::new({
@@ -192,6 +194,10 @@ fn build_column_header(columns: ui_state::WatchColumns) -> (gtk4::Box, WatchColu
     last.set_hexpand(true);
     let chg = column_heading("Chg%", columns.chg);
     let ext = column_heading("Ext", columns.ext);
+    let earn = column_heading("Next", columns.earn);
+    earn.set_tooltip_text(Some("Next scheduled earnings (Webull guest calendar)"));
+    // Webull is opt-in; without it the column would only ever show an em dash.
+    earn.set_visible(crate::research::webull_earnings_visible());
     let grid = super::watch_columns::column_grid();
     grid.set_hexpand(true);
     grid.set_margin_top(3);
@@ -203,6 +209,7 @@ fn build_column_header(columns: ui_state::WatchColumns) -> (gtk4::Box, WatchColu
     grid.attach(&last, 2, 0, 1, 1);
     grid.attach(&chg, 3, 0, 1, 1);
     grid.attach(&ext, 4, 0, 1, 1);
+    grid.attach(&earn, 5, 0, 1, 1);
     let lines = gtk4::DrawingArea::new();
     lines.set_can_target(false);
     lines.set_hexpand(true);
@@ -216,7 +223,7 @@ fn build_column_header(columns: ui_state::WatchColumns) -> (gtk4::Box, WatchColu
     bar.append(&overlay);
     (
         bar.clone(),
-        WatchColumnHeader::new(bar, last, chg, ext, lines, symbol_group),
+        WatchColumnHeader::new(bar, last, chg, ext, earn, lines, symbol_group),
     )
 }
 

@@ -17,8 +17,46 @@ pub struct AnnualFundamentals {
     pub cik: u64,
     pub entity_name: String,
     pub years: Vec<AnnualYear>,
+    /// Reported quarterly EPS from 10-Q filings, used only as a reference for
+    /// a cross-source earnings check. Never a valuation input.
+    #[serde(default)]
+    pub quarters: Vec<QuarterlyEps>,
     #[serde(default)]
     pub warnings: Vec<String>,
+}
+
+/// One reported quarter's EPS as filed with the SEC. The filing states the
+/// basis, which is what makes it usable as a reference.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct QuarterlyEps {
+    #[serde(default)]
+    pub fiscal_year: Option<i32>,
+    #[serde(default)]
+    pub fiscal_quarter: Option<i32>,
+    pub period_end: NaiveDate,
+    pub filed: NaiveDate,
+    pub form: String,
+    /// SEC accession number of the filing this row came from, used to link the
+    /// filing index. Dashes are kept exactly as filed.
+    #[serde(default)]
+    pub accession: Option<String>,
+    #[serde(default)]
+    pub basic: Option<f64>,
+    #[serde(default)]
+    pub diluted: Option<f64>,
+    /// Reported quarterly revenue in dollars, for a display-only cross-check.
+    #[serde(default)]
+    pub revenue: Option<f64>,
+}
+
+impl QuarterlyEps {
+    /// Diluted EPS is what issuers quote at the top of a release, so it is the
+    /// preferred reference; basic is used when diluted was not filed.
+    pub fn reported(&self) -> Option<(f64, &'static str)> {
+        self.diluted
+            .map(|value| (value, "GAAP diluted"))
+            .or_else(|| self.basic.map(|value| (value, "GAAP basic")))
+    }
 }
 
 impl AnnualFundamentals {
@@ -326,8 +364,199 @@ pub(crate) fn parse(
         cik,
         entity_name,
         years,
+        quarters: quarterly_eps(facts, as_of_date),
         warnings,
     })
+}
+
+/// Quarterly EPS rows from 10-Q and 10-K filings. Only durations close to a
+/// quarter are accepted, and only filings available as of the run date.
+fn quarterly_eps(facts: &Value, as_of: NaiveDate) -> Vec<QuarterlyEps> {
+    let basic = quarterly_eps_series(facts, "EarningsPerShareBasic", as_of);
+    let diluted = quarterly_eps_series(facts, "EarningsPerShareDiluted", as_of);
+    let mut rows: BTreeMap<NaiveDate, QuarterlyEps> = BTreeMap::new();
+    for (end, row) in basic.iter().chain(diluted.iter()) {
+        let entry = rows.entry(*end).or_insert_with(|| QuarterlyEps {
+            fiscal_year: row.fiscal_year,
+            fiscal_quarter: row.fiscal_quarter,
+            period_end: *end,
+            filed: row.filed,
+            form: row.form.clone(),
+            accession: row.accession.clone(),
+            basic: None,
+            diluted: None,
+            revenue: None,
+        });
+        // A later filing for the same period supersedes the earlier figure.
+        if row.filed > entry.filed {
+            entry.filed = row.filed;
+            entry.form = row.form.clone();
+            entry.accession = row.accession.clone();
+            entry.fiscal_year = row.fiscal_year;
+            entry.fiscal_quarter = row.fiscal_quarter;
+        }
+    }
+    for (end, row) in &basic {
+        if let Some(entry) = rows.get_mut(end) {
+            entry.basic = Some(row.value);
+        }
+    }
+    for (end, row) in &diluted {
+        if let Some(entry) = rows.get_mut(end) {
+            entry.diluted = Some(row.value);
+        }
+    }
+    // Revenue is matched on the same period end, so a check can compare the
+    // reported top line next to the EPS figure.
+    for (end, value) in quarterly_revenue(facts, as_of) {
+        if let Some(entry) = rows.get_mut(&end) {
+            entry.revenue = Some(value);
+        }
+    }
+    let rows = rows.into_values().collect::<Vec<_>>();
+    // Keep ten years of quarters at most; the newest matter for a check.
+    let skip = rows.len().saturating_sub(40);
+    rows.into_iter().skip(skip).collect()
+}
+
+/// Quarterly revenue from the first revenue tag that reports a period.
+fn quarterly_revenue(facts: &Value, as_of: NaiveDate) -> BTreeMap<NaiveDate, f64> {
+    let mut output = BTreeMap::new();
+    for tag in [
+        "RevenueFromContractWithCustomerExcludingAssessedTax",
+        "RevenueFromContractWithCustomerIncludingAssessedTax",
+        "Revenues",
+        "SalesRevenueNet",
+    ] {
+        let Some(rows) = facts
+            .get("us-gaap")
+            .and_then(|value| value.get(tag))
+            .and_then(|value| value.get("units"))
+            .and_then(|value| value.get("USD"))
+            .and_then(Value::as_array)
+        else {
+            continue;
+        };
+        let mut series: BTreeMap<NaiveDate, (NaiveDate, f64)> = BTreeMap::new();
+        for row in rows {
+            let Some(form) = row.get("form").and_then(Value::as_str) else {
+                continue;
+            };
+            if !(form.starts_with("10-Q") || form.starts_with("10-K")) {
+                continue;
+            }
+            let Some(value) = row.get("val").and_then(Value::as_f64) else {
+                continue;
+            };
+            if !value.is_finite() {
+                continue;
+            }
+            let date = |key: &str| {
+                row.get(key)
+                    .and_then(Value::as_str)
+                    .and_then(|value| NaiveDate::parse_from_str(value, "%Y-%m-%d").ok())
+            };
+            let (Some(start), Some(end), Some(filed)) = (date("start"), date("end"), date("filed"))
+            else {
+                continue;
+            };
+            if !(80..=100).contains(&(end - start).num_days()) || filed > as_of {
+                continue;
+            }
+            let replace = series
+                .get(&end)
+                .map(|(current, _)| filed > *current)
+                .unwrap_or(true);
+            if replace {
+                series.insert(end, (filed, value));
+            }
+        }
+        for (end, (_, value)) in series {
+            output.entry(end).or_insert(value);
+        }
+    }
+    output
+}
+
+struct EpsRow {
+    fiscal_year: Option<i32>,
+    fiscal_quarter: Option<i32>,
+    filed: NaiveDate,
+    form: String,
+    accession: Option<String>,
+    value: f64,
+}
+
+fn quarterly_eps_series(facts: &Value, tag: &str, as_of: NaiveDate) -> BTreeMap<NaiveDate, EpsRow> {
+    let mut output = BTreeMap::new();
+    let Some(rows) = facts
+        .get("us-gaap")
+        .and_then(|value| value.get(tag))
+        .and_then(|value| value.get("units"))
+        .and_then(|value| value.get("USD/shares"))
+        .and_then(Value::as_array)
+    else {
+        return output;
+    };
+    for row in rows {
+        let Some(form) = row.get("form").and_then(Value::as_str) else {
+            continue;
+        };
+        if !(form.starts_with("10-Q") || form.starts_with("10-K")) {
+            continue;
+        }
+        let Some(value) = row.get("val").and_then(Value::as_f64) else {
+            continue;
+        };
+        if !value.is_finite() {
+            continue;
+        }
+        let date = |key: &str| {
+            row.get(key)
+                .and_then(Value::as_str)
+                .and_then(|value| NaiveDate::parse_from_str(value, "%Y-%m-%d").ok())
+        };
+        let (Some(start), Some(end), Some(filed)) = (date("start"), date("end"), date("filed"))
+        else {
+            continue;
+        };
+        let days = (end - start).num_days();
+        if !(80..=100).contains(&days) || filed > as_of {
+            continue;
+        }
+        let candidate = EpsRow {
+            fiscal_year: row
+                .get("fy")
+                .and_then(Value::as_i64)
+                .and_then(|value| i32::try_from(value).ok()),
+            fiscal_quarter: row
+                .get("fp")
+                .and_then(Value::as_str)
+                .and_then(quarter_number),
+            filed,
+            form: form.to_string(),
+            accession: row.get("accn").and_then(Value::as_str).map(str::to_string),
+            value,
+        };
+        let replace = output
+            .get(&end)
+            .map(|current: &EpsRow| candidate.filed > current.filed)
+            .unwrap_or(true);
+        if replace {
+            output.insert(end, candidate);
+        }
+    }
+    output
+}
+
+fn quarter_number(period: &str) -> Option<i32> {
+    match period {
+        "Q1" => Some(1),
+        "Q2" => Some(2),
+        "Q3" => Some(3),
+        "Q4" => Some(4),
+        _ => None,
+    }
 }
 
 fn merge_debt(
@@ -481,91 +710,4 @@ fn annual_series(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use chrono::TimeZone;
-
-    fn facts() -> Value {
-        serde_json::json!({
-            "cik": 1,
-            "entityName": "Fixture Inc.",
-            "facts": {
-                "us-gaap": {
-                    "Revenues": {"units": {"USD": [
-                        {"start":"2022-01-01","end":"2022-12-31","val":100.0,"form":"10-K","filed":"2023-02-01"},
-                        {"start":"2023-01-01","end":"2023-12-31","val":120.0,"form":"10-K","filed":"2024-02-01"},
-                        {"start":"2024-01-01","end":"2024-12-31","val":150.0,"form":"10-K","filed":"2025-02-01"}
-                    ]}},
-                    "NetIncomeLoss": {"units": {"USD": [
-                        {"start":"2022-01-01","end":"2022-12-31","val":10.0,"form":"10-K","filed":"2023-02-01"},
-                        {"start":"2023-01-01","end":"2023-12-31","val":12.0,"form":"10-K","filed":"2024-02-01"},
-                        {"start":"2024-01-01","end":"2024-12-31","val":15.0,"form":"10-K","filed":"2025-02-01"}
-                    ]}},
-                    "StockholdersEquity": {"units": {"USD": [
-                        {"end":"2022-12-31","val":50.0,"form":"10-K","filed":"2023-02-01"},
-                        {"end":"2023-12-31","val":60.0,"form":"10-K","filed":"2024-02-01"},
-                        {"end":"2024-12-31","val":70.0,"form":"10-K","filed":"2025-02-01"}
-                    ]}},
-                    "OperatingIncomeLoss": {"units": {"USD": [
-                        {"start":"2024-01-01","end":"2024-12-31","val":25.0,"form":"10-K","filed":"2025-02-01"}
-                    ]}},
-                    "CashAndCashEquivalentsAtCarryingValue": {"units": {"USD": [
-                        {"end":"2024-12-31","val":40.0,"form":"10-K","filed":"2025-02-01"}
-                    ]}},
-                    "LongTermDebtNoncurrent": {"units": {"USD": [
-                        {"end":"2024-12-31","val":20.0,"form":"10-K","filed":"2025-02-01"}
-                    ]}},
-                    "DebtCurrent": {"units": {"USD": [
-                        {"end":"2024-12-31","val":5.0,"form":"10-K","filed":"2025-02-01"}
-                    ]}}
-                },
-                "dei": {
-                    "EntityCommonStockSharesOutstanding": {"units": {"shares": [
-                        {"end":"2024-12-31","val":10.0,"form":"10-K","filed":"2025-02-01"}
-                    ]}}
-                }
-            }
-        })
-    }
-
-    #[test]
-    fn parses_annual_10k_values_and_point_in_time() {
-        let as_of = Utc.with_ymd_and_hms(2025, 1, 1, 0, 0, 0).unwrap();
-        let parsed = parse("FIX", &facts(), as_of).unwrap();
-        assert_eq!(parsed.years.len(), 2);
-        assert_eq!(parsed.latest().unwrap().revenue, Some(120.0));
-        assert_eq!(parsed.latest().unwrap().net_income, Some(12.0));
-        assert!(parsed
-            .warnings
-            .iter()
-            .any(|warning| warning.contains("only 2")));
-    }
-
-    #[test]
-    fn combines_debt_and_prefers_dei_shares() {
-        let as_of = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
-        let parsed = parse("FIX", &facts(), as_of).unwrap();
-        let latest = parsed.latest().unwrap();
-        assert_eq!(latest.revenue, Some(150.0));
-        assert_eq!(latest.net_income, Some(15.0));
-        assert_eq!(latest.equity, Some(70.0));
-        assert_eq!(latest.debt, Some(25.0));
-        assert_eq!(latest.shares, Some(10.0));
-        assert_eq!(latest.net_debt(), Some(-15.0));
-    }
-
-    #[test]
-    fn accepts_a_string_cik_and_falls_back_to_the_symbol() {
-        let mut value = facts();
-        value["cik"] = serde_json::json!("2115436");
-        value.as_object_mut().unwrap().remove("entityName");
-        let parsed = parse(
-            "XOM",
-            &value,
-            Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap(),
-        )
-        .unwrap();
-        assert_eq!(parsed.cik, 2_115_436);
-        assert_eq!(parsed.entity_name, "XOM");
-    }
-}
+mod tests;

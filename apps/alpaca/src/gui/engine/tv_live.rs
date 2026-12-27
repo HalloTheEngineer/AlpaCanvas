@@ -246,6 +246,8 @@ async fn run(
                                                 bars,
                                                 at: chrono::Utc::now(),
                                                 cached: false,
+                                                fallback: false,
+                                                listing: None,
                                             })
                                             .await;
                                     }
@@ -266,9 +268,12 @@ async fn run(
                                     if let Some(symbol) = match_requested(&quote.symbol, &quotes) {
                                         let _ = updates
                                             .send(Update::WatchQuote {
+                                                source: crate::gui::state::MarketDataSource::TradingView,
                                                 symbol,
                                                 price: quote.last,
                                                 extended: quote.extended,
+                                                trade_at: quote.time,
+                                                extended_trade_at: quote.extended_time,
                                                 last_close: quote.regular_close,
                                                 prior_close: quote.previous_close,
                                                 last_close_date: None,

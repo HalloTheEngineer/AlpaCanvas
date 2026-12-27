@@ -52,6 +52,9 @@ pub(super) async fn session(
 ) -> Outcome {
     let mut symbol = initial_symbol;
     let mut timeframe = initial_timeframe;
+    // The Webull listing the current series belongs to, as last selected.
+    // Nothing has been selected from a row or a table yet, so it is unknown.
+    let mut listing: Option<u64> = None;
     let mut feed = initial_feed;
     let mut source = initial_market_data;
     let tv_session = match crate::tv_session::load(options) {
@@ -180,6 +183,8 @@ pub(super) async fn session(
                 bars,
                 at: fetched_at,
                 cached: true,
+                fallback: false,
+                listing: None,
             })
             .await;
         initial_full = !fresh;
@@ -298,12 +303,29 @@ pub(super) async fn session(
         _ = ticker.tick() => include!("session/tick.rs"),
                     command = commands.recv() => {
                         match command {
-                            Ok(Command::Select { symbol: next_symbol, timeframe: next_timeframe }) => {
-                                if next_symbol != symbol {
+                            Ok(Command::Select { symbol: next_symbol, timeframe: next_timeframe, listing: next_listing }) => {
+                                // Two venues can share a symbol, so the same
+                                // symbol on another listing is a new series
+                                // as much as a new symbol is.
+                                let venue_changed =
+                                    next_symbol == symbol && next_listing != listing;
+                                if selects_another_series(
+                                    &symbol,
+                                    &next_symbol,
+                                    listing,
+                                    next_listing,
+                                ) {
                                     streams.abort();
+                                }
+                                if venue_changed {
+                                    // Cached bars were read for the other
+                                    // venue's listing and cannot be served
+                                    // as this one's.
+                                    cache.retain(|(cached, _, _), _| cached != &next_symbol);
                                 }
                                 symbol = next_symbol;
                                 timeframe = next_timeframe;
+                                listing = next_listing;
                                 let _ = updates
                                     .send(Update::Loading {
                                         symbol: symbol.clone(),
@@ -340,11 +362,18 @@ pub(super) async fn session(
                                 let key = (symbol.clone(), timeframe, feed);
                                 let mut served = false;
                                 if source == MarketDataSource::Alpaca {
+                                    // An empty series is a provider that
+                                    // answered with nothing, not a series.
+                                    // Serving it would skip the refresh that
+                                    // finds the Webull fallback, so the chart
+                                    // would stay blank when a timeframe is
+                                    // revisited.
                                     let memory = cache
                                         .get(&key)
                                         .filter(|series| {
-                                            series.updated_at.elapsed()
-                                                <= cache_ttl(timeframe, selected_live)
+                                            !series.bars.is_empty()
+                                                && series.updated_at.elapsed()
+                                                    <= cache_ttl(timeframe, selected_live)
                                         })
                                         .map(|series| series.bars.clone());
                                     if let Some(bars) = memory {
@@ -355,6 +384,8 @@ pub(super) async fn session(
                                                 bars,
                                                 at: Utc::now(),
                                                 cached: true,
+                                                fallback: false,
+                                                listing: None,
                                             })
                                             .await;
                                         served = true;
@@ -373,6 +404,8 @@ pub(super) async fn session(
                                                     bars,
                                                     at: fetched_at,
                                                     cached: true,
+                                                    fallback: false,
+                                                    listing: None,
                                                 })
                                                 .await;
                                             served = fresh;
@@ -656,5 +689,63 @@ pub(super) async fn session(
                         }
                     }
                 }
+    }
+}
+/// Whether a selection names a different series than the one being shown.
+///
+/// Another symbol always does. The same symbol on another Webull listing does
+/// too: the listing is part of the series, so its bars, live trades, and
+/// calendar must not be carried over from the venue that was selected before.
+fn selects_another_series(
+    current: &str,
+    next: &str,
+    listing: Option<u64>,
+    next_listing: Option<u64>,
+) -> bool {
+    current != next || listing != next_listing
+}
+
+#[cfg(test)]
+mod tests {
+    use super::selects_another_series;
+
+    #[test]
+    fn another_symbol_is_another_series() {
+        assert!(selects_another_series("AAPL", "MSFT", None, None));
+        assert!(selects_another_series(
+            "AAPL",
+            "MSFT",
+            Some(913_256_135),
+            Some(913_256_135)
+        ));
+    }
+
+    #[test]
+    fn the_same_symbol_on_another_venue_is_another_series() {
+        // The chart cannot tell these apart by symbol, so the streams and the
+        // cached bars of the first listing have to go.
+        assert!(selects_another_series(
+            "BRK.B",
+            "BRK.B",
+            Some(916_040_668),
+            Some(913_254_241)
+        ));
+        assert!(selects_another_series(
+            "AAPL",
+            "AAPL",
+            None,
+            Some(913_256_135)
+        ));
+    }
+
+    #[test]
+    fn the_same_selection_keeps_its_streams() {
+        assert!(!selects_another_series(
+            "BRK.B",
+            "BRK.B",
+            Some(916_040_668),
+            Some(916_040_668)
+        ));
+        assert!(!selects_another_series("AAPL", "AAPL", None, None));
     }
 }

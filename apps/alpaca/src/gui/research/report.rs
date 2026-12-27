@@ -1,10 +1,9 @@
 use super::action_view;
+use super::decision::DecisionView;
 use super::evidence::EvidenceExplorer;
 use super::fair_value::FairValueView;
 use super::forecast::ForecastView;
-use super::helpers::{
-    card, format_duration_ms, format_score, section_heading, set_rating, text_label, watch_rating,
-};
+use super::helpers::{card, format_duration_ms, format_score, section_heading, text_label};
 use super::narrative::{CitationIndex, CitationUi};
 use super::price_model::PriceModelView;
 use super::report_text::{
@@ -13,12 +12,12 @@ use super::report_text::{
 };
 use super::scoring::ScoringView;
 use crate::gui::components::{self, Disclosure, OverlaySpec, Tone};
-use alpa_research::{Rating, ResearchEvent, ResearchReport, RunContext};
+use alpa_research::{ResearchEvent, ResearchReport, RunContext};
 use gtk4::prelude::*;
 use gtk4::{
     Box as GtkBox, Button, FlowBox, Label, Orientation, ScrolledWindow, Stack, ToggleButton,
 };
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
 
 const TABS: [&str; 6] = [
@@ -41,7 +40,7 @@ pub(crate) struct ReportView {
     mode_badge: Label,
     gauge: components::ScoreGauge,
     status_reason: Label,
-    rating: Label,
+    decision: DecisionView,
     score: Label,
     metric_values: Vec<Label>,
     actions_button: Button,
@@ -62,11 +61,9 @@ pub(crate) struct ReportView {
     price: PriceModelView,
     fair_value: FairValueView,
     forecast: ForecastView,
-    rating_note: Label,
     debate_card: GtkBox,
     debate: Label,
     evidence: Rc<EvidenceExplorer>,
-    rating_value: Rc<Cell<Option<Rating>>>,
 }
 
 impl ReportView {
@@ -132,27 +129,10 @@ impl ReportView {
         title_row.append(&mode_badge);
         header.append(&title_row);
 
-        let recommendation = GtkBox::new(Orientation::Horizontal, 18);
-        let rating = text_label("research-report-rating");
-        rating.set_hexpand(true);
-        rating.set_width_chars(18);
-        recommendation.append(&rating);
-        let score_box = GtkBox::new(Orientation::Vertical, 0);
-        let score = text_label("research-report-score");
-        score.set_halign(gtk4::Align::End);
-        score.set_width_chars(8);
-        score_box.append(&score);
-        let score_caption = text_label("ui-detail");
-        score_caption.set_text("Research score · factors only");
-        score_caption.set_halign(gtk4::Align::End);
-        score_caption.set_width_chars(24);
-        score_box.append(&score_caption);
-        let rating_note = text_label("ui-muted");
-        rating_note.set_halign(gtk4::Align::End);
-        rating_note.set_width_chars(28);
-        score_box.append(&rating_note);
-        recommendation.append(&score_box);
-        header.append(&recommendation);
+        let decision = DecisionView::new();
+        let score = text_label("ui-section");
+        header.append(&decision.root);
+        header.append(&score);
 
         let gauge = components::ScoreGauge::new();
         header.append(&gauge.root);
@@ -200,6 +180,7 @@ impl ReportView {
         let summary = text_label("ui-body");
         summary.set_max_width_chars(100);
         citations.attach(&summary);
+        decision.attach_citations(&citations);
         thesis_card.append(&summary);
         thesis.append(&thesis_card);
 
@@ -349,13 +330,13 @@ impl ReportView {
             &output_disclosure,
             &model_output,
             "Raw model output",
-            "Untrusted model text. The rating and target come from the local deterministic scorer.",
+            "Untrusted model text. The factor score and price scenario come from local calculations.",
         );
         details_page.append(&output_disclosure.root);
 
         let disclaimer = text_label("ui-muted");
         disclaimer.set_text(
-            "Research is read-only and saved locally. The narrative is untrusted; the rating, score, and price scenario are computed locally. Nothing here is investment advice.",
+            "Research is read-only and saved locally. The narrative is untrusted; the valuation, score, and price scenario are computed locally. Nothing here is investment advice.",
         );
         disclaimer.set_max_width_chars(100);
         details_page.append(&disclaimer);
@@ -385,7 +366,7 @@ impl ReportView {
             mode_badge,
             gauge,
             status_reason,
-            rating,
+            decision,
             score,
             metric_values,
             actions_button,
@@ -406,13 +387,10 @@ impl ReportView {
             price,
             fair_value,
             forecast,
-            rating_note,
             debate_card,
             debate,
             evidence,
-            rating_value: Rc::new(Cell::new(None)),
         };
-        watch_rating(&view.rating, &view.rating_value);
         view.set_report(None, None, &[]);
         view
     }
@@ -429,18 +407,17 @@ impl ReportView {
             self.actions_button.set_sensitive(false);
             self.content.set_visible(false);
             self.empty.set_visible(true);
-            set_rating(&self.rating, &self.rating_value, None);
             self.evidence.clear();
             self.scoring.clear();
             self.price.set_model(None);
             self.fair_value.set_model(None, None);
             self.forecast.set_report(None);
-            self.rating_note.set_text("");
             self.debate_card.set_visible(false);
             self.debate.set_text("");
             self.gauge.set_score(None);
             self.model_output.set_text("");
             self.status_reason.set_visible(false);
+            self.decision.set_earnings(None);
             self.citations.set_index(CitationIndex::default());
             self.summary.set_text("");
             self.bull.set_text("");
@@ -472,8 +449,8 @@ impl ReportView {
                 self.status_reason.set_visible(false);
             }
         }
-        set_rating(&self.rating, &self.rating_value, Some(report.rating));
-        self.score.set_text(&format_score(report.score));
+        self.score
+            .set_text(&format!("Factor score · {}", format_score(report.score)));
         self.gauge.set_score(report.score);
         self.metric_values[0].set_text(&format!("{:.0}%", report.confidence * 100.0));
         self.metric_values[1].set_text(&format!("{:.0}%", report.coverage * 100.0));
@@ -487,6 +464,9 @@ impl ReportView {
         self.metric_values[5].set_text(&optional_number(report.usage.total_tokens));
         self.details.set_text(&report_details(report, context));
         self.citations.set_index(CitationIndex::build(report));
+        self.decision
+            .set_brief(&report.decision_brief(), &self.citations);
+        self.decision.set_earnings(report.earnings.as_ref());
         self.summary
             .set_markup(&self.citations.markup(&supplied(&report.summary)));
         self.bull
@@ -511,8 +491,7 @@ impl ReportView {
         self.fair_value
             .set_model(report.fair_value.as_ref(), report.macro_snapshot.as_ref());
         self.forecast.set_report(Some(report));
-        self.rating_note
-            .set_text(&format!("Rating basis · {}", report.rating_source.label()));
+
         self.debate_card.set_visible(report.debate.is_some());
         if let Some(review) = report.debate.as_ref() {
             self.debate.set_text(&debate_text(review));
@@ -529,7 +508,7 @@ impl ReportView {
         self.show_tab(0);
     }
 
-    /// Update the fair-value card, chart band, and rating basis without
+    /// Update the fair-value card and chart band without
     /// rebuilding the other tabs. Used by the offline developer fixtures.
     pub fn set_fair_value(&self, report: &ResearchReport) {
         self.fair_value
@@ -544,9 +523,13 @@ impl ReportView {
                 high: value.high,
             });
         self.forecast.set_fair_value(band);
-        set_rating(&self.rating, &self.rating_value, Some(report.rating));
-        self.rating_note
-            .set_text(&format!("Rating basis · {}", report.rating_source.label()));
+    }
+
+    /// Rebuild the decision brief after an offline fixture changes evidence.
+    pub fn refresh_decision(&self, report: &ResearchReport) {
+        self.decision
+            .set_brief(&report.decision_brief(), &self.citations);
+        self.decision.set_earnings(report.earnings.as_ref());
     }
 
     /// Update only the red-team card.
@@ -672,6 +655,10 @@ impl ReportView {
 
     pub fn status_json(&self) -> serde_json::Value {
         self.evidence.status_json()
+    }
+
+    pub fn decision_status_json(&self) -> serde_json::Value {
+        self.decision.status()
     }
 
     pub fn price_status_json(&self) -> serde_json::Value {

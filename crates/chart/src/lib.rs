@@ -5,7 +5,6 @@
 //! unit-testable without a display.
 
 pub mod bars;
-mod calendar;
 mod empty;
 pub mod equity;
 pub mod heikin_ashi;
@@ -19,12 +18,13 @@ pub mod volume_profile;
 
 pub use scale::{zoom_price_range, PriceScale};
 
+use alpa_domain::calendar;
+pub use alpa_domain::calendar::{
+    is_early_close, is_trading_day, next_regular_close, regular_close, regular_close_time,
+};
 pub use bars::{
     bucket_end, bucket_start, bucket_start_for, merge_live_bar, merge_trade, replace_live_bar,
     time_until_bucket_end,
-};
-pub use calendar::{
-    is_early_close, is_trading_day, next_regular_close, regular_close, regular_close_time,
 };
 pub use equity::{
     axis_money, detailed_time_label as equity_detailed_time_label, layout as equity_layout, money,
@@ -603,6 +603,11 @@ pub fn detailed_time_label(time: DateTime<Utc>, timeframe: Timeframe) -> String 
         Timeframe::Day1 | Timeframe::Week1 => et.format("%b %d %Y").to_string(),
         Timeframe::Month1 => et.format("%b %Y").to_string(),
     }
+}
+
+/// New York date of an instant; session dates and events are exchange-local.
+pub fn et_date(time: DateTime<Utc>) -> chrono::NaiveDate {
+    time.with_timezone(&New_York).date_naive()
 }
 
 pub fn et_datetime(time: DateTime<Utc>) -> String {

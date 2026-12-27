@@ -37,6 +37,10 @@ pub struct DebateReview {
     pub unsupported_claims: Vec<String>,
     #[serde(default)]
     pub missing_evidence: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weakest_assumption: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invalidation: Option<String>,
     pub confidence: f64,
 }
 
@@ -46,6 +50,8 @@ pub const DEBATE_SCHEMA: &str = r#"{
   "bear_points": ["strongest evidence-backed downside point"],
   "unsupported_claims": ["claim in the thesis that the evidence does not support"],
   "missing_evidence": ["evidence that would materially change the conclusion"],
+  "weakest_assumption": "most consequential local valuation assumption, or null",
+  "invalidation": "observable condition that would materially weaken the thesis, or null",
   "confidence": 0.0
 }"#;
 
@@ -63,6 +69,12 @@ pub fn parse(raw: &str) -> Result<DebateReview> {
     review.bear_points = clean(review.bear_points);
     review.unsupported_claims = clean(review.unsupported_claims);
     review.missing_evidence = clean(review.missing_evidence);
+    review.weakest_assumption = clean(review.weakest_assumption.into_iter().collect())
+        .into_iter()
+        .next();
+    review.invalidation = clean(review.invalidation.into_iter().collect())
+        .into_iter()
+        .next();
     review.confidence = if review.confidence.is_finite() {
         review.confidence.clamp(0.0, 1.0)
     } else {
@@ -72,6 +84,8 @@ pub fn parse(raw: &str) -> Result<DebateReview> {
         && review.bear_points.is_empty()
         && review.unsupported_claims.is_empty()
         && review.missing_evidence.is_empty()
+        && review.weakest_assumption.is_none()
+        && review.invalidation.is_none()
     {
         return Err(ResearchError::Protocol(
             "red-team review contained no usable points".to_string(),

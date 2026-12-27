@@ -1,13 +1,218 @@
-use super::{string_action, with_handles};
+use super::{simple_action, string_action, with_handles, with_ui};
 use crate::gui::chart_offset;
 use crate::gui::chart_series;
 use crate::gui::chart_widget;
 use crate::gui::persist::persist;
 use crate::gui::replay;
 use crate::gui::theme;
-use crate::gui::Command;
+use crate::gui::updates::handle_update;
+use crate::gui::{engine::Update, Command};
+
+/// Deterministic bars for the selected symbol. The newest fallback bar is two
+/// days newer than the newest primary bar, so a tail merge across providers
+/// would be visible as an extra bar.
+fn fixture_bars(base: f64, count: usize, fallback: bool) -> Vec<alpa_domain::Bar> {
+    let now = chrono::Utc::now();
+    let day = chrono::Duration::days(1);
+    let end = if fallback { now } else { now - day * 2 };
+    let decimal = |value: f64| rust_decimal::Decimal::try_from(value).unwrap_or_default();
+    (0..count)
+        .map(|index| {
+            let close = base + index as f64 * 0.1;
+            alpa_domain::Bar {
+                time: end - day * (count - index) as i32,
+                open: decimal(close - 0.2),
+                high: decimal(close + 0.3),
+                low: decimal(close - 0.5),
+                close: decimal(close),
+                volume: 1_000_000,
+                trade_count: None,
+                vwap: None,
+            }
+        })
+        .collect()
+}
+
+fn send_fixture(fallback: bool, base: f64, count: usize) {
+    with_ui(|ui| {
+        with_handles(|handles| {
+            let (symbol, timeframe) = {
+                let state = handles.state.borrow();
+                (state.selected.clone(), state.timeframe)
+            };
+            handle_update(
+                ui,
+                &handles.state,
+                Update::Bars {
+                    symbol,
+                    timeframe,
+                    bars: fixture_bars(base, count, fallback),
+                    at: chrono::Utc::now(),
+                    cached: false,
+                    fallback,
+                    listing: None,
+                },
+            );
+        });
+    });
+}
+
+/// Four markers on real sessions: a reported and a scheduled quarter, a
+/// dividend, and a split, so every marker style is on screen.
+fn inject_chart_events() {
+    with_handles(|handles| {
+        let prepared = {
+            let state = handles.state.borrow();
+            let key = (state.selected.clone(), state.timeframe);
+            let bars = state.bars.get(&key).cloned().unwrap_or_default();
+            let symbol = state.selected.clone();
+            (symbol, bars, state.visible.max(20))
+        };
+        let (symbol, bars, visible) = prepared;
+        if bars.len() < 4 {
+            tracing::warn!("chart events need at least four loaded bars");
+            return;
+        }
+        use crate::gui::chart_events::{ChartMarker, MarkerBody};
+        // Spread the fixtures across the visible window so the labels do not
+        // collide the way real quarterly and dividend dates rarely do.
+        let first = bars.len().saturating_sub(visible);
+        let span = bars.len() - first - 1;
+        let at = |fraction: f64| {
+            let index = first + (span as f64 * fraction).round() as usize;
+            alpa_chart::et_date(bars[index].time)
+        };
+        let events = vec![
+            ChartMarker {
+                id: "earnings-fixture-2".to_string(),
+                date: at(0.35),
+                body: MarkerBody::Earnings {
+                    fiscal_year: 2026,
+                    fiscal_quarter: 2,
+                    reported: true,
+                    actual_eps: Some(0.07),
+                },
+            },
+            ChartMarker {
+                id: "dividend-fixture".to_string(),
+                date: at(0.55),
+                body: MarkerBody::Dividend {
+                    amount: Some(0.27),
+                    currency: Some("USD".to_string()),
+                    pay_date: None,
+                    plan: None,
+                },
+            },
+            ChartMarker {
+                id: "split-fixture".to_string(),
+                date: at(0.75),
+                body: MarkerBody::Split {
+                    ratio: Some("10:1".to_string()),
+                    announced: None,
+                },
+            },
+            ChartMarker {
+                id: "earnings-fixture-3".to_string(),
+                date: at(0.95),
+                body: MarkerBody::Earnings {
+                    fiscal_year: 2026,
+                    fiscal_quarter: 3,
+                    reported: false,
+                    actual_eps: None,
+                },
+            },
+        ];
+        handles
+            .state
+            .borrow_mut()
+            .chart_events
+            .inject(&symbol, events, chrono::Utc::now());
+    });
+    crate::gui::chart_widget::request_frames();
+}
+
+/// An older-history page from the primary provider.
+fn send_older(count: usize) {
+    with_ui(|ui| {
+        with_handles(|handles| {
+            let (symbol, timeframe) = {
+                let state = handles.state.borrow();
+                (state.selected.clone(), state.timeframe)
+            };
+            handle_update(
+                ui,
+                &handles.state,
+                Update::BarsOlder {
+                    symbol,
+                    timeframe,
+                    bars: fixture_bars(50.0, count, false),
+                    exhausted: false,
+                },
+            );
+        });
+    });
+}
 
 pub(super) fn register(app: &gtk4::Application) {
+    // The chart's own refresh command, so a check can ask the provider again
+    // without waiting for the periodic tick.
+    simple_action(app, "dev-refresh-chart", || {
+        with_handles(|handles| {
+            handles.state.borrow_mut().loading = true;
+            let _ = handles.state.borrow().commands.try_send(Command::Refresh);
+        });
+    });
+
+    // The same path the segmented timeframe buttons take, so a test can move
+    // between intervals without clicking a widget.
+    string_action(app, "dev-set-timeframe", |value| {
+        let Ok(timeframe) = value.trim().parse::<alpa_domain::Timeframe>() else {
+            return;
+        };
+        with_handles(|handles| {
+            if crate::gui::chart_controls::select_timeframe(&handles.state, timeframe) {
+                theme::queue_redraw();
+            }
+        });
+    });
+    string_action(app, "dev-set-refresh", |raw| {
+        let Ok(secs) = raw.trim().parse::<u64>() else {
+            tracing::warn!(value = raw, "invalid refresh interval");
+            return;
+        };
+        with_handles(|handles| {
+            let (feed, market_data, account, quote) = {
+                let state = handles.state.borrow();
+                (
+                    state.feed,
+                    state.market_data,
+                    state.account_refresh_secs,
+                    state.quote_refresh_secs,
+                )
+            };
+            let commands = handles.state.borrow().commands.clone();
+            let _ = commands.try_send(Command::SetSettings {
+                feed,
+                market_data,
+                refresh_secs: secs,
+                account_refresh_secs: account,
+                quote_refresh_secs: quote,
+            });
+            handles.state.borrow_mut().refresh_secs = secs;
+        });
+    });
+    simple_action(app, "dev-webull-fallback", || {
+        send_fixture(true, 100.0, 120);
+    });
+    simple_action(app, "dev-webull-primary", || {
+        send_fixture(false, 200.0, 130);
+    });
+    simple_action(app, "dev-bars-older", || {
+        send_older(3);
+    });
+    simple_action(app, "dev-chart-events", || {
+        inject_chart_events();
+    });
     string_action(app, "dev-set-candle-offset", |raw| {
         let Ok(offset) = raw.trim().parse::<i64>() else {
             tracing::warn!(value = raw, "invalid candle offset");

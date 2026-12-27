@@ -99,6 +99,7 @@ fn dedup_hits(hits: Vec<alpa_tradingview::SearchHit>, category: SearchCategory) 
                 .provider
                 .clone()
                 .unwrap_or_else(|| "TradingView".to_string()),
+            webull: None,
         });
         if output.len() >= SEARCH_RESULT_LIMIT {
             break;

@@ -6,6 +6,7 @@ AlpaCanvas is a headless data core with a GTK4 shell and a CLI.
 apps/alpaca
   main.rs        CLI entry and subcommand definitions
   commands/      CLI command implementations
+  screen_service.rs  local screener workflow shared by the CLI and GTK
   gui/
     app.rs       shared GUI state and widget handles
     build/       window construction, split by region
@@ -52,7 +53,8 @@ crates/
 
 ## Ownership rules
 
-- `crates/domain` performs no I/O and knows nothing about GTK.
+- `crates/domain` performs no I/O and knows nothing about GTK. Chart sessions
+  and forecast calibration share its NYSE calendar.
 - `crates/alpaca` owns HTTP, WebSocket, auth, and cache-file concerns.
 - `crates/chart` owns scale/layout/hit-testing math.
 - `crates/indicators` owns indicator math and config validation, with no I/O

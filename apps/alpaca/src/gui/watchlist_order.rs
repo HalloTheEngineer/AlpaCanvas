@@ -184,12 +184,42 @@ thread_local! {
 }
 
 pub(crate) fn register_dev(ctx: &WatchCtx) {
-    let ctx = ctx.clone();
+    let reorder_ctx = ctx.clone();
     DEV_REORDER.with(|slot| {
         *slot.borrow_mut() = Some(Rc::new(move |source, target, after| {
-            reorder(&ctx, source, target, after)
+            reorder(&reorder_ctx, source, target, after)
         }));
     });
+    let remove_ctx = ctx.clone();
+    DEV_REMOVE.with(|slot| {
+        *slot.borrow_mut() = Some(Rc::new(move |symbol: &str| {
+            // Removal goes through the same path the row menu uses, so the
+            // calendar's own filtering is what a check exercises.
+            let list_id = remove_ctx.selected.get();
+            remove_ctx.remove(list_id, &symbol.trim().to_ascii_uppercase());
+        }));
+    });
+}
+
+/// A developer-only hook that removes one symbol from the visible list.
+type RemoveHook = Rc<dyn Fn(&str)>;
+
+thread_local! {
+    static DEV_REMOVE: RefCell<Option<RemoveHook>> = const { RefCell::new(None) };
+}
+
+pub(crate) fn dev_remove_symbol(value: &str) -> bool {
+    let symbol = value.trim();
+    if symbol.is_empty() {
+        return false;
+    }
+    DEV_REMOVE.with(|slot| {
+        let Some(callback) = slot.borrow().clone() else {
+            return false;
+        };
+        callback(symbol);
+        true
+    })
 }
 
 pub(crate) fn dev_reorder(value: &str) -> bool {

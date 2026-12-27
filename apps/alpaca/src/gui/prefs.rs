@@ -199,6 +199,13 @@ pub struct WatchColumns {
     pub last: i32,
     pub chg: i32,
     pub ext: i32,
+    /// Next-earnings column. Missing in older configs, so it defaults.
+    #[serde(default = "default_earn_width")]
+    pub earn: i32,
+}
+
+fn default_earn_width() -> i32 {
+    58
 }
 
 fn default_symbol_width() -> i32 {
@@ -212,6 +219,7 @@ impl Default for WatchColumns {
             last: 58,
             chg: 46,
             ext: 46,
+            earn: default_earn_width(),
         }
     }
 }
@@ -236,6 +244,7 @@ impl WatchColumns {
             last: self.last.clamp(Self::LAST_MIN, Self::MAX),
             chg: clamp(self.chg),
             ext: clamp(self.ext),
+            earn: clamp(self.earn),
         }
     }
 }

@@ -17,6 +17,39 @@ fn asset(symbol: &str, name: &str, asset_class: &str) -> Asset {
     }
 }
 
+fn hit(symbol: &str, provider: &str) -> SearchHit {
+    SearchHit {
+        symbol: symbol.to_string(),
+        ticker: symbol.to_string(),
+        name: "Example".to_string(),
+        category: SearchCategory::Stocks,
+        exchange: "NASDAQ".to_string(),
+        provider: provider.to_string(),
+        webull: None,
+    }
+}
+
+#[test]
+fn provider_hits_append_without_duplicating_local_results() {
+    let local = vec![hit("AAPL", "Alpaca")];
+    let merged = merge_hits(&local, vec![hit("AAPL", "Webull"), hit("AAOI", "Webull")]);
+    assert_eq!(
+        merged
+            .iter()
+            .map(|hit| (hit.symbol.as_str(), hit.provider.as_str()))
+            .collect::<Vec<_>>(),
+        vec![("AAPL", "Alpaca"), ("AAOI", "Webull")]
+    );
+    // Local ranking stays first, and the list never exceeds the limit.
+    let merged = merge_hits(
+        &[],
+        (0..SEARCH_RESULT_LIMIT + 5)
+            .map(|index| hit(&format!("S{index}"), "Webull"))
+            .collect(),
+    );
+    assert_eq!(merged.len(), SEARCH_RESULT_LIMIT);
+}
+
 #[test]
 fn category_filter_precedes_the_result_limit() {
     let mut assets: Vec<_> = (0..SEARCH_RESULT_LIMIT + 10)

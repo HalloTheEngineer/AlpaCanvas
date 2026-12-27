@@ -5,7 +5,7 @@ use crate::{
 use alpa_agent::{AgentEvent, EventKind, EventSink};
 use serde_json::{json, Value};
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeMap,
     sync::{
         atomic::{AtomicU64, Ordering},
         Arc, Mutex, MutexGuard,
@@ -214,20 +214,21 @@ impl EvidenceCollector {
         lock(&self.inner).evidence.values().cloned().collect()
     }
 
-    pub(crate) fn known_ids(&self) -> BTreeSet<String> {
-        lock(&self.inner).evidence.keys().cloned().collect()
-    }
-
     pub(crate) fn warnings(&self) -> Vec<String> {
         lock(&self.inner).warnings.clone()
     }
 }
 
 fn insert_evidence(evidence: &mut BTreeMap<String, Evidence>, next: Evidence) {
-    let replace = evidence
-        .get(&next.id)
-        .map(|current| next.summary.len() >= current.summary.len())
-        .unwrap_or(true);
+    let is_search_snippet =
+        |item: &Evidence| item.metadata.get("factor").and_then(Value::as_str) == Some("web_search");
+    let replace = evidence.get(&next.id).is_none_or(|current| {
+        match (is_search_snippet(current), is_search_snippet(&next)) {
+            (true, false) => true,
+            (false, true) => false,
+            _ => next.summary.len() >= current.summary.len(),
+        }
+    });
     if replace {
         evidence.insert(next.id.clone(), next);
     }
@@ -266,6 +267,24 @@ mod tests {
     use alpa_agent::AgentEvent;
 
     #[test]
+    fn full_source_wins_over_a_longer_search_snippet() {
+        let mut collection = BTreeMap::new();
+        let mut snippet = Evidence::new(
+            "item",
+            EvidenceKind::WebSearch,
+            "search",
+            "title",
+            "longer search result",
+        );
+        snippet.metadata = json!({"factor": "web_search"});
+        let source = Evidence::new("item", EvidenceKind::Filing, "filing", "title", "source");
+        insert_evidence(&mut collection, snippet.clone());
+        insert_evidence(&mut collection, source);
+        insert_evidence(&mut collection, snippet);
+        assert_eq!(collection["item"].summary, "source");
+    }
+
+    #[test]
     fn tool_outputs_become_deduplicated_evidence() {
         let collector = EvidenceCollector::default();
         let search = SearchToolOutput {
@@ -291,6 +310,6 @@ mod tests {
         collector.observe(&event);
         collector.observe(&event);
         assert_eq!(collector.evidence().len(), 1);
-        assert!(collector.known_ids().contains("web:1"));
+        assert!(collector.evidence().iter().any(|item| item.id == "web:1"));
     }
 }

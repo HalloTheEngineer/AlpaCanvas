@@ -1,12 +1,15 @@
 //! Prospective forecast ledger and calibration metrics.
 //!
 //! Every completed v2 report writes one immutable forecast record. Once the
-//! horizon matures, the CLI joins it to a realized quote and scores direction,
+//! horizon matures, the CLI joins it to a realized session close and scores direction,
 //! probability, interval coverage, and cross-sectional rank IC. This is a
 //! prospective test only: no parameter is tuned on the holdout.
 
+mod cohorts;
+
 use crate::{PriceModel, Rating, ResearchReport};
 use chrono::{DateTime, Utc};
+pub use cohorts::PolicyCalibration;
 use serde::{Deserialize, Serialize};
 
 pub const FORECAST_SCHEMA_VERSION: u32 = 1;
@@ -69,10 +72,12 @@ impl ForecastRecord {
         })
     }
 
-    /// Calendar date at which the forecast can be scored.
-    pub fn matures_at(&self) -> DateTime<Utc> {
-        let days = (f64::from(self.horizon_trading_days) * 365.0 / 252.0).ceil() as i64;
-        self.created_at + chrono::Duration::days(days.max(1))
+    /// Close of the target trading session, anchored to when the forecast was issued.
+    pub fn matures_at(&self) -> Option<DateTime<Utc>> {
+        if !(1..=crate::MAX_HORIZON_DAYS).contains(&self.horizon_trading_days) {
+            return None;
+        }
+        alpa_domain::calendar::trading_close_after(self.created_at, self.horizon_trading_days)
     }
 
     pub fn direction(&self) -> i8 {
@@ -83,9 +88,39 @@ impl ForecastRecord {
         }
     }
 
-    /// Calibrated up-probability implied by the composite z.
+    /// Heuristic up-probability used for calibration diagnostics.
     pub fn probability_up(&self) -> f64 {
         (0.5 + 0.5 * (DEFAULT_TANH_K * self.composite_z).tanh()).clamp(0.0, 1.0)
+    }
+}
+
+/// First recorded outcome for a forecast, kept beside the immutable forecast.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ForecastOutcome {
+    pub session_close: DateTime<Utc>,
+    pub bar_at: DateTime<Utc>,
+    pub price: f64,
+    pub source: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub benchmark: Option<BenchmarkOutcome>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct BenchmarkOutcome {
+    pub symbol: String,
+    pub start_bar_at: DateTime<Utc>,
+    pub end_bar_at: DateTime<Utc>,
+    pub start_price: f64,
+    pub end_price: f64,
+}
+
+impl BenchmarkOutcome {
+    pub fn price_return(&self) -> Option<f64> {
+        (self.start_price.is_finite()
+            && self.end_price.is_finite()
+            && self.start_price > 0.0
+            && self.end_price > 0.0)
+            .then(|| self.end_price / self.start_price - 1.0)
     }
 }
 
@@ -94,6 +129,8 @@ pub struct RealizedObservation {
     pub forecast: ForecastRecord,
     pub realized_price: f64,
     pub realized_at: DateTime<Utc>,
+    #[serde(default)]
+    pub benchmark_return: Option<f64>,
 }
 
 impl RealizedObservation {
@@ -119,6 +156,12 @@ pub struct CalibrationReport {
     pub rank_ic: Option<f64>,
     pub by_horizon: Vec<HorizonCalibration>,
     pub notes: Vec<String>,
+    #[serde(default)]
+    pub duplicate_runs: usize,
+    #[serde(default)]
+    pub no_change_mean_absolute_return_error: Option<f64>,
+    #[serde(default)]
+    pub by_policy: Vec<PolicyCalibration>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -130,17 +173,30 @@ pub struct HorizonCalibration {
     pub interval_coverage: Option<f64>,
 }
 
-/// Score matured observations. Observations with a zero direction are kept for
-/// Brier and interval metrics but excluded from direction accuracy and Rank IC.
+/// Score matured observations using the earliest scored run per symbol, issue
+/// day, exact horizon, and policy pair. Rank IC is computed within cohorts.
 pub fn calibrate(observations: &[RealizedObservation]) -> CalibrationReport {
     let mut report = CalibrationReport {
         observations: observations.len(),
         ..CalibrationReport::default()
     };
-    let usable = observations
+    let eligible = observations
         .iter()
-        .filter(|row| row.forecast.current_price > 0.0 && row.realized_price > 0.0)
+        .filter(|row| {
+            row.forecast.current_price.is_finite()
+                && row.forecast.current_price > 0.0
+                && row.realized_price.is_finite()
+                && row.realized_price > 0.0
+                && row.forecast.target.is_finite()
+                && row.forecast.target > 0.0
+                && row.forecast.low.is_finite()
+                && row.forecast.high.is_finite()
+                && row.forecast.composite_z.is_finite()
+        })
         .collect::<Vec<_>>();
+    let count_before_dedup = eligible.len();
+    let usable = cohorts::deduplicate(eligible);
+    report.duplicate_runs = count_before_dedup - usable.len();
     report.scored = usable.len();
     if usable.is_empty() {
         report
@@ -182,16 +238,27 @@ pub fn calibrate(observations: &[RealizedObservation]) -> CalibrationReport {
     report.interval_coverage = Some(covered as f64 / count);
     report.mean_interval_score = Some(interval / count);
     report.mean_absolute_return_error = Some(absolute_error / count);
-    report.rank_ic = spearman(
-        &usable
+    report.no_change_mean_absolute_return_error = Some(
+        usable
             .iter()
-            .map(|row| f64::from(row.forecast.score))
-            .collect::<Vec<_>>(),
-        &usable
-            .iter()
-            .map(|row| row.realized_return())
-            .collect::<Vec<_>>(),
+            .map(|row| row.realized_return().abs())
+            .sum::<f64>()
+            / count,
     );
+    report.by_policy = cohorts::summarize(&usable);
+    let rank_cohorts: usize = report
+        .by_policy
+        .iter()
+        .map(|group| group.rank_cohorts)
+        .sum();
+    report.rank_ic = (rank_cohorts > 0).then(|| {
+        report
+            .by_policy
+            .iter()
+            .filter_map(|group| group.rank_ic.map(|ic| ic * group.rank_cohorts as f64))
+            .sum::<f64>()
+            / rank_cohorts as f64
+    });
     report.by_horizon = horizon_buckets(&usable);
     if report.scored < 30 {
         report.notes.push(
@@ -317,7 +384,7 @@ mod tests {
         ForecastRecord {
             schema_version: FORECAST_SCHEMA_VERSION,
             run_id: "run".to_string(),
-            symbol: "AAPL".to_string(),
+            symbol: format!("TEST{score}"),
             created_at: Utc::now() - chrono::Duration::days(90),
             as_of: None,
             horizon_trading_days: 63,
@@ -341,6 +408,7 @@ mod tests {
             forecast: record,
             realized_price: realized,
             realized_at: Utc::now(),
+            benchmark_return: None,
         }
     }
 
@@ -361,22 +429,41 @@ mod tests {
 
     #[test]
     fn rank_ic_needs_at_least_five_observations() {
-        let rows = vec![
+        let mut rows = vec![
             observation(forecast(60, 1.0, 105.0, 90.0, 120.0), 110.0),
             observation(forecast(40, 0.6, 103.0, 90.0, 120.0), 104.0),
             observation(forecast(0, 0.0, 100.0, 90.0, 120.0), 99.0),
             observation(forecast(-40, -0.6, 97.0, 90.0, 120.0), 95.0),
             observation(forecast(-60, -1.0, 95.0, 90.0, 120.0), 94.0),
         ];
+        let issued = rows[0].forecast.created_at;
+        for (index, row) in rows.iter_mut().enumerate() {
+            row.forecast.symbol = format!("TEST{index}");
+            row.forecast.created_at = issued;
+            row.benchmark_return = Some(0.01);
+        }
+        rows.push(rows[0].clone());
         let report = calibrate(&rows);
         assert!(report.rank_ic.unwrap() > 0.9);
+        assert_eq!(report.duplicate_runs, 1);
+        assert_eq!(report.by_policy[0].benchmark_observations, 5);
+        assert!(report.by_policy[0].benchmark_relative_rank_ic.unwrap() > 0.9);
         assert_eq!(report.by_horizon.len(), 1);
     }
 
     #[test]
-    fn maturity_uses_trading_days() {
-        let record = forecast(60, 1.0, 105.0, 90.0, 120.0);
-        let days = (record.matures_at() - record.created_at).num_days();
-        assert_eq!(days, 92);
+    fn maturity_skips_holidays_and_uses_early_close() {
+        let mut record = forecast(60, 1.0, 105.0, 90.0, 120.0);
+        record.created_at = "2026-11-25T18:00:00Z".parse().unwrap();
+        record.horizon_trading_days = 1;
+        assert_eq!(
+            record.matures_at(),
+            Some("2026-11-27T18:00:00Z".parse().unwrap())
+        );
+        record.horizon_trading_days = 2;
+        assert_eq!(
+            record.matures_at(),
+            Some("2026-11-30T21:00:00Z".parse().unwrap())
+        );
     }
 }

@@ -59,8 +59,8 @@ See [`docs/layout.md`](layout.md) for pane resizing and window chrome.
 ![A watchlist with round logos and the Symbol/Last/Chg%/Ext header](watchlist-columns.png)
 
 Both looks use the same compact, single-line watchlist. Each row shows a round
-logo, the symbol, the last price, the daily change, and the extended-hours
-change. Rows are about 30 px tall, and a single header strip sits above the
+logo, the symbol, the last price, the daily change, the extended-hours change,
+and the next scheduled earnings date. Rows are about 30 px tall, and a single header strip sits above the
 list:
 
 | Column | Meaning |
@@ -69,6 +69,7 @@ list:
 | **Last** | Latest price, using the extended-hours quote when one is active |
 | **Chg%** | Daily percentage move |
 | **Ext** | Extended-hours percentage move, blank outside after-hours trading |
+| **Next** | Next scheduled earnings date, blank when the provider has none |
 
 The header is drawn once per pane, not per list, so switching lists keeps the
 columns aligned. It stays visible while the list scrolls.
@@ -79,12 +80,15 @@ columns aligned. It stays visible while the list scrolls.
 watchlist, including the header and the current font and UI scale. Full symbol
 text is reserved before **Last** receives flexible space, so available room is
 not lost to an ellipsis. **Last** absorbs the remaining spare width;
-**Chg%** and **Ext** have fixed widths and right-aligned content, with **Ext**
-flush against the pane's right edge. There is no trailing slack or gap between
-numeric columns.
+**Chg%**, **Ext**, and **Next** have fixed widths and right-aligned content,
+with **Next** flush against the pane's right edge. There is no trailing slack
+or gap between numeric columns. With **Next** shown, the five columns set the
+narrowest usable window width: below about 950 px the window grows rather than
+clipping a date. Without Webull earnings the column is hidden and the older
+four-column width applies.
 
-Hovering anywhere in the column header shows the two draggable lines at
-**Last | Chg%** and **Chg% | Ext**. The nearest line is highlighted, and the
+Hovering anywhere in the column header shows the three draggable lines at
+**Last | Chg%**, **Chg% | Ext**, and **Ext | Next**. The nearest line is highlighted, and the
 active line stays visible while dragging. The lines hide when the pointer
 leaves the header. There is deliberately no **Symbol | Last** handle.
 
@@ -92,22 +96,24 @@ leaves the header. There is deliberately no **Symbol | Last** handle.
   narrows Chg%; dragging left does the reverse. The drag uses Last's actual
   flexible allocation, so a wide pane does not cause a jump or prevent
   reversing the drag.
-- **Chg% | Ext** moves with the pointer, widening the left column and narrowing
-  the right one by the same amount.
-- **Ext's right edge is fixed** because it is the pane edge, not a resize handle.
+- **Chg% | Ext** and **Ext | Next** move with the pointer, widening the left
+  column and narrowing the right one by the same amount.
+- **Next's right edge is fixed** because it is the pane edge, not a resize
+  handle.
 
 The header and every visible row resize together with identical column bounds.
 **Last** has a 56 px minimum. Its saved preference is clamped to 56–160 px, but
 its actual flexible allocation can exceed 160 px when the pane has spare width.
 **Last | Chg%** stops at Last's minimum or Chg%'s 42–160 px limits;
-**Chg% | Ext** stops at both columns' 42–160 px limits. Numeric preferences are
-written to `ui.toml` when you release the drag:
+**Chg% | Ext** and **Ext | Next** stop at both columns' 42–160 px limits.
+Numeric preferences are written to `ui.toml` when you release the drag:
 
 ```toml
 [watch_columns]
 last = 58
 chg = 46
 ext = 46
+earn = 58
 ```
 
 These are the defaults. Out-of-range preferences are clamped on load. Older
@@ -147,6 +153,8 @@ Available fields are:
   These are fixed presets, not the indicator configuration currently open on
   the chart.
 - **1M**, **3M**, **6M**, and **1Y return**.
+- **Next earnings**. The nearest scheduled report sorts first in the default
+  descending direction; symbols without a known date sort last.
 
 Missing, NaN, and infinite values always sort **last in both directions**.
 Equal values use an ascending symbol tie-break, also in both directions; no
@@ -159,6 +167,50 @@ ends, even if it is canceled or dropped on itself. A successful reorder also upd
 canceled and same-row drags leave it unchanged. Each list keeps an independent
 manual order. Selecting Manual from the popover's field dropdown restores the
 saved order without dragging anything.
+
+### Next earnings
+
+![A watchlist with the Next earnings column](watchlist-earnings.png)
+
+The **Next** column shows the next scheduled report date from Webull's public
+guest calendar. Dates refresh every six hours and whenever the set of
+watchlist symbols changes. Hover a date for the fiscal quarter, the release
+time when the provider gives one, the EPS and revenue estimates, the estimate
+date, and when the data was fetched. Symbols the calendar has no event for,
+including most ETFs, show a dash with an explanatory tooltip.
+
+Dates are evidence, not a forecast. A failed refresh keeps the last known dates
+visible and reports the failure in the dash tooltip instead of clearing the
+column. Dates older than the fetch are dropped on the next refresh, so a
+reported quarter disappears instead of leaving a past date in place. The
+calendar is independent of the price feed: it never changes quotes, alerts,
+charts, or any research score.
+
+Webull's guest endpoints are anonymous and undocumented, so they are opt-in.
+Set `ALPA_WEBULL=on` (or `ALPA_WEBULL=earnings`) to fetch the calendar; without
+it the **Next** column is hidden and reminders stay idle, and Research reads no
+earnings evidence. Developer actions keep the column reachable so offline
+smokes can inject dates without network access.
+
+The column keeps its dates while a refresh fails and the tooltip then names the
+failure. Each tooltip also shows how old the fetch is, so a cached date is never
+mistaken for a live one.
+
+### Webull snapshots
+
+With `ALPA_WEBULL=on` (or `ALPA_WEBULL=quotes`), a grid button in the watchlist
+header opens a snapshot popover for the open list: symbol, price, change, and
+the age of the provider’s last trade. Hovering a row shows the exchange, the
+exact trade time, the request time, and the source. Opening the popover fetches
+a batch; the refresh button fetches again.
+
+The snapshots are display-only. The guest endpoint states a trade time but not
+a delay or session, so these prices never feed alerts, the chart, or a research
+valuation. A symbol with no Webull listing, an ambiguous listing, or no returned
+snapshot keeps its row with a dash and the reason instead of a filled price. A
+failed refresh keeps the last snapshot visible with its original timestamp and
+names the failure. The button is hidden when Webull is off, so the default
+header and the five watchlist columns are unchanged.
 
 ### Metric providers and refresh
 

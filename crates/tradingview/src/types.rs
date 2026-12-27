@@ -91,6 +91,7 @@ pub struct Quote {
     /// Last trade including pre- and post-market, when the session spec
     /// carried by `extended_quote_spec` is subscribed.
     pub extended: Option<Decimal>,
+    pub extended_time: Option<DateTime<Utc>>,
     /// Close of the most recent regular session.
     pub regular_close: Option<Decimal>,
     /// Close of the session before that, used for the daily change.
@@ -118,6 +119,7 @@ impl Quote {
                 .map(str::to_string),
             time: field("lp_time").and_then(timestamp_value),
             extended: field("rtc").and_then(decimal_value),
+            extended_time: field("rtc_time").and_then(timestamp_value),
             regular_close: field("regular_close").and_then(decimal_value),
             previous_close: field("prev_close_price").and_then(decimal_value),
         })
@@ -130,6 +132,7 @@ impl Quote {
         }
         if from.last.is_some() {
             self.last = from.last;
+            self.time = from.time;
         }
         if from.change.is_some() {
             self.change = from.change;
@@ -146,11 +149,9 @@ impl Quote {
         if from.session.is_some() {
             self.session = from.session.clone();
         }
-        if from.time.is_some() {
-            self.time = from.time;
-        }
         if from.extended.is_some() {
             self.extended = from.extended;
+            self.extended_time = from.extended_time;
         }
         if from.regular_close.is_some() {
             self.regular_close = from.regular_close;
@@ -431,6 +432,26 @@ mod tests {
             quote.regular_close,
             Some(Decimal::from_str("123.62").unwrap())
         );
+    }
+
+    #[test]
+    fn partial_frames_do_not_pair_an_old_price_with_a_new_timestamp() {
+        let mut quote = Quote {
+            last: Some(Decimal::ONE),
+            time: DateTime::from_timestamp(1_795_964_019, 0),
+            ..Default::default()
+        };
+        let later = DateTime::from_timestamp(1_795_964_020, 0);
+        quote.merge(&Quote {
+            time: later,
+            ..Default::default()
+        });
+        assert_ne!(quote.time, later);
+        quote.merge(&Quote {
+            last: Some(Decimal::TWO),
+            ..Default::default()
+        });
+        assert_eq!(quote.time, None);
     }
 
     #[test]

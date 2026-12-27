@@ -9,12 +9,14 @@ mod fundamentals;
 mod login;
 mod render;
 mod research;
+mod screen_service;
 mod tv_login;
 mod tv_session;
 mod web_search;
 
 use alpa_client::{Backend, EnvSnapshot, Error, Paths, ResolveOptions};
 use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
+use commands::WebullCommand;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -245,7 +247,7 @@ enum Command {
         #[arg(long)]
         sector: Option<String>,
         /// market_cap, price, change, volume, pe, rsi, dividend_yield, or symbol
-        /// (default: market_cap for tradingview, volume for local)
+        /// (default: market_cap for tradingview and webull, volume for local)
         #[arg(long)]
         sort: Option<String>,
         /// asc or desc
@@ -258,7 +260,7 @@ enum Command {
         /// Extra filter as field:op:value, repeatable (for example pe:lt:25)
         #[arg(long = "filter")]
         filters: Vec<String>,
-        /// tradingview (default) or local; local uses Alpaca data and indicators
+        /// tradingview (default), local, or webull (guest, opt-in); local uses Alpaca data and indicators
         #[arg(long, default_value = "tradingview")]
         provider: String,
         /// Extra symbols for a local scan (comma-separated)
@@ -391,6 +393,12 @@ enum Command {
     Tv {
         #[command(subcommand)]
         command: TvCommand,
+    },
+
+    /// Probe Webull's anonymous guest listings and earnings data
+    Webull {
+        #[command(subcommand)]
+        command: WebullCommand,
     },
 
     /// Open the native chart window
@@ -678,6 +686,42 @@ async fn run(cli: Cli) -> Result<(), Error> {
             .await
         }
         Command::Cache { action } => cache_cli::run(action, json),
+        Command::Webull { command } => match command {
+            WebullCommand::Lookup { symbol } => commands::webull_lookup(&symbol, json).await,
+            WebullCommand::Search { query, limit } => {
+                commands::webull_search(&query, limit, json).await
+            }
+            WebullCommand::Quote { symbols } => commands::webull_quote(&symbols, json).await,
+            WebullCommand::Bars {
+                symbol,
+                interval,
+                limit,
+            } => commands::webull_bars(&symbol, &interval, limit, json).await,
+            WebullCommand::Screen {
+                min_price,
+                max_price,
+                min_market_cap,
+                max_market_cap,
+                min_volume,
+                limit,
+                distribution,
+            } => {
+                let screen = commands::webull_screen_request(
+                    min_price,
+                    max_price,
+                    min_market_cap,
+                    max_market_cap,
+                    min_volume,
+                );
+                commands::webull_screen(&screen, limit, distribution.as_deref(), json).await
+            }
+            WebullCommand::Calendar { days } => commands::webull_calendar(days, json).await,
+            WebullCommand::Splits { days } => commands::webull_splits(days, json).await,
+            WebullCommand::Dividends { day } => commands::webull_dividends(day, json).await,
+            WebullCommand::Movers { side, limit } => {
+                commands::webull_movers(&side, limit, json).await
+            }
+        },
         Command::Tv { command } => match command {
             TvCommand::Resolve { symbol } => commands::tv_resolve(&options, &symbol, json).await,
             TvCommand::History {

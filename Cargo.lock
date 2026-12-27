@@ -44,6 +44,7 @@ dependencies = [
  "alpa-screener",
  "alpa-theme",
  "alpa-tradingview",
+ "alpa-webull",
  "async-channel",
  "chrono",
  "chrono-tz",
@@ -225,9 +226,11 @@ dependencies = [
  "alpa-fred",
  "alpa-llm",
  "alpa-sec",
+ "alpa-webull",
  "async-channel",
  "async-trait",
  "chrono",
+ "chrono-tz",
  "dirs",
  "futures-util",
  "getrandom 0.3.4",
@@ -297,6 +300,25 @@ dependencies = [
  "thiserror",
  "tokio",
  "tokio-tungstenite",
+ "tracing",
+ "url",
+]
+
+[[package]]
+name = "alpa-webull"
+version = "0.81.1"
+dependencies = [
+ "alpa-domain",
+ "chrono",
+ "dirs",
+ "reqwest",
+ "rust_decimal",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror",
+ "tokio",
  "tracing",
  "url",
 ]

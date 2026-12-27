@@ -1,7 +1,7 @@
 //! Screener state, background scans, and saved screens.
 
 use super::AppState;
-use alpa_client::{AlpacaClient, Auth, BarsCache, NetworkTap, ResolveOptions};
+use alpa_client::{AlpacaClient, Auth, NetworkTap, ResolveOptions};
 use alpa_domain::{SavedScreen, ScreenProvider, ScreenQuery, ScreenResult, MAX_SAVED_SCREENS};
 use chrono::{DateTime, Utc};
 use std::cell::RefCell;
@@ -22,13 +22,25 @@ pub struct ScreenerState {
     pub updated: Option<DateTime<Utc>>,
     pub universe: Option<usize>,
     pub notice: Option<String>,
+    /// Which filter the Webull histogram describes.
+    pub distribution_filter: alpa_webull::ScreenerFilter,
+    /// Webull's histogram for that filter, with its scope and any fetch error.
+    pub distribution: Option<crate::screen_service::DistributionView>,
     pub(crate) generation: u64,
+    /// Histogram requests have their own counter: changing the picker must not
+    /// invalidate the rows, and a late histogram must not replace a newer one.
+    pub(crate) distribution_generation: u64,
 }
 
 impl ScreenerState {
     fn begin_request(&mut self) -> u64 {
         self.generation = self.generation.wrapping_add(1);
         self.generation
+    }
+
+    fn begin_distribution(&mut self) -> u64 {
+        self.distribution_generation = self.distribution_generation.wrapping_add(1);
+        self.distribution_generation
     }
 }
 
@@ -96,6 +108,14 @@ struct ScanOutcome {
     notice: Option<String>,
 }
 
+/// What a scan worker reports. Rows arrive first so a slow histogram never
+/// holds back the table; the histogram follows as its own message and is only
+/// applied if the scan generation is still current.
+enum ScanMessage {
+    Rows(Result<ScanOutcome, String>),
+    Distribution(u64, crate::screen_service::DistributionView),
+}
+
 fn complete_scan(
     state: &mut ScreenerState,
     generation: u64,
@@ -118,68 +138,18 @@ fn complete_scan(
     true
 }
 
-const FINNHUB_URL: &str = "https://finnhub.io/api/v1";
-
-/// Fetch optional fundamentals for a local scan. A failure is reported as a
-/// notice so the scan still returns bar-derived rows without fundamentals.
-fn fetch_fundamentals(
-    runtime: &tokio::runtime::Runtime,
-    tap: &NetworkTap,
-    source: alpa_domain::FundamentalsSource,
-    symbols: &[String],
-    options: &ResolveOptions,
-) -> (alpa_domain::FundamentalsMap, Option<String>) {
-    if !source.is_enabled() || symbols.is_empty() {
-        return (alpa_domain::FundamentalsMap::new(), None);
+/// Apply a histogram that arrived after its rows. A late bucket set from an
+/// earlier provider or query is dropped rather than shown beside newer rows.
+fn complete_distribution(
+    state: &mut ScreenerState,
+    generation: u64,
+    view: crate::screen_service::DistributionView,
+) -> bool {
+    if state.distribution_generation != generation {
+        return false;
     }
-    let (network, method, url) = if source == alpa_domain::FundamentalsSource::Finnhub {
-        (alpa_client::NetworkSource::FinnhubHttp, "GET", FINNHUB_URL)
-    } else {
-        (
-            alpa_client::NetworkSource::TradingViewHttp,
-            "POST",
-            alpa_tradingview::SCANNER_URL,
-        )
-    };
-    let started = Instant::now();
-    tap.http_request(network, method, url, 1);
-    match runtime.block_on(crate::fundamentals::fetch(source, symbols, options)) {
-        Ok(map) => {
-            tap.http_response_meta(
-                network,
-                method,
-                url,
-                200,
-                started.elapsed().as_millis() as u64,
-                0,
-                1,
-                Some(format!("fundamentals for {} symbols", map.len())),
-                false,
-            );
-            if map.is_empty() {
-                (
-                    map,
-                    Some("fundamentals source returned nothing".to_string()),
-                )
-            } else {
-                (map, None)
-            }
-        }
-        Err(error) => {
-            tap.http_error(
-                network,
-                method,
-                url,
-                1,
-                started.elapsed().as_millis() as u64,
-                &error,
-            );
-            (
-                alpa_domain::FundamentalsMap::new(),
-                Some(format!("fundamentals unavailable: {error}")),
-            )
-        }
-    }
+    state.distribution = Some(view);
+    true
 }
 
 /// Turn a screener failure into a message, keeping client hints.
@@ -201,12 +171,14 @@ fn local_message(error: alpa_screener::LocalError) -> String {
 pub fn run(state: &Rc<RefCell<AppState>>, options: &ResolveOptions, query: ScreenQuery) {
     let query = query.normalize();
     let generation = state.borrow_mut().screener.begin_request();
-    let (provider, feed, fundamentals_source) = {
+    let distribution_generation = state.borrow_mut().screener.begin_distribution();
+    let (provider, feed, fundamentals_source, distribution_filter) = {
         let state = state.borrow();
         (
             state.screener.provider,
             state.feed,
             state.local_fundamentals,
+            state.screener.distribution_filter,
         )
     };
     let fundamentals_enabled =
@@ -242,11 +214,14 @@ pub fn run(state: &Rc<RefCell<AppState>>, options: &ResolveOptions, query: Scree
         state.screener.loading = true;
         state.screener.error = None;
         state.screener.notice = None;
+        // Buckets from another provider or query must never sit beside these
+        // rows; they are refilled by this scan's own distribution message.
+        state.screener.distribution = None;
     }
     refresh_open();
     let tap = NetworkTap::new(&state.borrow().network);
     let options = options.clone();
-    let (tx, rx) = async_channel::bounded::<Result<ScanOutcome, String>>(1);
+    let (tx, rx) = async_channel::bounded::<ScanMessage>(8);
     std::thread::spawn(move || {
         let started = Instant::now();
         let outcome = tokio::runtime::Builder::new_current_thread()
@@ -280,11 +255,11 @@ pub fn run(state: &Rc<RefCell<AppState>>, options: &ResolveOptions, query: Scree
                                 )),
                                 false,
                             );
-                            Ok(ScanOutcome {
+                            Ok(Some(ScanOutcome {
                                 result: response.result,
                                 universe: None,
                                 notice: None,
-                            })
+                            }))
                         }
                         Err(error) => {
                             tap.http_error(
@@ -299,6 +274,37 @@ pub fn run(state: &Rc<RefCell<AppState>>, options: &ResolveOptions, query: Scree
                         }
                     }
                 }
+                ScreenProvider::Webull => {
+                    if !crate::research::webull_capability("screener") {
+                        return Err(
+                            "Webull is off; set ALPA_WEBULL to include screener".to_string()
+                        );
+                    }
+                    let runtime = tokio::runtime::Builder::new_current_thread()
+                        .enable_all()
+                        .build()
+                        .map_err(|error| error.to_string())?;
+                    let rows = runtime.block_on(crate::screen_service::run_webull(&query))?;
+                    // The rows go out before the histogram is requested, so the
+                    // table fills in while the buckets are still in flight. The
+                    // histogram is a second message, applied under the same
+                    // generation and only after its rows.
+                    tx.send_blocking(ScanMessage::Rows(Ok(ScanOutcome {
+                        result: rows.result,
+                        universe: None,
+                        notice: Some(rows.notice),
+                    })))
+                    .ok();
+                    let distribution = runtime.block_on(
+                        crate::screen_service::webull_distribution(&query, distribution_filter),
+                    );
+                    tx.send_blocking(ScanMessage::Distribution(
+                        distribution_generation,
+                        distribution,
+                    ))
+                    .ok();
+                    Ok(None)
+                }
                 ScreenProvider::Local => {
                     let auth = Auth::resolve(&options).map_err(|error| {
                         let mut message = error.to_string();
@@ -310,89 +316,104 @@ pub fn run(state: &Rc<RefCell<AppState>>, options: &ResolveOptions, query: Scree
                     })?;
                     let client = AlpacaClient::with_network(auth, tap.clone())
                         .map_err(|error| error.to_string())?;
-                    // Reuse recent daily bars across filter tweaks; the scan
-                    // still refetches anything older than the cache TTL.
-                    let bars_cache = BarsCache::discover();
-                    let mut notices = Vec::new();
-                    let scan = if fundamentals_source.is_enabled() && query.uses_fundamentals() {
-                        // A fundamental filter or sort needs the whole
-                        // candidate universe filled before rows are chosen.
-                        let universe = runtime
-                            .block_on(alpa_screener::build_local_universe(&client, &base_symbols))
-                            .map_err(local_message)?;
-                        let (map, notice) = fetch_fundamentals(
-                            &runtime,
-                            &tap,
-                            fundamentals_source,
-                            &universe.symbols,
-                            &options,
-                        );
-                        notices.extend(notice);
-                        runtime.block_on(alpa_screener::scan_universe(
+                    let outcome = runtime
+                        .block_on(crate::screen_service::run_local(
                             &client,
                             &query,
-                            &universe,
+                            &base_symbols,
                             feed,
-                            &map,
-                            true,
-                            Some(&bars_cache),
+                            fundamentals_source,
+                            &options,
+                            &tap,
                         ))
-                    } else {
-                        let mut scan = runtime
-                            .block_on(alpa_screener::scan(
-                                &client,
-                                &query,
-                                &base_symbols,
-                                feed,
-                                &alpa_domain::FundamentalsMap::new(),
-                                Some(&bars_cache),
-                            ))
-                            .map_err(local_message)?;
-                        if fundamentals_source.is_enabled() && !scan.result.rows.is_empty() {
-                            // Page-first: only displayed rows need
-                            // fundamentals, roughly halving the cold cost.
-                            let wanted = scan
-                                .result
-                                .rows
-                                .iter()
-                                .map(|row| row.symbol.clone())
-                                .collect::<Vec<_>>();
-                            let (map, notice) = fetch_fundamentals(
-                                &runtime,
-                                &tap,
-                                fundamentals_source,
-                                &wanted,
-                                &options,
-                            );
-                            notices.extend(notice);
-                            alpa_screener::merge_scan_fundamentals(&mut scan.result, &map);
-                        }
-                        Ok(scan)
-                    }
-                    .map_err(local_message)?;
-                    let notice = {
-                        let mut all = Vec::new();
-                        all.extend(scan.notice.clone());
-                        all.extend(notices);
-                        (!all.is_empty()).then(|| all.join("; "))
-                    };
-                    Ok(ScanOutcome {
-                        result: scan.result,
-                        universe: Some(scan.universe),
-                        notice,
-                    })
+                        .map_err(local_message)?;
+                    Ok(Some(ScanOutcome {
+                        result: outcome.result,
+                        universe: Some(outcome.universe),
+                        notice: (!outcome.notices.is_empty()).then(|| outcome.notices.join("; ")),
+                    }))
                 }
             });
-        let _ = tx.send_blocking(outcome);
+        match outcome {
+            Ok(Some(outcome)) => {
+                tx.send_blocking(ScanMessage::Rows(Ok(outcome))).ok();
+            }
+            // A provider that already sent its rows and is following up with a
+            // histogram of its own.
+            Ok(None) => {}
+            Err(error) => {
+                tx.send_blocking(ScanMessage::Rows(Err(error))).ok();
+            }
+        }
     });
     let state = state.clone();
     gtk4::glib::spawn_future_local(async move {
-        let outcome = rx
-            .recv()
-            .await
-            .unwrap_or_else(|_| Err("scan worker stopped before returning data".to_string()));
-        let applied = complete_scan(&mut state.borrow_mut().screener, generation, outcome);
-        if applied {
+        while let Ok(message) = rx.recv().await {
+            let applied = {
+                let mut state = state.borrow_mut();
+                match message {
+                    ScanMessage::Rows(outcome) => {
+                        complete_scan(&mut state.screener, generation, outcome)
+                    }
+                    ScanMessage::Distribution(distribution_generation, view) => {
+                        complete_distribution(&mut state.screener, distribution_generation, view)
+                    }
+                }
+            };
+            if applied {
+                refresh_open();
+            }
+        }
+        // The worker drops its sender when it finishes. A scan that stopped
+        // without reporting must not leave the panel spinning forever.
+        let mut state = state.borrow_mut();
+        if state.screener.loading && state.screener.generation == generation {
+            state.screener.loading = false;
+            state.screener.error = Some("scan worker stopped before returning data".to_string());
+            drop(state);
+            refresh_open();
+        }
+    });
+}
+
+/// Refetch only the histogram for the query already on screen. Rows, notice,
+/// and the scan generation are left alone, so a filter change costs one small
+/// request instead of a whole scan.
+pub fn run_distribution(
+    state: &Rc<RefCell<AppState>>,
+    query: ScreenQuery,
+    filter: alpa_webull::ScreenerFilter,
+) {
+    if !crate::research::webull_capability("screener") {
+        return;
+    }
+    let query = query.normalize();
+    let generation = state.borrow_mut().screener.begin_distribution();
+    let (tx, rx) = async_channel::bounded::<ScanMessage>(1);
+    std::thread::spawn(move || {
+        let view = match tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+        {
+            Ok(runtime) => {
+                runtime.block_on(crate::screen_service::webull_distribution(&query, filter))
+            }
+            Err(error) => crate::screen_service::DistributionView {
+                filter,
+                total: 0,
+                buckets: Vec::new(),
+                error: Some(error.to_string()),
+            },
+        };
+        tx.send_blocking(ScanMessage::Distribution(generation, view))
+            .ok();
+    });
+    let state = state.clone();
+    gtk4::glib::spawn_future_local(async move {
+        let Ok(ScanMessage::Distribution(generation, view)) = rx.recv().await else {
+            return;
+        };
+        if complete_distribution(&mut state.borrow_mut().screener, generation, view) {
             refresh_open();
         }
     });
@@ -411,6 +432,18 @@ mod tests {
             universe: Some(total),
             notice: None,
         })
+    }
+
+    fn view(
+        total: u64,
+        filter: alpa_webull::ScreenerFilter,
+    ) -> crate::screen_service::DistributionView {
+        crate::screen_service::DistributionView {
+            filter,
+            total,
+            buckets: Vec::new(),
+            error: None,
+        }
     }
 
     #[test]
@@ -442,5 +475,36 @@ mod tests {
         assert!(!complete_scan(&mut state, stale, Err("old failure".into())));
         assert!(state.loading);
         assert!(state.error.is_none());
+    }
+
+    #[test]
+    fn a_late_histogram_cannot_replace_a_newer_one() {
+        let mut state = ScreenerState::default();
+        let scan = state.begin_request();
+        let scan_histogram = state.begin_distribution();
+        assert!(complete_scan(&mut state, scan, outcome(5)));
+
+        // Changing the picker supersedes the histogram the scan asked for, and
+        // keeps the rows the scan reported.
+        let picker = state.begin_distribution();
+        assert!(!complete_distribution(
+            &mut state,
+            scan_histogram,
+            view(9, alpa_webull::ScreenerFilter::Price)
+        ));
+        assert!(state.distribution.is_none());
+        assert_eq!(state.result.as_ref().map(|result| result.total), Some(5));
+
+        assert!(complete_distribution(
+            &mut state,
+            picker,
+            view(4, alpa_webull::ScreenerFilter::Volume)
+        ));
+        let applied = state.distribution.expect("histogram");
+        assert_eq!(applied.total, 4);
+        assert_eq!(applied.filter, alpa_webull::ScreenerFilter::Volume);
+        // A histogram never changes the rows or the loading state.
+        assert_eq!(state.result.map(|result| result.total), Some(5));
+        assert!(!state.loading);
     }
 }

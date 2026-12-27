@@ -226,7 +226,7 @@ impl ForecastView {
             target.horizon_trading_days.unwrap_or(target.horizon_days)
         ));
         let mut detail = format!(
-            "{} · current {:.2} · target {:.2} ({:+.1}%) · 80% interval {:.2}–{:.2}",
+            "{} · current {:.2} · scenario midpoint {:.2} ({:+.1}%) · scenario range {:.2}–{:.2}",
             forecast.symbol,
             target.current_price,
             target.target,
@@ -236,7 +236,7 @@ impl ForecastView {
         );
         if let Some(band) = forecast.fair_value {
             detail.push_str(&format!(
-                " · fair value {:.2} ({:.2}–{:.2})",
+                " · undated fair value {:.2} ({:.2}–{:.2})",
                 band.base, band.low, band.high
             ));
         }

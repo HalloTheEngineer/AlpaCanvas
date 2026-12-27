@@ -351,6 +351,8 @@ struct MultiBarsResponse {
 pub struct QuoteSnapshot {
     pub price: Option<Decimal>,
     pub prev_close: Option<Decimal>,
+    /// Timestamp of `price` when it comes from a trade rather than a bar.
+    pub trade_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -364,15 +366,21 @@ impl SnapshotResponse {
         self.symbols
             .into_iter()
             .map(|(symbol, entry)| {
-                let price = entry
+                let trade = entry
                     .latest_trade
-                    .and_then(|trade| trade.p)
+                    .and_then(|trade| Some((trade.p?, trade.t)));
+                let price = trade
+                    .map(|(price, _)| price)
                     .or_else(|| entry.minute_bar.and_then(|bar| bar.c))
                     .or_else(|| entry.daily_bar.and_then(|bar| bar.c));
                 let prev_close = entry.prev_daily_bar.and_then(|bar| bar.c);
                 (
                     symbol.to_ascii_uppercase(),
-                    QuoteSnapshot { price, prev_close },
+                    QuoteSnapshot {
+                        price,
+                        prev_close,
+                        trade_at: trade.and_then(|(_, at)| at),
+                    },
                 )
             })
             .collect()
@@ -393,6 +401,7 @@ struct SnapshotEntry {
 
 #[derive(Debug, Deserialize)]
 struct SnapshotTrade {
+    t: Option<DateTime<Utc>>,
     #[serde(default, deserialize_with = "decimal::opt")]
     p: Option<Decimal>,
 }

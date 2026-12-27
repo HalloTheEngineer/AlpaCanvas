@@ -277,7 +277,8 @@ import re
 import sys
 path = Path(sys.argv[1])
 text = path.read_text()
-text, widths = re.subn(r"(?m)^window_width = \d+$", "window_width = 900", text, count=1)
+# The Next earnings column sets a wider minimum than the old four columns.
+text, widths = re.subn(r"(?m)^window_width = \d+$", "window_width = 950", text, count=1)
 text, heights = re.subn(r"(?m)^window_height = \d+$", "window_height = 600", text, count=1)
 assert widths == heights == 1
 path.write_text(text)
@@ -286,7 +287,7 @@ PY
 "$here/wait.sh" 's["watch_sort"]["metric_count"] == 9 and not s["watch_sort"]["loading"]' 30 >/dev/null
 "$here/action.sh" dev-watch-sort-popover on
 "$here/wait.sh" 's["watch_sort"]["popover_open"]' 5
-"$here/shot.sh" "$UI_RUN_DIR/watchlist-sort-classic-narrow.png" 900x600+0+0
+"$here/shot.sh" "$UI_RUN_DIR/watchlist-sort-classic-narrow.png" 950x600+0+0
 "$here/action.sh" dev-watch-sort-popover off
 "$here/wait.sh" 'not s["watch_sort"]["popover_open"]' 5
 
@@ -302,7 +303,7 @@ PY
 "$here/start.sh"
 "$here/wait.sh" 's["watch_sort"]["metric_count"] == 9 and not s["watch_sort"]["loading"]' 30 >/dev/null
 "$here/status.sh" "$UI_RUN_DIR/sort-picker-before.json" >/dev/null
-"$here/scroll-probe.sh" 760 130 down 1 "$UI_RUN_DIR/sort-picker-preview.json"
+"$here/scroll-probe.sh" 798 130 down 1 "$UI_RUN_DIR/sort-picker-preview.json"
 python3 - "$UI_RUN_DIR/sort-picker-before.json" "$UI_RUN_DIR/sort-picker-preview.json" <<'PY'
 import json
 import sys
@@ -314,14 +315,14 @@ assert preview["dropdowns"]["watchlist-picker"]["labels"][1] == "Second", previe
 print("watchlist live preview: visible Second, committed Main passed")
 PY
 "$here/wait.sh" 's["watch_sort"]["selected_list"] == 1 and not s["watch_sort"]["watch_picker_open"]' 5
-"$here/scroll.sh" 760 130 down 1
+"$here/scroll.sh" 798 130 down 1
 "$here/wait.sh" 's["watch_sort"]["selected_list"] == 0 and not s["watch_sort"]["watch_picker_open"]' 5
-"$here/scroll.sh" 760 130 up 1
+"$here/scroll.sh" 798 130 up 1
 "$here/wait.sh" 's["watch_sort"]["selected_list"] == 1 and not s["watch_sort"]["watch_picker_open"]' 5
-"$here/scroll.sh" 760 130 down 1
+"$here/scroll.sh" 798 130 down 1
 "$here/wait.sh" 's["watch_sort"]["selected_list"] == 0 and not s["watch_sort"]["watch_picker_open"]' 5
 echo "closed watchlist picker cycling and wrapping passed"
-"$here/scroll-probe.sh" 760 130 down 1 "$UI_RUN_DIR/sort-picker-cancel-click.json" click
+"$here/scroll-probe.sh" 798 130 down 1 "$UI_RUN_DIR/sort-picker-cancel-click.json" click
 sleep 0.35
 "$here/status.sh" "$UI_RUN_DIR/sort-picker-cancel-after.json" >/dev/null
 python3 - "$UI_RUN_DIR/sort-picker-cancel-click.json" "$UI_RUN_DIR/sort-picker-cancel-after.json" <<'PY'
@@ -336,14 +337,14 @@ PY
 "$here/key.sh" Escape
 "$here/action.sh" dev-open-watch-picker
 "$here/wait.sh" 's["watch_sort"]["watch_picker_open"]' 5 >/dev/null
-"$here/scroll.sh" 760 130 down 1
+"$here/scroll.sh" 798 130 down 1
 sleep 0.3
 "$here/wait.sh" 's["watch_sort"]["selected_list"] == 0 and s["watch_sort"]["watch_picker_open"]' 2 >/dev/null
 "$here/action.sh" dev-close-watch-picker
 "$here/wait.sh" 'not s["watch_sort"]["watch_picker_open"]' 5 >/dev/null
 "$here/action.sh" dev-open-watch-picker
 "$here/wait.sh" 's["watch_sort"]["watch_picker_open"]' 5 >/dev/null
-"$here/scroll.sh" 760 130 down 1
+"$here/scroll.sh" 798 130 down 1
 "$here/action.sh" dev-close-watch-picker
 sleep 0.35
 "$here/status.sh" "$UI_RUN_DIR/sort-picker-quick-close.json" >/dev/null
@@ -359,7 +360,7 @@ PY
 echo "open watchlist picker guard passed"
 "$here/action.sh" dev-watch-sort-popover on
 "$here/wait.sh" 's["watch_sort"]["popover_open"]' 5
-"$here/shot.sh" "$UI_RUN_DIR/watchlist-sort-tradingview-narrow.png" 900x600+0+0
+"$here/shot.sh" "$UI_RUN_DIR/watchlist-sort-tradingview-narrow.png" 950x600+0+0
 "$here/action.sh" dev-watch-sort-popover off
 "$here/wait.sh" 'not s["watch_sort"]["popover_open"]' 5
 "$here/stop.sh"
@@ -372,8 +373,9 @@ with open(sys.argv[1], "rb") as stream:
 assert config["watch_sort"] == "rsi"
 assert config["watch_sort_descending"] is False
 assert config["look"] == "tradingview"
-assert config["layout"]["window_width"] == 900
-assert config["layout"]["window_height"] == 600
+# The window cannot be narrower than the five watchlist columns.
+assert config["layout"]["window_width"] >= 900, config["layout"]["window_width"]
+assert config["layout"]["window_height"] == 600, config["layout"]["window_height"]
 assert len(config["watchlists"]) == 2
 assert config["watchlists"][0]["symbols"] == ["SPY", "QQQ", "TSLA", "AAPL", "MSFT", "NVDA", "AMD", "META"]
 assert config["watchlists"][1]["symbols"] == ["AMD", "AMZN", "AAPL"]

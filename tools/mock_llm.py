@@ -57,6 +57,8 @@ DEBATE = {
     "bear_points": ["The valuation multiple leaves limited room if growth slows."],
     "unsupported_claims": [],
     "missing_evidence": ["Segment-level demand and forward guidance"],
+    "weakest_assumption": "The valuation multiple is sustained by growth.",
+    "invalidation": "The next print shows weakening earnings despite the elevated multiple.",
     "confidence": 0.72,
 }
 

@@ -533,8 +533,24 @@ pub(crate) fn draw_crosshair(
         .as_ref()
         .map(|line| painter.measure(line, 10).0)
         .unwrap_or(0);
-    let box_width = f64::from(w1.max(w2).max(raw_width).max(profile_width)) + 22.0;
-    let extra_lines = usize::from(raw_line.is_some()) + usize::from(profile_line.is_some());
+    // A hovered bar with an earnings event names the quarter and its source in
+    // the same box as OHLC, so the marker has details without a second panel.
+    let event_line = state
+        .chart_events
+        .event_for_bar(&state.selected, state.timeframe, bar);
+    let event_width = event_line
+        .as_ref()
+        .map(|line| painter.measure(line, 10).0)
+        .unwrap_or(0);
+    let box_width = f64::from(
+        w1.max(w2)
+            .max(raw_width)
+            .max(profile_width)
+            .max(event_width),
+    ) + 22.0;
+    let extra_lines = usize::from(raw_line.is_some())
+        + usize::from(profile_line.is_some())
+        + usize::from(event_line.is_some());
     let box_height = 40.0 + extra_lines as f64 * 15.0;
     let has_raw_line = raw_line.is_some();
     let box_y = (layout.plot.y + 6.0 + legend_offset)
@@ -589,13 +605,25 @@ pub(crate) fn draw_crosshair(
             Align::Left,
         );
     }
-    if let Some(line) = profile_line {
+    let profile_offset = if has_raw_line { 15.0 } else { 0.0 };
+    if let Some(line) = profile_line.as_ref() {
         painter.text(
             cr,
             layout.plot.x + 18.0,
-            box_y + 43.0 + if has_raw_line { 15.0 } else { 0.0 },
-            &line,
+            box_y + 43.0 + profile_offset,
+            line,
             theme::rgb(Token::AccentBright),
+            10,
+            Align::Left,
+        );
+    }
+    if let Some(line) = event_line.as_ref() {
+        painter.text(
+            cr,
+            layout.plot.x + 18.0,
+            box_y + 43.0 + profile_offset + if profile_line.is_some() { 15.0 } else { 0.0 },
+            line,
+            theme::rgb(Token::Warning),
             10,
             Align::Left,
         );

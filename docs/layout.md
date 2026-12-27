@@ -73,11 +73,12 @@ labels at narrow widths so the chart can shrink cleanly.
 
 ## Persistence
 
-Window size, maximized state, and every pane choice survive a restart. They
-live in a `[layout]` table in `ui.toml`. AlpaCanvas writes them three
-quarters of a second after the last drag or resize and again when the window
-closes. Restore-time and hidden-workspace allocations do not overwrite the
-saved watchlist width; the final visible width is also captured at close.
+Window size, maximized state, and pane preferences survive a restart and are
+stored in the `[layout]` table in `ui.toml`. Resizing the watchlist divider saves
+your preferred width. On restart or in a smaller window, the drawer may narrow
+to leave room for the chart; it returns to your preferred width when there is
+space again. Closing or collapsing the drawer also keeps that preference.
+Layout changes are written after a short pause and flushed at window close.
 
 | Key | Meaning |
 |---|---|

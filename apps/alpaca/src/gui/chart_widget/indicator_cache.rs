@@ -86,6 +86,15 @@ pub(crate) fn with_outputs<R>(
 
 impl Cache {
     fn ensure(&mut self, state: &AppState, bars: &[Bar]) {
+        // A Webull fallback series is display-only: never compute indicators
+        // across providers, and drop any output left from the previous series.
+        if state
+            .fallback_series
+            .contains(&(state.selected.clone(), state.timeframe))
+        {
+            *self = Self::default();
+            return;
+        }
         let key = Key {
             symbol: state.selected.clone(),
             timeframe: state.timeframe,

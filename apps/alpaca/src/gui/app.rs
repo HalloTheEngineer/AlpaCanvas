@@ -2,6 +2,7 @@
 
 use super::*;
 
+#[derive(Clone)]
 pub(crate) struct Ui {
     pub(crate) chart: DrawingArea,
     pub(crate) equity_chart: DrawingArea,
@@ -222,6 +223,9 @@ pub(crate) type OpenRightSlot = Rc<RefCell<Option<Rc<dyn Fn()>>>>;
 
 pub struct AppState {
     pub selected: String,
+    /// The Webull listing the selected series was built for. Two venues can
+    /// share a symbol, so the symbol alone does not identify a series.
+    pub selected_listing: Option<u64>,
     pub network: std::sync::Arc<alpa_client::NetworkMonitor>,
     pub clock: Option<alpa_domain::Clock>,
     pub news: Vec<alpa_domain::NewsArticle>,
@@ -233,10 +237,28 @@ pub struct AppState {
     pub news_prefs: news::NewsPrefs,
     pub news_notifier: news_notify::Notifier,
     pub screener: screener::ScreenerState,
+    /// Anonymous daily gainers and losers. Display-only.
+    pub movers: movers::MoversState,
     pub screens: Vec<alpa_domain::SavedScreen>,
     pub watchlists: Vec<ui_state::Watchlist>,
     pub watch_sort: crate::gui::watch_sort::WatchSort,
     pub watch_metrics: crate::gui::watch_sort::WatchMetricState,
+    /// Next scheduled earnings per watchlist symbol (Webull guest calendar).
+    pub watch_earnings: crate::gui::watch_earnings::EarningsState,
+    /// Next dividend ex-date per watchlist symbol (Webull guest calendar).
+    pub watch_dividends: crate::gui::watch_dividends::DividendState,
+    /// Opt-in U.S.-wide earnings window. Display-only, never scored.
+    pub calendar_us: crate::gui::calendar_us::CalendarUsState,
+    /// Opt-in U.S.-wide split window. Display-only, never reminded.
+    pub calendar_splits: crate::gui::calendar_splits::SplitsState,
+    /// Opt-in U.S.-wide dividend ex-date. Display-only, never reminded.
+    pub calendar_dividends: crate::gui::calendar_dividends::DividendsState,
+    /// Reported and scheduled earnings markers for the open chart.
+    pub chart_events: crate::gui::chart_events::ChartEvents,
+    pub watch_snapshots: crate::gui::watch_snapshots::SnapshotsState,
+    /// Series currently served by the Webull fallback, keyed by symbol and
+    /// timeframe. Fallback bars never mix with live or primary-provider data.
+    pub fallback_series: HashSet<(String, Timeframe)>,
     pub timeframe: Timeframe,
     pub assets: Vec<Asset>,
     pub positions: Vec<Position>,

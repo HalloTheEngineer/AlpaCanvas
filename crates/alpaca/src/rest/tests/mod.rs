@@ -489,7 +489,7 @@ async fn snapshots_fetch_each_market_once_and_parse_prices() {
             let read = socket.read(&mut buffer).await.unwrap();
             let request = String::from_utf8_lossy(&buffer[..read]).to_string();
             let body = if request.contains("/v2/stocks/snapshots") {
-                r#"{"AAPL":{"latestTrade":{"p":191.25},"dailyBar":{"c":190.5},"prevDailyBar":{"c":180.0}}}"#
+                r#"{"AAPL":{"latestTrade":{"p":191.25,"t":"2026-01-15T14:30:00Z"},"dailyBar":{"c":190.5},"prevDailyBar":{"c":180.0}}}"#
             } else {
                 r#"{"BTC/USD":{"latestTrade":{"p":64000.5},"prevDailyBar":{"c":63000.0}}}"#
             };
@@ -541,6 +541,10 @@ connection: close
         Some(rust_decimal::Decimal::new(19125, 2))
     );
     assert_eq!(
+        snapshots["AAPL"].trade_at,
+        Some("2026-01-15T14:30:00Z".parse().unwrap())
+    );
+    assert_eq!(
         snapshots["AAPL"].prev_close,
         Some(rust_decimal::Decimal::from(180))
     );
@@ -548,6 +552,7 @@ connection: close
         snapshots["BTC/USD"].price,
         Some(rust_decimal::Decimal::new(640005, 1))
     );
+    assert_eq!(snapshots["BTC/USD"].trade_at, None);
     assert_eq!(
         snapshots["BTC/USD"].prev_close,
         Some(rust_decimal::Decimal::from(63000))

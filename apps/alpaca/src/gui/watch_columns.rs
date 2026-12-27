@@ -21,6 +21,7 @@ pub(crate) struct WatchColumnHeader {
     pub(crate) last: Label,
     pub(crate) chg: Label,
     pub(crate) ext: Label,
+    pub(crate) earn: Label,
     lines: gtk4::DrawingArea,
     hover: Rc<StdCell<HeaderHover>>,
     symbol_group: gtk4::SizeGroup,
@@ -31,6 +32,7 @@ pub(crate) struct WatchColumnHeader {
 enum WatchBoundary {
     LastChg,
     ChgExt,
+    ExtEarn,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -45,6 +47,7 @@ struct NumericWidths {
     last: i32,
     chg: i32,
     ext: i32,
+    earn: i32,
 }
 
 #[derive(Clone, Copy)]
@@ -75,10 +78,12 @@ impl WatchCtx {
             crate::gui::ui_scale::size_request(&entry.price, widths.last, -1);
             crate::gui::ui_scale::size_request(&entry.change, widths.chg, -1);
             crate::gui::ui_scale::size_request(&entry.extended, widths.ext, -1);
+            crate::gui::ui_scale::size_request(&entry.earnings, widths.earn, -1);
         }
         crate::gui::ui_scale::size_request(&self.column_header.last, widths.last, -1);
         crate::gui::ui_scale::size_request(&self.column_header.chg, widths.chg, -1);
         crate::gui::ui_scale::size_request(&self.column_header.ext, widths.ext, -1);
+        crate::gui::ui_scale::size_request(&self.column_header.earn, widths.earn, -1);
         self.column_header.lines.queue_draw();
     }
 
@@ -131,6 +136,7 @@ impl WatchCtx {
                         last: logical_width(&drag_header.last),
                         chg: logical_width(&drag_header.chg),
                         ext: logical_width(&drag_header.ext),
+                        earn: logical_width(&drag_header.earn),
                     },
                 }
             });
@@ -167,6 +173,7 @@ impl WatchColumnHeader {
         last: Label,
         chg: Label,
         ext: Label,
+        earn: Label,
         lines: gtk4::DrawingArea,
         symbol_group: gtk4::SizeGroup,
     ) -> Self {
@@ -175,6 +182,7 @@ impl WatchColumnHeader {
             last,
             chg,
             ext,
+            earn,
             lines,
             hover: Rc::new(StdCell::new(HeaderHover::default())),
             symbol_group,
@@ -205,16 +213,23 @@ impl WatchColumnHeader {
         self.lines.queue_draw();
     }
 
-    fn boundaries(&self, relative_to: &gtk4::Widget) -> Option<[(WatchBoundary, f64); 2]> {
+    fn boundaries(&self, relative_to: &gtk4::Widget) -> Option<Vec<(WatchBoundary, f64)>> {
         let last = self.last.compute_bounds(relative_to)?;
         let chg = self.chg.compute_bounds(relative_to)?;
-        Some([
+        let ext = self.ext.compute_bounds(relative_to)?;
+        let mut edges = vec![
             (WatchBoundary::LastChg, f64::from(last.x() + last.width())),
             (WatchBoundary::ChgExt, f64::from(chg.x() + chg.width())),
-        ])
+        ];
+        // Without Webull earnings the column is hidden and Ext ends the row,
+        // so its right edge is the pane edge rather than a draggable divider.
+        if self.earn.is_visible() {
+            edges.push((WatchBoundary::ExtEarn, f64::from(ext.x() + ext.width())));
+        }
+        Some(edges)
     }
 
-    /// The two numeric dividers are draggable; Symbol and Ext's pane edge are not.
+    /// The three numeric dividers are draggable; Symbol and the pane edge are not.
     fn boundary_at(&self, x: f64, _y: f64) -> Option<WatchBoundary> {
         let boundaries = self.boundaries(self.bar.upcast_ref())?;
         nearest_boundary(&boundaries, x, 10.0 * theme::ui_factor())
@@ -298,6 +313,15 @@ fn resized_widths(
             widths.chg = actual.chg + delta;
             widths.ext = actual.ext - delta;
         }
+        WatchBoundary::ExtEarn => {
+            let delta = clamp_delta(
+                delta,
+                (min - actual.ext).max(actual.earn - max),
+                (max - actual.ext).min(actual.earn - min),
+            );
+            widths.ext = actual.ext + delta;
+            widths.earn = actual.earn - delta;
+        }
     }
     widths
 }
@@ -312,11 +336,17 @@ mod tests {
             last,
             chg,
             ext,
+            earn: 58,
         }
     }
 
     fn actual(last: i32, chg: i32, ext: i32) -> NumericWidths {
-        NumericWidths { last, chg, ext }
+        NumericWidths {
+            last,
+            chg,
+            ext,
+            earn: 58,
+        }
     }
 
     #[test]
@@ -378,10 +408,20 @@ mod tests {
     }
 
     #[test]
-    fn hit_testing_uses_only_the_two_numeric_content_edges() {
+    fn the_earnings_column_resizes_against_the_extended_column() {
+        let start = widths(64, 58, 46, 46);
+        let moved = resized_widths(start, WatchBoundary::ExtEarn, 12, actual(58, 46, 46));
+        assert_eq!(moved.ext, 58);
+        assert_eq!(moved.earn, 46);
+        assert_eq!(moved.ext + moved.earn, start.ext + start.earn);
+    }
+
+    #[test]
+    fn hit_testing_uses_only_the_numeric_content_edges() {
         let boundaries = [
             (WatchBoundary::LastChg, 180.0),
             (WatchBoundary::ChgExt, 260.0),
+            (WatchBoundary::ExtEarn, 320.0),
         ];
         assert_eq!(nearest_boundary(&boundaries, 100.0, 10.0), None);
         assert_eq!(
@@ -393,6 +433,11 @@ mod tests {
             Some(WatchBoundary::ChgExt)
         );
         assert_eq!(nearest_boundary(&boundaries, 220.0, 10.0), None);
+        assert_eq!(
+            nearest_boundary(&boundaries, 320.0, 10.0),
+            Some(WatchBoundary::ExtEarn)
+        );
         assert_eq!(nearest_boundary(&boundaries, 300.0, 10.0), None);
+        assert_eq!(nearest_boundary(&boundaries, 400.0, 10.0), None);
     }
 }

@@ -33,6 +33,8 @@ pub(crate) struct WatchRow {
     pub(crate) price: Label,
     pub(crate) change: Label,
     pub(crate) extended: Label,
+    /// Next scheduled earnings, filled by the watch earnings refresh.
+    pub(crate) earnings: Label,
     flash_token: Rc<StdCell<u64>>,
 }
 
@@ -141,11 +143,22 @@ pub(crate) fn add_watch_row(
     extended.set_max_width_chars(7);
     crate::gui::ui_scale::size_request(&extended, columns.ext, -1);
 
+    let earnings = Label::new(Some("—"));
+    earnings.set_xalign(1.0);
+    earnings.set_valign(gtk4::Align::Center);
+    earnings.add_css_class("watch-earn");
+    earnings.set_ellipsize(pango::EllipsizeMode::End);
+    earnings.set_max_width_chars(8);
+    crate::gui::ui_scale::size_request(&earnings, columns.earn, -1);
+    earnings.set_tooltip_text(Some("Next scheduled earnings (Webull guest calendar)"));
+    earnings.set_visible(crate::research::webull_earnings_visible());
+
     grid.attach(&logo_cell, 0, 0, 1, 1);
     grid.attach(&symbol_label, 1, 0, 1, 1);
     grid.attach(&price, 2, 0, 1, 1);
     grid.attach(&change, 3, 0, 1, 1);
     grid.attach(&extended, 4, 0, 1, 1);
+    grid.attach(&earnings, 5, 0, 1, 1);
 
     row.set_child(Some(&grid));
     list.append(&row);
@@ -242,6 +255,7 @@ pub(crate) fn add_watch_row(
         price,
         change,
         extended,
+        earnings,
         flash_token: Rc::new(StdCell::new(0)),
     }
 }

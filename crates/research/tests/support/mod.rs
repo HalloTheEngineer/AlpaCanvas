@@ -37,6 +37,7 @@ impl FixtureMarketData {
         // Invented, deterministic price so the offline flow can exercise the
         // same price-model layout as a cloud run.
         snapshot.price = Some(100.0);
+        snapshot.price_at = Some(chrono::Utc::now());
         snapshot.metrics = BTreeMap::from([
             ("13WeekPriceReturnDaily".to_string(), 8.0),
             ("26WeekPriceReturnDaily".to_string(), 12.0),

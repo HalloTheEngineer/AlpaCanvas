@@ -95,6 +95,7 @@ pub(crate) fn build(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -> 
             drop(state);
             persist(&options, &st);
             crate::gui::watch_sort_data::refresh_soon(true);
+            crate::gui::screener::refresh_open();
             key_status.set_text(&crate::fundamentals::status(&options));
         });
     }

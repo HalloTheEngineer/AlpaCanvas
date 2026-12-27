@@ -26,6 +26,7 @@ fn year(fiscal_year: i32, revenue: f64, net_income: f64, equity: f64) -> AnnualY
 
 fn fundamentals() -> AnnualFundamentals {
     AnnualFundamentals {
+        quarters: Vec::new(),
         symbol: "FIX".to_string(),
         cik: 1,
         entity_name: "Fixture Inc.".to_string(),
@@ -220,4 +221,34 @@ fn negative_earnings_still_allow_a_dcf_or_multiple() {
         .models
         .iter()
         .any(|model| model.name == "Discounted cash flow"));
+}
+
+#[test]
+fn cash_flow_requires_observed_cash_and_debt() {
+    let mut fundamentals = fundamentals();
+    fundamentals.years.last_mut().unwrap().debt = None;
+    let result = compute(&market(), &fundamentals, &macro_data());
+    let value = result.available().unwrap();
+    assert!(value
+        .models
+        .iter()
+        .all(|model| model.name != "Discounted cash flow"));
+    assert!(value.scenarios.is_empty());
+    assert!(value
+        .warnings
+        .iter()
+        .any(|warning| warning.contains("cash or debt was not reported")));
+}
+
+#[test]
+fn cash_flow_scenarios_apply_assumption_changes_instead_of_probabilities() {
+    let result = compute(&market(), &fundamentals(), &macro_data());
+    let scenarios = &result.available().unwrap().scenarios;
+    assert_eq!(scenarios.len(), 3);
+    assert!(scenarios
+        .windows(2)
+        .all(|pair| pair[0].value < pair[1].value));
+    assert!(scenarios
+        .iter()
+        .all(|scenario| scenario.probability.is_none() && scenario.assumptions.is_some()));
 }

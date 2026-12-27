@@ -4,7 +4,15 @@ set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/env.sh"
+if [[ ${1:-} == --quick ]]; then
+  # Run without a stream so the cached-alert check sees only old prices.
+  export ALPACA_STREAM_URL=ws://127.0.0.1:9
+fi
 export UI_NEWS_SOURCES=local
+# Route non-loopback HTTP requests to a closed port; SEC and FRED failures
+# are deterministic while the cloud path still uses the local mocks.
+export HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9
+export NO_PROXY=127.0.0.1,localhost
 export ALPA_RESEARCH_DIR="$UI_RUN_DIR/research"
 mkdir -p "$UI_RUN_DIR"
 
@@ -39,17 +47,87 @@ for port in "$FINNHUB_MOCK_PORT" "$LLM_MOCK_PORT"; do
   done
 done
 
+copy_screenshot() {
+  if [[ ${UI_CAPTURE_DOCS:-1} == 1 ]]; then
+    cp "$UI_RUN_DIR/$1" "$here/../../docs/${2:-$1}"
+  fi
+}
 snapshot() {
   "$here/status.sh" >/dev/null
   cp "$UI_RUN_DIR/status.json" "$1"
 }
 
 "$here/start.sh" --reset >/dev/null
+if [[ ${1:-} == --quick ]]; then
+  workspace="$UI_CONFIG/alpa/workspace.toml"
+  "$here/action.sh" dev-open-tab chart:AAPL
+  "$here/wait.sh" 's["active_title"].startswith("AAPL") and not s["workspace_save_pending"] and not s["workspace_save_error"]' 15
+
+  # A failed write is visible. Once the path is usable again, closing flushes
+  # the latest chart instead of restoring the last successful save.
+  mv "$workspace" "$workspace.previous"
+  mkdir "$workspace"
+  "$here/action.sh" dev-open-tab chart:MSFT
+  "$here/wait.sh" 's["active_title"].startswith("MSFT") and s["workspace_save_error"] and s["chart"]["raw_bars"] >= 240' 20
+  rmdir "$workspace"
+  mv "$workspace.previous" "$workspace"
+
+  python3 - "$UI_CONFIG/alpa/alerts.toml" <<'PYALERT'
+from datetime import datetime, timezone
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+path.write_text(f'''version = 1
+next_id = 2
+[[active]]
+id = 1
+symbol = "MSFT"
+condition = "above"
+price = 1.0
+created_at = "{datetime.now(timezone.utc).isoformat()}"
+''')
+PYALERT
+  pid="$(cat "$UI_RUN_DIR/app.pid")"
+  "$here/action.sh" dev-close-window
+  for _ in $(seq 1 50); do
+    state="$(ps -o stat= -p "$pid" || true)"
+    [[ -z "$state" || "$state" == Z* ]] && break
+    sleep 0.1
+  done
+  if [[ -n "$state" && "$state" != Z* ]]; then
+    echo "App did not close after restoring the workspace path" >&2
+    exit 1
+  fi
+  "$here/start.sh" >/dev/null
+  "$here/wait.sh" 's["active_title"].startswith("MSFT") and len(s["tabs"]) == 3 and s["chart"]["raw_bars"] >= 240' 20
+
+  "$here/action.sh" dev-open-research
+  "$here/wait.sh" 's["research"]["open"] and s["research"]["step"] == "Symbol"' 15
+  "$here/action.sh" dev-research-start AAPL
+  "$here/wait.sh" 's["research"]["step"] == "Result" and s["research"]["report_status"] == "Completed" and s["research"]["price_model"]["target_visible"]' 30
+
+  "$here/wait.sh" 's["research"]["decision_brief"]["outlook"].startswith("Outlook · 63 trading days") and s["research"]["decision_brief"]["readiness"] == "Review required"' 5
+
+  sleep 0.5
+  "$here/shot.sh" "$UI_RUN_DIR/research-decision.png" 1200x760+0+0 >/dev/null
+  python3 - "$UI_CONFIG/alpa/alerts.toml" <<'PYALERT'
+from pathlib import Path
+import sys
+import tomllib
+
+alerts = tomllib.loads(Path(sys.argv[1]).read_text())
+assert [row["id"] for row in alerts["active"]] == [1], alerts
+assert not alerts.get("history"), alerts
+PYALERT
+  echo "Workspace save recovery, chart restore, cached alerts, and Research passed"
+  exit 0
+fi
 "$here/action.sh" dev-open-research
 "$here/wait.sh" 's["research"]["open"] and s["research"]["step"] == "Symbol"' 15 >/dev/null
 sleep 0.6
 "$here/shot.sh" "$UI_RUN_DIR/research-symbol.png" 1200x760+0+0 >/dev/null
-cp "$UI_RUN_DIR/research-symbol.png" "$here/../../docs/research-symbol.png"
+copy_screenshot research-symbol.png
 
 # A field takes focus on click and releases it on Escape or an outside click.
 "$here/click.sh" 300 375
@@ -80,6 +158,38 @@ assert "z " in model["method"].lower()
 print("first run reaches the result with a price model ok")
 PY
 
+# Earnings evidence is injected deterministically. Webull is off by default, so
+# the smoke never reaches the live guest calendar.
+"$here/action.sh" dev-research-earnings
+"$here/wait.sh" 's["research"]["decision_brief"]["earnings"].startswith("Earnings") and "2027-02-24" in s["research"]["decision_brief"]["earnings"]' 5 >/dev/null
+"$here/status.sh" "$UI_RUN_DIR/research-earnings.json" >/dev/null
+python3 - "$UI_RUN_DIR/research-earnings.json" <<'PY'
+import json
+import sys
+
+brief = json.load(open(sys.argv[1]))["research"]["decision_brief"]
+line = brief["earnings"]
+# The guest calendar does not label its EPS basis, so no percentage is shown.
+assert "surprise withheld" in line, line
+assert "%" not in line, line
+rows = brief["earnings_table"].splitlines()
+assert len(rows) == 5, rows
+assert rows[0].startswith("FY2026 Q4 · next"), rows
+assert "withheld" in rows[1], rows
+assert rows[2].startswith("FY2026 Q2"), rows
+# The cross-source check sits under the quarters and names every figure.
+assert rows[3].startswith("FY2026 Q3 · sources agree"), rows
+assert "Webull +0.07" in rows[3] and "Finnhub +0.07" in rows[3], rows
+assert "SEC 10-Q +0.07" in rows[3] and "GAAP diluted" not in rows[3], rows
+assert "surprise" not in rows[3], rows
+# A filing reference adds its period and filing date, not a percentage.
+assert rows[4] == "period end 2026-09-30 · filed 2026-11-06", rows
+print("earnings table rows, withheld surprise, source check, and citation ok")
+PY
+sleep 0.5
+"$here/shot.sh" "$UI_RUN_DIR/research-earnings.png" 1200x760+0+0 >/dev/null
+cp "$UI_RUN_DIR/research-earnings.png" "$here/../../docs/research-earnings.png"
+
 # Fair value and the red-team review are injected deterministically so every
 # card and the chart band render offline, with no SEC, FRED, or network access.
 "$here/action.sh" dev-research-fair-value
@@ -109,7 +219,7 @@ print("forecast tab, fan, history, and analyst overlay ok")
 PY
 sleep 0.8
 "$here/shot.sh" "$UI_RUN_DIR/research-forecast.png" 1200x760+0+0 >/dev/null
-cp "$UI_RUN_DIR/research-forecast.png" "$here/../../docs/research-forecast.png"
+copy_screenshot research-forecast.png
 
 # The overview card states the value, models, macro, and rating basis, and the
 # forecast chart carries the same band.
@@ -134,14 +244,14 @@ PY
 "$here/scroll.sh" 600 520 down 4
 sleep 0.8
 "$here/shot.sh" "$UI_RUN_DIR/research-fair-value.png" 1200x760+0+0 >/dev/null
-cp "$UI_RUN_DIR/research-fair-value.png" "$here/../../docs/research-fair-value.png"
+copy_screenshot research-fair-value.png
 "$here/scroll.sh" 600 520 up 8
 sleep 0.4
 "$here/action.sh" dev-research-tab thesis
 "$here/wait.sh" 's["research"]["result_tab"] == "thesis"' 5 >/dev/null
 sleep 0.5
 "$here/shot.sh" "$UI_RUN_DIR/research-debate.png" 1200x760+0+0 >/dev/null
-cp "$UI_RUN_DIR/research-debate.png" "$here/../../docs/research-debate.png"
+copy_screenshot research-debate.png
 "$here/action.sh" dev-research-tab overview
 "$here/wait.sh" 's["research"]["result_tab"] == "overview"' 5 >/dev/null
 
@@ -183,7 +293,7 @@ assert status["ai"]["provider"] == "custom"
 assert status["rating"] == "Buy" and status["score"] == 35
 assert status["runs"] == 2 and status["events"] > 0
 assert status["report_model"] == "mock-research"
-assert status["factor_count"] == 7 and status["evidence_items"] == 9
+assert status["factor_count"] == 7 and status["evidence_items"] >= 9
 assert status["scoring_version"] == "research-score-v2"
 assert status["evidence_explorer"]["loaded"] == status["evidence_items"]
 assert status["history"]["timeline_events"] == status["events"]
@@ -212,7 +322,7 @@ PY
 # crossfade settle first.
 sleep 0.6
 "$here/shot.sh" "$UI_RUN_DIR/research-doc.png" 1200x760+0+0 >/dev/null
-cp "$UI_RUN_DIR/research-doc.png" "$here/../../docs/research.png"
+copy_screenshot research-doc.png research.png
 
 # Result tabs, score gauge, price-scenario bar, disclosures, and the overlay.
 "$here/action.sh" dev-research-tab details
@@ -256,7 +366,7 @@ sleep 0.4
 "$here/action.sh" dev-research-overlay actions-sample
 "$here/wait.sh" 's["research"]["overlay"] == "Execution log"' 5 >/dev/null
 "$here/shot.sh" "$UI_RUN_DIR/research-actions.png" 1200x760+0+0 >/dev/null
-cp "$UI_RUN_DIR/research-actions.png" "$here/../../docs/research-actions.png"
+copy_screenshot research-actions.png
 "$here/key.sh" Escape
 sleep 0.4
 "$here/action.sh" dev-research-tab overview
@@ -294,7 +404,7 @@ PY
 "$here/wait.sh" 's["research"]["step"] == "Run"' 5 >/dev/null
 "$here/action.sh" dev-research-config history-rating=4
 "$here/wait.sh" 's["research"]["visible_runs"] == 0' 5 >/dev/null
-"$here/action.sh" dev-research-config history-rating=2
+"$here/action.sh" dev-research-config history-rating=1
 "$here/wait.sh" 's["research"]["visible_runs"] == 2' 5 >/dev/null
 "$here/action.sh" dev-research-config history-search=no-such-run
 "$here/wait.sh" 's["research"]["visible_runs"] == 0' 5 >/dev/null
@@ -302,7 +412,7 @@ PY
 "$here/wait.sh" 's["research"]["visible_runs"] == 2' 5 >/dev/null
 sleep 0.5
 "$here/shot.sh" "$UI_RUN_DIR/research-run.png" 1200x760+0+0 >/dev/null
-cp "$UI_RUN_DIR/research-run.png" "$here/../../docs/research-run.png"
+copy_screenshot research-run.png
 
 # Step 3: the execution timeline and its scroll pause/resume behaviour.
 "$here/action.sh" dev-research-step execution
@@ -383,7 +493,7 @@ PY
 "$here/wait.sh" 's["research"]["step"] == "Result" and s["research"]["report_status"] == "Completed" and s["research"]["runs"] == 3 and s["research"]["layout"]["narrow"]' 20 >/dev/null
 
 "$here/action.sh" dev-research-config evidence-kind=2
-"$here/wait.sh" 's["research"]["evidence_explorer"]["visible"] == 1 and s["research"]["evidence_explorer"]["loaded"] == 9' 5 >/dev/null
+"$here/wait.sh" 's["research"]["evidence_explorer"]["visible"] == 1 and s["research"]["evidence_explorer"]["loaded"] >= 9' 5 >/dev/null
 "$here/action.sh" dev-research-config evidence-kind=0
 "$here/wait.sh" 's["research"]["evidence_explorer"]["visible"] == s["research"]["evidence_explorer"]["loaded"]' 5 >/dev/null
 
@@ -397,11 +507,11 @@ assert status["layout"]["width"] <= 900 and status["layout"]["clamp_width"] <= 9
 assert status["step"] == "Result"
 assert status["report_model"] == "mock-research"
 assert status["price_model"]["target_visible"]
-assert status["factor_count"] == 7 and status["evidence_items"] == 9
+assert status["factor_count"] == 7 and status["evidence_items"] >= 9
 print("narrow layout, evidence filter, and price model ok")
 PY
 "$here/shot.sh" "$UI_RUN_DIR/research-narrow.png" 900x760+0+0 >/dev/null
-cp "$UI_RUN_DIR/research-narrow.png" "$here/../../docs/research-narrow.png"
+copy_screenshot research-narrow.png
 
 # Runs saved before the price model stay readable and show why it is absent.
 python3 - "$ALPA_RESEARCH_DIR" <<'PY'

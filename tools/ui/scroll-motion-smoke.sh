@@ -246,19 +246,26 @@ print("Research run-card scrolling passed")
 
 action("dev-open-screener")
 wait_for(lambda s: s["active_title"] == "Screener", 10)
-wait_for(lambda s: any(p["name"] == "table-vertical" and p["mapped"] and p["vertical"]["maximum"] > 0 for p in s["scroll_motion"]), 30)
+wait_for(lambda s: any(p["name"] == "screener-results" and p["mapped"] and p["vertical"]["maximum"] > 0 for p in s["scroll_motion"]), 30)
 time.sleep(0.2)
 state = status()
-parent = probe(state, "screener-page")
-child = probe(state, "table-vertical")
-outer = probe(state, "table-horizontal", "horizontal")
-# The Screener page fits at the window's minimum height, so only the table
-# scrolls here. Page-level nested propagation is covered by the asset search
-# and Settings checks above.
-assert child["vertical"]["maximum"] > 0, child
-assert outer["horizontal"]["maximum"] > 0, outer
-check_wheel("table-vertical")
-check_wheel("table-horizontal", "horizontal", button=7)
+table = probe(state, "screener-results")
+assert table["vertical"]["maximum"] > 0, table
+assert table["horizontal"]["maximum"] > 0, table
+# ColumnView can adjust its scroll anchor as it realizes rows. Exercise real
+# input on both axes and verify it advances, reverses and settles.
+x, y = point(table["rect"])
+for axis, forward, backward in (("vertical", 5, 4), ("horizontal", 7, 6)):
+    start = probe(status(), "screener-results")[axis]["value"]
+    wheel(x, y, forward, count=3)
+    wait_for(lambda s: (
+        (view := probe(s, "screener-results")[axis])["value"] > start and not view["active"]
+    ), 5)
+    moved = probe(status(), "screener-results")[axis]["value"]
+    wheel(x, y, backward, count=3)
+    wait_for(lambda s: (
+        (view := probe(s, "screener-results")[axis])["value"] < moved and not view["active"]
+    ), 5)
 print("screener table scrolling passed")
 print("shared scroll-motion smoke test passed")
 PY

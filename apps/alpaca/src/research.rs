@@ -78,8 +78,15 @@ fn configure_cloud(
     .map_err(config_error)?
     .with_valuation(std::sync::Arc::new(
         alpa_research::SecFredValuation::discover(),
-    ))
-    .with_debate(true);
+    ));
+    let service = if webull_enabled() {
+        service.with_earnings(std::sync::Arc::new(
+            alpa_research::WebullEarnings::discover(),
+        ))
+    } else {
+        service
+    };
+    let service = service.with_debate(true);
     let web_notice = match (search_enabled, sources.is_empty()) {
         (true, false) => "Brave Search is available for runs that enable web search; curated source reading is enabled".to_string(),
         (true, true) => "Brave Search is available for runs that enable web search; curated source reading needs ALPA_RESEARCH_SOURCES".to_string(),
@@ -96,6 +103,43 @@ fn configure_cloud(
                 .to_string(),
         ],
     })
+}
+
+/// Webull guest data is opt-in: the undocumented endpoints stay idle unless
+/// ALPA_WEBULL is set to on, true, 1, or a comma-separated capability list that
+/// includes "earnings" (for example ALPA_WEBULL=earnings). Every other value,
+/// including an unset variable, keeps research independent of Webull.
+pub(crate) fn webull_enabled() -> bool {
+    webull_capability("earnings")
+}
+
+/// The Next earnings column and its reminders are visible when Webull earnings
+/// is on. Developer actions keep the column reachable so offline smokes can
+/// inject dates without any network access.
+#[cfg(feature = "gui")]
+pub(crate) fn webull_earnings_visible() -> bool {
+    webull_enabled() || crate::gui::dev_actions_enabled()
+}
+
+/// One Webull capability switch. Without a capability list, "on" enables all
+/// of them; a list enables only the names it contains.
+pub(crate) fn webull_capability(name: &str) -> bool {
+    parse_webull(std::env::var("ALPA_WEBULL").ok().as_deref(), name)
+}
+
+fn parse_webull(raw: Option<&str>, name: &str) -> bool {
+    let Some(raw) = raw else {
+        return false;
+    };
+    let value = raw.trim().to_ascii_lowercase();
+    match value.as_str() {
+        "" | "off" | "0" | "false" | "no" => false,
+        "on" | "true" | "1" | "yes" | "all" => true,
+        list => list
+            .split(',')
+            .map(str::trim)
+            .any(|entry| entry == name || entry == "all"),
+    }
 }
 
 pub fn sources_from_env() -> Result<CuratedSources, Error> {
@@ -135,5 +179,23 @@ mod tests {
         assert!(parse_sources("https://sec.gov=SEC").is_err());
         assert!(parse_sources("sec.gov,sec.gov").is_err());
         assert!(parse_sources("").unwrap().is_empty());
+    }
+
+    #[test]
+    fn webull_is_opt_in_per_capability() {
+        assert!(!parse_webull(None, "earnings"));
+        for off in ["", "off", "0", "false", "no", " "] {
+            assert!(!parse_webull(Some(off), "earnings"), "{off:?}");
+        }
+        for on in ["on", "true", "1", "yes", "all", "ON"] {
+            assert!(parse_webull(Some(on), "earnings"), "{on:?}");
+            assert!(parse_webull(Some(on), "quotes"), "{on:?}");
+        }
+        assert!(parse_webull(Some("earnings"), "earnings"));
+        assert!(!parse_webull(Some("earnings"), "quotes"));
+        assert!(parse_webull(Some("search"), "search"));
+        assert!(!parse_webull(Some("search"), "earnings"));
+        assert!(parse_webull(Some("earnings, quotes"), "quotes"));
+        assert!(!parse_webull(Some("quotes"), "earnings"));
     }
 }

@@ -2,31 +2,22 @@
 
 use super::*;
 
-/// Persist pane geometry, including the final watchlist width at close.
+/// Flush layout preferences and the final window geometry at close.
 pub(crate) fn install_persistence(
     window: &ApplicationWindow,
     state: &Rc<RefCell<AppState>>,
     options: &ResolveOptions,
     commands: &async_channel::Sender<Command>,
-    watch_panel: &gtk4::Box,
-    watch_open: &Rc<StdCell<bool>>,
-    restored: &Rc<StdCell<bool>>,
 ) {
     let commands = commands.clone();
     let close_options = options.clone();
     let close_state = state.clone();
-    let close_panel = watch_panel.clone();
-    let close_open = watch_open.clone();
-    let close_restored = restored.clone();
     window.connect_close_request(move |window| {
+        if !crate::gui::tabs::flush_before_close() {
+            return glib::Propagation::Stop;
+        }
         {
             let mut state = close_state.borrow_mut();
-            if close_restored.get() && close_open.get() && close_panel.is_mapped() {
-                let width = close_panel.width();
-                if width > 0 {
-                    state.layout.watch_width = width;
-                }
-            }
             state.layout.window_maximized = window.is_maximized();
             if !window.is_maximized() && !window.is_fullscreen() {
                 // The surface size matches what the window was restored with;
@@ -81,7 +72,6 @@ fn table_visibility(account_active: bool, table_open: bool, tradingview: bool) -
 pub(crate) fn build_restore(
     tradingview: bool,
     outer_paned: &gtk4::Paned,
-    inner_paned: &gtk4::Paned,
     table_panel: &gtk4::Box,
     table_stack: &Stack,
     detail_button: &Button,
@@ -90,15 +80,12 @@ pub(crate) fn build_restore(
     left_open: &Rc<StdCell<bool>>,
     left_anim: &Rc<StdCell<u64>>,
     left_animating: &Rc<StdCell<bool>>,
-    right_open: &Rc<StdCell<bool>>,
     left_width: &Rc<StdCell<i32>>,
-    right_width: &Rc<StdCell<i32>>,
     bottom_height: &Rc<StdCell<i32>>,
     positions_tab: &ToggleButton,
     orders_tab: &ToggleButton,
     positions_content: &gtk4::Box,
     orders_content: &gtk4::Box,
-    watch_panel: &gtk4::Box,
     watch_scroll: &gtk4::ScrolledWindow,
     watches: &Rc<RefCell<HashMap<u64, WatchListUi>>>,
     selected_watch_id: &Rc<StdCell<u64>>,
@@ -106,20 +93,16 @@ pub(crate) fn build_restore(
     saved_scroll: i32,
 ) -> RestoreActions {
     let paned = outer_paned.clone();
-    let inner = inner_paned.clone();
     let table = table_panel.clone();
     let stack = table_stack.clone();
     let detail = detail_button.clone();
     let header = table_header.clone();
-    let watch = watch_panel.clone();
     let left_rail = positions_tab.parent();
     let positions = positions_tab.clone();
     let orders = orders_tab.clone();
     let tab = table_tab.clone();
     let table_open = left_open.clone();
-    let watch_open = right_open.clone();
     let left_w = left_width.clone();
-    let right_w = right_width.clone();
     let bottom_h = bottom_height.clone();
     let positions_content = positions_content.clone();
     let orders_content = orders_content.clone();
@@ -202,17 +185,6 @@ pub(crate) fn build_restore(
     let restore_active = account_active.clone();
     let restore = Rc::new(move || {
         restore_account(restore_active.get());
-
-        if watch_open.get() {
-            watch.set_visible(true);
-            inner.remove_css_class("right-collapsed");
-            let base = (inner.width() - PANED_HANDLE_WIDTH).max(0);
-            inner.set_position((base - right_w.get().max(1)).max(0));
-        } else {
-            watch.set_visible(false);
-            inner.add_css_class("right-collapsed");
-            inner.set_position(inner.width());
-        }
 
         let apply_scroll: Rc<dyn Fn() -> bool> = {
             let scroll = scroll.clone();

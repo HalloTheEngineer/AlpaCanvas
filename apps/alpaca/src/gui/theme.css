@@ -797,6 +797,40 @@ paned.content-paned.right-collapsed > separator {
     background-color: @panel;
 }
 
+/* Optional Webull snapshot popover; hidden unless the quotes capability is on. */
+.watch-snapshots {
+    padding: 8px 10px;
+}
+
+.watch-snapshot-title {
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.watch-snapshot-row {
+    padding: 1px 0;
+}
+
+.watch-snapshot-symbol {
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.watch-snapshot-price {
+    font-size: 12px;
+}
+
+.watch-snapshot-change,
+.watch-snapshot-age,
+.watch-snapshot-status {
+    color: @muted;
+    font-size: 11px;
+}
+
+.watch-snapshot-error {
+    color: @warning;
+}
+
 .watch-section {
     border-bottom: 1px solid alpha(@border, 0.7);
     padding-top: 2px;
@@ -976,7 +1010,8 @@ list.navigation-sidebar row.watch-row:selected label,
 list.navigation-sidebar row.watch-row:selected .watch-symbol,
 list.navigation-sidebar row.watch-row:selected .watch-price,
 list.navigation-sidebar row.watch-row:selected .watch-change,
-list.navigation-sidebar row.watch-row:selected .watch-ext {
+list.navigation-sidebar row.watch-row:selected .watch-ext,
+list.navigation-sidebar row.watch-row:selected .watch-earn {
     color: @text;
 }
 
@@ -1020,6 +1055,12 @@ list.navigation-sidebar row.watch-row.flash-down:selected:hover {
 .watch-ext {
     font-family: "DejaVu Sans Mono", monospace;
     font-size: 10px;
+}
+
+.watch-earn {
+    font-family: "DejaVu Sans Mono", monospace;
+    font-size: 10px;
+    color: @muted;
 }
 
 .chart-panel {
@@ -1149,6 +1190,78 @@ button.tf:checked {
     font-weight: 700;
     letter-spacing: 0.08em;
     color: @muted;
+}
+
+.screener-results,
+.screener-results > listview {
+    background-color: @bg;
+    color: @text;
+}
+
+.screener-results > header > button {
+    background-color: @panel;
+    border: 0;
+    border-bottom: 1px solid @border;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 6px 8px;
+    font-weight: 700;
+    color: @muted;
+}
+
+/* Match the Symbol title to its ticker text after the 18px logo and 6px gap. */
+.screener-results > header > button:first-child {
+    padding-left: 32px;
+}
+
+.screener-results > listview > row {
+    background-color: @bg;
+    border-bottom-color: alpha(@border, 0.55);
+}
+
+.screener-results > listview > row:nth-child(even) {
+    background-color: @panel;
+}
+
+.screener-results > listview > row:hover {
+    background-color: @surface_hover;
+}
+
+.screener-results > listview > row:selected {
+    background-color: alpha(@accent, 0.12);
+}
+
+.screener-results > listview > row > cell {
+    padding: 0;
+}
+
+.screener-results .screener-cell {
+    padding: 4px 8px;
+}
+
+.screener-results .screener-symbol {
+    border-spacing: 6px;
+    font-weight: 700;
+}
+
+.screener-results .screener-number {
+    font-feature-settings: "tnum";
+}
+
+.screener-results .screener-up {
+    color: @up;
+}
+
+.screener-results .screener-down {
+    color: @down;
+}
+
+.screener-results .screener-missing {
+    color: @muted;
+}
+
+.screener-table .screener-empty {
+    margin: 3.5em 8px 0;
 }
 
 .empty-row {

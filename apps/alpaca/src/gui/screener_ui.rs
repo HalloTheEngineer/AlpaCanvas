@@ -1,30 +1,22 @@
 //! Stock screener dialog.
 
 use super::screener;
+use super::screener_provider::is_fundamental_sort;
 use super::screener_saved;
+use super::screener_table::ScreenerTable;
 use super::screener_view::{
-    self, apply_bounds, field, header_cells, parse_field, set_entry, SECTORS, SORT_FIELDS, TRENDS,
+    apply_bounds, field, parse_field, set_entry, SECTORS, SORT_FIELDS, TRENDS,
 };
 use super::search::SearchActivation;
-use super::tables::table_page;
 use super::*;
-use crate::gui::components::table_grid;
 use alpa_domain::{
     build_query, format_amount, FilterOp, ScreenField, ScreenFilter, ScreenInput, ScreenProvider,
-    ScreenQuery, ScreenSort, ScreenValue,
+    ScreenQuery, ScreenSort, ScreenValue, MAX_SCREEN_LIMIT,
 };
 use gtk4::prelude::*;
 use gtk4::Entry;
 
 const PAGE_SIZE: usize = 100;
-
-/// Fields a local scan can only answer with an opt-in fundamentals source.
-fn is_fundamental_sort(field: ScreenField) -> bool {
-    matches!(
-        field,
-        ScreenField::MarketCap | ScreenField::Pe | ScreenField::DividendYield | ScreenField::Sector
-    )
-}
 
 fn greater_filter(field: ScreenField) -> ScreenFilter {
     ScreenFilter {
@@ -60,18 +52,34 @@ pub(crate) fn build_panel(
     ));
     body.append(&warning);
 
-    let provider_dd = crate::gui::widgets::custom_drop_down(&[
-        ScreenProvider::TradingView.label(),
-        ScreenProvider::Local.label(),
-    ]);
+    // Webull stays opt-in: the entry only exists when the capability is on.
+    let providers = {
+        let mut providers = vec![ScreenProvider::TradingView, ScreenProvider::Local];
+        if crate::research::webull_capability("screener") {
+            providers.push(ScreenProvider::Webull);
+        }
+        providers
+    };
+    let providers = Rc::new(providers);
+    // A provider whose capability is off cannot be active: fall back instead of
+    // showing one picker entry while every scan runs against another.
+    let mut current_provider = state.borrow().screener.provider;
+    if !providers.contains(&current_provider) {
+        current_provider = providers[0];
+        state.borrow_mut().screener.provider = current_provider;
+    }
+    let provider_labels = providers
+        .iter()
+        .map(|provider| provider.label())
+        .collect::<Vec<_>>();
+    let provider_dd = crate::gui::widgets::custom_drop_down(&provider_labels);
     provider_dd.set_widget_name("screener-provider");
     provider_dd.set_valign(gtk4::Align::Center);
     provider_dd.set_selected(
-        if state.borrow().screener.provider == ScreenProvider::Local {
-            1
-        } else {
-            0
-        },
+        providers
+            .iter()
+            .position(|provider| *provider == current_provider)
+            .unwrap_or(0) as u32,
     );
     let provider_note = Label::new(None);
     provider_note.add_css_class("settings-row-detail");
@@ -174,12 +182,7 @@ pub(crate) fn build_panel(
     body.append(&controls);
 
     let saved = screener_saved::build();
-    let saved_row = gtk4::Box::new(Orientation::Horizontal, 8);
-    saved_row.append(&saved.dropdown);
-    saved_row.append(&saved.name);
-    saved_row.append(&saved.save);
-    saved_row.append(&saved.delete);
-    body.append(&saved_row);
+    body.append(&screener_saved::row(&saved));
 
     let status = Label::new(Some(
         "Filters are optional. Ranges can use 10B, 500M, or 1.5e9.",
@@ -189,25 +192,8 @@ pub(crate) fn build_panel(
     status.set_wrap(true);
     body.append(&status);
 
-    let (page, list, container) = table_page(&header_cells(
-        state.borrow().screener.provider,
-        state.borrow().local_fundamentals.is_enabled(),
-    ));
-    body.append(&page);
-    let set_header: Rc<dyn Fn(ScreenProvider)> = Rc::new({
-        let container = container.clone();
-        let state = state.clone();
-        move |provider| {
-            if let Some(header) = container.first_child() {
-                container.remove(&header);
-            }
-            let fundamentals = state.borrow().local_fundamentals.is_enabled();
-            let header = table_grid(&header_cells(provider, fundamentals), true);
-            header.add_css_class("table-header");
-            container.prepend(&header);
-        }
-    });
-
+    let table = ScreenerTable::new(activation);
+    body.append(table.widget());
     let paging = gtk4::Box::new(Orientation::Horizontal, 8);
     let prev_button = Button::with_label("Previous");
     let next_button = Button::with_label("Next");
@@ -215,10 +201,24 @@ pub(crate) fn build_panel(
     page_label.add_css_class("settings-row-detail");
     page_label.set_hexpand(true);
     page_label.set_xalign(0.0);
+    // Webull has no page cursor, so a larger limit is its only way to load more.
+    let limit_label = Label::new(Some("Rows"));
+    limit_label.add_css_class("settings-row-detail");
+    let limit_entry = Entry::new();
+    limit_entry.set_width_chars(5);
+    limit_entry.set_placeholder_text(Some("100"));
     paging.append(&prev_button);
+    paging.append(&limit_label);
+    paging.append(&limit_entry);
     paging.append(&page_label);
     paging.append(&next_button);
     body.append(&paging);
+
+    // The histogram leaves its own filter out of its buckets, so the choice is
+    // explicit.
+    let (distribution_panel, distribution_dd, distribution) =
+        screener_view::distribution_controls(state.borrow().screener.distribution_filter);
+    body.append(&distribution_panel);
 
     let page_offset = Rc::new(StdCell::new(0usize));
 
@@ -240,6 +240,7 @@ pub(crate) fn build_panel(
         let order_toggle = order_toggle.clone();
         let trend_dd = trend_dd.clone();
         let page_offset = page_offset.clone();
+        let limit_entry = limit_entry.clone();
         move || {
             let sector = SECTORS
                 .get(sector_dd.selected() as usize)
@@ -266,7 +267,24 @@ pub(crate) fn build_panel(
                     field: sort_field,
                     descending: order_toggle.is_active(),
                 },
-                limit: PAGE_SIZE,
+                limit: {
+                    let provider = state.borrow().screener.provider;
+                    let text = limit_entry.text();
+                    let trimmed = text.trim();
+                    if provider != ScreenProvider::Webull || trimmed.is_empty() {
+                        // Other providers page in fixed windows; Webull's empty
+                        // field means its default.
+                        PAGE_SIZE
+                    } else {
+                        trimmed
+                            .parse::<usize>()
+                            .ok()
+                            .filter(|limit| (1..=MAX_SCREEN_LIMIT).contains(limit))
+                            .ok_or_else(|| {
+                                format!("Rows must be a number between 1 and {MAX_SCREEN_LIMIT}")
+                            })?
+                    }
+                },
                 offset: page_offset.get(),
             };
             let mut query = build_query(&input);
@@ -313,6 +331,7 @@ pub(crate) fn build_panel(
         let order_toggle = order_toggle.clone();
         let trend_dd = trend_dd.clone();
         let page_offset = page_offset.clone();
+        let limit_entry = limit_entry.clone();
         move |query: &ScreenQuery| {
             trend_dd.set_selected(0);
             for entry in [
@@ -432,6 +451,13 @@ pub(crate) fn build_panel(
                 sort_dd.set_selected(index as u32);
             }
             crate::gui::widgets::set_direction_toggle(&order_toggle, query.sort.descending);
+            // A saved Webull screen keeps its row limit; other providers use the
+            // fixed page size and leave the field empty.
+            if query.limit == PAGE_SIZE {
+                limit_entry.set_text("");
+            } else {
+                set_entry(&limit_entry, format!("{}", query.limit));
+            }
             page_offset.set(query.offset);
         }
     });
@@ -446,60 +472,29 @@ pub(crate) fn build_panel(
         let sort_dd = sort_dd.clone();
         let trend_dd = trend_dd.clone();
         let provider_note = provider_note.clone();
-        let set_header = set_header.clone();
-        move |provider: ScreenProvider| {
-            if state
-                .borrow()
-                .screener
-                .result
-                .as_ref()
-                .is_some_and(|result| result.provider != provider)
-            {
-                state.borrow_mut().screener.result = None;
-            }
-            set_header(provider);
-            let local = provider == ScreenProvider::Local;
-            let fundamentals_source = state.borrow().local_fundamentals;
-            let local_fundamentals = fundamentals_source.is_enabled();
-            let fundamentals = !local || local_fundamentals;
-            trend_dd.set_sensitive(local);
-            if !local {
-                trend_dd.set_selected(0);
-            }
-            for entry in [&cap_min, &cap_max, &pe_max, &yield_min] {
-                entry.set_sensitive(fundamentals);
-                if !fundamentals {
-                    entry.set_text("");
-                }
-            }
-            sector_dd.set_sensitive(fundamentals);
-            if !fundamentals {
-                sector_dd.set_selected(0);
-            }
-            let sort_field = SORT_FIELDS
-                .get(sort_dd.selected() as usize)
-                .map(|(field, _)| *field);
-            let unsupported = sort_field.is_some_and(|field| {
-                if !local {
-                    field.is_local_only()
-                } else {
-                    !fundamentals && is_fundamental_sort(field)
-                }
-            });
-            if unsupported {
-                if let Some(index) = SORT_FIELDS
-                    .iter()
-                    .position(|(field, _)| *field == ScreenField::Volume)
-                {
-                    sort_dd.set_selected(index as u32);
-                }
-            }
-            provider_note.set_text(match (local, fundamentals_source) {
-                (true, alpa_domain::FundamentalsSource::Finnhub) => screener_view::FINNHUB_NOTE,
-                (true, source) if source.is_enabled() => screener_view::LOCAL_FUNDAMENTALS_NOTE,
-                (true, _) => screener_view::LOCAL_NOTE,
-                (false, _) => screener_view::TRADINGVIEW_NOTE,
-            });
+        let warning = warning.clone();
+        let order_toggle = order_toggle.clone();
+        let limit_entry = limit_entry.clone();
+        let distribution_panel = distribution_panel.clone();
+        let distribution_dd = distribution_dd.clone();
+        move |provider| {
+            screener_provider::apply(
+                &state,
+                provider,
+                &cap_min,
+                &cap_max,
+                &pe_max,
+                &yield_min,
+                &sector_dd,
+                &sort_dd,
+                &trend_dd,
+                &order_toggle,
+                &limit_entry,
+                &distribution_panel,
+                &distribution_dd,
+                &provider_note,
+                &warning,
+            );
         }
     });
 
@@ -517,31 +512,66 @@ pub(crate) fn build_panel(
         }
     });
 
+    {
+        let state = state.clone();
+        distribution_dd.connect_selected_notify(move |dropdown| {
+            let filter = match dropdown.selected() {
+                0 => alpa_webull::ScreenerFilter::Price,
+                2 => alpa_webull::ScreenerFilter::Volume,
+                _ => alpa_webull::ScreenerFilter::MarketValue,
+            };
+            let query = {
+                let screener = &state.borrow().screener;
+                if screener.distribution_filter == filter
+                    || screener.provider != ScreenProvider::Webull
+                {
+                    return;
+                }
+                screener.query.clone()
+            };
+            state.borrow_mut().screener.distribution_filter = filter;
+            // Only the buckets change, so the rows on screen stay and one small
+            // request replaces the histogram.
+            screener::run_distribution(&state, query, filter);
+        });
+    }
+
     let render: Rc<dyn Fn()> = Rc::new({
         let state = state.clone();
-        let list = list.clone();
+        let apply_provider = apply_provider.clone();
+        let table = table.clone();
         let status = status.clone();
         let page_label = page_label.clone();
         let prev_button = prev_button.clone();
         let next_button = next_button.clone();
         let page_offset = page_offset.clone();
         move || {
-            while let Some(child) = list.first_child() {
-                list.remove(&child);
-            }
-            let fundamentals_on = state.borrow().local_fundamentals.is_enabled();
-            let (result, loading, error, updated, provider, universe, notice) = {
+            let (provider, fundamentals_on) = {
+                let state = state.borrow();
+                (
+                    state.screener.provider,
+                    state.local_fundamentals.is_enabled(),
+                )
+            };
+            apply_provider(provider);
+            let (result, loading, error, updated, universe, notice, distribution_view) = {
                 let screener = &state.borrow().screener;
                 (
                     screener.result.clone(),
                     screener.loading,
                     screener.error.clone(),
                     screener.updated,
-                    screener.provider,
                     screener.universe,
                     screener.notice.clone(),
+                    screener.distribution.clone(),
                 )
             };
+            distribution.set_text(
+                &distribution_view
+                    .as_ref()
+                    .map(crate::gui::screener_view::distribution_text)
+                    .unwrap_or_default(),
+            );
             let total = result.as_ref().map(|result| result.total).unwrap_or(0);
             let row_provider = result
                 .as_ref()
@@ -560,10 +590,16 @@ pub(crate) fn build_panel(
                         .format("%H:%M"),
                     provider.label()
                 );
-                if provider == ScreenProvider::Local {
-                    if let Some(universe) = universe {
+                match (provider, universe) {
+                    (ScreenProvider::Local, Some(universe)) => {
                         text.push_str(&format!(" · {universe} symbols"));
                     }
+                    // Webull's number is the provider's match count, not the
+                    // rows loaded.
+                    (ScreenProvider::Webull, Some(total)) => {
+                        text.push_str(&format!(" · {total} matches"));
+                    }
+                    _ => {}
                 }
                 if let Some(notice) = notice {
                     text.push_str(&format!(" · {notice}"));
@@ -572,39 +608,25 @@ pub(crate) fn build_panel(
             } else {
                 status.set_text("No scan yet.");
             }
-            prev_button.set_sensitive(!loading && offset > 0);
-            next_button.set_sensitive(!loading && offset + PAGE_SIZE < total);
+            // The guest route has no page cursor: there is no next page, and
+            // a larger limit is the only way to load more rows.
+            let paged = provider != ScreenProvider::Webull;
+            prev_button.set_sensitive(paged && !loading && offset > 0);
+            next_button.set_sensitive(paged && !loading && offset + PAGE_SIZE < total);
             let rows = result.map(|result| result.rows).unwrap_or_default();
             page_label.set_text(&if rows.is_empty() {
                 String::new()
+            } else if provider == ScreenProvider::Webull {
+                format!("{}–{} of {total} · top rows, no paging", 1, rows.len())
             } else {
                 format!("{}–{} of {total}", offset + 1, offset + rows.len())
             });
-            if rows.is_empty() {
-                add_empty_row(
-                    &list,
-                    if loading {
-                        "Scanning the market…"
-                    } else {
-                        "No companies match these filters yet."
-                    },
-                );
-                return;
-            }
-            for (index, row) in rows.into_iter().enumerate() {
-                let chartable = row.chartable();
-                let cells = screener_view::row_cells(&row, row_provider, fundamentals_on);
-                let list_row = components::row(Some(row.symbol.as_str()));
-                list_row.set_activatable(chartable);
-                list_row.add_css_class("data-row");
-                list_row.add_css_class(if index % 2 == 0 {
-                    "data-row-even"
-                } else {
-                    "data-row-odd"
-                });
-                list_row.set_child(Some(&table_grid(&cells, false)));
-                list.append(&list_row);
-            }
+            let empty = if loading {
+                "Scanning the market…"
+            } else {
+                "No companies match these filters yet."
+            };
+            table.set_results(row_provider, fundamentals_on, rows, empty);
         }
     });
 
@@ -695,6 +717,7 @@ pub(crate) fn build_panel(
         &status,
         apply_provider.clone(),
         populate.clone(),
+        providers.clone(),
     );
     {
         let state = state.clone();
@@ -703,10 +726,8 @@ pub(crate) fn build_panel(
         let apply_provider = apply_provider.clone();
         let run_screen = run_screen.clone();
         provider_dd.connect_selected_notify(move |dropdown| {
-            let provider = if dropdown.selected() == 1 {
-                ScreenProvider::Local
-            } else {
-                ScreenProvider::TradingView
+            let Some(provider) = providers.get(dropdown.selected() as usize).copied() else {
+                return;
             };
             if state.borrow().screener.provider == provider {
                 return;
@@ -740,8 +761,8 @@ pub(crate) fn build_panel(
             }
         });
     }
-    crate::gui::search::install_screener_activation(&list, activation);
 
+    // The controls start in the state the current provider allows.
     apply_provider(state.borrow().screener.provider);
     render();
     let has_result = state.borrow().screener.result.is_some();

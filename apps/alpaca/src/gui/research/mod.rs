@@ -4,6 +4,7 @@ mod action_view;
 mod chrome;
 mod config;
 mod controller;
+mod decision;
 mod evidence;
 mod fair_value;
 mod forecast;
@@ -23,9 +24,9 @@ pub(crate) use controller::{Command, ResearchController, StartRequest, WorkerEve
 pub(crate) use forecast::{AnalystTargets, HistoryPoint};
 pub(crate) use history::ActivityHistory;
 pub(crate) use panel::{
-    dev_citation, dev_citation_focus, dev_config, dev_debate, dev_events, dev_fair_value,
-    dev_forecast_history, dev_load, dev_open, dev_overlay, dev_scroll, dev_start, dev_status,
-    dev_step, dev_tab, ResearchPanel,
+    dev_citation, dev_citation_focus, dev_config, dev_debate, dev_earnings, dev_events,
+    dev_fair_value, dev_forecast_history, dev_load, dev_open, dev_overlay, dev_scroll, dev_start,
+    dev_status, dev_step, dev_tab, ResearchPanel,
 };
 pub(crate) use report::ReportView;
 pub(crate) use state::protected_run;

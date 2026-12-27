@@ -3,6 +3,7 @@
 //! These mirror Alpaca's REST payloads. Decimal fields are parsed from strings
 //! (or JSON numbers) so money never passes through `f64`.
 
+pub mod calendar;
 pub mod decimal;
 pub mod fundamentals;
 pub mod heatmap;

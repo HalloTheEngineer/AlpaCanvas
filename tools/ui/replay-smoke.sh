@@ -105,7 +105,7 @@ PY
 "$here/action.sh" dev-replay start:150
 "$here/wait.sh" 's["chart"]["replay"]["active"]' 5
 "$here/action.sh" dev-toggle-account
-"$here/wait.sh" 'not s["chart"]["replay"]["active"]' 5
+"$here/wait.sh" 'not s["chart"]["replay"]["active"] and not s["workspace_save_pending"] and not s["workspace_save_error"]' 5
 python3 - "$UI_RUN_DIR" <<'PY'
 import json
 import pathlib

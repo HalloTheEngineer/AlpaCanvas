@@ -1,6 +1,6 @@
 //! Stock screener CLI probe.
 
-use alpa_client::{AlpacaClient, Auth, BarsCache, Error, Paths, ResolveOptions};
+use alpa_client::{AlpacaClient, Auth, Error, NetworkTap, Paths, ResolveOptions};
 use alpa_domain::{
     build_query, format_amount, format_number, format_percent, format_price, parse_amount, Feed,
     FilterOp, FundamentalsSource, ScreenField, ScreenFilter, ScreenInput, ScreenProvider,
@@ -120,91 +120,46 @@ pub async fn screen(
                 .map_err(|error| Error::Config(error.to_string()))?;
             response.result
         }
+        ScreenProvider::Webull => {
+            if !crate::research::webull_capability("screener") {
+                return Err(Error::Config(
+                    "Webull is off; set ALPA_WEBULL to include screener".to_string(),
+                ));
+            }
+            // The terminal shows rows only, so no histogram is requested.
+            let rows = crate::screen_service::run_webull(&query)
+                .await
+                .map_err(Error::Config)?;
+            eprintln!("webull screener · {}", rows.notice);
+            rows.result
+        }
         ScreenProvider::Local => {
             let feed = request.feed.parse::<Feed>().map_err(Error::Config)?;
             let auth = Auth::resolve(options)?;
             let client = AlpacaClient::new(auth)?;
             let mut symbols = request.symbols.to_vec();
             symbols.extend(watchlist_symbols(options));
-            let mut notices = Vec::new();
-            let bars_cache = BarsCache::discover();
-            let source = fundamentals_source;
-            let scan = if source.is_enabled() && query.uses_fundamentals() {
-                // A fundamental filter or sort needs every candidate filled
-                // before the scan can decide which rows survive.
-                let universe = alpa_screener::build_local_universe(&client, &symbols)
-                    .await
-                    .map_err(local_error)?;
-                let map = match crate::fundamentals::fetch(source, &universe.symbols, options).await
-                {
-                    Ok(map) => {
-                        if map.is_empty() {
-                            notices.push("fundamentals source returned nothing".to_string());
-                        }
-                        map
-                    }
-                    Err(error) => {
-                        notices.push(format!("fundamentals unavailable: {error}"));
-                        alpa_domain::FundamentalsMap::new()
-                    }
-                };
-                alpa_screener::scan_universe(
-                    &client,
-                    &query,
-                    &universe,
-                    feed,
-                    &map,
-                    true,
-                    Some(&bars_cache),
-                )
-                .await
-            } else {
-                let mut scan = alpa_screener::scan(
-                    &client,
-                    &query,
-                    &symbols,
-                    feed,
-                    &alpa_domain::FundamentalsMap::new(),
-                    Some(&bars_cache),
-                )
-                .await
-                .map_err(local_error)?;
-                if source.is_enabled() && !scan.result.rows.is_empty() {
-                    // Page-first: only the displayed rows need fundamentals.
-                    let wanted = scan
-                        .result
-                        .rows
-                        .iter()
-                        .map(|row| row.symbol.clone())
-                        .collect::<Vec<_>>();
-                    match crate::fundamentals::fetch(source, &wanted, options).await {
-                        Ok(map) => {
-                            if map.is_empty() {
-                                notices.push("fundamentals source returned nothing".to_string());
-                            }
-                            alpa_screener::merge_scan_fundamentals(&mut scan.result, &map);
-                        }
-                        Err(error) => notices.push(format!("fundamentals unavailable: {error}")),
-                    }
-                }
-                Ok(scan)
-            };
-            match scan {
-                Ok(scan) => {
-                    notices.extend(scan.notice);
-                    eprintln!(
-                        "local scan · {} symbols · fundamentals {} · {}",
-                        scan.universe,
-                        source.label(),
-                        provider.label()
-                    );
-                    if !notices.is_empty() {
-                        eprintln!("warning: {}", notices.join("; "));
-                    }
-                    scan.result
-                }
-                Err(error) => return Err(local_error(error)),
+            let outcome = crate::screen_service::run_local(
+                &client,
+                &query,
+                &symbols,
+                feed,
+                fundamentals_source,
+                options,
+                &NetworkTap::default(),
+            )
+            .await
+            .map_err(local_error)?;
+            eprintln!(
+                "local scan · {} symbols · fundamentals {} · {}",
+                outcome.universe,
+                fundamentals_source.label(),
+                provider.label(),
+            );
+            if !outcome.notices.is_empty() {
+                eprintln!("warning: {}", outcome.notices.join("; "));
             }
+            outcome.result
         }
     };
     print_result(&result, json)
@@ -252,6 +207,23 @@ fn print_result(result: &ScreenResult, json: bool) -> Result<(), Error> {
                     format_ratio(row.relative_volume),
                     format_percent(row.off_high()),
                     truncate(&row.sector, 28),
+                );
+            }
+        }
+        ScreenProvider::Webull => {
+            println!(
+                "{:<10} {:<28} {:>9} {:>8} {:>12} {:>12}",
+                "SYMBOL", "NAME", "PRICE", "CHG%", "MKT CAP", "VOLUME"
+            );
+            for row in &result.rows {
+                println!(
+                    "{:<10} {:<28} {:>9} {:>8} {:>12} {:>12}",
+                    row.symbol,
+                    truncate(&row.name, 28),
+                    format_price(row.price),
+                    format_percent(row.change),
+                    format_amount(row.market_cap),
+                    format_amount(row.volume),
                 );
             }
         }

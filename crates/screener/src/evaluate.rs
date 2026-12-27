@@ -150,6 +150,8 @@ pub fn metrics(
         excess_6m: None,
         excess_1y: None,
         recommendation: None,
+        provider_id: None,
+        provider_exchange: None,
     })
 }
 

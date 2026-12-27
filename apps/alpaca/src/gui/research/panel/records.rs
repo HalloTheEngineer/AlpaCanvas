@@ -31,7 +31,13 @@ impl ResearchPanel {
             state.status = record
                 .report
                 .as_ref()
-                .map(|report| format!("{} · {}", report.status.label(), report.rating.label()))
+                .map(|report| {
+                    format!(
+                        "{} · {}",
+                        report.status.label(),
+                        report.decision_brief().outlook.label()
+                    )
+                })
                 .unwrap_or_else(|| "Run loaded".to_string());
             state.report = record.report.clone();
             state.context = Some(record.context.clone());

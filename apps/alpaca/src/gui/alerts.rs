@@ -1,7 +1,7 @@
 //! Local price alerts and their persistence.
 
 use alpa_client::{Paths, ResolveOptions};
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -12,6 +12,7 @@ use tracing::warn;
 
 pub const MAX_ACTIVE: usize = 100;
 pub const MAX_HISTORY: usize = 50;
+pub const MAX_REMINDERS: usize = 200;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -52,6 +53,99 @@ pub struct PriceAlert {
     pub created_at: DateTime<Utc>,
 }
 
+/// How soon before a scheduled report a reminder fires.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReminderLead {
+    #[default]
+    OneDay,
+    ThreeDays,
+    OneWeek,
+}
+
+impl ReminderLead {
+    pub const ALL: [Self; 3] = [Self::OneDay, Self::ThreeDays, Self::OneWeek];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::OneDay => "1 day before",
+            Self::ThreeDays => "3 days before",
+            Self::OneWeek => "1 week before",
+        }
+    }
+
+    pub const fn days(self) -> i64 {
+        match self {
+            Self::OneDay => 1,
+            Self::ThreeDays => 3,
+            Self::OneWeek => 7,
+        }
+    }
+}
+
+/// Earnings reminders are one setting for every watchlist symbol. They are
+/// off until enabled in the alerts dialog.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct EarningsReminderPrefs {
+    pub enabled: bool,
+    pub lead: ReminderLead,
+}
+
+/// Dividend reminders are a separate setting from earnings and are also off
+/// until enabled.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct DividendReminderPrefs {
+    pub enabled: bool,
+    pub lead: ReminderLead,
+}
+
+/// What a delivered reminder was about.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReminderKind {
+    #[default]
+    Earnings,
+    Dividend,
+}
+
+/// One delivered reminder. The key makes delivery idempotent across restarts;
+/// a moved date produces a new key and therefore a new reminder. Earnings keep
+/// their original key so reminders delivered before dividends existed are not
+/// repeated after an upgrade.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ReminderEvent {
+    #[serde(default)]
+    pub kind: ReminderKind,
+    pub symbol: String,
+    /// Listing for a dividend, so two venues with the same symbol stay apart.
+    #[serde(default)]
+    pub listing: Option<u64>,
+    /// Dividend id; empty for earnings.
+    #[serde(default)]
+    pub action_id: String,
+    pub release_date: NaiveDate,
+    pub lead_days: i64,
+    pub fired_at: DateTime<Utc>,
+}
+
+impl ReminderEvent {
+    pub fn key(&self) -> String {
+        match self.kind {
+            ReminderKind::Earnings => {
+                format!("{}|{}|{}", self.symbol, self.release_date, self.lead_days)
+            }
+            ReminderKind::Dividend => format!(
+                "{}|{}|{}|{}|{}",
+                self.symbol,
+                self.listing.unwrap_or_default(),
+                self.action_id,
+                self.release_date,
+                self.lead_days
+            ),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AlertEvent {
     pub id: u64,
@@ -67,6 +161,9 @@ pub struct AlertStore {
     pub active: Vec<PriceAlert>,
     pub history: Vec<AlertEvent>,
     pub next_id: u64,
+    pub earnings_reminders: EarningsReminderPrefs,
+    pub dividend_reminders: DividendReminderPrefs,
+    pub reminders: Vec<ReminderEvent>,
 }
 
 impl AlertStore {
@@ -114,22 +211,26 @@ pub fn check(
     store: &mut AlertStore,
     symbol: &str,
     price: f64,
-    at: DateTime<Utc>,
+    observed_at: DateTime<Utc>,
+    now: DateTime<Utc>,
 ) -> Vec<AlertEvent> {
-    if !price.is_finite() {
+    if !price.is_finite() || price <= 0.0 || observed_at > now {
         return Vec::new();
     }
     let mut triggered = Vec::new();
     let mut active = Vec::with_capacity(store.active.len());
     for alert in store.active.drain(..) {
-        if alert.symbol == symbol && alert.condition.matches(price, alert.price) {
+        if alert.symbol == symbol
+            && observed_at >= alert.created_at
+            && alert.condition.matches(price, alert.price)
+        {
             triggered.push(AlertEvent {
                 id: alert.id,
                 symbol: alert.symbol,
                 condition: alert.condition,
                 target: alert.price,
                 price,
-                triggered_at: at,
+                triggered_at: now,
             });
         } else {
             active.push(alert);
@@ -143,6 +244,107 @@ pub fn check(
     triggered
 }
 
+/// Deliver at most one reminder per symbol, release date, and lead. The
+/// release date can move: a new date produces a new key and a new reminder.
+pub fn due_reminders<'a>(
+    store: &mut AlertStore,
+    known: impl IntoIterator<Item = (&'a str, NaiveDate)>,
+    now: DateTime<Utc>,
+) -> Vec<ReminderEvent> {
+    if !store.earnings_reminders.enabled {
+        return Vec::new();
+    }
+    let lead = store.earnings_reminders.lead.days();
+    // Report and ex-dates are exchange-local, so the window is too.
+    let today = alpa_chart::et_date(now);
+    let mut seen = store
+        .reminders
+        .iter()
+        .map(ReminderEvent::key)
+        .collect::<std::collections::HashSet<_>>();
+    let fired = known
+        .into_iter()
+        .filter_map(|(symbol, release_date)| {
+            let window_start = release_date - chrono::Duration::days(lead);
+            if today < window_start || today > release_date {
+                return None;
+            }
+            let event = ReminderEvent {
+                kind: ReminderKind::Earnings,
+                symbol: symbol.to_string(),
+                listing: None,
+                action_id: String::new(),
+                release_date,
+                lead_days: lead,
+                fired_at: now,
+            };
+            if !seen.insert(event.key()) {
+                return None;
+            }
+            Some(event)
+        })
+        .collect::<Vec<_>>();
+    store.reminders.extend(fired.iter().cloned());
+    store
+        .reminders
+        .sort_by_key(|event| std::cmp::Reverse(event.fired_at));
+    store.reminders.truncate(MAX_REMINDERS);
+    fired
+}
+
+/// Deliver at most one reminder per listing, dividend, ex-date, and lead.
+///
+/// A revised ex-date produces a new key, so the moved event is announced once
+/// on its new schedule; the delivered record for the old date stays as
+/// history and never fires again.
+pub fn due_dividend_reminders<'a>(
+    store: &mut AlertStore,
+    known: impl IntoIterator<Item = (&'a str, u64, &'a str, NaiveDate)>,
+    now: DateTime<Utc>,
+) -> Vec<ReminderEvent> {
+    if !store.dividend_reminders.enabled {
+        return Vec::new();
+    }
+    let lead = store.dividend_reminders.lead.days();
+    let today = alpa_chart::et_date(now);
+    let mut seen = store
+        .reminders
+        .iter()
+        .map(ReminderEvent::key)
+        .collect::<std::collections::HashSet<_>>();
+    let fired = known
+        .into_iter()
+        .filter_map(|(symbol, listing, action_id, ex_date)| {
+            if action_id.is_empty() {
+                return None;
+            }
+            let window_start = ex_date - chrono::Duration::days(lead);
+            if today < window_start || today > ex_date {
+                return None;
+            }
+            let event = ReminderEvent {
+                kind: ReminderKind::Dividend,
+                symbol: symbol.to_string(),
+                listing: Some(listing),
+                action_id: action_id.to_string(),
+                release_date: ex_date,
+                lead_days: lead,
+                fired_at: now,
+            };
+            if !seen.insert(event.key()) {
+                return None;
+            }
+            Some(event)
+        })
+        .collect::<Vec<_>>();
+    store.reminders.extend(fired.iter().cloned());
+    store
+        .reminders
+        .sort_by_key(|event| std::cmp::Reverse(event.fired_at));
+    store.reminders.truncate(MAX_REMINDERS);
+    fired
+}
+
 #[derive(Serialize, Deserialize)]
 struct AlertFile {
     #[serde(default = "default_version")]
@@ -153,6 +355,12 @@ struct AlertFile {
     active: Vec<PriceAlert>,
     #[serde(default)]
     history: Vec<AlertEvent>,
+    #[serde(default)]
+    earnings: EarningsReminderPrefs,
+    #[serde(default)]
+    dividends: DividendReminderPrefs,
+    #[serde(default)]
+    reminders: Vec<ReminderEvent>,
 }
 
 const fn default_version() -> u32 {
@@ -177,7 +385,7 @@ pub fn load(options: &ResolveOptions) -> AlertStore {
             return AlertStore::default();
         }
     };
-    if file.version > 1 {
+    if file.version > 3 {
         warn!(version = file.version, "alerts use a newer schema");
     }
 
@@ -203,15 +411,36 @@ pub fn load(options: &ResolveOptions) -> AlertStore {
     active.sort_by_key(|alert| alert.id);
     active.dedup_by_key(|alert| alert.id);
     history.sort_by_key(|event| std::cmp::Reverse(event.triggered_at));
+    let mut reminders = file
+        .reminders
+        .into_iter()
+        .filter(|event| {
+            valid_alert(event.symbol.as_str(), 1.0)
+                && matches!(event.lead_days, 1 | 3 | 7)
+                && event.release_date.year() > 2000
+                && match event.kind {
+                    ReminderKind::Earnings => true,
+                    ReminderKind::Dividend => {
+                        event.listing.is_some() && !event.action_id.is_empty()
+                    }
+                }
+        })
+        .take(MAX_REMINDERS)
+        .collect::<Vec<_>>();
+    reminders.sort_by_key(|event| std::cmp::Reverse(event.fired_at));
     tracing::debug!(
         active = active.len(),
         history = history.len(),
+        reminders = reminders.len(),
         "alerts loaded"
     );
     AlertStore {
         active,
         history,
         next_id,
+        earnings_reminders: file.earnings,
+        dividend_reminders: file.dividends,
+        reminders,
     }
 }
 
@@ -219,10 +448,13 @@ pub fn save(options: &ResolveOptions, store: &AlertStore) -> Result<(), String> 
     let paths = Paths::discover(options.config_dir.clone(), options.env.config_dir.clone());
     paths.ensure().map_err(|error| error.to_string())?;
     let file = AlertFile {
-        version: 1,
+        version: 3,
         next_id: store.next_id,
         active: store.active.clone(),
         history: store.history.clone(),
+        earnings: store.earnings_reminders.clone(),
+        dividends: store.dividend_reminders.clone(),
+        reminders: store.reminders.clone(),
     };
     let body = toml::to_string(&file).map_err(|error| error.to_string())?;
     let path = paths.root().join("alerts.toml");
@@ -268,88 +500,4 @@ fn write_atomic(path: &Path, body: &[u8]) -> io::Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use alpa_client::{Backend, EnvSnapshot};
-
-    fn options(dir: &std::path::Path) -> ResolveOptions {
-        ResolveOptions {
-            profile: None,
-            config_dir: Some(dir.to_path_buf()),
-            backend: Backend::File,
-            env: EnvSnapshot::default(),
-        }
-    }
-
-    fn now() -> DateTime<Utc> {
-        DateTime::from_timestamp(1_763_704_800, 0).unwrap()
-    }
-
-    #[test]
-    fn above_and_below_trigger_once() {
-        let mut store = AlertStore::default();
-        store.add("SPY", AlertCondition::Above, 600.0, now());
-        store.add("SPY", AlertCondition::Below, 400.0, now());
-        store.add("QQQ", AlertCondition::Above, 500.0, now());
-
-        let events = check(&mut store, "SPY", 601.0, now());
-        assert_eq!(events.len(), 1);
-        assert_eq!(events[0].target, 600.0);
-        assert_eq!(store.active.len(), 2);
-        assert!(check(&mut store, "SPY", 602.0, now()).is_empty());
-    }
-
-    #[test]
-    fn history_is_newest_first_and_capped() {
-        let mut store = AlertStore::default();
-        for index in 0..(MAX_HISTORY + 5) {
-            store.add("SPY", AlertCondition::Above, 1.0, now());
-            let events = check(&mut store, "SPY", 2.0 + index as f64, now());
-            assert_eq!(events.len(), 1);
-        }
-        assert_eq!(store.history.len(), MAX_HISTORY);
-        assert!(store.history[0].price > store.history[1].price);
-    }
-
-    #[test]
-    fn alerts_round_trip_and_allocate_ids() {
-        let dir = tempfile::tempdir().unwrap();
-        let options = options(dir.path());
-        let mut store = AlertStore::default();
-        let alert = store.add("SPY", AlertCondition::Above, 600.0, now());
-        assert_eq!(alert.id, 1);
-        save(&options, &store).unwrap();
-
-        let mut loaded = load(&options);
-        assert_eq!(loaded.active.len(), 1);
-        assert_eq!(loaded.next_id, 2);
-        let next = loaded.add("QQQ", AlertCondition::Below, 100.0, now());
-        assert_eq!(next.id, 2);
-    }
-
-    #[test]
-    fn malformed_alerts_fall_back_to_empty() {
-        let dir = tempfile::tempdir().unwrap();
-        let options = options(dir.path());
-        std::fs::write(dir.path().join("alerts.toml"), "not = [valid").unwrap();
-        assert!(load(&options).active.is_empty());
-    }
-
-    #[test]
-    fn remove_and_clear_history() {
-        let mut store = AlertStore::default();
-        let alert = store.add("SPY", AlertCondition::Above, 600.0, now());
-        assert!(store.remove(alert.id));
-        assert!(!store.remove(alert.id));
-        store.history.push(AlertEvent {
-            id: 99,
-            symbol: "SPY".to_string(),
-            condition: AlertCondition::Above,
-            target: 600.0,
-            price: 601.0,
-            triggered_at: now(),
-        });
-        store.clear_history();
-        assert!(store.history.is_empty());
-    }
-}
+mod tests;

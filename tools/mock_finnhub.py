@@ -68,7 +68,7 @@ def payload(route, symbol):
     if route == "stock/peers":
         return ["MSFT", "GOOGL", "AMZN", "META", "NVDA"]
     if route == "quote":
-        return {"c": 100.0, "h": 101.0, "l": 99.0, "o": 100.0, "pc": 99.0, "t": 1798146000}
+        return {"c": 100.0, "h": 101.0, "l": 99.0, "o": 100.0, "pc": 99.0, "t": int(time.time())}
     if route == "stock/price-target":
         return {
             "targetHigh": 125.0,

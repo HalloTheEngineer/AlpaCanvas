@@ -20,6 +20,37 @@ pub(super) struct ChartControls {
     pub draw_rail: gtk4::Box,
 }
 
+/// Switch the chart to another timeframe.
+///
+/// The state edits and the selection command live here so the segmented buttons
+/// and the developer action that drives the same buttons in tests take exactly
+/// the same path. Returns whether the timeframe changed.
+pub(crate) fn select_timeframe(state: &Rc<RefCell<AppState>>, timeframe: Timeframe) -> bool {
+    let mut st = state.borrow_mut();
+    if st.timeframe == timeframe {
+        return false;
+    }
+    super::replay::exit_context(&mut st);
+    st.timeframe = timeframe;
+    st.offset = chart_offset::latest(st.chart_candle_offset);
+    chart_widget::cancel_motion(&mut st);
+    st.price_range = None;
+    st.measure = None;
+    st.drawing_draft = None;
+    st.selected_drawing = None;
+    st.drawing_undo.clear();
+    st.drawing_redo.clear();
+    st.loading = true;
+    let symbol = st.selected.clone();
+    let listing = st.selected_listing;
+    let _ = st.commands.try_send(Command::Select {
+        symbol,
+        timeframe,
+        listing,
+    });
+    true
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build_chart_controls(
     state: Rc<RefCell<AppState>>,
@@ -56,6 +87,7 @@ pub(super) fn build_chart_controls(
         first.set_active(true);
     }
     let mut tf_buttons: Vec<(Timeframe, ToggleButton)> = Vec::new();
+
     for (timeframe, button) in timeframes.into_iter().zip(group.buttons) {
         button.set_tooltip_text(Some(timeframe.as_api()));
 
@@ -66,27 +98,9 @@ pub(super) fn build_chart_controls(
             if !button.is_active() {
                 return;
             }
-            let mut state = st.borrow_mut();
-            if state.timeframe == timeframe {
+            if !select_timeframe(&st, timeframe) {
                 return;
             }
-            super::replay::exit_context(&mut state);
-            state.timeframe = timeframe;
-            state.offset = chart_offset::latest(state.chart_candle_offset);
-            chart_widget::cancel_motion(&mut state);
-            state.price_range = None;
-            state.measure = None;
-            state.drawing_draft = None;
-            state.selected_drawing = None;
-            state.drawing_undo.clear();
-            state.drawing_redo.clear();
-            state.loading = true;
-            let symbol = state.selected.clone();
-            let _ = state.commands.try_send(Command::Select {
-                symbol: symbol.clone(),
-                timeframe,
-            });
-            drop(state);
             chart_for_tf.queue_draw();
             persist(&options_for_tf, &st);
         });

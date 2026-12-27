@@ -125,7 +125,6 @@ pub(crate) fn build_layout(
     }
 
     let left_width = Rc::new(StdCell::new(layout.table_width));
-    let right_width = Rc::new(StdCell::new(layout.watch_width));
     let bottom_height = Rc::new(StdCell::new(layout.table_height));
     let left_anim = Rc::new(StdCell::new(0u64));
     let right_anim = Rc::new(StdCell::new(0u64));
@@ -192,23 +191,8 @@ pub(crate) fn build_layout(
         inner_paned.add_css_class("right-collapsed");
     }
 
-    {
-        let open = right_open.clone();
-        let animating = right_animating.clone();
-        inner_paned.connect_max_position_notify(move |paned| {
-            if !open.get() && !animating.get() {
-                paned.set_position(paned.width());
-            }
-        });
-    }
-    {
-        let open = right_open.clone();
-        inner_paned.connect_map(move |paned| {
-            if !open.get() {
-                paned.set_position(paned.width());
-            }
-        });
-    }
+    let restore_watch_width =
+        watch_drawer::install(&inner_paned, state, options, right_open, &right_animating);
     {
         let open = left_open.clone();
         let animating = left_animating.clone();
@@ -268,36 +252,6 @@ pub(crate) fn build_layout(
             paned.set_position(target);
         });
     }
-    {
-        let open = right_open.clone();
-        let animating = right_animating.clone();
-        let pane = watch_panel.clone();
-        let width = right_width.clone();
-        let live = restored.clone();
-        let st = state.clone();
-        let opts = options.clone();
-        inner_paned.connect_position_notify(move |paned| {
-            if live.get() && open.get() && !animating.get() && pane.is_mapped() {
-                let _ = &paned;
-                let pane = pane.clone();
-                let width = width.clone();
-                let live = live.clone();
-                let st = st.clone();
-                let opts = opts.clone();
-                glib::idle_add_local_once(move || {
-                    if pane.is_mapped() && live.get() {
-                        let actual = pane.width();
-                        if actual > 0 {
-                            width.set(actual);
-                            st.borrow_mut().layout.watch_width = actual;
-                            persist::schedule(&opts, &st);
-                        }
-                    }
-                });
-            }
-        });
-    }
-
     let set_table_tab: Rc<dyn Fn(TableTab)> = Rc::new({
         let stack = table_stack.clone();
         let tab = table_tab.clone();
@@ -493,15 +447,13 @@ pub(crate) fn build_layout(
         let token = right_anim.clone();
         let open = right_open.clone();
         let animating = right_animating.clone();
-        let width = right_width.clone();
         let st = state.clone();
         let opts = options.clone();
         move || {
             if !open.get() {
                 return;
             }
-            let actual = pane.width().max(width.get()).max(1);
-            width.set(actual);
+            let actual = pane.allocated_width().max(0);
             open.set(false);
             st.borrow_mut().layout.watch_open = false;
             persist::schedule(&opts, &st);
@@ -527,7 +479,7 @@ pub(crate) fn build_layout(
         let token = right_anim.clone();
         let open = right_open.clone();
         let animating = right_animating.clone();
-        let width = right_width.clone();
+        let restore_width = restore_watch_width.clone();
         let st = state.clone();
         let opts = options.clone();
         move || {
@@ -544,18 +496,14 @@ pub(crate) fn build_layout(
             paned.remove_css_class("right-collapsed");
             paned.set_shrink_end_child(true);
             paned.set_position((paned.width() - PANED_HANDLE_WIDTH).max(0));
-            let target = width.get().max(1);
+            let target = st.borrow().layout.watch_width;
             let paned_done = paned.clone();
-            let pane = pane.clone();
             let animating = animating.clone();
-            let width = width.clone();
+            let restore_width = restore_width.clone();
             animate_pane_width(&paned, &token, 0, target, move || {
                 paned_done.set_shrink_end_child(false);
-                let actual = pane.width();
-                if actual > 0 {
-                    width.set(actual);
-                }
                 animating.set(false);
+                restore_width();
             });
             let focus = focus_first_watch.clone();
             glib::idle_add_local_once(move || focus());
@@ -707,20 +655,11 @@ pub(crate) fn build_layout(
         });
     }
 
-    layout_actions::install_persistence(
-        window,
-        state,
-        options,
-        &state.borrow().commands,
-        &watch_panel,
-        right_open,
-        &restored,
-    );
+    layout_actions::install_persistence(window, state, options, &state.borrow().commands);
 
     let (restore_layout, set_account_active, account_active) = layout_actions::build_restore(
         tradingview,
         &outer_paned,
-        &inner_paned,
         &table_panel,
         &table_stack,
         &detail_button,
@@ -729,15 +668,12 @@ pub(crate) fn build_layout(
         &left_open,
         &left_anim,
         &left_animating,
-        right_open,
         &left_width,
-        &right_width,
         &bottom_height,
         &positions_tab,
         &orders_tab,
         &positions_content,
         &orders_content,
-        &watch_panel,
         &watch_scroll,
         watches,
         selected_watch_id,

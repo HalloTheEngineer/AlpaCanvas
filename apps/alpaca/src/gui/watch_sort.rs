@@ -28,10 +28,11 @@ pub(crate) enum WatchSortField {
     Return3m,
     Return6m,
     Return1y,
+    NextEarnings,
 }
 
 impl WatchSortField {
-    pub(crate) const ALL: [Self; 18] = [
+    pub(crate) const ALL: [Self; 19] = [
         Self::Manual,
         Self::Symbol,
         Self::LastPrice,
@@ -50,6 +51,7 @@ impl WatchSortField {
         Self::Return3m,
         Self::Return6m,
         Self::Return1y,
+        Self::NextEarnings,
     ];
 
     pub(crate) const fn label(self) -> &'static str {
@@ -72,6 +74,7 @@ impl WatchSortField {
             Self::Return3m => "3M return",
             Self::Return6m => "6M return",
             Self::Return1y => "1Y return",
+            Self::NextEarnings => "Next earnings",
         }
     }
 
@@ -95,6 +98,7 @@ impl WatchSortField {
             Self::Return3m => "return_3m",
             Self::Return6m => "return_6m",
             Self::Return1y => "return_1y",
+            Self::NextEarnings => "next_earnings",
         }
     }
 
@@ -119,6 +123,7 @@ impl WatchSortField {
                 | Self::LastPrice
                 | Self::DailyChange
                 | Self::ExtendedChange
+                | Self::NextEarnings
         )
     }
 }
@@ -202,6 +207,16 @@ pub(crate) fn compare(
     match sort.field {
         WatchSortField::Manual => manual_compare(&state.watchlists, list_id, left, right),
         WatchSortField::Symbol => directed(left.cmp(right), sort.descending),
+        WatchSortField::NextEarnings => {
+            let value = |symbol: &str| {
+                state.watch_earnings.info(symbol).map(|info| {
+                    // Negative days keep the nearest report first in the
+                    // default descending direction.
+                    -(info.release_date - now.date_naive()).num_days() as f64
+                })
+            };
+            compare_values(value(left), value(right), sort.descending).then_with(|| left.cmp(right))
+        }
         field if field.uses_quotes() => {
             let left_value = state
                 .quotes
@@ -241,6 +256,12 @@ pub(crate) fn value(
             .quotes
             .get(symbol)
             .and_then(|quote| quote_value(quote, symbol, field, now, state.clock));
+    }
+    if field == WatchSortField::NextEarnings {
+        return state
+            .watch_earnings
+            .info(symbol)
+            .map(|info| -(info.release_date - now.date_naive()).num_days() as f64);
     }
     state
         .watch_metrics

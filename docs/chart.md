@@ -480,6 +480,82 @@ omitting unsupported classes. Duplicate chart destinations are deduplicated,
 category filtering happens before the 50-result cap, and the Alpaca asset list
 is cached for 24 hours with a small built-in fallback.
 
+With `ALPA_WEBULL=history`, the chart falls back to Webull daily or weekly
+guest bars when the selected provider returns no usable series for **1D** or
+**1W**. The status line names it with the interval's actual coverage, for
+example `120 bars · Jun 10 2025 – Dec 23 2026 · Webull fallback · updated
+11:38 ET`. A fallback series is display-only and fully separate: live trades
+and bars from the primary provider are not merged into it, an older-history
+page is dropped instead of extending it, it never changes the watchlist price,
+and indicators are not computed on it. When the primary provider recovers, its
+complete series replaces the fallback in one step and indicators return.
+
+A provider that answers with no bars is remembered as having no series, not as
+having an empty one: an empty answer is never served from the in-memory or disk
+cache, so revisiting a timeframe still asks again and can still find the
+fallback instead of leaving the chart blank.
+
+Symbols are not unique across venues: Webull lists the same ticker on more than
+one exchange. The chart therefore remembers the exact listing the visible series
+belongs to, and the status line reports it alongside the symbol. Activating that
+symbol again from a different venue is a series change, not a repeat selection:
+the held series is dropped, the symbol's cached bars are evicted, and its live
+streams are replaced. A Webull series also carries its listing on the update
+itself, so an answer that was already in flight for the previous venue is
+discarded instead of being shown, or cached, as the new listing's history.
+
+The listing is captured before a fallback request starts: if the session selects
+another venue while the history is in flight, that answer is discarded rather
+than shown under the new listing, and an empty answer is never displayed as a
+series. Daily and weekly Webull bars are split-adjusted (checked
+around NVDA's 10:1 and TSLA's 3:1 splits); early closes, daylight-saving
+boundaries, and missing bars still need their own check, so fallback bars stay
+out of returns, Forecast, and calibration. The command-line view is `alpa
+webull bars`. See [the Webull guide](webull.md) for the source and its
+permission status.
+
+## Earnings and corporate-action markers
+
+With `ALPA_WEBULL=earnings`, the **1D** and **1W** charts mark reported and
+scheduled earnings, dividend ex-dates, and splits. Each marker is a dashed
+vertical line on the bar whose exchange-local date carries the event:
+
+| Marker | Label | Colour | Hover detail |
+|---|---|---|---|
+| Earnings | `Q3` | accent when reported, warning while scheduled | fiscal quarter, state, actual EPS when reported |
+| Dividend | `D` | session-post blue | cash per share and currency, ex-date, pay date |
+| Split | `10:1` | accent-bright | ratio, ex-date, announcement date |
+
+Hovering a marked bar adds that line to the crosshair box together with the
+date and how long ago the calendar was fetched. Markers describe the listing the
+chart is showing: each cached calendar remembers the Webull ticker it was
+fetched for, is dropped when another venue is selected for the same symbol, and
+a response that arrives after such a switch is discarded rather than shown.
+Weekly charts place a marker in its own exchange-local week, so a Monday or a
+Friday bar stamp both work and a week with no bar gets no marker instead of
+borrowing a neighbouring candle. A rescheduled quarter moves to
+its new date instead of leaving a second marker, and an event with no session
+on its date (for example a weekend) gets no marker rather than being attached
+to the latest candle. Intraday timeframes have no markers. Markers are
+display-only: they never change scores, signals, or fair value, and each marker
+kind shows only its own figures, so a split never shows an EPS and a dividend
+never shows a ratio.
+
+The marker calendar is a single request per symbol: earnings, dividends, and
+splits are fetched together and cached for six hours, and the cache keeps the
+oldest served fetch time. If one guest route fails the other markers still
+appear; only when both fail is the error recorded and retried after fifteen
+minutes.
+
+With `ALPA_WEBULL=on` (or `ALPA_WEBULL=search`), Webull also contributes US
+listings that the local asset list does not know about. The provider name and
+exchange appear on each row, and a hit already present locally is skipped, so
+local ranking is never reordered. Only U.S. listings are offered because
+selecting a result opens a chart that other providers must resolve; share-class
+separators match Webull's spacing, so `BRK.B` and `BRK B` find the same
+listing. The guest search runs after a short debounce and never blocks typing:
+a slow or failed request leaves the local results untouched.
+
 Press Enter or click a result to load it on the current Chart. Middle-click
 opens a new Chart tab. Up/Down wrap and scroll through results immediately,
 while wheel and trackpad movement ease through the result list. Clear empties

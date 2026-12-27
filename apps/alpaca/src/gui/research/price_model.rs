@@ -37,7 +37,7 @@ impl PriceModelView {
         let target_box = GtkBox::new(Orientation::Vertical, 0);
         target_box.set_hexpand(true);
         let target_caption = text_label("ui-metric-label");
-        target_caption.set_text("TARGET");
+        target_caption.set_text("MIDPOINT");
         target_box.append(&target_caption);
         let target = text_label("research-price-target");
         target_box.append(&target);
@@ -45,7 +45,7 @@ impl PriceModelView {
 
         let upside_box = GtkBox::new(Orientation::Vertical, 0);
         let upside_caption = text_label("ui-metric-label");
-        upside_caption.set_text("EXPECTED MOVE");
+        upside_caption.set_text("SCENARIO MOVE");
         upside_box.append(&upside_caption);
         let upside = text_label("research-price-upside");
         upside_box.append(&upside);

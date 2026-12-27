@@ -470,3 +470,53 @@ fn screen_results_default_to_tradingview_when_provider_is_missing() {
     let result: ScreenResult = serde_json::from_str(r#"{"total":0,"rows":[]}"#).unwrap();
     assert_eq!(result.provider, ScreenProvider::TradingView);
 }
+
+#[test]
+fn webull_accepts_only_its_verified_fields_and_market_cap_order() {
+    let query = |filters: Vec<ScreenFilter>, sort: ScreenSort| ScreenQuery {
+        filters,
+        sort,
+        ..ScreenQuery::default()
+    };
+    let price = ScreenFilter {
+        field: ScreenField::Price,
+        op: FilterOp::Between,
+        value: ScreenValue::Range([10.0, 100.0]),
+    };
+    let pe = ScreenFilter {
+        field: ScreenField::Pe,
+        op: FilterOp::Less,
+        value: ScreenValue::Number(30.0),
+    };
+    let market = ScreenSort {
+        field: ScreenField::MarketCap,
+        descending: true,
+    };
+    assert!(query(vec![price.clone()], market)
+        .validate_for(ScreenProvider::Webull)
+        .is_ok());
+    // P/E is not one of the guest route's verified rules.
+    assert!(query(vec![price.clone(), pe], market)
+        .validate_for(ScreenProvider::Webull)
+        .unwrap_err()
+        .contains("not available in the Webull screener"));
+    // Only a highest-first market-cap order is served.
+    let by_volume = ScreenSort {
+        field: ScreenField::Volume,
+        descending: true,
+    };
+    assert!(query(vec![price.clone()], by_volume)
+        .validate_for(ScreenProvider::Webull)
+        .is_err());
+    let ascending = ScreenSort {
+        field: ScreenField::MarketCap,
+        descending: false,
+    };
+    assert!(query(vec![price], ascending)
+        .validate_for(ScreenProvider::Webull)
+        .is_err());
+    // There is no page cursor, so an offset cannot be served.
+    let mut paged = query(Vec::new(), market);
+    paged.offset = 100;
+    assert!(paged.validate_for(ScreenProvider::Webull).is_err());
+}

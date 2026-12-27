@@ -145,6 +145,9 @@ pub(crate) fn draw(
     draw_position_levels(cr, &painter, &layout, state);
     draw_drawings(cr, &painter, &layout, all, state);
     draw_drawing_badge(cr, &painter, &layout, state);
+    // Earnings markers sit under the crosshair and the volume overlay so the
+    // dashed line never hides candle bodies.
+    super::events::draw_earnings_markers(cr, &painter, &layout, bars, view.start, state);
     // Volume bars sit above the full-height price layers without a backdrop.
     // Crosshair, measure, and feedback are painted afterwards for readability.
     draw_volume(cr, &layout, state.chart_style);

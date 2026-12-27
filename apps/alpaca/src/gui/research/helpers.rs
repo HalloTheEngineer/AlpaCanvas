@@ -2,8 +2,6 @@ use crate::gui::components;
 use crate::gui::finance;
 use alpa_research::{symbol_is_valid, EvidenceKind, Rating, ResearchEvent, RunSummary};
 use gtk4::{Box as GtkBox, Label};
-use std::cell::Cell;
-use std::rc::Rc;
 
 pub(super) fn control(label: &str, widget: &gtk4::Widget) -> GtkBox {
     components::field(label, widget)
@@ -131,21 +129,10 @@ pub(super) fn clear(box_: &GtkBox) {
     components::clear(box_);
 }
 
-pub(super) fn set_rating(label: &Label, value: &Rc<Cell<Option<Rating>>>, rating: Option<Rating>) {
-    value.set(rating);
-    refresh_rating(label, value);
-}
-
-pub(super) fn rating_label(rating: Rating, class: &str) -> Label {
-    finance::rating_badge(rating, class)
-}
-
-pub(super) fn watch_rating(label: &Label, value: &Rc<Cell<Option<Rating>>>) {
-    finance::watch_rating(label, value);
-}
-
-fn refresh_rating(label: &Label, value: &Rc<Cell<Option<Rating>>>) {
-    finance::refresh_rating(label, value);
+pub(super) fn outlook_label(score: Option<i32>, class: &str) -> Label {
+    let label = finance::rating_badge(Rating::from_score(score), class);
+    label.set_text(alpa_research::FactorOutlook::from_score(score).label());
+    label
 }
 
 #[cfg(test)]

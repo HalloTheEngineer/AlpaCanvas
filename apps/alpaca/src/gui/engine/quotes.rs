@@ -305,7 +305,7 @@ pub(super) async fn refresh_quotes(
         .cloned()
         .collect::<Vec<_>>();
     if stale.is_empty() {
-        emit_cached_quotes(updates, cache, &requested).await;
+        emit_cached_quotes(updates, cache, &requested, &HashMap::new()).await;
         return;
     }
 
@@ -314,6 +314,7 @@ pub(super) async fn refresh_quotes(
         .map(|s| Symbol::new(s.as_str()))
         .collect::<Vec<_>>();
     let mut fetched: HashMap<String, (Decimal, Option<Decimal>, Option<Decimal>)> = HashMap::new();
+    let mut trade_times = HashMap::new();
     match client.snapshots(&wanted, feed).await {
         Ok(snapshots) => {
             for (symbol, snapshot) in snapshots {
@@ -321,6 +322,9 @@ pub(super) async fn refresh_quotes(
                     // Also a fallback when the session-close fetch is
                     // unavailable; equities only use it if no close was found.
                     let (last_close, prior_close) = (snapshot.prev_close, None);
+                    if let Some(at) = snapshot.trade_at {
+                        trade_times.insert(symbol.to_ascii_uppercase(), at);
+                    }
                     fetched.insert(
                         symbol.to_ascii_uppercase(),
                         (price, last_close, prior_close),
@@ -377,18 +381,26 @@ pub(super) async fn refresh_quotes(
     for (symbol, (price, last_close, prior_close)) in fetched {
         cache.insert(&symbol, price, last_close, prior_close);
     }
-    emit_cached_quotes(updates, cache, &requested).await;
+    emit_cached_quotes(updates, cache, &requested, &trade_times).await;
 }
 
-async fn emit_cached_quotes(updates: &Sender<Update>, cache: &QuoteCache, symbols: &[String]) {
+async fn emit_cached_quotes(
+    updates: &Sender<Update>,
+    cache: &QuoteCache,
+    symbols: &[String],
+    trade_times: &HashMap<String, DateTime<Utc>>,
+) {
     for symbol in symbols {
         if let Some((price, _, _)) = cache.get(symbol) {
             let (last_close, prior_close, last_close_date) = cache.bases(symbol);
             let _ = updates
                 .send(Update::WatchQuote {
+                    source: crate::gui::state::MarketDataSource::Alpaca,
                     symbol: symbol.clone(),
                     price: Some(price),
                     extended: None,
+                    trade_at: trade_times.get(symbol).copied(),
+                    extended_trade_at: None,
                     last_close,
                     prior_close,
                     last_close_date,

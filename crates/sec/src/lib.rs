@@ -7,4 +7,4 @@ mod facts;
 
 pub use client::SecClient;
 pub use error::{Error, Result};
-pub use facts::{AnnualFundamentals, AnnualYear};
+pub use facts::{AnnualFundamentals, AnnualYear, QuarterlyEps};

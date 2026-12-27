@@ -2,7 +2,9 @@
 
 use super::launcher::{self, Launcher};
 use super::model::{Tab, TabKind};
+use crate::gui::calendar_ui;
 use crate::gui::heatmap;
+use crate::gui::movers_ui;
 use crate::gui::news_ui;
 use crate::gui::overview;
 use crate::gui::research::ResearchPanel;
@@ -45,6 +47,8 @@ pub(crate) struct TabPages {
     launcher: RefCell<Option<Launcher>>,
     heatmap: RefCell<Option<Rc<heatmap::HeatmapWindow>>>,
     screener: RefCell<Option<GtkBox>>,
+    movers: RefCell<Option<GtkBox>>,
+    calendar: RefCell<Option<GtkBox>>,
     news: RefCell<Option<GtkBox>>,
     research: RefCell<Option<Rc<ResearchPanel>>>,
     overviews: RefCell<HashMap<u64, GtkBox>>,
@@ -59,6 +63,8 @@ impl TabPages {
             launcher: RefCell::new(None),
             heatmap: RefCell::new(None),
             screener: RefCell::new(None),
+            movers: RefCell::new(None),
+            calendar: RefCell::new(None),
             news: RefCell::new(None),
             research: RefCell::new(None),
             overviews: RefCell::new(HashMap::new()),
@@ -107,6 +113,28 @@ impl TabPages {
         let page = screener_ui::build_panel(&self.ctx.state, &activation, &self.ctx.options);
         self.stack.add_named(&page, Some("screener"));
         *self.screener.borrow_mut() = Some(page.clone());
+        page
+    }
+
+    pub(crate) fn movers_page(&self) -> GtkBox {
+        if let Some(page) = self.movers.borrow().as_ref() {
+            return page.clone();
+        }
+        let activation = super::search_activation(&self.ctx);
+        let page = movers_ui::build_panel(&self.ctx.state, &activation);
+        self.stack.add_named(&page, Some("movers"));
+        *self.movers.borrow_mut() = Some(page.clone());
+        page
+    }
+
+    pub(crate) fn calendar_page(&self) -> GtkBox {
+        if let Some(page) = self.calendar.borrow().as_ref() {
+            return page.clone();
+        }
+        let activation = super::search_activation(&self.ctx);
+        let page = calendar_ui::build_panel(&self.ctx.state, &activation);
+        self.stack.add_named(&page, Some("calendar"));
+        *self.calendar.borrow_mut() = Some(page.clone());
         page
     }
 
@@ -195,6 +223,18 @@ impl TabPages {
                 if let Some(page) = self.screener.borrow_mut().take() {
                     self.stack.remove(&page);
                     screener_ui::close_panel(&self.ctx.state);
+                }
+            }
+            TabKind::Movers => {
+                if let Some(page) = self.movers.borrow_mut().take() {
+                    self.stack.remove(&page);
+                    movers_ui::close_panel();
+                }
+            }
+            TabKind::Calendar => {
+                if let Some(page) = self.calendar.borrow_mut().take() {
+                    self.stack.remove(&page);
+                    calendar_ui::close_panel();
                 }
             }
             TabKind::News => {

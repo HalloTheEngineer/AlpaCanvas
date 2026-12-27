@@ -3,6 +3,12 @@
 use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveTime, TimeZone, Utc, Weekday};
 use chrono_tz::America::New_York;
 
+/// New York date of an instant. Session and event dates are exchange-local, so
+/// a UTC instant late in the evening still belongs to the same trading day.
+pub fn exchange_date(time: DateTime<Utc>) -> NaiveDate {
+    time.with_timezone(&New_York).date_naive()
+}
+
 /// True on weekdays that are not recurring NYSE holidays.
 pub fn is_trading_day(date: NaiveDate) -> bool {
     !matches!(date.weekday(), Weekday::Sat | Weekday::Sun) && !is_holiday(date)
@@ -50,6 +56,22 @@ pub fn regular_close(date: NaiveDate) -> Option<DateTime<Utc>> {
             .earliest()?
             .with_timezone(&Utc),
     )
+}
+
+/// Close of the nth trading session after the New York date of `start`.
+pub fn trading_close_after(start: DateTime<Utc>, sessions: u32) -> Option<DateTime<Utc>> {
+    let mut date = start.with_timezone(&New_York).date_naive();
+    let mut remaining = sessions;
+    while remaining > 0 {
+        date = date.succ_opt()?;
+        if let Some(close) = regular_close(date) {
+            remaining -= 1;
+            if remaining == 0 {
+                return Some(close);
+            }
+        }
+    }
+    None
 }
 
 /// The next regular-session close strictly after `now`.
@@ -256,6 +278,14 @@ mod tests {
                 .single()
                 .unwrap()
         );
+    }
+
+    #[test]
+    fn an_evening_utc_instant_still_belongs_to_the_trading_day() {
+        let late = Utc.with_ymd_and_hms(2026, 12, 28, 2, 30, 0).unwrap();
+        assert_eq!(exchange_date(late), date(2026, 12, 27));
+        let session = Utc.with_ymd_and_hms(2026, 12, 28, 15, 0, 0).unwrap();
+        assert_eq!(exchange_date(session), date(2026, 12, 28));
     }
 
     #[test]

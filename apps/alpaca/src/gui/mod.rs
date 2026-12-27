@@ -16,6 +16,17 @@ mod chrome;
 mod components;
 mod custom_range;
 mod dev_actions;
+
+/// Re-exported for the non-GUI research configuration, which must know whether
+/// developer actions are on without exposing the whole module.
+pub(crate) use dev_actions::enabled as dev_actions_enabled;
+mod calendar;
+mod calendar_dividends;
+mod calendar_splits;
+mod calendar_tables;
+mod calendar_ui;
+mod calendar_us;
+mod chart_events;
 mod developer;
 mod draw_rail;
 mod drawing_actions;
@@ -42,6 +53,8 @@ mod logos;
 mod look_settings;
 mod motion;
 mod motion_settings;
+mod movers;
+mod movers_ui;
 mod news;
 mod news_extract;
 mod news_notify;
@@ -55,13 +68,16 @@ mod prefs;
 mod replay;
 mod research;
 mod screener;
+mod screener_provider;
 mod screener_saved;
+mod screener_table;
 mod screener_ui;
 mod screener_view;
 mod scroll_motion;
 mod search;
 mod search_tv;
 mod search_ui;
+mod search_webull;
 mod settings;
 mod shortcuts;
 mod state;
@@ -78,12 +94,17 @@ mod timers;
 mod topbar;
 mod ui_scale;
 mod updates;
+mod updates_bars;
 mod updates_equity;
 mod updates_history;
 mod volume_profile;
 mod watch_columns;
+mod watch_dividends;
+mod watch_drawer;
+mod watch_earnings;
 mod watch_panel;
 mod watch_settings;
+mod watch_snapshots;
 mod watch_sort;
 mod watch_sort_automatic;
 mod watch_sort_data;
@@ -248,6 +269,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         .unwrap_or(0);
     let state = Rc::new(RefCell::new(AppState {
         selected: initial_symbol.clone(),
+        selected_listing: crate::gui::search_webull::listing_for(&initial_symbol)
+            .map(|listing| listing.ticker_id),
         network: network.clone(),
         clock: None,
         news: Vec::new(),
@@ -262,10 +285,19 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
             provider: ui_state.screener_provider,
             ..Default::default()
         },
+        movers: movers::MoversState::default(),
         screens: ui_state.screens.clone(),
         watchlists: ui_state.watchlists.clone(),
         watch_sort: ui_state.watch_sort,
         watch_metrics: crate::gui::watch_sort::WatchMetricState::default(),
+        watch_earnings: crate::gui::watch_earnings::EarningsState::default(),
+        watch_dividends: crate::gui::watch_dividends::DividendState::default(),
+        calendar_us: crate::gui::calendar_us::CalendarUsState::default(),
+        calendar_splits: crate::gui::calendar_splits::SplitsState::default(),
+        calendar_dividends: crate::gui::calendar_dividends::DividendsState::default(),
+        chart_events: crate::gui::chart_events::ChartEvents::default(),
+        watch_snapshots: crate::gui::watch_snapshots::SnapshotsState::default(),
+        fallback_series: HashSet::new(),
         timeframe: initial_timeframe,
         assets,
         positions: Vec::new(),
@@ -529,6 +561,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     watch_ctx.sync();
     select_symbol_rows(&initial_symbol, &watches, &rows);
     watch_sort_data::install(&state, &login_options, &watches, &sort_controls);
+    watch_earnings::install(&state, &rows, &watches);
+    watch_dividends::install(&state);
     let focus_watch: Rc<dyn Fn()> = Rc::new({
         let ctx = watch_ctx.clone();
         move || ctx.focus_first()
@@ -627,6 +661,8 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         options: login_options.clone(),
     };
 
+    alerts_ui::install_earnings_reminders(&state, &ui.status, &ui.options);
+    dev_actions::register_ui(&ui);
     let state_for_updates = state.clone();
     glib::spawn_future_local(async move {
         while let Ok(update) = updates.recv().await {

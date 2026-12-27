@@ -41,6 +41,11 @@ pub(super) fn register(app: &Application) {
             tracing::warn!("dev-research-fair-value found no loaded report");
         }
     });
+    simple_action(app, "dev-research-earnings", || {
+        if !research::dev_earnings() {
+            tracing::warn!("dev-research-earnings found no loaded report");
+        }
+    });
     simple_action(app, "dev-research-debate", || {
         if !research::dev_debate() {
             tracing::warn!("dev-research-debate found no loaded report");

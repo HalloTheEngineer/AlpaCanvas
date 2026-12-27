@@ -18,6 +18,8 @@ pub enum ScreenProvider {
     #[default]
     TradingView,
     Local,
+    /// Anonymous Webull guest screener; opt-in and read-only.
+    Webull,
 }
 
 impl ScreenProvider {
@@ -25,6 +27,7 @@ impl ScreenProvider {
         match self {
             Self::TradingView => "TradingView",
             Self::Local => "Local (Alpaca)",
+            Self::Webull => "Webull (guest)",
         }
     }
 
@@ -37,6 +40,7 @@ impl ScreenProvider {
         {
             "tradingview" | "tv" => Some(Self::TradingView),
             "local" | "alpaca" => Some(Self::Local),
+            "webull" => Some(Self::Webull),
             _ => None,
         }
     }
@@ -45,6 +49,7 @@ impl ScreenProvider {
         match self {
             Self::TradingView => "tradingview",
             Self::Local => "local",
+            Self::Webull => "webull",
         }
     }
 }
@@ -336,6 +341,45 @@ impl ScreenQuery {
                 ));
             }
         }
+        if provider == ScreenProvider::Webull {
+            // Only the rule ids verified against the guest response are
+            // accepted; an unknown one is ignored silently by the route.
+            const SUPPORTED: [ScreenField; 3] = [
+                ScreenField::Price,
+                ScreenField::Volume,
+                ScreenField::MarketCap,
+            ];
+            for filter in &self.filters {
+                if !SUPPORTED.contains(&filter.field) {
+                    return Err(format!(
+                        "{} is not available in the Webull screener",
+                        filter.field.label()
+                    ));
+                }
+                if !matches!(
+                    filter.op,
+                    FilterOp::Greater | FilterOp::Less | FilterOp::Between
+                ) {
+                    return Err(format!(
+                        "{}: the Webull screener accepts a numeric range only",
+                        filter.field.label()
+                    ));
+                }
+            }
+            if self.sort.field != ScreenField::MarketCap || !self.sort.descending {
+                return Err(format!(
+                    "the Webull screener sorts by market capitalization, highest first; {} {} is not supported",
+                    self.sort.field.label(),
+                    if self.sort.descending { "descending" } else { "ascending" }
+                ));
+            }
+            if self.offset > 0 {
+                return Err(
+                    "the Webull screener returns the top rows only; offsets are not supported"
+                        .to_string(),
+                );
+            }
+        }
         if provider == ScreenProvider::TradingView {
             for filter in &self.filters {
                 if filter.field.is_local_only() {
@@ -456,6 +500,14 @@ pub struct ScreenRow {
     pub excess_1y: Option<f64>,
     #[serde(default)]
     pub recommendation: Option<f64>,
+    /// Listing id from the provider, when it has one. It lets a click select
+    /// the exact listing instead of guessing from the symbol.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider_id: Option<u64>,
+    /// The provider's exchange code for that listing. It travels with the row so
+    /// the listing survives for as long as the row is on screen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider_exchange: Option<String>,
 }
 
 impl ScreenRow {

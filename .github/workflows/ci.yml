@@ -140,7 +140,6 @@ jobs:
           exit 0
 
   ui-smoke:
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -154,7 +153,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Build GUI
         run: cargo build -p alpa --locked
-      - name: UI smoke test
+      - name: Workspace and Research smoke test
+        run: tools/ui/research-smoke.sh --quick
+      - name: News and font smoke test
+        if: github.event_name != 'pull_request'
         run: tools/ui/smoke.sh
 
   package:

@@ -21,9 +21,11 @@ pub(super) fn value(inputs: &ForecastInputs, market: &MarketSnapshot) -> Result<
             values.push(multiple * income / shares);
         }
     }
-    if let (Some(multiple), Some(ebitda)) = (ev_ebitda, latest.ebitda()) {
+    if let (Some(multiple), Some(ebitda), Some(net_debt)) =
+        (ev_ebitda, latest.ebitda(), inputs.net_debt)
+    {
         if ebitda > 0.0 {
-            values.push((multiple * ebitda - inputs.net_debt) / shares);
+            values.push((multiple * ebitda - net_debt) / shares);
         }
     }
     if let (Some(multiple), Some(flow)) = (pfcf, latest.free_cash_flow()) {

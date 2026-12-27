@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{collections::BTreeMap, time::Duration};
 
-pub const RESEARCH_SCHEMA_VERSION: u32 = 4;
+pub const RESEARCH_SCHEMA_VERSION: u32 = 5;
 pub const SCORING_VERSION: &str = "research-score-v2";
 pub const MAX_RESEARCH_DURATION: Duration = Duration::from_secs(30 * 60);
 
@@ -419,6 +419,9 @@ pub struct MarketSnapshot {
     pub recommendation: Option<RecommendationSummary>,
     #[serde(default)]
     pub earnings: Vec<EarningsObservation>,
+    /// Announced quarters from the Finnhub calendar, if a key is configured.
+    #[serde(default)]
+    pub announcements: Vec<crate::earnings::EarningsAnnouncement>,
     #[serde(default)]
     pub evidence: Vec<Evidence>,
     #[serde(default)]
@@ -453,6 +456,8 @@ pub struct ResearchReport {
     pub status: RunStatus,
     pub score: Option<i32>,
     pub rating: Rating,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decision: Option<crate::DecisionBrief>,
     pub confidence: f64,
     pub coverage: f64,
     pub summary: String,
@@ -486,6 +491,9 @@ pub struct ResearchReport {
     /// Base fair value divided by the current price, plus dividends.
     #[serde(default)]
     pub expected_return: Option<f64>,
+    /// Webull guest earnings calendar: reported quarters and the next event.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub earnings: Option<crate::EarningsReport>,
     /// Which policy produced `rating`.
     #[serde(default)]
     pub rating_source: RatingSource,
@@ -512,6 +520,18 @@ pub struct ResearchReport {
 }
 
 impl ResearchReport {
+    /// Normalize earnings percentages before writing or presenting a report.
+    /// Older saved reports can still hold a raw figure for an unconfirmed
+    /// basis, so the same rule is applied when they are read back.
+    pub fn sanitize_earnings(&mut self) {
+        if let Some(earnings) = self.earnings.as_mut() {
+            earnings.sanitize_surprises();
+        }
+        if let Some(brief) = self.decision.as_mut() {
+            crate::decision::suppress_legacy_surprise(brief);
+        }
+    }
+
     pub fn new(context: &RunContext, status: RunStatus) -> Self {
         Self {
             schema_version: RESEARCH_SCHEMA_VERSION,
@@ -520,6 +540,7 @@ impl ResearchReport {
             status,
             score: None,
             rating: Rating::InsufficientData,
+            decision: None,
             confidence: 0.0,
             coverage: 0.0,
             summary: String::new(),
@@ -535,6 +556,7 @@ impl ResearchReport {
             fair_value: None,
             macro_snapshot: None,
             expected_return: None,
+            earnings: None,
             rating_source: RatingSource::Relative,
             debate: None,
             price_model: None,
@@ -567,12 +589,14 @@ impl ResearchReport {
         if self.status != RunStatus::Partial || self.model_output.trim().is_empty() {
             return false;
         }
-        let known = self
-            .evidence
-            .iter()
-            .map(|evidence| evidence.id.clone())
-            .collect();
-        let Ok(review) = crate::thesis::parse_thesis(&self.model_output, &known, self.score) else {
+        let review = if self.decision.is_some() {
+            let known = crate::thesis::decision_evidence_ids(&self.evidence);
+            crate::thesis::parse_grounded_thesis(&self.model_output, &known, self.score)
+        } else {
+            let known = self.evidence.iter().map(|item| item.id.clone()).collect();
+            crate::thesis::parse_thesis(&self.model_output, &known, self.score)
+        };
+        let Ok(review) = review else {
             return false;
         };
         self.summary = review.thesis.summary;
@@ -589,6 +613,7 @@ impl ResearchReport {
                 && !warning.starts_with("Model thesis")
                 && !warning.starts_with("Rated thesis")
                 && !warning.starts_with("Evidence ")
+                && !warning.contains("claim needs an exact inline evidence citation")
                 && !warning.starts_with("Narrative repaired")
                 && !warning.starts_with("Repaired narrative")
         });
@@ -605,6 +630,15 @@ impl ResearchReport {
             && !self.bear_case.is_empty()
         {
             self.status = RunStatus::Completed;
+            if let Some(brief) = &mut self.decision {
+                brief.next_check = self.catalysts.first().cloned();
+                brief
+                    .reasons
+                    .retain(|reason| reason != "The thesis or research run is incomplete");
+                brief
+                    .reasons
+                    .push("The repaired thesis has not been reviewed again".to_string());
+            }
         }
         let mut seen = std::collections::BTreeSet::new();
         self.warnings.retain(|warning| seen.insert(warning.clone()));
@@ -622,7 +656,7 @@ impl ResearchReport {
             .any(|warning| warning.starts_with("research protocol error:"))
         {
             return Some(
-                "The model's final answer was not valid JSON; the rating and score still come from local evidence."
+                "The model's final answer was not valid JSON; the valuation and factor score still come from local evidence."
                     .to_string(),
             );
         }
@@ -662,13 +696,14 @@ impl ResearchReport {
                     .find(|warning| warning.contains("search query budget exhausted"))
                 {
                     return Some(format!(
-                        "{warning}. The rating still uses the evidence collected before the limit."
+                        "{warning}. The factor score still uses the evidence collected before the limit."
                     ));
                 }
                 if let Some(warning) = self.warnings.iter().find(|warning| {
                     warning.starts_with("A rated thesis")
                         || warning.starts_with("Model thesis")
                         || warning.starts_with("Rated thesis")
+                        || warning.contains("claim needs an exact inline evidence citation")
                 }) {
                     return Some(warning.clone());
                 }

@@ -1,6 +1,8 @@
 //! Stock research workflows, evidence, scoring, and local run history.
 
 mod debate;
+mod decision;
+mod earnings;
 mod error;
 mod events;
 mod factors;
@@ -17,11 +19,22 @@ mod web;
 mod workflow;
 
 pub use debate::{DebateReview, DebateVerdict, DEBATE_SCHEMA};
+pub use decision::{
+    DecisionBrief, DecisionComparison, EarningsRead, EvidenceReadiness, FactorOutlook,
+    ValuationRead,
+};
+pub use earnings::{
+    CheckVerdict, EarningsAnnouncement, EarningsCheck, EarningsProvider, EarningsQuarter,
+    EarningsReport, EpsBasis, ReportBasis, SourceCheck, WebullEarnings, EARNINGS_SOURCE,
+};
 pub use error::{ResearchError, Result};
 pub use events::ResearchEventSink;
 pub(crate) use events::{EventRecorder, EvidenceCollector};
 pub use factors::{compute_pillars, metric_keys, pillar_evidence, PILLAR_NAMES};
-pub use forecast::{calibrate, CalibrationReport, ForecastRecord, RealizedObservation};
+pub use forecast::{
+    calibrate, BenchmarkOutcome, CalibrationReport, ForecastOutcome, ForecastRecord,
+    PolicyCalibration, RealizedObservation,
+};
 pub use market::{FinnhubMarketData, MarketDataProvider};
 pub use model::{
     symbol_is_valid, trading_days_for_calendar, EarningsObservation, Evidence, EvidenceKind,

@@ -1,7 +1,8 @@
 //! New-tab launcher: symbol field, view cards, and recent symbols.
 
 use super::{
-    open_account, open_chart, open_heatmap, open_news, open_overview, open_research, open_screener,
+    open_account, open_calendar, open_chart, open_heatmap, open_movers, open_news, open_overview,
+    open_research, open_screener,
 };
 use crate::gui::scroll_window;
 use crate::gui::watchlist::WatchCtx;
@@ -20,7 +21,7 @@ struct CardSpec {
     class: &'static str,
 }
 
-const CARDS: [CardSpec; 7] = [
+const CARDS: [CardSpec; 9] = [
     CardSpec {
         title: "Chart",
         detail: "Candles, indicators, drawings, and the watchlist",
@@ -44,6 +45,18 @@ const CARDS: [CardSpec; 7] = [
         detail: "Filter the market by fundamentals and technicals",
         icon: "view-list-symbolic",
         class: "launcher-screener",
+    },
+    CardSpec {
+        title: "Movers",
+        detail: "Daily gainers and losers from the anonymous Webull ranking",
+        icon: "view-sort-descending-symbolic",
+        class: "launcher-movers",
+    },
+    CardSpec {
+        title: "Calendar",
+        detail: "Watchlist earnings and ex-dividend dates in one order",
+        icon: "x-office-calendar-symbolic",
+        class: "launcher-calendar",
     },
     CardSpec {
         title: "News",
@@ -241,6 +254,8 @@ fn card_button(spec: &CardSpec, selected: &str) -> Button {
         "Account" => open_account(),
         "Heatmap" => open_heatmap(),
         "Screener" => open_screener(),
+        "Movers" => open_movers(),
+        "Calendar" => open_calendar(),
         "News" => open_news(),
         "Research" => open_research(),
         "Overview" => open_overview(&symbol),
@@ -258,8 +273,11 @@ mod tests {
         let titles = CARDS.iter().map(|card| card.title).collect::<Vec<_>>();
         assert_eq!(
             titles,
-            vec!["Chart", "Account", "Heatmap", "Screener", "News", "Research", "Overview"]
+            vec![
+                "Chart", "Account", "Heatmap", "Screener", "Movers", "Calendar", "News",
+                "Research", "Overview"
+            ]
         );
-        assert_eq!(CARDS.len(), 7);
+        assert_eq!(CARDS.len(), 9);
     }
 }

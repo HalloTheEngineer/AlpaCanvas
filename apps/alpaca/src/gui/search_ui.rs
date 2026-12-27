@@ -441,7 +441,44 @@ impl Modal {
                 )
             };
             self.show_results(matches);
+            self.search_webull(generation, query, category);
         }
+    }
+
+    /// Add Webull listings that the local asset list does not know about. The
+    /// local results stay on screen, so a slow or failing guest request never
+    /// blocks typing.
+    fn search_webull(self: &Rc<Self>, generation: u64, query: String, category: SearchCategory) {
+        if !crate::research::webull_capability("search") {
+            return;
+        }
+        let weak = Rc::downgrade(self);
+        glib::timeout_add_local_once(std::time::Duration::from_millis(240), move || {
+            let Some(modal) = weak.upgrade() else {
+                return;
+            };
+            if !modal.is_current(generation, &query) {
+                return;
+            }
+            let rx = crate::gui::search_webull::schedule(query.clone(), category);
+            let weak = Rc::downgrade(&modal);
+            glib::spawn_future_local(async move {
+                let Ok(extra) = rx.recv().await else {
+                    return;
+                };
+                if extra.is_empty() {
+                    return;
+                }
+                let Some(modal) = weak.upgrade() else {
+                    return;
+                };
+                if !modal.is_current(generation, &query) {
+                    return;
+                }
+                let merged = super::search::merge_hits(&modal.hits.borrow(), extra);
+                modal.show_results(merged);
+            });
+        });
     }
 
     fn show_results(&self, matches: Vec<SearchHit>) {
@@ -467,19 +504,44 @@ impl Modal {
         self.widgets.scroll.set_visible(true);
     }
 
-    fn selected_symbol(&self) -> Option<String> {
-        self.widgets
+    /// The row the user is about to activate, with its provider identity.
+    fn selected_hit(&self) -> Option<SearchHit> {
+        let hits = self.hits.borrow();
+        let hit = self
+            .widgets
             .list
             .selected_row()
-            .map(|row| row.widget_name().to_string())
-            .or_else(|| self.hits.borrow().first().map(|hit| hit.symbol.clone()))
+            .and_then(|row| hits.get(row.index().max(0) as usize))
+            .or_else(|| hits.first())?;
+        Some(hit.clone())
+    }
+
+    /// Open a symbol and, when the row carries a Webull listing, record that
+    /// exact listing so later quotes and charts reuse it instead of resolving
+    /// the symbol again.
+    fn activate_hit(&self, hit: &SearchHit, new_tab: bool) {
+        let symbol = hit.symbol.trim().to_string();
+        if symbol.is_empty() {
+            return;
+        }
+        if let Some(listing) = hit.webull.as_ref() {
+            crate::gui::search_webull::remember(listing);
+        }
+        self.close();
+        if new_tab {
+            self.activation.activate_new_tab(&symbol);
+        } else {
+            self.activation.activate(&symbol);
+        }
     }
 
     fn activate_primary(&self) {
+        if let Some(hit) = self.selected_hit() {
+            self.activate_hit(&hit, false);
+            return;
+        }
         let query = self.widgets.entry.text().trim().to_ascii_uppercase();
-        let symbol = self
-            .selected_symbol()
-            .unwrap_or_else(|| query.split_whitespace().next().unwrap_or("").to_string());
+        let symbol = query.split_whitespace().next().unwrap_or("").to_string();
         if symbol.is_empty() {
             return;
         }
@@ -488,15 +550,22 @@ impl Modal {
     }
 
     fn activate_row(&self, row: &ListBoxRow, new_tab: bool) {
-        let symbol = row.widget_name().to_string();
-        if symbol.is_empty() {
-            return;
-        }
-        self.close();
-        if new_tab {
-            self.activation.activate_new_tab(&symbol);
-        } else {
-            self.activation.activate(&symbol);
+        let index = row.index().max(0) as usize;
+        let hit = self.hits.borrow().get(index).cloned();
+        match hit {
+            Some(hit) => self.activate_hit(&hit, new_tab),
+            None => {
+                let symbol = row.widget_name().to_string();
+                if symbol.is_empty() {
+                    return;
+                }
+                self.close();
+                if new_tab {
+                    self.activation.activate_new_tab(&symbol);
+                } else {
+                    self.activation.activate(&symbol);
+                }
+            }
         }
     }
 

@@ -230,7 +230,7 @@ impl Axis {
         }
         self.target = update.target;
         self.active = update.active;
-        self.last_value = self.adjustment.value();
+        self.last_value = update.value;
         self.active
     }
 }
@@ -339,7 +339,9 @@ fn advance_value(
     } else {
         1.0 / 60.0
     };
-    let next = crate::gui::motion::approach(current, target, dt, TAU);
+    // A scrollable child may round the adjustment to pixels during layout.
+    // Integrate from the last requested position so subpixel steps accumulate.
+    let next = crate::gui::motion::approach(clamp_value(last_value, bounds), target, dt, TAU);
     let done = (target - next).abs() <= EPSILON;
     AxisUpdate {
         value: if done { target } else { next },
@@ -599,6 +601,28 @@ mod tests {
         let long = advance_value(0.0, 0.0, 100.0, true, 10.0, BOUNDS);
         let expected = crate::gui::motion::approach(0.0, 100.0, MAX_FRAME_DT, TAU);
         assert_eq!(long.value, expected);
+    }
+
+    #[test]
+    fn animation_settles_when_layout_rounds_the_adjustment_to_pixels() {
+        let target = 18.72;
+        let mut requested: f64 = 0.0;
+        for _ in 0..60 {
+            let update = advance_value(
+                requested.floor(),
+                requested,
+                target,
+                true,
+                1.0 / 60.0,
+                BOUNDS,
+            );
+            requested = update.value;
+            if !update.active {
+                assert_eq!(requested, target);
+                return;
+            }
+        }
+        panic!("scroll position did not settle: {requested}");
     }
 
     #[test]

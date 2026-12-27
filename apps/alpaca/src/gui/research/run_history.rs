@@ -1,6 +1,6 @@
-use super::helpers::{card, control, format_score, rating_label, section_heading, text_label};
+use super::helpers::{card, control, format_score, outlook_label, section_heading, text_label};
 use crate::gui::components;
-use alpa_research::{Rating, RunSummary};
+use alpa_research::{FactorOutlook, RunSummary};
 use gtk4::prelude::*;
 use gtk4::{Box as GtkBox, Button, DropDown, Entry, Label, ListBox, ListBoxRow, Orientation};
 use std::cell::{Cell, RefCell};
@@ -42,17 +42,18 @@ impl RunHistory {
         search.set_hexpand(true);
         let rating = DropDown::from_strings(&[
             "All ratings",
-            "Strong Buy",
-            "Buy",
-            "Neutral",
-            "Sell",
-            "Strong Sell",
-            "Insufficient Data",
+            "Positive",
+            "Mixed",
+            "Negative",
+            "Unavailable",
         ]);
-        rating.set_tooltip_text(Some("Filter the loaded runs by recommendation"));
+        rating.set_tooltip_text(Some("Filter the loaded runs by factor outlook"));
         let filters = components::filter_bar(2);
         filters.append(&control("SEARCH", &search.clone().upcast::<gtk4::Widget>()));
-        filters.append(&control("RATING", &rating.clone().upcast::<gtk4::Widget>()));
+        filters.append(&control(
+            "OUTLOOK",
+            &rating.clone().upcast::<gtk4::Widget>(),
+        ));
         content.append(&filters);
 
         let count = text_label("ui-detail");
@@ -133,22 +134,23 @@ impl RunHistory {
             self.runs_list.remove(&child);
         }
         let query = self.search.text().trim().to_ascii_lowercase();
-        let rating_filter = rating_from_filter(self.rating.selected());
+        let rating_filter = outlook_from_filter(self.rating.selected());
         let selected = self.selected.borrow();
         let runs = self.runs.borrow();
         let mut visible = 0;
         for run in runs.iter().filter(|run| {
+            let outlook = FactorOutlook::from_score(run.score);
             let haystack = format!(
                 "{} {} {} {} {}",
                 run.symbol,
                 run.model,
                 run.status.label(),
-                run.rating.label(),
+                outlook.label(),
                 run.run_id,
             )
             .to_ascii_lowercase();
             (query.is_empty() || haystack.contains(&query))
-                && rating_filter.is_none_or(|rating| run.rating == rating)
+                && rating_filter.is_none_or(|filter| outlook == filter)
         }) {
             visible += 1;
             self.runs_list
@@ -187,7 +189,7 @@ fn run_row(run: &RunSummary, selected: bool) -> ListBoxRow {
     symbol.set_text(&run.symbol);
     symbol.set_hexpand(true);
     top.append(&symbol);
-    top.append(&rating_label(run.rating, "research-run-rating"));
+    top.append(&outlook_label(run.score, "research-run-rating"));
     let score = text_label("research-run-score");
     score.set_text(&format_score(run.score));
     score.set_width_chars(7);
@@ -207,28 +209,25 @@ fn run_row(run: &RunSummary, selected: bool) -> ListBoxRow {
     row
 }
 
-fn rating_from_filter(selected: u32) -> Option<Rating> {
+fn outlook_from_filter(selected: u32) -> Option<FactorOutlook> {
     match selected {
-        1 => Some(Rating::StrongBuy),
-        2 => Some(Rating::Buy),
-        3 => Some(Rating::Neutral),
-        4 => Some(Rating::Sell),
-        5 => Some(Rating::StrongSell),
-        6 => Some(Rating::InsufficientData),
+        1 => Some(FactorOutlook::Positive),
+        2 => Some(FactorOutlook::Mixed),
+        3 => Some(FactorOutlook::Negative),
+        4 => Some(FactorOutlook::Unavailable),
         _ => None,
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::rating_from_filter;
-    use alpa_research::Rating;
+    use super::*;
 
     #[test]
-    fn history_rating_filter_includes_insufficient_data_separately() {
-        assert_eq!(rating_from_filter(0), None);
-        assert_eq!(rating_from_filter(2), Some(Rating::Buy));
-        assert_eq!(rating_from_filter(6), Some(Rating::InsufficientData));
-        assert_eq!(rating_from_filter(99), None);
+    fn history_outlook_filter_includes_insufficient_data_separately() {
+        assert_eq!(outlook_from_filter(0), None);
+        assert_eq!(outlook_from_filter(1), Some(FactorOutlook::Positive));
+        assert_eq!(outlook_from_filter(4), Some(FactorOutlook::Unavailable));
+        assert_eq!(outlook_from_filter(99), None);
     }
 }

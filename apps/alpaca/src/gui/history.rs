@@ -99,6 +99,10 @@ fn series_bounds(state: &AppState) -> Option<((String, Timeframe), usize, DateTi
         return None;
     }
     let key = (state.selected.clone(), state.timeframe);
+    // A Webull fallback series cannot be extended from another provider.
+    if state.fallback_series.contains(&key) {
+        return None;
+    }
     let all = series(state, &key)?;
     let first = all.first()?;
     Some((key, all.len(), first.time))

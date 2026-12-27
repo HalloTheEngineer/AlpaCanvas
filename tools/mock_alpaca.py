@@ -60,6 +60,9 @@ BARS_BY_SYMBOL = {
     symbol: make_bars(7 + index * 31, price)
     for index, (symbol, price) in enumerate(BASE_PRICES.items())
 }
+# One asset has no Alpaca series at all, so a check can exercise the chart's
+# Webull fallback through the provider path instead of an injected series.
+BARS_BY_SYMBOL["DUAL"] = []
 DEFAULT_BARS = BARS_BY_SYMBOL["SPY"]
 
 NY = ZoneInfo("America/New_York")
@@ -132,6 +135,8 @@ ASSET_NAMES = {
     "NFLX": "Netflix, Inc.",
     "JPM": "JPMorgan Chase & Co.",
     "ANT": "Anthropic Inc.",
+    # A known asset with no Alpaca series: the chart has to fall back for it.
+    "DUAL": "Dual Venue Fixture",
 }
 
 CRYPTO_NAMES = {
@@ -275,7 +280,9 @@ def is_known(symbol):
 
 
 def snapshot_for(symbol):
-    bars = BARS_BY_SYMBOL.get(symbol, DEFAULT_BARS)
+    # An asset with no series still needs a snapshot shape, so fall back to
+    # the shared series rather than failing on an empty list.
+    bars = BARS_BY_SYMBOL.get(symbol) or DEFAULT_BARS
     last = bars[-1]
     previous = bars[-2] if len(bars) > 1 else last
     return {
@@ -316,6 +323,10 @@ def select_bars(symbol, qs):
         return list(reversed(filtered[-limit:]))
     # Earliest first, matching Alpaca's ascending order.
     return filtered[:limit]
+
+
+# A mode a check changes at runtime; "ok" answers as the app expects.
+MODE = {"name": "ok"}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -371,6 +382,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urlparse(self.path)
+
+        if parsed.path.startswith("/__mode/"):
+            MODE["name"] = parsed.path.rsplit("/", 1)[-1] or "ok"
+            self.send_json(200, {"mode": MODE["name"]})
+            return
+
         if parsed.path == "/feed.xml":
             if self.headers.get("If-None-Match") == '"mock-v1"':
                 self.send_response(304)
@@ -454,6 +471,7 @@ class Handler(BaseHTTPRequestHandler):
                 "bars": {symbol: select_bars(symbol, qs) for symbol in symbols if is_known(symbol)},
                 "next_page_token": None,
             }
+
         elif parsed.path == "/v1beta3/crypto/us/bars":
             qs = parse_qs(parsed.query)
             symbols = [s for s in qs.get("symbols", [""])[0].split(",") if s]
@@ -515,7 +533,16 @@ class Handler(BaseHTTPRequestHandler):
             if not is_known(symbol):
                 self.send_json(404, {"message": f"symbol not found: {symbol}"})
                 return
-            body = {"bars": select_bars(symbol, qs), "symbol": symbol, "next_page_token": None}
+            # One asset starts with no series and gains one on demand, so a
+            # check can watch the primary provider replace a fallback series.
+            series_source = symbol
+            if MODE["name"] == "dualbars" and symbol == "DUAL":
+                series_source = "SPY"
+            body = {
+                "bars": select_bars(series_source, qs),
+                "symbol": symbol,
+                "next_page_token": None,
+            }
         else:
             body = {}
         self.send_json(200, body)

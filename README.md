@@ -240,6 +240,13 @@ cargo test
   and technical filters, relative volume, 52-week range, trailing returns,
   returns versus SPY, saved screens, paging, and chart drill-down. See
   [the screener guide](docs/screener.md).
+- Movers shows the anonymous Webull daily gainers and losers ranking, display
+  only, with session and fetch times and exact-listing drill-down. See
+  [the movers guide](docs/movers.md) and, for the source itself,
+  [the Webull guide](docs/webull.md).
+- Calendar lists watchlist earnings, ex-dividend, and split dates in one order,
+  and offers opt-in U.S.-wide earnings, split, and ex-dividend views with their
+  page counts and coverage stated. See [the calendar guide](docs/calendar.md).
 - Market heatmap supports curated indices, named custom lists, and live portfolio
   maps with selectable sizing/coloring, share-class deduplication, sector grouping,
   deep zoom, and chart drill-down. See [the heatmap guide](docs/heatmap.md).
@@ -418,11 +425,12 @@ and ownership rules.
 | --- | --- |
 | [Chart](docs/chart.md) · [Indicators](docs/indicators.md) · [Pine](docs/pine.md) | Presentations, navigation, Replay, Volume Profile, indicators, and scripts. |
 | [Watchlists](docs/watchlists.md) · [Layout](docs/layout.md) · [Looks](docs/looks.md) · [Tabs](docs/tabs.md) | Sorting, quotes, animations, panes, columns, and workspace persistence. |
-| [Research](docs/research.md) · [Screener](docs/screener.md) · [Heatmap](docs/heatmap.md) · [News](docs/news.md) · [Overview](docs/overview.md) | Evidence-backed agent reports, research views, and chart drill-down. |
+| [Research](docs/research.md) · [Screener](docs/screener.md) · [Movers](docs/movers.md) · [Calendar](docs/calendar.md) · [Heatmap](docs/heatmap.md) · [News](docs/news.md) · [Overview](docs/overview.md) | Evidence-backed agent reports, research and market views, and chart drill-down. |
 | [UI components](docs/components.md) | Shared card, metric, notice, badge, form, and responsive-layout primitives. |
 | [Equity](docs/equity.md) · [Auth](docs/auth.md) · [OAuth](docs/oauth.md) | Account analysis, credential storage, and sign-in limits. |
 | [Settings](docs/settings.md) · [Themes](docs/themes.md) · [Fonts](docs/fonts.md) · [Keybinds](docs/keybinds.md) | Appearance, themes, text, and shortcuts. |
 | [Development](docs/development.md) · [Architecture](docs/architecture.md) · [Releasing](docs/releasing.md) | Build loops, module ownership, UI harness, and releases. |
+| [Webull guest data](docs/webull.md) | Opt-in capabilities, what was verified, and the permission status that gates release. |
 | [Changelog](CHANGELOG.md) · [Developer actions](docs/dev-actions.md) · [Cache](docs/cache.md) | User-facing changes, scripted UI checks, and cache management. |
 
 ## Notes

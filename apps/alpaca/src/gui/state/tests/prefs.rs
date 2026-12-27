@@ -63,6 +63,7 @@ fn watch_columns_clamp_to_the_resize_range() {
         last: 5,
         chg: 500,
         ext: 60,
+        earn: 400,
     }
     .sanitized();
     assert_eq!(
@@ -72,6 +73,7 @@ fn watch_columns_clamp_to_the_resize_range() {
             last: WatchColumns::LAST_MIN,
             chg: WatchColumns::MAX,
             ext: 60,
+            earn: WatchColumns::MAX,
         }
     );
     assert_eq!(
@@ -81,6 +83,7 @@ fn watch_columns_clamp_to_the_resize_range() {
             last: 58,
             chg: 46,
             ext: 46,
+            earn: 58,
         }
     );
 }
@@ -165,6 +168,7 @@ fn display_preferences_round_trip_and_unknown_values_fall_back() {
         last: 80,
         chg: 52,
         ext: 44,
+        earn: 62,
     };
     save(
         &options,
@@ -257,6 +261,7 @@ fn display_preferences_round_trip_and_unknown_values_fall_back() {
             last: WatchColumns::MAX,
             chg: WatchColumns::MIN,
             ext: 50,
+            earn: 58,
         }
     );
     assert!(state.watch_flash);

@@ -1,6 +1,6 @@
 //! Step views for the research flow: symbol selection and execution.
 
-use super::helpers::{card, format_score, rating_label, section_heading, text_label};
+use super::helpers::{card, format_score, outlook_label, section_heading, text_label};
 use crate::gui::components::{self, ButtonTone, Tone};
 use alpa_research::RunSummary;
 use gtk4::prelude::*;
@@ -98,7 +98,7 @@ impl SymbolStep {
             let symbol = components::label(&run.symbol, "research-chip-symbol");
             symbol.set_width_chars(6);
             row.append(&symbol);
-            row.append(&rating_label(run.rating, "research-run-rating"));
+            row.append(&outlook_label(run.score, "research-run-rating"));
             let score = components::label(&format_score(run.score), "ui-value-strong");
             score.set_width_chars(5);
             score.set_halign(Align::End);

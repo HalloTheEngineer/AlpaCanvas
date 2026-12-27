@@ -44,6 +44,12 @@ pub enum Update {
         bars: Vec<Bar>,
         at: DateTime<Utc>,
         cached: bool,
+        /// Webull fallback series. It is displayed without live merges,
+        /// indicators, or watchlist price effects until the primary returns.
+        fallback: bool,
+        /// The Webull listing a fallback series belongs to. `None` for a
+        /// primary series, which is identified by its symbol alone.
+        listing: Option<u64>,
     },
     /// Older history merged into an existing series after a viewport backfill.
     BarsOlder {
@@ -74,10 +80,13 @@ pub enum Update {
     },
     WatchQuote {
         symbol: String,
+        source: crate::gui::state::MarketDataSource,
         price: Option<Decimal>,
         /// Last trade including pre- and post-market, when the provider
         /// reports it separately from the regular price.
         extended: Option<Decimal>,
+        trade_at: Option<DateTime<Utc>>,
+        extended_trade_at: Option<DateTime<Utc>>,
         last_close: Option<Decimal>,
         prior_close: Option<Decimal>,
         last_close_date: Option<chrono::NaiveDate>,
@@ -86,6 +95,7 @@ pub enum Update {
     WatchPrice {
         symbol: String,
         price: Decimal,
+        trade_at: Option<DateTime<Utc>>,
     },
     Settings {
         feed: Feed,
@@ -143,6 +153,9 @@ pub enum Command {
     Select {
         symbol: String,
         timeframe: Timeframe,
+        /// The Webull listing the series should belong to. Two venues can
+        /// share a symbol, so a change of listing reloads the series.
+        listing: Option<u64>,
     },
     Refresh,
     /// Load bars older than `before` and merge them into the cached series.

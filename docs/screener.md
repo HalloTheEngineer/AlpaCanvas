@@ -1,12 +1,13 @@
 # Stock screener
 
-AlpaCanvas has a read-only stock screener with two providers. **TradingView**
-(default) scans the whole US market through TradingView's public scanner.
-**Local (Alpaca)** scans symbols AlpaCanvas already tracks and computes
-technical indicators from daily bars. Both are read-only; AlpaCanvas only
-renders the result and can load any row on its own chart.
+AlpaCanvas has a read-only stock screener with three providers.
+**TradingView** (default) scans the whole US market through TradingView's public
+scanner. **Local (Alpaca)** scans symbols AlpaCanvas already tracks and computes
+technical indicators from daily bars. **Webull (guest)** filters US listings
+through Webull's anonymous screener and is opt-in. All are read-only;
+AlpaCanvas only renders the result and can load any row on its own chart.
 
-![The local screener clamped to fit a 1366px screen](screener-narrow.png)
+![Aligned Local Screener results in a narrow window](screener-narrow.png)
 
 ## Providers
 
@@ -19,6 +20,41 @@ Switching to Local disables market cap, P/E, dividend yield, and sector when no
 fundamentals source is enabled, clears those filters, and moves an unsupported
 sort to volume. Switching to TradingView disables and clears the local-only
 **Trend** filter and moves a local-only sort, such as 1M return, to volume.
+The guest route behind the Webull provider is undocumented; see [the Webull
+guide](webull.md) for its verified scope and permission status.
+
+Webull only appears when it is enabled: set `ALPA_WEBULL` to `on` or a
+capability list that includes `screener`. It accepts **price**, **market cap**,
+and **volume** ranges — the only rule ids verified against a live guest
+response — and sorts by market cap, highest first. Picking P/E, yield, sector,
+a technical filter, or another sort reports which field is unsupported instead
+of running a narrower scan. The guest route answers from the top of the sorted
+result, so there is no page cursor: **Rows** selects how many of the matches to
+load (1–500, and a value outside that range is rejected with a message). A
+larger limit is the only way to see more. Other providers keep their fixed page
+size, and a saved Webull screen restores its limit. The status line reads
+`N matches` from the provider, so loaded rows are never presented as the whole
+result.
+
+Below the rows, a **Distribution** picker chooses which filter the histogram
+describes: **price**, **market cap**, or **volume**. The histogram is a second
+request, sent once the rows are on screen, so a slow or failed histogram never
+delays or removes them. Its header states the coverage: the buckets are the
+listings that pass the other filters, with the chosen filter excluded, and the
+count is the bucket sum rather than the match total. Changing the picker
+refetches only the histogram: the rows, their notice, and the scan stay as they
+are. Only the low bands are listed, with the hidden-bucket count; if the
+histogram request fails the rows stay and the failure is named in its place,
+and buckets from an earlier query are dropped rather than shown beside newer
+rows. An activated row carries the
+listing's own id and exchange, so the chart opens that exact listing however
+many scans have run since. The price column is the same value the price rule
+filters on (`wlas.screener.rule.price` when the response repeats it, otherwise
+the ticker's `close`), so a row never shows a price outside the range that
+selected it. Share classes are shown dotted (`BRK B` as `BRK.B`), because a
+spaced symbol is not a chartable instrument. Switching to Webull clears the
+local-only trend filter and
+resets an unsupported sort to market cap.
 Scrolling the provider updates its visible label immediately but commits only
 the final accumulated choice after a 150 ms pause, so a fast gesture runs one
 scan rather than a scan for every intermediate provider. Mouse or keyboard
@@ -134,6 +170,11 @@ fundamentals blank unless the opt-in fundamentals source is enabled. With it
 enabled, Local also adds **MKT CAP**, **P/E**, and **SECTOR** columns so the
 values it filters and sorts by are visible.
 
+The header stays visible while you scroll the results. On a narrow window,
+scroll sideways to see the remaining columns; symbol, name, price, change,
+and volume come first. Numbers are right-aligned, and a dimmed dash (`—`)
+marks a missing value. Hover over truncated text to read it in full.
+
 Sort by market cap, price, change, volume, RSI, SMA50, SMA200, MACD, relative
 volume, P/E, dividend yield, or symbol. Local adds 1M, 3M, 6M, and 1Y returns,
 the four benchmark-relative windows, and the derived trend and 52-week fields.
@@ -158,9 +199,21 @@ Technical values:
   (MACD minus signal); **MACD crossed up** needs a positive histogram after a
   non-positive one.
 
-Click a row to load that symbol on the chart tab. The screener tab stays open
-behind it. Depositary shares, preferreds, and non-chartable symbols stay visible
+Click a row to load its symbol in the chart tab, or middle-click to open
+a separate chart tab. The Screener stays open. Depositary shares, preferreds, and non-chartable symbols stay visible
 but are not activatable.
+
+## Offline checks
+
+The guest routes are undocumented, so the panel is verified without them. Set
+`ALPA_WEBULL_BASE` to a local server and the client sends every guest request
+there instead of the public host; `tools/mock_webull.py` answers the screener
+query, count, and distribution routes and can switch between populated, empty,
+failing, and histogram-failing responses. `tools/ui/screener-webull-smoke.sh`
+drives that server through the real dialog: rows, match count, exact listing
+identity, result activation, an empty answer, a provider error, and a histogram
+error that leaves the rows usable. The override carries no credentials, because
+these routes take none.
 
 ## Saved screens
 
@@ -169,6 +222,12 @@ Names are case-insensitive and saving the same name replaces it. Up to 20
 screens are kept in `ui.toml`. Select one from the dropdown to load its
 provider, filters, and sort, then run it. **Delete** removes the selected
 screen.
+
+A screen whose provider is switched off stays saved and still restores its
+filters, but selecting it does not change the active provider. The status line
+names the provider and why it cannot run, for example `Saved screen uses
+Webull · Webull is off; set ALPA_WEBULL to include screener`. Turning the
+capability back on makes the screen runnable again without re-entering it.
 
 ## Local coverage and limits
 
@@ -215,6 +274,19 @@ such as **1Y%**.
 
 If a cached file cannot be read, the scan falls back to the network. Clearing
 the cache (**Settings → System → Cache**, or `alpa cache clear`) is always safe.
+
+## Webull coverage and limits
+
+![Webull (guest) provider with the top market caps](screener-webull.png)
+
+The guest screener covers US listings and returns price, the day's change,
+session volume, and market capitalization for each row, plus the provider's
+match count. It has no P/E, dividend yield, sector, indicator, or return
+fields, and no direct listing identity beyond the symbol it prints. A row opens
+on the chart by symbol like any other result. Results are cached for a minute
+and the page keeps its fetch time; an expired cached page is not presented as
+fresh. The route is undocumented and opt-in, so a release needs confirmation
+that automated retrieval, caching, and display are permitted.
 
 ## TradingView coverage and limits
 

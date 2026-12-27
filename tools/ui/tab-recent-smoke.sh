@@ -132,6 +132,7 @@ history = [msft, aapl, spy, nvda]
 assert before["recent_tab_switching"] is True, before
 assert before["recent_tabs"]["history"] == history, before
 revision = before["workspace_revision"]
+wait('not s["workspace_save_pending"]')
 workspace_before = workspace.read_bytes()
 
 # Hold Ctrl through forward, forward, and reverse steps. Neither history nor

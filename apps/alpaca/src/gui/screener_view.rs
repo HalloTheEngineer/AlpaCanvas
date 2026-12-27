@@ -1,11 +1,6 @@
-//! Static screener layout pieces: filters, headers, and result rows.
+//! Screener filter controls and provider-specific copy.
 
-use super::theme;
-use crate::gui::components::Cell;
-use alpa_domain::{
-    format_amount, format_number, format_percent, format_price, parse_amount, ScreenField,
-    ScreenProvider, ScreenRow,
-};
+use alpa_domain::{format_amount, parse_amount, ScreenField};
 use gtk4::prelude::*;
 use gtk4::{Entry, Label, Orientation};
 
@@ -14,6 +9,71 @@ pub(crate) const LOCAL_NOTE: &str =
 pub(crate) const LOCAL_FUNDAMENTALS_NOTE: &str = "Covers the selected symbol, watchlists, positions, movers, and Alpaca's most active stocks. Fundamentals come from TradingView's public scanner and may be delayed.";
 pub(crate) const FINNHUB_NOTE: &str = "Covers the selected symbol, watchlists, positions, movers, and Alpaca's most active stocks. Fundamentals come from Finnhub's free API with your key; the first scan is slower, then cached.";
 pub(crate) const TRADINGVIEW_NOTE: &str = "Scans US stocks through TradingView's public scanner.";
+pub(crate) const WEBULL_NOTE: &str = "Anonymous Webull guest screener: price, market-cap, and volume ranges over US listings, sorted by market cap. It returns the top rows, not paged results.";
+
+/// The histogram picker and its one-line result. The scope is stated in the
+/// line itself, so the buckets are never read as the loaded rows.
+pub(crate) fn distribution_controls(
+    selected: alpa_webull::ScreenerFilter,
+) -> (gtk4::Box, gtk4::DropDown, Label) {
+    let label = Label::new(Some("Distribution"));
+    label.add_css_class("settings-row-detail");
+    let dropdown = crate::gui::widgets::custom_drop_down(&[
+        alpa_webull::ScreenerFilter::Price.label(),
+        alpa_webull::ScreenerFilter::MarketValue.label(),
+        alpa_webull::ScreenerFilter::Volume.label(),
+    ]);
+    dropdown.set_widget_name("screener-distribution");
+    dropdown.set_selected(match selected {
+        alpa_webull::ScreenerFilter::Price => 0,
+        alpa_webull::ScreenerFilter::Volume => 2,
+        alpa_webull::ScreenerFilter::MarketValue => 1,
+    });
+    let row = gtk4::Box::new(Orientation::Horizontal, 8);
+    row.append(&label);
+    row.append(&dropdown);
+    let text = Label::new(None);
+    text.add_css_class("settings-row-detail");
+    text.set_xalign(0.0);
+    text.set_wrap(true);
+    let panel = gtk4::Box::new(Orientation::Vertical, 6);
+    panel.append(&row);
+    panel.append(&text);
+    (panel, dropdown, text)
+}
+
+/// The Webull histogram as one wrapped line. The scope names the filter that
+/// was left out, so the counts are never mistaken for the loaded rows.
+pub(crate) fn distribution_text(view: &crate::screen_service::DistributionView) -> String {
+    let filter = view.filter.label();
+    if let Some(error) = view.error.as_ref() {
+        return format!("{filter} distribution unavailable: {error}");
+    }
+    // The route answers dozens of buckets; show the low end and say how many
+    // are hidden rather than pushing the result rows off the panel.
+    const SHOWN: usize = 12;
+    let buckets = view
+        .buckets
+        .iter()
+        .filter(|bucket| bucket.count > 0)
+        .collect::<Vec<_>>();
+    let listed = buckets
+        .iter()
+        .take(SHOWN)
+        .map(|bucket| format!("{} {}", format_amount(Some(bucket.from)), bucket.count))
+        .collect::<Vec<_>>()
+        .join(" · ");
+    let hidden = buckets.len().saturating_sub(SHOWN);
+    let more = if hidden > 0 {
+        format!(" · … {hidden} more buckets")
+    } else {
+        String::new()
+    };
+    format!(
+        "{filter} distribution · {} listings in the buckets, {filter} filter excluded · {listed}{more}",
+        view.total
+    )
+}
 
 pub(crate) use alpa_domain::SECTORS;
 
@@ -71,165 +131,6 @@ pub(crate) fn field(label: &str, entry: &Entry) -> gtk4::Box {
 
 pub(crate) fn parse_field(entry: &Entry, label: &str) -> Result<Option<f64>, String> {
     parse_amount(&entry.text()).map_err(|error| format!("{label}: {error}"))
-}
-
-/// Header cells. `fundamentals` only affects Local: with an opt-in source it
-/// adds market cap, P/E, and sector, which are otherwise blank.
-pub(crate) fn header_cells(provider: ScreenProvider, fundamentals: bool) -> Vec<Cell> {
-    match provider {
-        ScreenProvider::TradingView => vec![
-            Cell::new("SYMBOL", 92, false),
-            Cell::new("NAME", 160, false),
-            Cell::new("PRICE", 72, true),
-            Cell::new("CHG%", 64, true),
-            Cell::new("VOLUME", 76, true),
-            Cell::new("MKT CAP", 80, true),
-            Cell::new("P/E", 52, true),
-            Cell::new("RSI", 44, true),
-            Cell::new("RVOL", 56, true),
-            Cell::new("OFF HI", 58, true),
-            Cell::new("SECTOR", 130, false),
-        ],
-        ScreenProvider::Local => {
-            let mut cells = vec![
-                Cell::new("SYMBOL", 92, false),
-                Cell::new("NAME", 160, false),
-                Cell::new("PRICE", 72, true),
-                Cell::new("CHG%", 64, true),
-                Cell::new("VOLUME", 76, true),
-            ];
-            if fundamentals {
-                cells.push(Cell::new("MKT CAP", 80, true));
-                cells.push(Cell::new("P/E", 52, true));
-            }
-            cells.extend([
-                Cell::new("RSI", 46, true),
-                Cell::new("SMA50", 66, true),
-                Cell::new("SMA200", 66, true),
-                Cell::new("MACD", 56, true),
-                Cell::new("RVOL", 56, true),
-                Cell::new("OFF HI", 58, true),
-                Cell::new("OFF LO", 58, true),
-                Cell::new("1M%", 56, true),
-                Cell::new("3M%", 56, true),
-                Cell::new("6M%", 56, true),
-                Cell::new("1Y%", 56, true),
-                Cell::new("1Y/SPY", 64, true),
-            ]);
-            if fundamentals {
-                cells.push(Cell::new("SECTOR", 130, false));
-            }
-            cells
-        }
-    }
-}
-
-/// One result row, formatted and colored for the table.
-pub(crate) fn row_cells(
-    row: &ScreenRow,
-    provider: ScreenProvider,
-    fundamentals: bool,
-) -> Vec<Cell> {
-    let color = if row.change.unwrap_or(0.0) >= 0.0 {
-        theme::up_hex()
-    } else {
-        theme::down_hex()
-    };
-    let name = if row.name.is_empty() {
-        "—".to_string()
-    } else {
-        row.name.clone()
-    };
-    let relative = format_ratio(row.relative_volume);
-    let off_high = format_percent(row.off_high());
-    let above_low = format_percent(row.above_low());
-    let mut cells = vec![
-        Cell::symbol(row.plain_symbol(), 92),
-        Cell::new(name, 160, false),
-        Cell::new(format_price(row.price), 72, true),
-        Cell::colored(format_percent(row.change), 64, true, color),
-        Cell::new(format_amount(row.volume), 76, true),
-    ];
-    match provider {
-        ScreenProvider::TradingView => {
-            cells.extend([
-                Cell::new(format_amount(row.market_cap), 80, true),
-                Cell::new(format_number(row.pe), 52, true),
-                Cell::new(format_number(row.rsi), 44, true),
-                Cell::new(relative, 56, true),
-                Cell::new(off_high, 58, true),
-                Cell::new(
-                    if row.sector.is_empty() {
-                        "—".to_string()
-                    } else {
-                        row.sector.clone()
-                    },
-                    130,
-                    false,
-                ),
-            ]);
-        }
-        ScreenProvider::Local => {
-            if fundamentals {
-                cells.push(Cell::new(format_amount(row.market_cap), 80, true));
-                cells.push(Cell::new(format_number(row.pe), 52, true));
-            }
-            let macd = match row.macd {
-                Some(value) => Cell::colored(
-                    format_number(Some(value)),
-                    56,
-                    true,
-                    if value >= 0.0 {
-                        theme::up_hex()
-                    } else {
-                        theme::down_hex()
-                    },
-                ),
-                None => Cell::new("—", 56, true),
-            };
-            let performance = |value: Option<f64>| {
-                let color = if value.unwrap_or(0.0) >= 0.0 {
-                    theme::up_hex()
-                } else {
-                    theme::down_hex()
-                };
-                Cell::colored(format_percent(value), 56, true, color)
-            };
-            cells.extend([
-                Cell::new(format_number(row.rsi), 46, true),
-                Cell::new(format_price(row.sma50), 66, true),
-                Cell::new(format_price(row.sma200), 66, true),
-                macd,
-                Cell::new(relative, 56, true),
-                Cell::new(off_high, 58, true),
-                Cell::new(above_low, 58, true),
-                performance(row.return_1m),
-                performance(row.return_3m),
-                performance(row.return_6m),
-                performance(row.return_1y),
-                performance(row.excess_1y),
-            ]);
-            if fundamentals {
-                cells.push(Cell::new(
-                    if row.sector.is_empty() {
-                        "—".to_string()
-                    } else {
-                        row.sector.clone()
-                    },
-                    130,
-                    false,
-                ));
-            }
-        }
-    }
-    cells
-}
-
-fn format_ratio(value: Option<f64>) -> String {
-    match value.filter(|value| value.is_finite()) {
-        Some(value) => format!("{value:.2}x"),
-        None => "—".to_string(),
-    }
 }
 
 pub(crate) fn set_entry(entry: &Entry, text: String) {

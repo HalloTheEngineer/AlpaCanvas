@@ -34,6 +34,12 @@ pub(super) fn debate_text(review: &DebateReview) -> String {
         text.push_str(&format!("\n{label}\n"));
         text.push_str(&bullet_list(values));
     }
+    if let Some(assumption) = &review.weakest_assumption {
+        text.push_str(&format!("\nWeakest assumption: {assumption}"));
+    }
+    if let Some(condition) = &review.invalidation {
+        text.push_str(&format!("\nThesis would weaken if: {condition}"));
+    }
     text
 }
 

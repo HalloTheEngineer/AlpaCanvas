@@ -170,11 +170,12 @@ pub fn compute(
         ));
     }
     if confidence < 0.5 {
-        warnings.push("Low pillar confidence widens the described range".to_string());
+        warnings
+            .push("Low pillar confidence limits how much weight to give this scenario".to_string());
     }
     if half_width > 0.35 {
         warnings.push(format!(
-            "The 80% interval spans roughly ±{:.0}% in log terms; treat the target as low precision",
+            "The scenario range spans roughly ±{:.0}% in log terms; treat the target as low precision",
             half_width * 100.0
         ));
     }
@@ -182,7 +183,7 @@ pub fn compute(
     let assumptions = vec![
         "Expected log return = σ_H × IC_eff × √N_eff × z_comp (Grinold–Kahn)."
             .to_string(),
-        "σ_H = annualized volatility × √(trading days / 252); the 80% interval uses ±1.35σ_H for fat tails."
+        "σ_H = annualized volatility × √(trading days / 252); the scenario band uses ±1.35σ_H. Its coverage is not established."
             .to_string(),
         "IC priors are published factor priors until the local calibration ledger has enough matured forecasts."
             .to_string(),
@@ -211,7 +212,7 @@ pub fn compute(
             format!("{:+.2}%", expected_return * 100.0),
         ),
         input(
-            "80% interval",
+            "Scenario range",
             format!("{:.2} … {:.2} (±{:.1}%)", low, high, half_width * 100.0),
         ),
     ];

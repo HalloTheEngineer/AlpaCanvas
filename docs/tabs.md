@@ -82,8 +82,11 @@ blank. Primary clicks keep their existing Chart selection behavior. At the
 
 The open tabs, their order, the active tab, chart sessions, heatmap source, and
 recent symbols are saved in `workspace.toml` under the configuration directory
-(`~/.config/alpa/workspace.toml` by default) when the window closes or a tab
-changes. On launch AlpaCanvas restores the workspace; a missing, empty, or
+(`~/.config/alpa/workspace.toml` by default). Rapid tab changes are saved
+once they settle, and closing the window saves the latest viewport. If a save
+fails, the tab bar shows **Workspace not saved**. On close, you can cancel to
+retry or choose **Close Without Saving**. On launch AlpaCanvas restores the
+workspace; a missing, empty, or
 malformed file falls back to one Chart tab. Watchlists, selection, display
 preferences, and the window and pane layout (`[layout]`) still live in
 `ui.toml`.

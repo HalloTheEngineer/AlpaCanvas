@@ -7,6 +7,7 @@ mod screen;
 mod tv;
 mod verify;
 mod watch;
+mod webull;
 
 pub use crate::tv_login::{
     handle_deeplink as tv_handle, login as tv_login, logout as tv_logout,
@@ -22,6 +23,14 @@ pub use tv::{
 };
 pub use verify::verify;
 pub use watch::watch;
+mod webull_cli;
+pub use webull::{
+    bars as webull_bars, calendar as webull_calendar, dividends as webull_dividends,
+    lookup as webull_lookup, movers as webull_movers, quote as webull_quote,
+    screen as webull_screen, screen_request as webull_screen_request, search as webull_search,
+    splits as webull_splits,
+};
+pub use webull_cli::WebullCommand;
 
 use alpa_client::{AlpacaClient, Auth, Error, ResolveOptions};
 use chrono::{DateTime, NaiveDate, Utc};

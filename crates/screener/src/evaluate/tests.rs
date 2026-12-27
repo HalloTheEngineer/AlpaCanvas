@@ -47,6 +47,8 @@ fn row(symbol: &str, price: f64, change: f64, volume: f64, rsi: f64) -> ScreenRo
         excess_6m: None,
         excess_1y: None,
         recommendation: None,
+        provider_id: None,
+        provider_exchange: None,
     }
 }
 
@@ -141,6 +143,7 @@ fn text_filter_matches_plain_symbols() {
 fn metrics_use_bars_and_quote_snapshot() {
     let bars = (1..=210).map(|close| bar(close, 1_000)).collect::<Vec<_>>();
     let quote = QuoteSnapshot {
+        trade_at: None,
         price: Some(Decimal::from(210)),
         prev_close: Some(Decimal::from(209)),
     };

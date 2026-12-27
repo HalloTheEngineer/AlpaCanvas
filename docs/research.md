@@ -1,15 +1,15 @@
 # Evidence-backed research
 
 The singleton **Research** tab runs a bounded, read-only agent over public market
-data, records its actions, and saves a cited thesis with a deterministic local
-rating. It never submits or modifies an order. Research is experimental and is
+data, records its actions, and saves a cited thesis with local valuation and
+factor models. It never submits or modifies an order. Research is experimental and is
 not investment advice.
 
 ![Symbol selection with recent and watchlist quick picks](research-symbol.png)
 
 ![Saved runs and the next-run settings](research-run.png)
 
-![Wide result with rating, price model, and reasoning](research.png)
+![Wide result with a decision brief and factor outlook](research.png)
 
 ![Narrow Research result](research-narrow.png)
 
@@ -27,7 +27,7 @@ finished steps stay clickable, the active step shows the symbol
    runs across every symbol so a returning reader can open a report in one
    click. Continue only validates the symbol; it starts nothing.
 2. **Run** — choose a saved run for that symbol or start a new one. Saved runs
-   show status, rating, score, date, and model. The engine line summarises
+   show status, factor outlook, score, date, and model. The engine line summarises
    provider, model, and credential state; **Edit engine** opens **Settings →
    AI**, where the provider, model, credentials, and model refresh live.
    Horizon offers `5`, `21`, `63`, `126`, and `252` trading-day presets
@@ -42,8 +42,7 @@ finished steps stay clickable, the active step shows the symbol
    header. Each timeline row shows a status glyph, a human title, the time, and
    the recorded detail. Starting a run advances here automatically; completion
    or cancellation advances to Result.
-4. **Result** — six tabs: **Overview** (rating, **−100…+100** gauge, price
-   scenario bar, confidence and coverage), **Forecast** (two-year price history
+4. **Result** — six tabs: **Overview** (decision brief, factor score, scenario range, and coverage), **Forecast** (two-year price history
    and the forward fan), **Thesis** (summary, bull/bear cases, catalysts, risks,
    warnings), **Score** (pillar z-scores, horizon weights, contributions, and
    policy), **Evidence** (filterable explorer), and **Details** (execution log,
@@ -285,17 +284,16 @@ low/high = price × exp(E[r] ∓ 1.35 × σ_H)
 - IC priors are technical 0.025, valuation 0.055, quality 0.045, growth 0.040,
   structured 0.045, event 0.040, and moat 0.030 until the calibration ledger
   has enough matured forecasts to replace them.
-- The 80% interval uses a 1.35σ fat-tail multiplier rather than a normal
-  quantile. The interval is wide when volatility or uncertainty is high; that
-  is intentional.
+- The scenario range uses a 1.35σ multiplier. The band gets wider with volatility
+  or a longer horizon. It has no established probability coverage.
 - The current price comes from Finnhub's `/quote` together with its provider
   timestamp. The price model lists **Quote time** when supplied, and the model
   prompt includes the price and as-of time so a closed-market quote is not
   described as live.
-- Missing price, composite z, or IC, or coverage below the scoring minimum,
+- A stale or undated quote, missing price, composite z or IC, or coverage below the scoring minimum,
   gives **Price model unavailable** with the missing inputs, never a guessed
   target.
-- The card shows current price, target, expected move, range, horizon, method,
+- The card shows current price, scenario midpoint, implied move, range, horizon, method,
   inputs, assumptions, and warnings. It is explicitly a scenario, not a
   forecast or investment advice.
 - Runs saved before this feature stay readable and state that no price model
@@ -313,41 +311,184 @@ alpa research --calibrate
 alpa research --calibrate --json
 ```
 
-The command fetches a current Finnhub quote for each forecast whose horizon has
-matured and reports direction accuracy, Brier score, 80% interval coverage,
-mean interval score, mean absolute return error, cross-sectional Rank IC when at
-least five forecasts share a cohort, and the same metrics by horizon bucket.
-Fewer than 30 matured forecasts is explicitly labelled indicative, not
-conclusive. Matured forecasts are scored at the first calibration run after
-maturity, using the then-current quote.
+Calibration targets the regular close of the forecast's Nth trading session,
+counting after the date the forecast was issued in New York. It uses the shared
+NYSE calendar, including recurring holidays and early closes. After a 20-minute
+settling period, the command uses Alpaca's last raw IEX minute bar within the
+15 minutes before that close. The first resolved outcome is stored in
+`outcome.json` beside the forecast, with its source and timestamps. Alpaca
+credentials are needed to fetch missing outcomes; stored outcomes can be scored
+offline. Returns are raw price returns and are not adjusted for corporate
+actions. A missing close stays unscored and can be retried.
 
-## Fair value and expected-return rating
+Calibration reports the model's return error next to the no-change baseline,
+plus direction accuracy, Brier score and realized scenario coverage. It groups
+runs by exact horizon and model versions and uses the earliest scored run per
+symbol, New York issue date, horizon and policy. Rank correlation requires at
+least five distinct symbols issued on the same date under the same policy and
+horizon. New outcomes also record a matched SPY return when both benchmark
+prices are available: the last completed raw IEX minute before the reference
+quote and the target session's close window. Existing outcomes stay immutable;
+missing benchmark data does not prevent absolute scoring. These statistics are
+indicative when samples are small or overlapping; they do not establish that the
+model adds predictive value.
 
-Every report separates three outputs that used to be conflated:
+## Decision brief
 
-- **Relative score** — the `research-score-v2` cross-sectional factor score.
-- **Fair value** — a deterministic absolute value from company filings and
-  macro data. No language model supplies a number.
-- **Scenario target** — the `price-model-v2` price fan, which remains an
-  uncertainty model, not fair value.
+The Overview separates three questions:
 
-When fair value is available the overall rating uses the **expected total
-return** from today's price to the base fair value:
+- **Valuation:** How far is the reference price from the estimated base fair
+  value? The gap is a price comparison, with no deadline for convergence.
+  Weak inputs or a single model make the estimate indicative. If the models
+  materially disagree, the brief says so.
+- **Outlook:** What do the relative factors show over the selected number of
+  trading days? The factor outlook and the scenario range have different
+  meanings from fair value. The legacy rating field in JSON is a factor-score
+  category for new reports.
+- **Evidence:** Can you review the result with current, traceable inputs? The
+  brief shows quote time, fiscal period and filing date, and why evidence is
+  insufficient or requires review. It includes a linked next check and, if the
+  red-team review produced one, a condition that would weaken the thesis.
 
-| Expected return | Rating |
-|---|---|
-| ≥ +25% | Strong Buy |
-| +10% … +25% | Buy |
-| −10% … +10% | Neutral |
-| −25% … −10% | Sell |
-| ≤ −25% | Strong Sell |
+A quote needs a timestamp from the latest settled US session. After 10:30 ET
+while the regular session is open, it must be no more than one hour old.
+Stale quotes suppress the valuation comparison and the price scenario. A prior
+completed run with the same horizon is compared automatically when available:
+the brief separates a change in reference price from a change in estimated
+value and marks policy changes.
 
-![Research fair value card with models, macro, and scenarios](research-fair-value.png)
+### Earnings evidence
 
-The report shows which policy produced the rating (**Rating basis: expected
-return to fair value** or **Relative factor score**). If SEC or FRED data is
-missing, the rating falls back to the relative score and the limitations list
-says why.
+Webull's guest earnings calendar supplies the next scheduled report and the
+last reported quarters: fiscal period, release date and time, actual and
+estimated EPS and revenue, estimate date, and the raw EPS ratio. The brief shows
+the next report with its estimates and the latest reported EPS, and an earnings
+table lists the upcoming event and the recent quarters with their release date,
+actual and estimated EPS and revenue, estimate date, and surprise. When a
+scheduled event exists, the next check points at that date.
+
+The data is evidence, not a score input. It never changes the factor score,
+fair value, or rating by itself. Estimates do not carry a stated GAAP or
+adjusted basis, so the basis is recorded as `unconfirmed` and the EPS surprise
+is withheld everywhere: the brief says "surprise withheld", saved reports keep
+`last_surprise_note`, the CLI JSON and the saved `report.json` omit the
+percentage, and the red-team prompt states the reason instead of the figure.
+The same rule is applied when an older report is read, so a report written
+before the check cannot present a number the GUI would hide. Only a quarter
+whose estimate and reported EPS share a confirmed basis keeps its percentage.
+A quarter whose estimate
+and reported EPS sit on opposite sides of zero is flagged as a sign change,
+where a percentage of a near-zero estimate would be meaningless. Estimates
+older than 120 days and scheduled events without estimates are called out.
+Reported quarters and the upcoming event are saved with the report and added to
+the evidence list. When a Finnhub key is configured, the same run fetches the
+announced quarters and compares each reported actual with Webull's. A quarter
+is matched only on the same listing (share-class separators are normalized, so
+`BRK.B` and `BRK B` are one listing), the same fiscal year and quarter, and an
+announcement date within 45 days of the release. The match must also be unique:
+two different figures for one quarter produce **not verified** with both
+figures shown, and an announcement without a listing or with no date is never
+paired. Figures are compared at the coarser precision the two sources publish,
+so a full cent of difference is a disagreement rather than rounding noise, and
+a reported zero and a reported cent stay different.
+Each check records both figures, the basis each source states — GAAP basic, GAAP
+diluted, adjusted, or **basis unstated** — and a verdict of **sources agree**,
+**sources disagree**, or **not verified**. A basis is never inferred: neither
+Webull nor Finnhub labels its figure, so both stay unstated. Reported revenue is
+compared next to EPS when both sources supply it, with a 0.5% relative margin so
+a provider summary that rounds 269.875M to 269.9M still agrees; a larger gap is
+a disagreement and both totals stay visible. Revenue is a dollar total, so it
+does not carry an EPS basis. The
+comparison appears under the quarters table, in the CLI as
+`Earnings check: …`, and in the evidence list. It is display-only: agreement
+covers the reported figure and never confirms the estimate basis, and nothing
+here changes the score, rating, or fair value.
+
+When the run also has SEC company facts, each 10-Q's reported EPS is added as a
+filing reference: diluted is preferred and basic is used when diluted was not
+filed, and the check states which measure it is. Filings after the run date are
+ignored, so a quarter whose 10-Q has not been filed stays **not verified**. A
+filing reference also carries the fiscal period end, the filing date, and a link
+to the filing index on sec.gov; the GUI shows them under the comparison and the
+CLI prints `Earnings citation: …`. The filing's stated basis makes it the
+strongest reference available, but a match still only covers the reported
+figure: the estimate basis stays unconfirmed.
+
+One worked check, recorded so a later comparison starts from a dated
+reference: AAOI's quarter ended 2026-09-30 reported $0.07 GAAP basic EPS and
+$269,875,000 revenue in 10-Q accession `0001437749-26-035282`, filed
+2026-11-05. Webull's actuals for that quarter match both figures, so the
+EPS and revenue comparisons agree; Webull's $0.01 estimate still states no
+basis, so no surprise percentage is shown for it.
+
+With `ALPA_WEBULL=earnings`, the 1D and 1W charts also mark
+the same quarters on their session dates, next to dividend ex-dates and split
+ratios; see [`chart.md`](chart.md#earnings-and-corporate-action-markers). The
+corporate-action rows are filtered to the requested ticker id, so a response
+that names another listing is dropped instead of decorating this one.
+A brief saved before the basis check is shown without its
+surprise percentage and says the brief predates the check; the saved file is
+left as it was.
+
+![Decision brief with the next earnings estimates](research-earnings.png)
+
+Webull guest data is off unless it is opted into. Set `ALPA_WEBULL=on` to
+enable it, or name capabilities (`ALPA_WEBULL=earnings`, `ALPA_WEBULL=search`,
+`ALPA_WEBULL=quotes`, `ALPA_WEBULL=history`, `ALPA_WEBULL=screener`,
+`ALPA_WEBULL=movers`); without
+the variable research
+makes no Webull request. The `earnings` capability also covers the dividend
+and split markers, which come from the same guest calendar. `alpa webull lookup`
+prints every exact-symbol listing with its exchange, currency, and security
+type, and reports when the symbol is ambiguous instead of guessing;
+`alpa webull search` lists the guest matches. Offline checks point the guest
+client at a local server with `ALPA_WEBULL_BASE`; the override is test-only and
+carries no credentials, because these routes take none. A cached response keeps its
+original fetch time, saved as `fetched_at` on the earnings evidence, so an old
+cached schedule is not presented as a fresh one. `alpa webull quote SYMBOL...`
+prints one snapshot per resolved listing with the source, the provider trade
+time, and its age; `--json` adds `fetched_at`, `quote_at`, and any `missing`
+ticker ids. The endpoint states a trade time but not a delay or session, so a
+snapshot is display-only: it is not used for alerts or fair-value comparisons
+yet. Ambiguous listings are skipped with a message rather than picking one.
+`alpa webull bars SYMBOL --interval day|week` prints verified guest history:
+400 daily bars (about 1.6 years) or 400 weekly bars (about 7.7 years), ascending,
+with the exchange timezone and the fetch time. Intraday types are not offered
+because the guest route answers them with a single bar. Bars are calculated
+close prices and appear split-adjusted: the week before NVDA's 10:1 split and
+TSLA's 3:1 split stays within a few percent of the week after, where unadjusted
+bars would be 10x or 3x apart (`cargo test -p alpa-webull -- --ignored history`
+rechecks both anchors). `alpa webull screen` filters the anonymous U.S. screener
+by **price**, **market capitalization**, and **volume** — the only rule ids
+verified against a live response, since the guest route silently ignores an id
+it does not know. It prints one row per listing (symbol, exchange, last close,
+change, market cap, session volume), then `N rows of M matching listings` so
+loaded rows are never presented as the whole result. Rows are the highest market
+caps matching the filters. `--distribution price|market-cap|volume` adds the
+provider's own histogram: its buckets describe the listings that pass the other
+filters, the distributed filter is excluded, and `--json` reports the bucket
+total so the scope is explicit. The guest query always answers from the top of
+the sorted result, so there is no page cursor: `--limit` is capped at 500 rows
+and the printed total says what is left unshown. Filters, counts, and distributions use the same
+rule map, and a cached page keeps its original `fetched_at`. With
+`ALPA_WEBULL=history`, **1D** and **1W** charts
+fall back to these bars when the primary provider has no usable series; the
+fallback is labelled, never mixes providers, and never feeds indicators or
+returns. Early closes, daylight-saving boundaries, and missing bars still need
+their own check. The
+endpoints are anonymous and undocumented, so the release notes ask whether
+automated retrieval, caching, and display are permitted before this becomes a
+default. A Webull failure adds
+a warning and leaves the rest of the report intact. The same calendar fills the
+watchlist **Next** column and drives
+[earnings reminders](alerts.md#earnings-reminders).
+
+## Fair value
+
+Fair value is calculated from SEC annual filings, macro data and peer metrics.
+The current quote is used for the comparison, not as a growth assumption. The
+writer and reviewer receive the same saved evidence, including the valuation
+inputs and assumptions.
 
 ### Free data sources
 
@@ -356,7 +497,9 @@ Only free data is used; there is no vendor key:
 - **SEC EDGAR XBRL** (`data.sec.gov` company facts): annual 10-K revenue,
   margins, tax, capex, depreciation, cash flow, equity, cash, debt, shares,
   dividends. Facts filed after the run date are ignored, so a historical run
-  stays point-in-time.
+  stays point-in-time. Quarterly 10-Q EPS (basic and diluted) is read from the
+  same payload only as an earnings-check reference; it is never a valuation or
+  scoring input.
 
 Set one contact string before the first research run:
 
@@ -367,7 +510,7 @@ export ALPA_DATA_USER_AGENT="Your Name you@example.com"
 EDGAR rejects clients without a contact and FRED's edge rejects unidentified
 clients, so both free-data clients send this User-Agent. The SEC-specific
 `ALPA_SEC_USER_AGENT` still works as a fallback. Without a contact the report
-states that fair value is unavailable and keeps the relative rating.
+states that fair value is unavailable and shows the factor outlook separately.
 - **FRED CSV** (`fred.stlouisfed.org`): 10-year Treasury, 10-year breakeven,
   Baa credit spread, CPI, real GDP, unemployment, and VIX. The same
   `ALPA_DATA_USER_AGENT` contact string applies.
@@ -413,50 +556,55 @@ widens with credit spreads and the VIX, clamped to 3.5%…7.5%. WACC blends that
 with an after-tax cost of debt built from the risk-free rate plus the Baa spread.
 
 FRED also sets the macro regime — **Neutral**, **High rates**, **Risk-off**, or
-**Disinflation** — and the bear/base/bull probabilities used by the scenarios.
+**Disinflation**.
 Terminal growth is breakeven inflation plus real GDP growth, clamped to
 1.5%…4.5% and always at least 2 points below WACC. When the 10-year Treasury is unavailable, WACC uses a 4%
 fallback and says so.
 
 ### Confidence and scenarios
 
-The card shows the base value, the low–high range, the expected return, the
-margin of safety, the dividend yield, the WACC decomposition, each model with
-its weight, the macro line, and the weighted bear/base/bull scenarios.
+The card shows the base value, the range across models and policy uncertainty,
+the gap to base fair value, WACC, model weights, and available DCF stress tests.
+Bear and bull tests change revenue growth by 2 percentage points, operating
+margin by 20% relative to base, and WACC by 1 percentage point. They are
+conditional scenarios without assigned probabilities. The decision brief
+identifies the largest adverse change when each input is varied separately.
 
-Confidence rises with more usable models, a present risk-free rate, a real peer
-set, and at least five years of fundamentals. It falls when the models disagree:
-a model spread above 75% of base value is called out, one surviving model
-lowers confidence, and the sales fallback caps confidence at 45%. Nothing here
-is tuned on outcomes.
+Missing cash or debt rules out DCF and EV/EBITDA; DCF also requires positive
+reported operating income and a positive historical margin. The app lists model
+omissions and notable defaults. A single-model or sales-only estimate is
+indicative, and high dispersion is called out. Model confidence describes input
+quality, not the chance of a profitable decision.
 
 ### Red-team review
 
 After the thesis is parsed, one bounded adversarial call reviews it against the
-collected evidence. It returns strict JSON: verdict, strongest bull and bear
-points, unsupported claims, missing evidence, and confidence. The call gets a
+collected evidence and the final local models. It flags unsupported claims,
+missing evidence, the weakest valuation assumption, and what would weaken the
+thesis. The call gets a
 4,000-token budget and is retried once with 6,000 tokens when the reply is empty
 or malformed and enough finalization time remains. Malformed or empty reviews are
 skipped with a warning that names the reason, including an empty response and
 its finish reason. Every attempt records a `debate_completed` event so a saved
 run explains a missing review. The review is stored with the report and shown in
-the thesis tab; it never changes the score, fair value, or rating.
+the Thesis tab. Material objections qualify the decision brief; they do not
+change the locally computed valuation.
 
 ![Red-team review in the thesis tab](research-debate.png)
 
 ### CLI and schema
 
-`alpa research --json` includes `fair_value`, `expected_return`,
-`rating_source`, `macro_snapshot`, and `debate`. The research schema is now
-**4**; reports saved under earlier schemas stay readable and state that fair
-value was not stored. The valuation policy is versioned separately as
-`fair-value-v1`.
+`alpa research --json` includes the shared `decision` brief plus the detailed
+models, evidence, and review. Schema **5** adds the brief, Webull earnings
+evidence, and the saved market, SEC, and FRED inputs for the run; `fair-value-v2` versions the new valuation
+policy. Earlier reports remain readable and get a conservative brief from the
+fields they saved. Existing JSON fields remain available for older consumers.
 
 Fair value here is a policy output, not advice. It covers US large caps with
 annual filings; it has no guidance, segment detail, transcript, or estimate
 revision data, and it does not track restatements. A recently reorganized
 issuer can map to a new registrant that has filed only 10-Qs, in which case the
-report says annual fundamentals are unavailable and keeps the relative rating.
+report says annual fundamentals are unavailable and still shows the factor outlook.
 
 ## Forecast chart
 
@@ -467,10 +615,10 @@ fan is drawn on its own.
 
 ![Research forecast fan with history and analyst overlay](research-forecast.png)
 
-- The **solid median** and shaded **80% interval** are read directly from the
+- The **solid median** and shaded **scenario range** are read directly from the
   stored price model. The chart does not recalculate a target.
 - The y-axis switches to a log scale when the interval spans about 3× or more.
-  When the 80% interval is very wide — a log half-width above 0.60 or a high/low
+  When the scenario range is very wide — a log half-width above 0.60 or a high/low
   ratio above 4× — the card shows **Very wide — low precision** instead of
   implying a precise target.
 - The current price marker and forecast start are anchored to the run's quote
@@ -488,7 +636,7 @@ fan is drawn on its own.
 
 ## Report, evidence, and raw output
 
-The result is organized as tabs. **Overview** leads with the rating, the signed
+The result is organized as tabs. **Overview** leads with the decision brief, the signed
 score on the real **−100…+100** scale, and a gauge that marks where the score
 falls. The **price model** draws a range bar with low, current, target, and high
 markers next to the mechanical scenario, so the target and its range are read
@@ -500,6 +648,13 @@ explorer, where each item exposes its ID, kind, source, title, timestamps,
 summary, original URL when supplied, and raw metadata.
 
 ### Citations
+
+Each substantive thesis paragraph, risk and catalyst must include an exact
+inline citation. A citation proves that the item exists; the red-team review
+checks whether it actually supports the statement. Incomplete or ungrounded
+narratives do not feed model-generated signals into the factor score. The
+numerical evidence remains available if narrative generation fails.
+
 
 Research narratives cite evidence inline. Instead of printing the raw ID
 (`[finnhub:profile]`, `[web:380eaacb3d7c590a]`), each citation is numbered in
@@ -554,7 +709,7 @@ to 60 seconds (or 10% for shorter configured runs) is reserved for finalization.
 Cancellation, deadlines, step/tool limits, provider failures, and invalid
 citations save an appropriate `Cancelled`, `Timed out`, `Incomplete`, or
 `Failed` report whenever the run was created. An Incomplete report names the
-first actionable cause — an unknown citation, exhausted search budget, or
+first actionable cause — an uncited claim, exhausted search budget, or
 missing thesis section — before the generic coverage notes. **Repair narrative**
 revalidates the saved output locally and only marks the report Completed when
 that validation passes. The GUI permits one active run
