@@ -115,6 +115,15 @@ held-drag model/selection/popover stability, drop reordering, post-drag click
 suppression, restart persistence with selection restored by name, and picker
 scrolling in the reordered vector.
 
+`tools/ui/watchlist-columns-smoke.sh` verifies the watchlist column menu,
+hiding and showing columns, the metric columns filling from the snapshot,
+refusal of an invalid change, the saved order and hidden set in `ui.toml`, and
+restoration of the configured table after a restart. Reordering is checked
+twice: through the developer action, and with real XTEST pointer drags on the
+header cells reported in `dev-status` — a short drag left that must change
+nothing and a drag past the previous heading's midpoint that moves exactly one
+place.
+
 `tools/ui/watchlist-sort-smoke.sh` verifies the real gear and sort popovers,
 the ASC/DESC toggle and Manual sensitivity, closed-dropdown and custom-picker
 scroll cycling/wrapping (including overview symbols), open-menu guards,
@@ -129,7 +138,10 @@ data for deterministic quote hooks and writes wide/narrow screenshots under
 
 `tools/ui/watchlist-earnings-smoke.sh` runs with Webull off and injects dates
 through `dev-watch-earnings`; developer actions keep the column visible
-without any network access. It verifies the Next earnings column
+without any network access. It starts `tools/mock_notifications.py` on the
+harness bus, so the reminder has a desktop to reach: the service records every
+`Notify` call and the run asserts the title, body, icon, and that a delivered
+reminder is never announced twice. It verifies the Next earnings column
 (dates, labels, dashes), the next-earnings sort, single-delivery earnings
 reminders with persistence across a restart, and the reminder controls in the
 real alerts dialog. It writes `watchlist-earnings.png` and
@@ -143,7 +155,9 @@ not merged into it, and that recovery restores indicators.
 `tools/ui/chart-events-smoke.sh` injects earnings, dividend, and split markers
 and checks each one's own figures (quarter and EPS, cash per share, ratio), the
 source exposed in `dev-status`, and that the markers stay on the display-only
-fallback series.
+fallback series. It clicks badges with real pointer input at 100% and again
+after zooming, panning, and setting UI scale to 150%. It checks that a late
+fallback cannot replace primary bars or newer fallback candles.
 
 `tools/ui/webull-listing-smoke.sh` is the one fixture where two venues share a
 ticker. The mock serves `DUAL` on ARCA and on NYSE with different ticker ids
@@ -152,16 +166,20 @@ requests it answered. History and quote answers can be **held** and released on
 purpose, so a late response is a decision rather than a race. Activating each
 row proves the symbol keeps its venue: 40 bars for one listing and 26 for the
 other, weekly on its own interval, the first venue's bars back on return, and
-the abandoned venue's answer dropped after the server really sent it, and a
-return to the first venue before its first answer settles on that venue's own
-series. A held weekly read shows no other venue's candles while it is in
-flight, and each venue keeps its own calendar markers. The same run rewrites
-the watchlist to 26 symbols, proves the popover asks for 25 listings at a time
-and 1 more, and proves a symbol removed mid-request stays removed, a row from
+the abandoned venue's answer dropped after the server really tried to send it.
+On a quick return to the first venue, a new response must appear before the old
+response is released. The two have the same dates and different prices. The
+same switch is tested with a held dividend marker and normal history responses.
+A separate check loads both daily and weekly data, verifies the daily fallback
+stays visible during a refresh with an empty primary response, then opens
+another ticker and returns to the first on its other venue. The primary provider
+fails while Webull's response is held; neither interval can display old candles.
+The run rewrites the watchlist to 26 symbols, proves the popover asks for 25
+listings at a time and 1 more, and proves a symbol removed mid-request stays removed, a row from
 the venue that was left never appears, and switching lists mid-read shows only
 the list that is selected now. Finally the Alpaca mock starts answering for the
-same asset, and one chart refresh replaces the 26-bar fallback with the
-provider's own series in a single step.
+same asset, and the test compares every displayed raw candle with the primary
+series after one chart refresh.
 
 `tools/ui/watch-snapshots-smoke.sh` runs with Webull off and injects
 deterministic snapshots: ages, a missing snapshot, the source line, and a

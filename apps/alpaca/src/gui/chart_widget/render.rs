@@ -152,6 +152,8 @@ pub(crate) fn draw(
     // Crosshair, measure, and feedback are painted afterwards for readability.
     draw_volume(cr, &layout, state.chart_style);
     super::volume_profile::draw_volume_profile(cr, &painter, &layout, &view, all, state);
+    // Badges sit above the volume columns but below the crosshair.
+    super::events::draw_event_badges(cr, &painter, &layout, bars, view.start, state);
     if fading {
         let _ = cr.pop_group_to_source();
         let _ = cr.paint_with_alpha(fade);

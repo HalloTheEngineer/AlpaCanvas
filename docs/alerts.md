@@ -76,9 +76,19 @@ When an alert triggers:
 - the status bar shows the trigger and last price
 - the alert moves from **Active** to **Triggered** in the dialog
 
+Notifications are sent through the freedesktop notification service
+(`org.freedesktop.Notifications`), so they work with KDE, GNOME, Xfce, and
+any other daemon on the session bus, and the call reports the id the service
+assigned. A session without a daemon is not an error in the app: the status
+bar and history still work, and the dialog names the reason.
+
 The dialog refreshes every two seconds while it is open. **Test alert** sends
-a test desktop notification using the selected symbol and its latest price; if
-the session has no notification service, the dialog says so.
+a test desktop notification using the selected symbol and its latest price and
+reports the ID returned by the notification service or the reason the request
+failed. Your desktop notification settings control whether a banner appears.
+
+A reminder is recorded as delivered when the notification service accepts it.
+If the service refuses it, the next check retries inside the lead window.
 
 ## History and persistence
 

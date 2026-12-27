@@ -48,7 +48,7 @@ pub(crate) fn persist(options: &ResolveOptions, state: &Rc<RefCell<AppState>>) {
         state.font,
         state.numeric_font,
         state.logo_provider,
-        state.watch_columns,
+        state.watch_columns.clone(),
         state.watch_flash,
         state.watch_sort,
         &state.indicators,

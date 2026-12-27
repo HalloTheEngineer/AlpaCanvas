@@ -533,6 +533,11 @@ class Handler(BaseHTTPRequestHandler):
             if not is_known(symbol):
                 self.send_json(404, {"message": f"symbol not found: {symbol}"})
                 return
+            if MODE["name"] == "dualerror" and symbol == "DUAL":
+                # Unlike an empty snapshot, a provider error cannot clear the
+                # old chart on its own while Webull's new answer is held.
+                self.send_json(503, {"message": "DUAL history unavailable"})
+                return
             # One asset starts with no series and gains one on demand, so a
             # check can watch the primary provider replace a fallback series.
             series_source = symbol

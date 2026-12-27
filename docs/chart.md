@@ -488,7 +488,22 @@ example `120 bars · Jun 10 2025 – Dec 23 2026 · Webull fallback · updated
 and bars from the primary provider are not merged into it, an older-history
 page is dropped instead of extending it, it never changes the watchlist price,
 and indicators are not computed on it. When the primary provider recovers, its
-complete series replaces the fallback in one step and indicators return.
+complete series replaces the fallback in one step and indicators return. An
+empty primary response leaves an already displayed fallback on screen while
+the app checks for updated history.
+
+A fallback answer that has become stale is discarded rather than applied. That
+covers the answer to a request that started while the chart was still empty but
+lands after the primary series has arrived — applying it would replace a full
+series and switch indicators off — and an answer whose newest candle is older
+than the fallback already on screen. A fallback for the same session is still
+applied, because today's close moves during the session.
+
+Providers re-adjust history after a split. When a refresh prices the same
+sessions on another scale (a consistent move beyond 2% across the overlapping
+completed bars), the cached series is dropped instead of merged, so indicators
+never read a phantom jump from pre-split and post-split bars sitting side by
+side. A dividend-sized correction stays a normal merge.
 
 A provider that answers with no bars is remembered as having no series, not as
 having an empty one: an empty answer is never served from the in-memory or disk
@@ -499,15 +514,16 @@ Symbols are not unique across venues: Webull lists the same ticker on more than
 one exchange. The chart therefore remembers the exact listing the visible series
 belongs to, and the status line reports it alongside the symbol. Activating that
 symbol again from a different venue is a series change, not a repeat selection:
-the held series is dropped, the symbol's cached bars are evicted, and its live
-streams are replaced. A Webull series also carries its listing on the update
-itself, so an answer that was already in flight for the previous venue is
-discarded instead of being shown, or cached, as the new listing's history.
+the app clears its in-memory bars on every interval, even if another ticker was
+open in between, and replaces the live streams. Webull's disk cache keeps
+guest history separate by listing and interval. The listing also travels with
+the response, so pending history from the previous venue cannot be shown or
+cached as the new listing's history.
 
-The listing is captured before a fallback request starts: if the session selects
-another venue while the history is in flight, that answer is discarded rather
-than shown under the new listing, and an empty answer is never displayed as a
-series. Daily and weekly Webull bars are split-adjusted (checked
+Changing a symbol, listing, or timeframe cancels pending fallback history and
+chart marker reads. A quick switch away and back starts a new selection, so a
+response for the earlier selection cannot replace its chart. Empty answers are
+never displayed as a series. Daily and weekly Webull bars are split-adjusted (checked
 around NVDA's 10:1 and TSLA's 3:1 splits); early closes, daylight-saving
 boundaries, and missing bars still need their own check, so fallback bars stay
 out of returns, Forecast, and calibration. The command-line view is `alpa
@@ -525,6 +541,17 @@ vertical line on the bar whose exchange-local date carries the event:
 | Earnings | `Q3` | accent when reported, warning while scheduled | fiscal quarter, state, actual EPS when reported |
 | Dividend | `D` | session-post blue | cash per share and currency, ex-date, pay date |
 | Split | `10:1` | accent-bright | ratio, ex-date, announcement date |
+
+![A split badge and its details on the chart](chart-event-badge.png)
+
+Each marker also gets a badge at the foot of its line, just above the time
+axis: a dark disc with a coloured ring and **E**, **D**, or **S**. Click a badge
+to open that event's figures in a small popover, including the reported EPS, the
+cash per share, or the split ratio, plus the observation time. Badges are drawn
+above the volume columns, and a badge whose events fall within one weekly candle
+or too close together at the current zoom carries all of them: a `+` disc opens
+one entry per event, so no event becomes unreachable. Badges follow the same
+listing, timeframe, and display-only rules as the lines beneath them.
 
 Hovering a marked bar adds that line to the crosshair box together with the
 date and how long ago the calendar was fetched. Markers describe the listing the

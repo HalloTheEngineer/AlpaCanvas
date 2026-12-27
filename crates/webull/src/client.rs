@@ -5,6 +5,7 @@
 //! a documented API, so failures degrade to explicit warnings.
 
 use crate::{
+    cache::{fresh, save, stale, Fetched},
     error::{Error, Result},
     types::{
         integer, number, text, timestamp, ActionKind, CorporateAction, EarningsEvent, HistoryBatch,
@@ -17,9 +18,8 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
-    fs,
-    path::{Path, PathBuf},
-    time::{Duration, Instant, SystemTime},
+    path::PathBuf,
+    time::{Duration, Instant},
 };
 use tokio::sync::Mutex;
 use url::form_urlencoded;
@@ -99,8 +99,9 @@ pub struct WebullClient {
 impl WebullClient {
     pub fn discover() -> Self {
         let cache = dirs::cache_dir()
-            .map(|root| root.join("alpacanvas").join("webull"))
-            .unwrap_or_else(std::env::temp_dir);
+            .unwrap_or_else(std::env::temp_dir)
+            .join("alpacanvas")
+            .join("webull");
         Self::new(cache)
     }
 
@@ -517,14 +518,9 @@ impl WebullClient {
                     fetched_at: Utc::now(),
                 })
             }
-            Err(error) => fs::read(&path)
-                .map(|body| Fetched {
-                    body,
-                    // An expired body keeps its own timestamp: it is a fallback,
-                    // not a fresh observation.
-                    fetched_at: modified_at(&path).unwrap_or(Utc::now()),
-                })
-                .map_err(|_| error),
+            // An expired body keeps its own timestamp: it is a fallback,
+            // not a fresh observation.
+            Err(error) => stale(&path).map_err(|_| error),
         }
     }
 
@@ -747,32 +743,4 @@ fn namespaced(name: &str) -> String {
 pub(crate) fn digest(value: &str) -> u64 {
     let hash = Sha256::digest(value.as_bytes());
     u64::from_be_bytes(hash[..8].try_into().expect("sha256 prefix"))
-}
-
-/// A response body together with when it was actually fetched from Webull.
-pub(crate) struct Fetched {
-    pub(crate) body: Vec<u8>,
-    pub(crate) fetched_at: DateTime<Utc>,
-}
-
-fn fresh(path: &Path, ttl: Duration) -> Option<Fetched> {
-    let fetched_at = modified_at(path)?;
-    let age = SystemTime::now().duration_since(fetched_at.into()).ok()?;
-    (age <= ttl).then(|| fs::read(path).ok().map(|body| Fetched { body, fetched_at }))?
-}
-
-fn modified_at(path: &Path) -> Option<DateTime<Utc>> {
-    fs::metadata(path)
-        .ok()?
-        .modified()
-        .ok()
-        .map(DateTime::<Utc>::from)
-}
-
-fn save(directory: &Path, name: &str, body: &[u8]) -> std::io::Result<()> {
-    fs::create_dir_all(directory)?;
-    let path = directory.join(name);
-    let temporary = directory.join(format!("{name}.tmp"));
-    fs::write(&temporary, body)?;
-    fs::rename(temporary, path)
 }

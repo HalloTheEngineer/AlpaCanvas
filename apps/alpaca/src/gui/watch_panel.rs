@@ -121,7 +121,8 @@ pub(crate) fn build_watch_panel(
     watch_header.append(&add_ticker);
     watch_header.append(&snapshots.button);
     watch_header.append(&sort_controls.button);
-    let (column_bar, column_header) = build_column_header(state.borrow().watch_columns);
+    let columns = state.borrow().watch_columns.clone();
+    let column_header = WatchColumnHeader::build(&columns);
 
     let rail_spacing = if tradingview { 2 } else { 6 };
     let watch_rail_entries = gtk4::Box::new(Orientation::Vertical, rail_spacing);
@@ -149,13 +150,16 @@ pub(crate) fn build_watch_panel(
     let watch_scroll = scroll_window();
     crate::gui::scroll_motion::probe(&watch_scroll, "watchlist");
     watch_scroll.set_child(Some(&watch_body));
-    watch_scroll.set_policy(gtk4::PolicyType::Automatic, gtk4::PolicyType::Automatic);
+    // The header sets the pane's minimum width to the columns' compact width,
+    // so the table never scrolls sideways: a configured column is either fully
+    // visible or the pane is wider.
+    watch_scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
     watch_scroll.set_vexpand(true);
 
     let watch_panel = gtk4::Box::new(Orientation::Vertical, 0);
     watch_panel.add_css_class("watch-panel");
     watch_panel.append(&watch_header);
-    watch_panel.append(&column_bar);
+    watch_panel.append(&column_header.bar);
     watch_panel.append(&watch_scroll);
 
     WatchPanelParts {
@@ -182,55 +186,4 @@ pub(crate) fn build_watch_panel(
         watch_panel,
         watch_scroll,
     }
-}
-
-fn build_column_header(columns: ui_state::WatchColumns) -> (gtk4::Box, WatchColumnHeader) {
-    let symbol = Label::new(Some("Symbol"));
-    symbol.set_xalign(0.0);
-    symbol.add_css_class("watch-column-heading");
-    let symbol_group = gtk4::SizeGroup::new(gtk4::SizeGroupMode::Horizontal);
-    symbol_group.add_widget(&symbol);
-    let last = column_heading("Last", columns.last);
-    last.set_hexpand(true);
-    let chg = column_heading("Chg%", columns.chg);
-    let ext = column_heading("Ext", columns.ext);
-    let earn = column_heading("Next", columns.earn);
-    earn.set_tooltip_text(Some("Next scheduled earnings (Webull guest calendar)"));
-    // Webull is opt-in; without it the column would only ever show an em dash.
-    earn.set_visible(crate::research::webull_earnings_visible());
-    let grid = super::watch_columns::column_grid();
-    grid.set_hexpand(true);
-    grid.set_margin_top(3);
-    grid.set_margin_bottom(2);
-    let gutter = gtk4::Box::new(Orientation::Horizontal, 0);
-    crate::gui::ui_scale::size_request(&gutter, super::watch_columns::LOGO_CELL_WIDTH, -1);
-    grid.attach(&gutter, 0, 0, 1, 1);
-    grid.attach(&symbol, 1, 0, 1, 1);
-    grid.attach(&last, 2, 0, 1, 1);
-    grid.attach(&chg, 3, 0, 1, 1);
-    grid.attach(&ext, 4, 0, 1, 1);
-    grid.attach(&earn, 5, 0, 1, 1);
-    let lines = gtk4::DrawingArea::new();
-    lines.set_can_target(false);
-    lines.set_hexpand(true);
-    lines.set_vexpand(true);
-    let overlay = gtk4::Overlay::new();
-    overlay.set_child(Some(&grid));
-    overlay.add_overlay(&lines);
-    overlay.set_hexpand(true);
-    let bar = gtk4::Box::new(Orientation::Vertical, 0);
-    bar.add_css_class("watch-columns");
-    bar.append(&overlay);
-    (
-        bar.clone(),
-        WatchColumnHeader::new(bar, last, chg, ext, earn, lines, symbol_group),
-    )
-}
-
-fn column_heading(text: &str, width: i32) -> Label {
-    let label = Label::new(Some(text));
-    label.set_xalign(1.0);
-    crate::gui::ui_scale::size_request(&label, width, -1);
-    label.add_css_class("watch-column-heading");
-    label
 }

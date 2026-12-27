@@ -31,6 +31,8 @@ pub(crate) fn select_timeframe(state: &Rc<RefCell<AppState>>, timeframe: Timefra
         return false;
     }
     super::replay::exit_context(&mut st);
+    let symbol = st.selected.clone();
+    st.chart_events.cancel_pending(&symbol);
     st.timeframe = timeframe;
     st.offset = chart_offset::latest(st.chart_candle_offset);
     chart_widget::cancel_motion(&mut st);
@@ -41,13 +43,7 @@ pub(crate) fn select_timeframe(state: &Rc<RefCell<AppState>>, timeframe: Timefra
     st.drawing_undo.clear();
     st.drawing_redo.clear();
     st.loading = true;
-    let symbol = st.selected.clone();
-    let listing = st.selected_listing;
-    let _ = st.commands.try_send(Command::Select {
-        symbol,
-        timeframe,
-        listing,
-    });
+    super::watchlist_rows::select_chart_series(&mut st, false);
     true
 }
 

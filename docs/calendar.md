@@ -101,6 +101,11 @@ one.
   of places, so `0.15` stays `0.15` and the seven-place `0.1332237` a fund
   really declares keeps all seven places; the JSON and the table agree.
 
+**Filter symbols** narrows the rows on screen by ticker or company name. It
+is the same filter the Screener uses, so `BRK.B`, `BRK B`, and `BRK-B` all
+match the same listing; the status says how many of the window's rows are
+shown. It never changes what was read from the provider.
+
 The first rows were checked against the issuers: MU's $0.15 ex 2026-12-28 payable
 2027-01-13 and GE's $0.47 ex 2026-12-28 payable 2027-01-25 both match the
 companies' own declarations. Boundaries behave like the exchange calendar: a

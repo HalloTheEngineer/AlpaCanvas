@@ -4,6 +4,7 @@
 //! authenticates and never reads WebullDesktop's local state.
 
 mod actions;
+mod cache;
 mod calendar;
 mod client;
 mod dividends;

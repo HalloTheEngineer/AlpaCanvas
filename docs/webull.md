@@ -16,13 +16,16 @@ capability; a comma-separated list enables only those named.
 | `search` | Exact U.S. listings in the asset search | Off |
 | `quotes` | Display-only watchlist snapshot popover | Off |
 | `history` | 1D/1W chart fallback when the primary provider has no series | Off |
-| `earnings` | Watchlist earnings dates and the U.S. earnings/split/dividend calendar | Off |
+| `earnings` | Calendar dates, chart events, and optional watchlist earnings and dividend reminders | Off |
 | `screener` | U.S. screener provider with price, market cap, and session volume | Off |
 | `movers` | U.S. daily gainers and losers ranking | Off |
 
-Each capability is display-only. A Webull series never feeds indicators,
-returns, scores, valuation, calibration, or reminders, and the fallback series
-is replaced whole when the primary provider returns.
+Guest quotes and bars are display-only: they do not feed indicators, returns,
+scores, valuation, calibration, or price alerts. A nonempty primary series
+replaces the fallback whole. Separately, fresh watchlist calendar dates can
+trigger [earnings or dividend reminders](alerts.md) when the corresponding
+switch is enabled. The U.S.-wide calendar views and split events do not
+trigger reminders.
 
 ## What was verified
 

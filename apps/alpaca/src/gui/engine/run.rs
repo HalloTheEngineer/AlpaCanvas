@@ -2,9 +2,9 @@
 
 use super::helpers::{send_auth, wait_for_retry};
 use super::session::session;
-use super::types::{Command, Outcome, Update};
+use super::types::{ChartSelection, Command, Outcome, Update};
 use alpa_client::{AlpacaClient, AssetCache, Auth, NetworkTap, ResolveOptions};
-use alpa_domain::{Feed, Timeframe};
+use alpa_domain::Feed;
 use async_channel::{Receiver, Sender};
 
 #[allow(clippy::too_many_arguments)]
@@ -12,8 +12,8 @@ pub(super) async fn run(
     options: ResolveOptions,
     updates: Sender<Update>,
     commands: Receiver<Command>,
-    initial_symbol: String,
-    initial_timeframe: Timeframe,
+    mut selection: ChartSelection,
+    selection_changes: tokio::sync::watch::Receiver<u64>,
     initial_feed: Feed,
     initial_market_data: crate::gui::state::MarketDataSource,
     initial_refresh_secs: u64,
@@ -33,7 +33,7 @@ pub(super) async fn run(
             Ok(auth) => auth,
             Err(error) => {
                 send_auth(&updates, &error).await;
-                if !wait_for_retry(&commands).await {
+                if !wait_for_retry(&commands, &mut selection).await {
                     return;
                 }
                 continue 'session;
@@ -62,7 +62,7 @@ pub(super) async fn run(
                         "could not build the HTTP client: {error}"
                     )))
                     .await;
-                if !wait_for_retry(&commands).await {
+                if !wait_for_retry(&commands, &mut selection).await {
                     return;
                 }
                 continue 'session;
@@ -75,8 +75,8 @@ pub(super) async fn run(
             &updates,
             &commands,
             &mut watchlist,
-            initial_symbol.clone(),
-            initial_timeframe,
+            &mut selection,
+            &selection_changes,
             initial_feed,
             initial_market_data,
             initial_refresh_secs,

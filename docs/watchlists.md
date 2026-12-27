@@ -60,66 +60,109 @@ See [`docs/layout.md`](layout.md) for pane resizing and window chrome.
 
 Both looks use the same compact, single-line watchlist. Each row shows a round
 logo, the symbol, the last price, the daily change, the extended-hours change,
-and the next scheduled earnings date. Rows are about 30 px tall, and a single header strip sits above the
-list:
+and the next scheduled earnings date. Rows are about 30 px tall, and a single
+header strip sits above the list:
 
 | Column | Meaning |
 |---|---|
-| **Symbol** | Ticker with a 16 px round logo |
+| **Symbol** | Ticker with a 16 px round logo. Always shown, always first |
 | **Last** | Latest price, using the extended-hours quote when one is active |
 | **Chg%** | Daily percentage move |
 | **Ext** | Extended-hours percentage move, blank outside after-hours trading |
 | **Next** | Next scheduled earnings date, blank when the provider has none |
+| **Vol** | Volume in today's session |
+| **Avg** | Average volume over ten sessions |
+| **RVOL** | Today's volume against its ten-day average |
+| **Cap** | Market capitalisation |
 
 The header is drawn once per pane, not per list, so switching lists keeps the
 columns aligned. It stays visible while the list scrolls.
+
+The first five columns are the default. The four market columns read the
+watchlist metric snapshot, which is fetched while one of them is visible, and a
+missing value stays an em dash. **Next** needs the opt-in Webull calendar
+(`ALPA_WEBULL=earnings` or `on`); without it the column is not offered.
+
+### Configuring columns
+
+**Right-click any header** to open the column menu. Every optional column has a
+checkbox; unchecking **Chg%**, for example, removes it from the header and
+every row without rebuilding them, so prices and flashes are untouched.
+**Symbol** is pinned: it has no checkbox and cannot be moved or hidden. The
+menu also moves the column that was right-clicked with the **Move** arrows and
+offers **Reset columns** to return to the built-in five.
+
+![The watchlist column menu](watchlist-column-menu.png)
+
+**Drag a header** to reorder it. The closest divider is highlighted when the
+pointer is near one; dragging there resizes instead. A drag on a heading shows
+a vertical insertion marker and drops the column where it is released. Header
+and rows always move together.
 
 ### Resizing columns
 
 **Symbol** is left-aligned and sized to the longest symbol text in the visible
 watchlist, including the header and the current font and UI scale. Full symbol
 text is reserved before **Last** receives flexible space, so available room is
-not lost to an ellipsis. **Last** absorbs the remaining spare width;
-**Chg%**, **Ext**, and **Next** have fixed widths and right-aligned content,
-with **Next** flush against the pane's right edge. There is no trailing slack
-or gap between numeric columns. With **Next** shown, the five columns set the
-narrowest usable window width: below about 950 px the window grows rather than
-clipping a date. Without Webull earnings the column is hidden and the older
-four-column width applies.
+not lost to an ellipsis. **Last** absorbs the remaining spare width; the other
+columns have fixed widths and right-aligned content. There is no trailing slack
+or gap between numeric columns.
 
-Hovering anywhere in the column header shows the three draggable lines at
-**Last | Chg%**, **Chg% | Ext**, and **Ext | Next**. The nearest line is highlighted, and the
-active line stays visible while dragging. The lines hide when the pointer
-leaves the header. There is deliberately no **Symbol | Last** handle.
+Hovering anywhere in the column header shows the draggable lines at every
+boundary except **Symbol | first column**, which is deliberately not a handle.
+The nearest line is highlighted, and the active line stays visible while
+dragging. The lines hide when the pointer leaves the header.
 
-- **Last | Chg%** resizes the adjacent pair. Dragging right widens Last and
-  narrows Chg%; dragging left does the reverse. The drag uses Last's actual
-  flexible allocation, so a wide pane does not cause a jump or prevent
-  reversing the drag.
-- **Chg% | Ext** and **Ext | Next** move with the pointer, widening the left
-  column and narrowing the right one by the same amount.
-- **Next's right edge is fixed** because it is the pane edge, not a resize
-  handle.
+- Each boundary resizes the adjacent pair: dragging right widens the left
+  column and narrows the right one by the same amount.
+- **Last** uses its actual flexible allocation, so a wide pane does not cause a
+  jump or prevent reversing the drag.
+- The right edge of the rightmost column is the pane edge, not a resize handle.
 
 The header and every visible row resize together with identical column bounds.
 **Last** has a 56 px minimum. Its saved preference is clamped to 56–160 px, but
 its actual flexible allocation can exceed 160 px when the pane has spare width.
-**Last | Chg%** stops at Last's minimum or Chg%'s 42–160 px limits;
-**Chg% | Ext** and **Ext | Next** stop at both columns' 42–160 px limits.
-Numeric preferences are written to `ui.toml` when you release the drag:
+Every other column stops at its 42–160 px limits. Numeric preferences are
+written to `ui.toml` when you release the drag:
 
 ```toml
 [watch_columns]
-last = 58
-chg = 46
-ext = 46
-earn = 58
+last = 54
+chg = 44
+ext = 44
+earn = 52
+volume = 52
+average_volume = 50
+relative_volume = 42
+market_cap = 52
 ```
 
-These are the defaults. Out-of-range preferences are clamped on load. Older
-configs may contain a `symbol` entry; it is still accepted for compatibility,
-but Symbol now follows its content and that legacy entry is not written back.
-Unknown fields are ignored.
+These are the defaults. Visibility and order are saved in the same table, and
+each key is omitted while it holds its default:
+
+```toml
+[watch_columns]
+order = ["volume", "last", "change", "extended", "earnings"]
+hidden = ["change", "market_cap"]
+```
+
+`order` lists the optional columns left to right; a column missing from it is
+appended after the listed ones in its built-in order, so a file written before
+a column existed still opens with every column available. `hidden` names the columns to leave out. Hidden
+columns keep their place in the order, so re-showing one returns it to the same
+spot. Out-of-range widths are clamped on load, unknown names are ignored, and
+older configs may still contain a `symbol` width entry, which is accepted but
+not written back.
+
+The columns always fit side by side: the pane's minimum width is the sum of the
+shown columns at their saved widths, so widening the drawer gives spare room to
+**Last** and narrowing it stops at the compact width instead of clipping a
+value. There is no horizontal scrollbar. With the built-in five columns that
+minimum is about 260 px; showing all nine columns raises it to about 460 px,
+and the headings shorten to **Vol**, **Avg**, **RVOL**, and **Cap** to keep
+that figure small. Full names and meanings stay in the header tooltips and the menu.
+
+![All nine columns fitting in one row](watchlist-all-columns.png)
 
 ## Sorting
 

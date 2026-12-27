@@ -95,6 +95,7 @@ pub(super) fn status(state: &AppState) -> serde_json::Value {
         "us": {
             "view": us.view.key(),
             "range_days": us.range_days,
+            "filter": us.filter,
             "rows": us.events.len(),
             "pages": us.pages,
             "complete": us.complete,
@@ -198,6 +199,12 @@ pub(super) fn install(app: &Application) {
                 .set_offset(offset);
             calendar_us::notify();
             calendar_dividends::request(&handles.state, true);
+        });
+    });
+    string_action(app, "dev-calendar-filter", |value| {
+        with_handles(move |handles| {
+            handles.state.borrow_mut().calendar_us.filter = value.trim().to_string();
+            calendar_us::notify();
         });
     });
     string_action(app, "dev-calendar-range", |value| {

@@ -153,7 +153,9 @@ impl Look {
 
 pub use alpa_domain::FundamentalsSource;
 
-pub use super::prefs::{FontPreset, LayoutPrefs, LogoProvider, NumericFont, WatchColumns};
+pub use super::prefs::{
+    FontPreset, LayoutPrefs, LogoProvider, NumericFont, WatchColumn, WatchColumns,
+};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct EquityViewPrefs {

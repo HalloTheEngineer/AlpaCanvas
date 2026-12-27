@@ -3,7 +3,7 @@
 mod auto_scale;
 mod candles;
 mod crosshair;
-mod events;
+pub(crate) mod events;
 mod feedback;
 mod geometry;
 mod gestures;
@@ -11,6 +11,7 @@ mod indicator_cache;
 mod indicator_render;
 mod overlay_input;
 mod overlays;
+mod painter;
 mod plot_paint;
 mod price_series;
 mod render;
@@ -32,6 +33,7 @@ pub(crate) use indicator_render::{
     draw_backgrounds, draw_indicator_series, overlay_legend_height, Canvas, SeriesView,
 };
 pub(crate) use overlays::*;
+pub(crate) use painter::Painter;
 pub(crate) use plot_paint::*;
 pub(crate) use price_series::draw_close_series;
 pub(crate) use render::*;
@@ -134,58 +136,6 @@ pub(crate) enum Align {
     Right,
 }
 
-pub(crate) struct Painter {
-    context: pango::Context,
-}
-
-impl Painter {
-    fn new(area: &DrawingArea) -> Self {
-        Self {
-            context: area.create_pango_context(),
-        }
-    }
-
-    fn layout(&self, text: &str, size: i32) -> pango::Layout {
-        let layout = pango::Layout::new(&self.context);
-        let mut font = pango::FontDescription::from_string(super::fonts::numeric_family());
-        let size = f64::from(size) * theme::text_factor();
-        font.set_absolute_size(size * f64::from(pango::SCALE));
-        layout.set_font_description(Some(&font));
-        let attrs = pango::AttrList::new();
-        attrs.insert(pango::AttrFontFeatures::new("tnum"));
-        layout.set_attributes(Some(&attrs));
-        layout.set_text(text);
-        layout
-    }
-
-    fn measure(&self, text: &str, size: i32) -> (i32, i32) {
-        self.layout(text, size).pixel_size()
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn text(
-        &self,
-        cr: &cairo::Context,
-        x: f64,
-        y: f64,
-        text: &str,
-        color: (f64, f64, f64),
-        size: i32,
-        align: Align,
-    ) {
-        let layout = self.layout(text, size);
-        let (width, height) = layout.pixel_size();
-        let px = match align {
-            Align::Left => x,
-            Align::Center => x - f64::from(width) / 2.0,
-            Align::Right => x - f64::from(width),
-        };
-        cr.move_to(px, y - f64::from(height) / 2.0);
-        set_color(cr, color);
-        pangocairo::functions::show_layout(cr, &layout);
-    }
-}
-
 /// Pointer shape for the current chart region and mode.
 fn chart_cursor(state: &AppState, width: f64, height: f64, x: f64, y: f64) -> &'static str {
     if state.drawing_tool != DrawingTool::Cursor || state.measure.is_some() {
@@ -225,6 +175,7 @@ fn chart_cursor(state: &AppState, width: f64, height: f64, x: f64, y: f64) -> &'
 pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingArea {
     let area = DrawingArea::new();
     viewport::register(&state, &area);
+    events::register_area(&area);
     area.set_hexpand(true);
     area.set_vexpand(true);
     crate::gui::ui_scale::height_request(&area, 240);

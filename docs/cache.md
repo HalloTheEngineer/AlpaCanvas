@@ -93,6 +93,13 @@ alpa cache equity clear   # remove cached equity history
 - Watchlist snapshot quotes are kept in memory for 5 seconds while their market
   is open and 30 seconds while it is closed. The batch is reused when switching
   lists or reopening the pane; it is not written to disk.
+- Webull guest responses, when those optional capabilities are enabled, are
+  cached at `$XDG_CACHE_HOME/alpacanvas/webull/`: one small JSON body per
+  request, namespaced by origin so a fixture server can never answer a real
+  lookup with its own entries. App and CLI writes use separate temporary files
+  and atomically replace completed entries. Cached responses older than 14 days
+  are not served, even during a provider outage. Periodic pruning removes files
+  past that age and keeps the newest 512 completed entries.
 
 ## Polling cadence
 

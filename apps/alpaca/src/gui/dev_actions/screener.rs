@@ -16,6 +16,8 @@ pub(super) fn status(state: &AppState) -> serde_json::Value {
         "updated": state.screener.updated,
         "total": state.screener.result.as_ref().map(|result| result.total),
         "rows": state.screener.result.as_ref().map(|result| result.rows.len()),
+        // Rows on screen and rows loaded after the symbol filter.
+        "filtered": crate::gui::screener_table::dev_counts(),
         "notice": state.screener.notice,
         "error": state.screener.error,
         "distribution": state.screener.distribution.as_ref().map(|view| {
@@ -62,6 +64,11 @@ pub(super) fn install(app: &Application) {
                 }
             });
         });
+    });
+    string_action(app, "dev-screener-filter", |value| {
+        if !crate::gui::screener_table::dev_filter(value.trim()) {
+            tracing::warn!("dev-screener-filter found no screener table");
+        }
     });
     simple_action(app, "dev-open-screener", || {
         with_handles(|handles| {

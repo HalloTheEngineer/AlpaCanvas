@@ -61,11 +61,21 @@ method: org.gtk.Actions.Activate
 | `dev-refresh-watch-earnings` | none | Refresh watchlist earnings dates through the guest client |
 | `dev-check-earnings-reminders` | none | Run the earnings reminder check immediately |
 | `dev-set-refresh` | seconds | Set the market-data refresh interval |
-| `dev-webull-fallback` | none | Show a deterministic Webull fallback series for the selected symbol |
+| `dev-webull-fallback` | none | Clear the held series, then show a deterministic Webull fallback for the selected symbol, as the engine does when the primary answers with nothing |
+| `dev-webull-late-fallback` | none | Send a fallback series over the primary one, the late answer the chart must discard |
+| `dev-webull-stale` | none | Send a fallback series whose newest candle is older than the one on screen |
 | `dev-webull-primary` | none | Replace it with a deterministic primary series |
+| `dev-chart-bars` | file path | Write the selected chart's raw series as JSON |
 | `dev-bars-older` | none | Send an older-history page from the primary provider |
 | `dev-set-timeframe` | `1Day`, `1Week`, … | Switch the chart's timeframe through the same path the timeframe buttons take |
 | `dev-refresh-chart` | none | Send the chart's own refresh command, without waiting for the periodic tick |
+| `dev-watch-columns` | spec | Hide, show, move, or reset watchlist columns without pointer input (`show=volume`; `hide=change`; `order=volume,last`; `move=volume:first`; `reset`) |
+| `dev-watch-columns-menu` | column or `none` | Open the watchlist header menu on a column |
+| `dev-watch-columns-menu-close` | none | Close the watchlist header menu |
+| `dev-chart-badge` | index | Click the chart event badge at that index, through the real hit test |
+| `dev-chart-badge-close` | none | Close an open event badge popover |
+| `dev-calendar-filter` | text | Type into the Calendar's symbol filter (U.S. earnings view) |
+| `dev-screener-filter` | text | Type into the Screener's symbol filter |
 | `dev-chart-events` | none | Inject reported, scheduled, dividend, and split markers |
 | `dev-open-watch-snapshots` | none | Open the Webull snapshot popover without injecting rows |
 | `dev-watch-snapshots` | none | Inject deterministic Webull snapshots, including one missing row |

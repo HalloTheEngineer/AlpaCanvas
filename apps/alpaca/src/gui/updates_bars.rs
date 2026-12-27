@@ -2,18 +2,8 @@
 
 use super::chart_series::{refresh_key, series};
 use super::updates::{apply_watch_price, merge_live_tail};
-use super::*;
+use super::{engine::FallbackSelection, *};
 use chrono::{DateTime, Utc};
-
-#[allow(clippy::too_many_arguments)]
-/// Whether a series may be shown for the symbol on screen.
-///
-/// A primary series carries no listing and is identified by its symbol alone.
-/// A Webull series carries the listing it was read for, and one venue's series
-/// cannot stand in for another's even when the symbol matches.
-pub(crate) fn belongs_here(listing: Option<u64>, selected_listing: Option<u64>) -> bool {
-    listing.is_none_or(|listing| selected_listing == Some(listing))
-}
 
 /// Applies one `Update::Bars`; the arguments mirror that variant's fields.
 #[allow(clippy::too_many_arguments)]
@@ -25,14 +15,31 @@ pub(crate) fn bars(
     bars: Vec<Bar>,
     at: DateTime<Utc>,
     cached: bool,
-    fallback: bool,
-    listing: Option<u64>,
+    fallback: Option<FallbackSelection>,
 ) {
-    // A series for another venue is not this symbol's history, so it is
-    // dropped before it reaches the cache as well as the screen.
-    if !belongs_here(listing, state.borrow().selected_listing) {
-        return;
+    let key = (symbol.clone(), timeframe);
+    // A fallback may be the answer to a request that started while this series
+    // was still empty, even though something better is on screen now.
+    if let Some(requested) = fallback {
+        let state = state.borrow();
+        let current = FallbackSelection {
+            listing: state.selected_listing,
+            generation: *state.chart_selection_generation.borrow(),
+        };
+        if requested != current
+            || state.selected != symbol
+            || state.timeframe != timeframe
+            || fallback_would_regress(
+                state.bars.get(&key).map(Vec::as_slice),
+                state.fallback_series.contains(&key),
+                &bars,
+            )
+        {
+            tracing::debug!(%symbol, "stale Webull fallback series discarded");
+            return;
+        }
     }
+    let fallback = fallback.is_some();
     let count = bars.len();
     let last_price = bars.last().map(|last| last.close);
     let (current, chart_view, replay_active, status_text) = {
@@ -40,11 +47,18 @@ pub(crate) fn bars(
         let current = state.selected == symbol && state.timeframe == timeframe;
         let chart_view = state.view == ui_state::ChartView::Chart;
         let replay_active = current && state.replay.is_some();
-        let key = (symbol.clone(), timeframe);
         // A series that is currently a Webull fallback is replaced whole. Its
         // last candle belongs to another provider, so it must not become the
         // tail of the primary series that just recovered.
         let replaces_fallback = state.fallback_series.contains(&key);
+        // An empty primary response isn't recovery. Keep the current fallback
+        // visible while its refresh runs or if the provider is unavailable.
+        if replaces_fallback
+            && bars.is_empty()
+            && state.bars.get(&key).is_some_and(|held| !held.is_empty())
+        {
+            return;
+        }
         // Keep a live tail that is newer than the REST snapshot; otherwise
         // the 20s reconciliation would erase the forming candle. TradingView
         // snapshots are authoritative, and a fallback series never merges
@@ -142,22 +156,97 @@ pub(crate) fn bars(
         }
     }
 }
+/// Whether a display-only fallback series must be discarded even though its
+/// listing still matches the selection.
+///
+/// Two late answers pass the listing check and are still wrong. One arrives
+/// after the primary provider has produced bars for the same series: applying
+/// it would replace a full series and switch indicators off. The other carries
+/// an older newest candle than the fallback already on screen, so a slow
+/// request would otherwise undo a faster one for the same venue.
+pub(crate) fn fallback_would_regress(
+    held: Option<&[Bar]>,
+    held_is_fallback: bool,
+    incoming: &[Bar],
+) -> bool {
+    let Some(held) = held.filter(|held| !held.is_empty()) else {
+        return false;
+    };
+    if !held_is_fallback {
+        return true;
+    }
+    match (held.last(), incoming.last()) {
+        // An equal newest candle is still an update: today's close moves during
+        // the session. Only a strictly older answer is a regression.
+        (Some(held), Some(newest)) => newest.time < held.time,
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod listing_tests {
-    use super::belongs_here;
+    use super::fallback_would_regress;
+    use rust_decimal::Decimal;
 
-    // A GAAP-actual series from a primary provider names no listing.
-    #[test]
-    fn a_primary_series_needs_no_listing() {
-        assert!(belongs_here(None, None));
-        assert!(belongs_here(None, Some(913_256_135)));
+    fn series(days: &[u32]) -> Vec<alpa_domain::Bar> {
+        days.iter()
+            .map(|day| alpa_domain::Bar {
+                time: chrono::DateTime::from_timestamp(i64::from(*day) * 86_400, 0)
+                    .expect("timestamp"),
+                open: Decimal::from(1),
+                high: Decimal::from(1),
+                low: Decimal::from(1),
+                close: Decimal::from(1),
+                volume: 1,
+                trade_count: None,
+                vwap: None,
+            })
+            .collect()
     }
 
     #[test]
-    fn a_listed_series_only_belongs_to_its_own_listing() {
-        assert!(belongs_here(Some(916_040_668), Some(916_040_668)));
-        assert!(!belongs_here(Some(916_040_668), Some(913_254_241)));
-        // The listing is gone, so no venue's series can be shown for it.
-        assert!(!belongs_here(Some(916_040_668), None));
+    fn a_fallback_still_belongs_on_an_empty_chart() {
+        assert!(!fallback_would_regress(None, false, &series(&[10, 11])));
+        assert!(!fallback_would_regress(
+            Some(&[]),
+            false,
+            &series(&[10, 11])
+        ));
+    }
+
+    #[test]
+    fn a_fallback_never_replaces_primary_bars() {
+        // The primary provider has since answered, so the fallback that was
+        // requested while the chart was empty must not switch indicators off.
+        assert!(fallback_would_regress(
+            Some(&series(&[10])),
+            false,
+            &series(&[10, 11])
+        ));
+        assert!(fallback_would_regress(
+            Some(&series(&[10])),
+            false,
+            &series(&[12])
+        ));
+    }
+
+    #[test]
+    fn an_older_fallback_does_not_undo_a_newer_one() {
+        assert!(fallback_would_regress(
+            Some(&series(&[10, 11])),
+            true,
+            &series(&[9, 10])
+        ));
+        // The same session is still an update: today's close moves intraday.
+        assert!(!fallback_would_regress(
+            Some(&series(&[10, 11])),
+            true,
+            &series(&[10, 11])
+        ));
+        assert!(!fallback_would_regress(
+            Some(&series(&[10, 11])),
+            true,
+            &series(&[10, 11, 12])
+        ));
     }
 }

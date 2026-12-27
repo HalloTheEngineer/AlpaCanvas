@@ -35,6 +35,8 @@ thread_local! {
 }
 
 type ToggleRow = (ToggleButton, ToggleButton, ToggleButton, ToggleButton);
+/// The render callback, filled in once the closure that uses it exists.
+type FilterRender = Rc<RefCell<Option<Rc<dyn Fn()>>>>;
 
 /// (watchlist, U.S. earnings, U.S. splits, U.S. dividends) rows as last drawn.
 pub(crate) fn painted() -> (usize, usize, usize, usize) {
@@ -137,6 +139,20 @@ pub(crate) fn build_panel(
     let day_labels = day_labels.iter().map(String::as_str).collect::<Vec<_>>();
     let day = DropDown::from_strings(&day_labels);
     day.set_visible(false);
+    // The same symbol filter the Screener uses. It narrows the rows on
+    // screen; the provider is still asked for the whole window.
+    let filter_render: FilterRender = Rc::new(RefCell::new(None));
+    let filter = symbol_filter::bar("Filter symbols", {
+        let state = state.clone();
+        let render = filter_render.clone();
+        Rc::new(move |text: String| {
+            state.borrow_mut().calendar_us.filter = text;
+            if let Some(render) = render.borrow().clone() {
+                render();
+            }
+        })
+    });
+    filter.widget.set_visible(false);
     let status = Label::new(None);
     status.add_css_class("settings-row-detail");
     status.set_xalign(0.0);
@@ -146,6 +162,7 @@ pub(crate) fn build_panel(
     controls.append(&refresh);
     controls.append(&range);
     controls.append(&day);
+    controls.append(&filter.widget);
     controls.append(&status);
     body.append(&controls);
 
@@ -162,7 +179,11 @@ pub(crate) fn build_panel(
     watch_scroll.set_hexpand(true);
     watch_scroll.set_vexpand(true);
     watch_scroll.set_child(Some(&list));
-    stack.add_named(&watch_scroll, Some(CalendarView::Watchlist.key()));
+    // A header strip, so this view reads like the U.S. tables below it.
+    let watch_page = gtk4::Box::new(Orientation::Vertical, 0);
+    watch_page.append(&watchlist_header());
+    watch_page.append(&watch_scroll);
+    stack.add_named(&watch_page, Some(CalendarView::Watchlist.key()));
 
     // The U.S.-wide window, one row per reporting listing.
     let model = gio::ListStore::new::<BoxedAnyObject>();
@@ -274,6 +295,7 @@ pub(crate) fn build_panel(
         let splits_button = splits_toggle.clone();
         let dividends_button = dividends_toggle.clone();
         let day_drop = day.clone();
+        let filter_bar = filter.widget.clone();
         move || {
             let view = state.borrow().calendar_us.view;
             let days = window_range_days(&state, view);
@@ -281,6 +303,7 @@ pub(crate) fn build_panel(
             range.set_visible(view.is_window());
             range.set_selected(range_index(days));
             day_drop.set_visible(view == CalendarView::Dividends);
+            filter_bar.set_visible(view == CalendarView::UnitedStates);
             day_drop.set_selected(day_index(state.borrow().calendar_dividends.offset));
             // The buttons follow the view, so the pressed one is always the one
             // on screen. The sync is not a click and must not be read as one.
@@ -299,6 +322,8 @@ pub(crate) fn build_panel(
             }
         }
     });
+
+    *filter_render.borrow_mut() = Some(render.clone());
 
     // Feeds repaint this tab when a request starts and when it lands, so the
     // view never polls and a slow answer still reaches it.
@@ -499,18 +524,34 @@ fn render_us(state: &Rc<RefCell<AppState>>, model: &gio::ListStore, status: &Lab
     model.remove_all();
     let st = state.borrow();
     let us = &st.calendar_us;
+    let query = symbol_filter::SymbolQuery::parse(&us.filter);
+    let mut shown = 0;
     for event in &us.events {
+        if !query.matches(&event.symbol, &event.name) {
+            continue;
+        }
+        shown += 1;
         model.append(&BoxedAnyObject::new(event.clone()));
     }
     PAINT.with(|paint| {
         let (watchlist, _, splits, dividends) = paint.get();
-        paint.set((watchlist, us.events.len(), splits, dividends));
+        paint.set((watchlist, shown, splits, dividends));
     });
-    let mut parts = vec![format!(
-        "{} U.S. reports · {}",
-        us.events.len(),
-        calendar_us::range_label(us.range_days)
-    )];
+    let mut parts = vec![if query.is_empty() {
+        format!(
+            "{} U.S. reports · {}",
+            us.events.len(),
+            calendar_us::range_label(us.range_days)
+        )
+    } else {
+        // A filter narrows the rows on screen, not the window that was read.
+        format!(
+            "{shown} of {} U.S. reports · filter \"{}\" · {}",
+            us.events.len(),
+            us.filter.trim(),
+            calendar_us::range_label(us.range_days)
+        )
+    }];
     if us.loading {
         parts.push("reading…".to_string());
     }
@@ -625,14 +666,44 @@ fn day_index(offset: u32) -> u32 {
         .unwrap_or(0) as u32
 }
 
+/// The column strip above the watchlist rows.
+///
+/// The U.S. views get theirs from `ColumnView`; this list is a `ListBox`, so the
+/// header is spelled out with the same cell classes and widths, which keeps the
+/// two kinds of table looking like one.
+fn watchlist_header() -> gtk4::Box {
+    let header = gtk4::Box::new(Orientation::Vertical, 0);
+    header.add_css_class("calendar-header");
+    let line = gtk4::Box::new(Orientation::Horizontal, 0);
+    for (text, width, expand) in [
+        ("Date", 10, false),
+        ("Symbol", 8, false),
+        ("Event", 12, false),
+        ("Detail", 0, true),
+    ] {
+        let cell = Label::new(Some(text));
+        cell.add_css_class("screener-cell");
+        cell.set_xalign(0.0);
+        cell.set_hexpand(expand);
+        if width > 0 {
+            cell.set_width_chars(width);
+        }
+        line.append(&cell);
+    }
+    let source = Label::new(Some("Source"));
+    source.add_css_class("screener-cell");
+    source.set_xalign(1.0);
+    line.append(&source);
+    header.append(&line);
+    header
+}
+
 fn row_widget(entry: &calendar::CalendarEntry) -> ListBoxRow {
     let row = ListBoxRow::new();
     row.set_activatable(false);
-    let line = gtk4::Box::new(Orientation::Horizontal, 12);
-    line.set_margin_top(4);
-    line.set_margin_bottom(4);
-    line.set_margin_start(8);
-    line.set_margin_end(8);
+    // Cells pad themselves, so the row and the header line up without
+    // per-widget margins that would drift from the styled tables.
+    let line = gtk4::Box::new(Orientation::Horizontal, 0);
 
     let date = Label::new(Some(&entry.date.format("%a %d %b").to_string()));
     date.add_css_class("screener-cell");
@@ -641,17 +712,20 @@ fn row_widget(entry: &calendar::CalendarEntry) -> ListBoxRow {
     line.append(&date);
 
     let symbol = Label::new(Some(&entry.symbol));
+    symbol.add_css_class("screener-cell");
     symbol.add_css_class("screener-symbol");
     symbol.set_width_chars(8);
     symbol.set_xalign(0.0);
     line.append(&symbol);
 
     let kind = Label::new(Some(entry.kind.label()));
+    kind.add_css_class("screener-cell");
     kind.set_width_chars(12);
     kind.set_xalign(0.0);
     line.append(&kind);
 
     let detail = Label::new(Some(&entry.detail));
+    detail.add_css_class("screener-cell");
     detail.set_xalign(0.0);
     detail.set_hexpand(true);
     detail.set_ellipsize(gtk4::pango::EllipsizeMode::End);
@@ -672,7 +746,8 @@ fn row_widget(entry: &calendar::CalendarEntry) -> ListBoxRow {
         )
     };
     let source = Label::new(Some(&source_text));
-    source.add_css_class("settings-row-detail");
+    source.add_css_class("screener-cell");
+    source.add_css_class("ui-muted");
     source.set_xalign(1.0);
     line.append(&source);
 

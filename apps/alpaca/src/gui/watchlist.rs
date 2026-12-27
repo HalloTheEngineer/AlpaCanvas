@@ -103,7 +103,7 @@ impl WatchCtx {
             let ctx = self.clone();
             move |symbol| overview::open(&ctx.window, &ctx.state, &ctx.options, symbol)
         });
-        let columns = self.state.borrow().watch_columns;
+        let columns = self.state.borrow().watch_columns.clone();
         let entry = add_watch_row(
             &list_box,
             list_id,

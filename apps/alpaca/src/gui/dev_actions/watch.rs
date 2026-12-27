@@ -1,4 +1,4 @@
-use super::{string_action, with_handles, Handles};
+use super::{simple_action, string_action, with_handles, Handles};
 use crate::gui::{watch_drawer::divider_center, watch_sort_ui, watchlist_order, AppState};
 use gtk4::{glib, graphene, prelude::*, Paned};
 use std::cell::RefCell;
@@ -43,6 +43,31 @@ pub(super) fn register(app: &gtk4::Application) {
     crate::gui::dev_actions::simple_action(app, "dev-check-earnings-reminders", || {
         if !crate::gui::alerts_ui::reminders_now() {
             tracing::warn!("earnings reminder check is not installed");
+        }
+    });
+    string_action(app, "dev-watch-columns", |value| {
+        let applied = Rc::new(RefCell::new(false));
+        let flag = applied.clone();
+        let spec = value.to_string();
+        with_handles(move |handles| {
+            *flag.borrow_mut() = crate::gui::watch_columns_values::dev_apply(&handles.state, &spec);
+        });
+        if !*applied.borrow() {
+            tracing::warn!(%value, "invalid watchlist column change");
+        }
+    });
+    string_action(app, "dev-watch-columns-menu", |value| {
+        let column = match value.trim() {
+            "" | "none" => None,
+            name => crate::gui::state::WatchColumn::parse(name),
+        };
+        if !crate::gui::watch_columns_menu::dev_open(column) {
+            tracing::warn!(%value, "no watchlist column menu");
+        }
+    });
+    simple_action(app, "dev-watch-columns-menu-close", || {
+        if !crate::gui::watch_columns_menu::dev_close() {
+            tracing::warn!("no watchlist column menu");
         }
     });
     string_action(app, "dev-set-watch-sort", |value| {
@@ -124,6 +149,10 @@ pub(super) fn status_entries(
     map.insert(
         "watch_snapshots".to_string(),
         crate::gui::watch_snapshots::status_json(state),
+    );
+    map.insert(
+        "watch_columns".to_string(),
+        crate::gui::watch_columns_values::status_json(&state.borrow()),
     );
     map.insert(
         "watch_dividends".to_string(),

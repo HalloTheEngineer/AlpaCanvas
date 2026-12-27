@@ -100,6 +100,12 @@ QUOTE_BATCHES = []
 # History requests as the server answered them, so a check can prove the
 # slow venue's series really was fetched before it was dropped.
 HISTORY_REQUESTS = []
+# Separate gates so one stale request can stay on the wire while a new
+# request for the same listing is answered normally.
+STALE_REPLIES = {
+    kind: (threading.Event(), {"armed": False, "started": False, "finished": False})
+    for kind in ("history", "markers")
+}
 # Ticker ids whose history requests wait until they are released. Holding a
 # named listing makes a check deterministic instead of timing-dependent.
 HELD = {}
@@ -331,25 +337,38 @@ class Handler(BaseHTTPRequestHandler):
         interval = (query.get("type") or ["d1"])[0]
         # A held listing keeps its answer in flight until the check releases
         # it, so the app really is asked to handle a late response.
+        stale = ticker == DUAL_FIRST and interval == "d1" and self._hold_stale("history")
         gate = HELD.get(ticker)
         if gate is not None:
             gate.wait(timeout=30)
         HISTORY_REQUESTS.append([ticker, interval])
-        data = history_data(ticker, interval)
+        # Same candle timestamps as the new answer, with a different price.
+        data = _series(40, 900.0) if stale else history_data(ticker, interval)
         if data is None:
             self._send(200, [])
             return
-        self._send(
-            200,
-            [
-                {
-                    "tickerId": ticker,
-                    "timeZone": "America/New_York",
-                    "hasMore": 0,
-                    "data": data,
-                }
-            ],
+        self._reply(
+            "history", stale,
+            [{"tickerId": ticker, "timeZone": "America/New_York", "hasMore": 0, "data": data}],
         )
+
+    def _hold_stale(self, kind):
+        gate, state = STALE_REPLIES[kind]
+        if not state["armed"]:
+            return False
+        state.update(armed=False, started=True)
+        gate.wait(timeout=30)
+        return True
+
+    def _reply(self, kind, stale, body):
+        try:
+            self._send(200, body)
+        except (BrokenPipeError, ConnectionResetError):
+            if not stale:
+                raise
+        finally:
+            if stale:
+                STALE_REPLIES[kind][1]["finished"] = True
 
     def _quotes(self, query):
         QUOTE_GATE.wait(timeout=30)
@@ -405,6 +424,16 @@ class Handler(BaseHTTPRequestHandler):
                 for ticker in gates:
                     HELD[ticker] = gate
             self._send(200, {"held": list(HELD)})
+            return
+        if path.startswith("/__stale-"):
+            kind, action = path.removeprefix("/__stale-").split("/", 1)
+            gate, state = STALE_REPLIES[kind]
+            if action == "arm":
+                gate.clear()
+                state.update(armed=True, started=False, finished=False)
+            elif action == "release":
+                gate.set()
+            self._send(200, state)
             return
         if path == "/__holdquotes":
             QUOTE_GATE.clear()
@@ -629,8 +658,10 @@ class Handler(BaseHTTPRequestHandler):
             rows = pages[page - 1] if page <= len(pages) else []
             self._send(200, rows)
             return
+        tickers = payload.get("tickerIds") or []
+        stale = action_type == 1 and tickers == [DUAL_FIRST] and self._hold_stale("markers")
         rows = []
-        for tid in payload.get("tickerIds") or []:
+        for tid in tickers:
             if action_type == 1:
                 rows.append(
                     {
@@ -639,7 +670,7 @@ class Handler(BaseHTTPRequestHandler):
                         "publishDate": day(start, 1),
                         "exDate": day(start, 20),
                         "payDate": day(start, 34),
-                        "dividendAmount": "0.25",
+                        "dividendAmount": "99.25" if stale else "0.25",
                         "planDesc": "Dividend USD 0.25",
                         "status": 1,
                         "eventActionType": 1,
@@ -659,7 +690,7 @@ class Handler(BaseHTTPRequestHandler):
                         "ticker": ticker_block(tid, f"FIX{tid % 1000}"),
                     }
                 )
-        self._send(200, rows)
+        self._reply("markers", stale, rows)
 
     def do_POST(self):
         path = urlparse(self.path).path

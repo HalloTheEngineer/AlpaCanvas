@@ -15,6 +15,16 @@ fn fixture_bars(base: f64, count: usize, fallback: bool) -> Vec<alpa_domain::Bar
     let now = chrono::Utc::now();
     let day = chrono::Duration::days(1);
     let end = if fallback { now } else { now - day * 2 };
+    fixture_bars_ending(end, base, count)
+}
+
+/// The same deterministic series, ending at a caller-chosen session.
+fn fixture_bars_ending(
+    end: chrono::DateTime<chrono::Utc>,
+    base: f64,
+    count: usize,
+) -> Vec<alpa_domain::Bar> {
+    let day = chrono::Duration::days(1);
     let decimal = |value: f64| rust_decimal::Decimal::try_from(value).unwrap_or_default();
     (0..count)
         .map(|index| {
@@ -34,11 +44,23 @@ fn fixture_bars(base: f64, count: usize, fallback: bool) -> Vec<alpa_domain::Bar
 }
 
 fn send_fixture(fallback: bool, base: f64, count: usize) {
+    send_series(fixture_bars(base, count, fallback), fallback);
+}
+
+fn send_series(bars: Vec<alpa_domain::Bar>, fallback: bool) {
     with_ui(|ui| {
         with_handles(|handles| {
-            let (symbol, timeframe) = {
+            let (symbol, timeframe, selection) = {
                 let state = handles.state.borrow();
-                (state.selected.clone(), state.timeframe)
+                let generation = *state.chart_selection_generation.borrow();
+                (
+                    state.selected.clone(),
+                    state.timeframe,
+                    crate::gui::engine::FallbackSelection {
+                        listing: state.selected_listing,
+                        generation,
+                    },
+                )
             };
             handle_update(
                 ui,
@@ -46,15 +68,26 @@ fn send_fixture(fallback: bool, base: f64, count: usize) {
                 Update::Bars {
                     symbol,
                     timeframe,
-                    bars: fixture_bars(base, count, fallback),
+                    bars,
                     at: chrono::Utc::now(),
                     cached: false,
-                    fallback,
-                    listing: None,
+                    fallback: fallback.then_some(selection),
                 },
             );
         });
     });
+}
+
+/// The engine only asks for a fallback when the primary answered with nothing,
+/// so the fixture drops the held series first. Sending a fallback over a full
+/// primary series is an answer the engine never produces, and the panel now
+/// discards it.
+fn show_fallback(base: f64, count: usize) {
+    with_handles(|handles| {
+        let symbol = handles.state.borrow().selected.clone();
+        crate::gui::watchlist_rows::forget_series(&mut handles.state.borrow_mut(), &symbol);
+    });
+    send_fixture(true, base, count);
 }
 
 /// Four markers on real sessions: a reported and a scheduled quarter, a
@@ -165,6 +198,23 @@ pub(super) fn register(app: &gtk4::Application) {
 
     // The same path the segmented timeframe buttons take, so a test can move
     // between intervals without clicking a widget.
+    string_action(app, "dev-chart-badge", |value| {
+        let index = value.trim().parse::<usize>().unwrap_or(0);
+        let opened = std::rc::Rc::new(std::cell::Cell::new(false));
+        let flag = opened.clone();
+        with_handles(move |handles| {
+            flag.set(crate::gui::chart_widget::events::dev_open_badge(
+                &handles.state,
+                index,
+            ));
+        });
+        if !opened.get() {
+            tracing::warn!(%value, "no chart event badge at that index");
+        }
+    });
+    simple_action(app, "dev-chart-badge-close", || {
+        crate::gui::chart_widget::events::close_popover();
+    });
     string_action(app, "dev-set-timeframe", |value| {
         let Ok(timeframe) = value.trim().parse::<alpa_domain::Timeframe>() else {
             return;
@@ -201,8 +251,32 @@ pub(super) fn register(app: &gtk4::Application) {
             handles.state.borrow_mut().refresh_secs = secs;
         });
     });
+    string_action(app, "dev-chart-bars", |path| {
+        with_handles(|handles| {
+            let state = handles.state.borrow();
+            let key = (state.selected.clone(), state.timeframe);
+            let bars = state.bars.get(&key).map(Vec::as_slice).unwrap_or_default();
+            match serde_json::to_vec(bars) {
+                Ok(body) => {
+                    if let Err(error) = std::fs::write(path, body) {
+                        tracing::warn!(%error, "dev-chart-bars write failed");
+                    }
+                }
+                Err(error) => tracing::warn!(%error, "dev-chart-bars serialization failed"),
+            }
+        });
+    });
     simple_action(app, "dev-webull-fallback", || {
-        send_fixture(true, 100.0, 120);
+        show_fallback(100.0, 120);
+    });
+    // A fallback that reaches the panel after the primary series did.
+    simple_action(app, "dev-webull-late-fallback", || {
+        send_fixture(true, 90.0, 120);
+    });
+    // A fallback whose newest candle is older than the one on screen.
+    simple_action(app, "dev-webull-stale", || {
+        let end = chrono::Utc::now() - chrono::Duration::days(10);
+        send_series(fixture_bars_ending(end, 80.0, 120), true);
     });
     simple_action(app, "dev-webull-primary", || {
         send_fixture(false, 200.0, 130);

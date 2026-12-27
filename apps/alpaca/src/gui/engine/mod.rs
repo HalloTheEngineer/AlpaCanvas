@@ -30,12 +30,13 @@ use alpa_domain::{Feed, Timeframe};
 use async_channel::{Receiver, Sender};
 
 use run::run;
+pub(crate) use types::{ChartSelection, FallbackSelection};
 
 #[allow(clippy::too_many_arguments)]
 pub fn spawn(
     options: ResolveOptions,
-    initial_symbol: String,
-    initial_timeframe: Timeframe,
+    selection: ChartSelection,
+    selection_changes: tokio::sync::watch::Receiver<u64>,
     initial_feed: Feed,
     initial_market_data: crate::gui::state::MarketDataSource,
     initial_refresh_secs: u64,
@@ -67,8 +68,8 @@ pub fn spawn(
                 options,
                 update_tx,
                 command_rx,
-                initial_symbol,
-                initial_timeframe,
+                selection,
+                selection_changes,
                 initial_feed,
                 initial_market_data,
                 initial_refresh_secs,

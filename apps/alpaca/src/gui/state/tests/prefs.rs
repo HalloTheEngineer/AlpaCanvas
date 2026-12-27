@@ -64,28 +64,21 @@ fn watch_columns_clamp_to_the_resize_range() {
         chg: 500,
         ext: 60,
         earn: 400,
+        ..WatchColumns::default()
     }
     .sanitized();
-    assert_eq!(
-        columns,
-        WatchColumns {
-            symbol: WatchColumns::SYMBOL_MIN,
-            last: WatchColumns::LAST_MIN,
-            chg: WatchColumns::MAX,
-            ext: 60,
-            earn: WatchColumns::MAX,
-        }
-    );
-    assert_eq!(
-        WatchColumns::default(),
-        WatchColumns {
-            symbol: 64,
-            last: 58,
-            chg: 46,
-            ext: 46,
-            earn: 58,
-        }
-    );
+    assert_eq!(columns.symbol, WatchColumns::SYMBOL_MIN);
+    assert_eq!(columns.last, WatchColumns::LAST_MIN);
+    assert_eq!(columns.chg, WatchColumns::MAX);
+    assert_eq!(columns.ext, 60);
+    assert_eq!(columns.earn, WatchColumns::MAX);
+    let defaults = WatchColumns::default();
+    assert_eq!(defaults.symbol, 64);
+    assert_eq!(defaults.last, 54);
+    assert_eq!(defaults.chg, 44);
+    assert_eq!(defaults.ext, 44);
+    assert_eq!(defaults.earn, 52);
+    assert!(!defaults.needs_metrics(), "market columns start hidden");
 }
 
 #[test]
@@ -169,6 +162,7 @@ fn display_preferences_round_trip_and_unknown_values_fall_back() {
         chg: 52,
         ext: 44,
         earn: 62,
+        ..WatchColumns::default()
     };
     save(
         &options,
@@ -203,7 +197,7 @@ fn display_preferences_round_trip_and_unknown_values_fall_back() {
         FontPreset::JetBrainsMono,
         NumericFont::MatchInterface,
         LogoProvider::TradingView,
-        columns,
+        columns.clone(),
         false,
         WatchSort {
             field: WatchSortField::MarketCap,
@@ -253,17 +247,13 @@ fn display_preferences_round_trip_and_unknown_values_fall_back() {
     assert_eq!(state.font, FontPreset::Inter);
     assert_eq!(state.numeric_font, NumericFont::JetBrainsMono);
     assert_eq!(state.logo_provider, LogoProvider::Elbstream);
-    assert_eq!(
-        state.watch_columns,
-        WatchColumns {
-            // Older ui.toml files have no symbol entry.
-            symbol: 64,
-            last: WatchColumns::MAX,
-            chg: WatchColumns::MIN,
-            ext: 50,
-            earn: 58,
-        }
-    );
+    // Older ui.toml files have no symbol entry and no metric widths.
+    assert_eq!(state.watch_columns.symbol, 64);
+    assert_eq!(state.watch_columns.last, WatchColumns::MAX);
+    assert_eq!(state.watch_columns.chg, WatchColumns::MIN);
+    assert_eq!(state.watch_columns.ext, 50);
+    assert_eq!(state.watch_columns.earn, 52);
+    assert_eq!(state.watch_columns.volume, WatchColumns::default().volume);
     assert!(state.watch_flash);
     assert_eq!(state.watch_sort.field, WatchSortField::Manual);
     assert!(!state.watch_sort.descending);

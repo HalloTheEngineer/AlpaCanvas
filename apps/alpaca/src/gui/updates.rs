@@ -337,10 +337,7 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
             at,
             cached,
             fallback,
-            listing,
-        } => updates_bars::bars(
-            ui, state, symbol, timeframe, bars, at, cached, fallback, listing,
-        ),
+        } => updates_bars::bars(ui, state, symbol, timeframe, bars, at, cached, fallback),
         Update::BarsOlder {
             symbol,
             timeframe,

@@ -51,6 +51,17 @@ hold() { curl -fsS "${BASE}/__hold/$1" >/dev/null; }
 release() { curl -fsS "${BASE}/__release" >/dev/null; }
 hold_quotes() { curl -fsS "${BASE}/__holdquotes" >/dev/null; }
 
+wait_stale() {
+  for _ in $(seq 1 80); do
+    if curl -fsS "${BASE}/__stale-$1/status" | grep -q "\"$2\": true"; then
+      return 0
+    fi
+    sleep 0.1
+  done
+  echo "held $1 never reported $2" >&2
+  return 1
+}
+
 python3 "$here/../../tools/mock_webull.py" --port "$PORT" >"$UI_RUN_DIR/webull-listing-mock.log" 2>&1 &
 mock_pid=$!
 for _ in $(seq 1 50); do
@@ -136,9 +147,23 @@ clear_cache
 "$here/wait.sh" 's["screener"]["rows"] == 2 and not s["screener"]["loading"]' 40 >/dev/null
 
 # Row 0 is the ARCA listing, row 1 the NYSE one.
+# Independently hold a dividend marker while history is already visible.
+curl -fsS "${BASE}/__stale-markers/arm" >/dev/null
 "$here/action.sh" dev-screener-activate 0 >/dev/null
 "$here/wait.sh" 's["chart"]["listing"] == 913500001 and s["chart"]["fallback"] and s["chart"]["bars"] == 40' 40 >/dev/null
 assert_chart first_venue 40 913500001
+wait_stale markers started
+"$here/action.sh" dev-screener-activate 1 >/dev/null
+"$here/wait.sh" 's["chart"]["events"].get("ticker_id") == 913500002' 15 >/dev/null
+"$here/action.sh" dev-screener-activate 0 >/dev/null
+"$here/wait.sh" 's["chart"]["events"].get("ticker_id") == 913500001 and any(m["amount"] == 0.25 for m in s["chart"]["events"]["markers"])' 15 >/dev/null
+curl -fsS "${BASE}/__stale-markers/release" >/dev/null
+wait_stale markers finished
+if grep -q -F '99.25' "$UI_CACHE"/alpacanvas/webull/*-actions-batch-*.json; then
+  echo "the abandoned marker was cached" >&2
+  exit 1
+fi
+echo "A–B–A shows the new A markers while the obsolete calendar reply is held"
 
 # Load the first venue's weekly series too, so the cache holds both intervals.
 "$here/action.sh" dev-set-timeframe 1Week >/dev/null
@@ -146,8 +171,32 @@ assert_chart first_venue 40 913500001
 "$here/action.sh" dev-set-timeframe 1Day >/dev/null
 "$here/wait.sh" 's["chart"]["timeframe"] == "1Day" and s["chart"]["bars"] == 40' 40 >/dev/null
 
-# The same symbol on the other venue is a different series, not a no-op.
+# Empty primary bars are not recovery. Hold the refresh and check that the
+# already displayed fallback is still there until the user leaves this ticker.
+clear_cache
+curl -fsS "${BASE}/__stale-history/arm" >/dev/null
+"$here/action.sh" dev-refresh-chart >/dev/null
+wait_stale history started
+assert_chart empty_primary_keeps_fallback 40 913500001
+
+# Leave DUAL for another ticker. Returning to DUAL on a different venue must
+# drop the first venue's cached candles, even though DUAL was no longer active.
+"$here/action.sh" dev-open-tab chart:SPY >/dev/null
+"$here/wait.sh" 's["chart"]["symbol"] == "SPY" and s["chart"]["raw_bars"] >= 240' 25 >/dev/null
+curl -fsS "${BASE}/__stale-history/release" >/dev/null
+wait_stale history finished
+clear_cache
+curl -fsS "${ALPACA_MOCK}/__mode/dualerror" >/dev/null
+hold 913500002
 "$here/action.sh" dev-screener-activate 1 >/dev/null
+"$here/wait.sh" 's["chart"]["listing"] == 913500002 and s["chart"]["raw_bars"] == 0 and not s["chart"]["fallback"]' 5 >/dev/null
+"$here/action.sh" dev-set-timeframe 1Week >/dev/null
+"$here/wait.sh" 's["chart"]["listing"] == 913500002 and s["chart"]["timeframe"] == "1Week" and s["chart"]["raw_bars"] == 0 and not s["chart"]["fallback"]' 5 >/dev/null
+release
+"$here/wait.sh" 's["chart"]["listing"] == 913500002 and s["chart"]["raw_bars"] == 13 and s["chart"]["fallback"]' 40 >/dev/null
+curl -fsS "${ALPACA_MOCK}/__mode/ok" >/dev/null
+echo "switching DUAL → SPY → DUAL on another venue clears both cached intervals"
+"$here/action.sh" dev-set-timeframe 1Day >/dev/null
 "$here/wait.sh" 's["chart"]["listing"] == 913500002 and s["chart"]["fallback"] and s["chart"]["bars"] == 26' 40 >/dev/null
 assert_chart second_venue 26 913500002
 
@@ -222,30 +271,29 @@ release
 "$here/action.sh" dev-set-timeframe 1Day >/dev/null
 "$here/wait.sh" 's["chart"]["timeframe"] == "1Day" and s["chart"]["bars"] == 26' 40 >/dev/null
 
-# Returning to the first venue before its first answer arrives settles on that
-# venue's own series, and the abandoned venue's 26 bars never stick.
+# Hold an obsolete first-venue answer with the same timestamps but different
+# prices. The new first-venue request must finish before the old one is released.
 clear_cache
-curl -fsS "${BASE}/__history/" >/dev/null
-hold 913500001
+curl -fsS "${BASE}/__stale-history/arm" >/dev/null
 "$here/action.sh" dev-screener-activate 0 >/dev/null
-sleep 0.4
+wait_stale history started
 "$here/action.sh" dev-screener-activate 1 >/dev/null
-"$here/wait.sh" 's["chart"]["listing"] == 913500002 and s["chart"]["bars"] == 26' 40 >/dev/null
+"$here/wait.sh" 's["chart"]["listing"] == 913500002 and s["chart"]["bars"] == 26' 15 >/dev/null
 "$here/action.sh" dev-screener-activate 0 >/dev/null
-release
-"$here/wait.sh" 's["chart"]["listing"] == 913500001 and s["chart"]["bars"] == 40' 40 >/dev/null
+"$here/wait.sh" 's["chart"]["listing"] == 913500001 and s["chart"]["raw_last_close"] == 102.5' 15 >/dev/null
+curl -fsS "${BASE}/__stale-history/release" >/dev/null
+wait_stale history finished
 assert_chart returned_before_answer 40 913500001
-curl -fsS "${BASE}/__history/" >"$UI_RUN_DIR/history-return.json"
-python3 - "$UI_RUN_DIR/history-return.json" <<'PY'
-import json
-import sys
-
-requests = [tuple(item) for item in json.load(open(sys.argv[1]))]
-# Two answers for the first venue were in flight, and neither left the second
-# venue's series on screen.
-assert requests.count((913500001, "d1")) >= 2, requests
-print("both answers for the returned venue settled on its own series")
-PY
+# Let a refresh read the on-disk entry too: the abandoned answer must not
+# have overwritten the valid series in the cache.
+"$here/action.sh" dev-refresh-chart >/dev/null
+"$here/wait.sh" 's["chart"]["listing"] == 913500001 and s["chart"]["raw_last_close"] == 102.5' 15 >/dev/null
+grep -q -F '102.50' "$UI_CACHE"/alpacanvas/webull/*-bars-913500001-d1.json
+if grep -q -F '902.50' "$UI_CACHE"/alpacanvas/webull/*-bars-913500001-d1.json; then
+  echo "abandoned series replaced the valid cache entry" >&2
+  exit 1
+fi
+echo "A–B–A shows the new A prices and cancels the obsolete request before it populates the cache"
 
 # Markers belong to a listing too: each venue's calendar is its own date.
 "$here/wait.sh" 's["chart"]["events"].get("ticker_id") == 913500001' 60 >/dev/null
@@ -275,20 +323,34 @@ PY
 # provider path: the mock starts answering for this asset with its own series.
 curl -fsS "${ALPACA_MOCK}/__mode/dualbars" >/dev/null
 "$here/action.sh" dev-refresh-chart >/dev/null
-"$here/wait.sh" 'not s["chart"]["fallback"] and s["chart"]["bars"] > 26' 60 >/dev/null
-"$here/status.sh" "$UI_RUN_DIR/listing-recovered.json" >/dev/null
-python3 - "$UI_RUN_DIR/listing-recovered.json" <<'PY'
+"$here/wait.sh" 'not s["chart"]["fallback"] and s["chart"]["raw_bars"] == 260' 60 >/dev/null
+"$here/action.sh" dev-chart-bars "$UI_RUN_DIR/listing-recovered-bars.json" >/dev/null
+curl -fsS -H "APCA-API-KEY-ID: $ALPACA_API_KEY" -H "APCA-API-SECRET-KEY: $ALPACA_SECRET_KEY" \
+  "${ALPACA_MOCK}/v2/stocks/DUAL/bars?timeframe=1Day&limit=260&start=2000-01-01T00:00:00Z&sort=desc" \
+  >"$UI_RUN_DIR/listing-primary-bars.json"
+python3 - "$UI_RUN_DIR/listing-recovered-bars.json" "$UI_RUN_DIR/listing-primary-bars.json" <<'PYBARS'
+import datetime
+import decimal
 import json
 import sys
 
-chart = json.load(open(sys.argv[1]))["chart"]
-assert chart["fallback"] is False, chart
-# The fallback held 26 bars. Merging it into a full primary answer would
-# exceed the 260-bar limit; a replacement stays inside it.
-assert 26 < chart["bars"] <= 260, chart
-assert chart["listing"] == 913500002, chart
-print("the primary provider replaced the fallback series whole")
-PY
+actual = json.load(open(sys.argv[1]))
+expected = list(reversed(json.load(open(sys.argv[2]))["bars"]))
+
+def candle(bar):
+    return (
+        datetime.datetime.fromisoformat(bar["t"].replace("Z", "+00:00")),
+        *(decimal.Decimal(str(bar[key])) for key in ("o", "h", "l", "c")),
+        bar["v"],
+        bar["n"],
+        decimal.Decimal(str(bar["vw"])),
+    )
+
+assert [candle(bar) for bar in actual] == [candle(bar) for bar in expected], (
+    len(actual), len(expected), actual[-1], expected[-1]
+)
+print("all recovered chart candles match the primary provider")
+PYBARS
 curl -fsS "${ALPACA_MOCK}/__mode/ok" >/dev/null
 mode ok
 

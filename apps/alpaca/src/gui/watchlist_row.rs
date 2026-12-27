@@ -35,10 +35,27 @@ pub(crate) struct WatchRow {
     pub(crate) extended: Label,
     /// Next scheduled earnings, filled by the watch earnings refresh.
     pub(crate) earnings: Label,
+    /// Every column's cell, so a reorder or a hide moves labels instead of
+    /// rebuilding the row and losing its quote and flash state.
+    pub(crate) cells: HashMap<ui_state::WatchColumn, Label>,
+    pub(crate) grid: gtk4::Grid,
     flash_token: Rc<StdCell<u64>>,
 }
 
 impl WatchRow {
+    /// Re-attach the cells to the saved column order and visibility.
+    pub(crate) fn relayout(&self, columns: &ui_state::WatchColumns) {
+        super::watch_columns::attach_cells(&self.grid, &self.cells, columns);
+        super::watch_columns::apply_widths(&self.cells, columns);
+    }
+
+    /// Fill one metric column. A missing metric keeps its em dash.
+    pub(crate) fn set_metric(&self, column: ui_state::WatchColumn, text: &str) {
+        if let Some(cell) = self.cells.get(&column) {
+            cell.set_text(text);
+        }
+    }
+
     /// Briefly tint the row after a quote change, then fade back out.
     pub(crate) fn flash(&self, direction: ChangeDirection) {
         if !FLASH_ENABLED.with(StdCell::get) {
@@ -151,14 +168,35 @@ pub(crate) fn add_watch_row(
     earnings.set_max_width_chars(8);
     crate::gui::ui_scale::size_request(&earnings, columns.earn, -1);
     earnings.set_tooltip_text(Some("Next scheduled earnings (Webull guest calendar)"));
-    earnings.set_visible(crate::research::webull_earnings_visible());
+
+    let mut cells = HashMap::new();
+    cells.insert(ui_state::WatchColumn::Symbol, symbol_label.clone());
+    cells.insert(ui_state::WatchColumn::Last, price.clone());
+    cells.insert(ui_state::WatchColumn::Change, change.clone());
+    cells.insert(ui_state::WatchColumn::Extended, extended.clone());
+    cells.insert(ui_state::WatchColumn::Earnings, earnings.clone());
+    // The optional metric columns start empty; the metric refresh fills them.
+    for column in [
+        ui_state::WatchColumn::Volume,
+        ui_state::WatchColumn::AverageVolume,
+        ui_state::WatchColumn::RelativeVolume,
+        ui_state::WatchColumn::MarketCap,
+    ] {
+        let cell = Label::new(Some("—"));
+        cell.set_xalign(1.0);
+        cell.set_valign(gtk4::Align::Center);
+        cell.add_css_class("watch-metric");
+        cell.set_ellipsize(pango::EllipsizeMode::End);
+        cell.set_max_width_chars(8);
+        crate::gui::ui_scale::size_request(&cell, columns.width(column), -1);
+        cell.set_tooltip_text(Some(super::watch_columns::tooltip(column)));
+        cells.insert(column, cell);
+    }
 
     grid.attach(&logo_cell, 0, 0, 1, 1);
     grid.attach(&symbol_label, 1, 0, 1, 1);
-    grid.attach(&price, 2, 0, 1, 1);
-    grid.attach(&change, 3, 0, 1, 1);
-    grid.attach(&extended, 4, 0, 1, 1);
-    grid.attach(&earnings, 5, 0, 1, 1);
+    super::watch_columns::attach_cells(&grid, &cells, &columns);
+    super::watch_columns::apply_widths(&cells, &columns);
 
     row.set_child(Some(&grid));
     list.append(&row);
@@ -256,6 +294,8 @@ pub(crate) fn add_watch_row(
         change,
         extended,
         earnings,
+        cells,
+        grid,
         flash_token: Rc::new(StdCell::new(0)),
     }
 }

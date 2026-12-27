@@ -6,7 +6,7 @@ use crate::gui::chart_offset;
 /// Drop everything held for one symbol: its bars on every timeframe, the
 /// display-only marks, the filtered drawing cache, and pending older-history
 /// loads. All of it describes the venue that was selected before.
-fn forget_series(state: &mut AppState, symbol: &str) {
+pub(crate) fn forget_series(state: &mut AppState, symbol: &str) {
     state.bars.retain(|(kept, _), _| kept != symbol);
     state.chart_bars.retain(|(kept, _), _| kept != symbol);
     state.fallback_series.retain(|(kept, _)| kept != symbol);
@@ -25,6 +25,23 @@ pub(crate) fn needs_reselect(
     listing: Option<u64>,
 ) -> bool {
     selected != symbol || selected_listing != listing
+}
+
+pub(crate) fn select_chart_series(state: &mut AppState, invalidate_cached_bars: bool) {
+    state
+        .chart_selection_generation
+        .send_modify(|current| *current = current.wrapping_add(1));
+    let _ = state
+        .commands
+        .try_send(Command::Select(engine::ChartSelection {
+            symbol: state.selected.clone(),
+            timeframe: state.timeframe,
+            fallback: engine::FallbackSelection {
+                listing: state.selected_listing,
+                generation: *state.chart_selection_generation.borrow(),
+            },
+            invalidate_cached_bars,
+        }));
 }
 
 pub(crate) fn apply_symbol(
@@ -52,11 +69,18 @@ pub(crate) fn apply_symbol(
     if !needs_reselect(&st.selected, &symbol, st.selected_listing, listing) {
         return;
     }
-    // A listing switch can keep the symbol, so the series held for it belongs to
-    // another venue and must not survive as this listing's history. Every
-    // timeframe goes, not only the one on screen: switching interval afterwards
-    // would otherwise show the other venue's candles straight from the cache.
-    if st.selected == symbol {
+    let previous = st.selected.clone();
+    st.chart_events.cancel_pending(&previous);
+    // History stays in memory after leaving a symbol. Compare against its last
+    // listing, even when coming from a different symbol, and evict every interval
+    // on a venue change before the new chart can render.
+    let previous_listing = match listing {
+        Some(id) => st.chart_listings.insert(symbol.clone(), id),
+        None => st.chart_listings.remove(&symbol),
+    };
+    let venue_changed = previous_listing != listing;
+    if venue_changed {
+        st.chart_events.clear_failure(&symbol);
         forget_series(&mut st, &symbol);
     }
     super::replay::exit_context(&mut st);
@@ -71,12 +95,7 @@ pub(crate) fn apply_symbol(
     st.drawing_undo.clear();
     st.drawing_redo.clear();
     st.loading = true;
-    let timeframe = st.timeframe;
-    let _ = st.commands.try_send(Command::Select {
-        symbol: symbol.clone(),
-        timeframe,
-        listing,
-    });
+    select_chart_series(&mut st, venue_changed);
     drop(st);
     super::watchlist::sync_watchlist(state);
     symbol_label.set_text(&symbol);

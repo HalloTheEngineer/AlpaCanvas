@@ -28,7 +28,12 @@ capability list that includes `screener`. It accepts **price**, **market cap**,
 and **volume** ranges — the only rule ids verified against a live guest
 response — and sorts by market cap, highest first. Picking P/E, yield, sector,
 a technical filter, or another sort reports which field is unsupported instead
-of running a narrower scan. The guest route answers from the top of the sorted
+of running a narrower scan. A **Filter symbols** box above the results narrows the loaded rows by ticker
+or company name without another request; it reports `showing N of M loaded`
+and shares its matching rules with the Calendar. Clearing it brings the
+loaded rows back.
+
+The guest route answers from the top of the sorted
 result, so there is no page cursor: **Rows** selects how many of the matches to
 load (1–500, and a value outside that range is rejected with a message). A
 larger limit is the only way to see more. Other providers keep their fixed page
@@ -282,8 +287,9 @@ the cache (**Settings → System → Cache**, or `alpa cache clear`) is always s
 The guest screener covers US listings and returns price, the day's change,
 session volume, and market capitalization for each row, plus the provider's
 match count. It has no P/E, dividend yield, sector, indicator, or return
-fields, and no direct listing identity beyond the symbol it prints. A row opens
-on the chart by symbol like any other result. Results are cached for a minute
+fields. Each row carries the provider's listing ID and exchange, so opening
+the chart preserves the exact venue even if another row has the same ticker.
+Results are cached for a minute
 and the page keeps its fetch time; an expired cached page is not presented as
 fresh. The route is undocumented and opt-in, so a release needs confirmation
 that automated retrieval, caching, and display are permitted.

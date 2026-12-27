@@ -5,7 +5,6 @@ use super::{chrome, AppState};
 use crate::gui::{components, scroll_window, theme};
 use alpa_client::ResolveOptions;
 use chrono::Utc;
-use gtk4::gio::prelude::ApplicationExt as _;
 use gtk4::prelude::*;
 use gtk4::{glib, ApplicationWindow, Button, Entry, Label, Orientation};
 use std::cell::{Cell, RefCell};
@@ -52,7 +51,9 @@ pub(super) fn observe_trade(
         "price alerts triggered"
     );
     for event in &triggered {
-        let _ = notify(event);
+        if let Err(error) = notify(event) {
+            warn!(%error, symbol = %event.symbol, "alert notification not shown");
+        }
     }
     let first = &triggered[0];
     let message = if triggered.len() == 1 {
@@ -149,8 +150,29 @@ fn check_dividend_reminders(
         (events, infos)
     };
     tracing::debug!(count = events.len(), "dividend reminders due");
+    let mut failure = None;
+    let mut unsent = Vec::new();
     for event in &events {
-        notify_dividend(event, infos.get(&event.symbol));
+        if let Err(error) = notify_dividend(event, infos.get(&event.symbol)) {
+            warn!(%error, symbol = %event.symbol, "dividend reminder not shown");
+            failure.get_or_insert(error);
+            unsent.push(event.clone());
+        }
+    }
+    if !unsent.is_empty() {
+        // Not shown means not delivered: the next check may try again.
+        let mut st = state.borrow_mut();
+        alerts::forget_reminders(&mut st.alerts, &unsent);
+        if let Err(error) = alerts::save(options, &st.alerts) {
+            warn!(%error, "saving dividend reminders failed");
+        }
+        drop(st);
+        status.set_markup(&format!(
+            "<span foreground=\"{}\">Reminder not shown: {}</span>",
+            theme::warning_hex(),
+            glib::markup_escape_text(&failure.unwrap_or_default())
+        ));
+        return;
     }
     let first = &events[0];
     let cash = infos
@@ -171,11 +193,7 @@ fn check_dividend_reminders(
 fn notify_dividend(
     event: &alerts::ReminderEvent,
     info: Option<&crate::gui::watch_dividends::DividendInfo>,
-) {
-    let app = gtk4::Application::default();
-    if !app.is_registered() {
-        return;
-    }
+) -> Result<u32, String> {
     let title = format!("{} dividend reminder", event.symbol);
     let body = match info {
         Some(info) => format!(
@@ -189,15 +207,7 @@ fn notify_dividend(
         ),
         None => format!("Ex-date {}", event.release_date),
     };
-    send_notification(
-        &app,
-        &format!(
-            "alpacanvas-dividend-{}-{}",
-            event.symbol, event.release_date
-        ),
-        &title,
-        &body,
-    );
+    crate::gui::desktop_notify::send(&title, &body)
 }
 
 type RemindNow = Rc<dyn Fn()>;
@@ -263,8 +273,29 @@ fn check_earnings_reminders(
         (events, infos)
     };
     tracing::debug!(count = events.len(), "earnings reminders due");
+    let mut failure = None;
+    let mut unsent = Vec::new();
     for event in &events {
-        notify_earnings(event, infos.get(&event.symbol));
+        if let Err(error) = notify_earnings(event, infos.get(&event.symbol)) {
+            warn!(%error, symbol = %event.symbol, "earnings reminder not shown");
+            failure.get_or_insert(error);
+            unsent.push(event.clone());
+        }
+    }
+    if !unsent.is_empty() {
+        // Not shown means not delivered: the next check may try again.
+        let mut st = state.borrow_mut();
+        alerts::forget_reminders(&mut st.alerts, &unsent);
+        if let Err(error) = alerts::save(options, &st.alerts) {
+            warn!(%error, "saving earnings reminders failed");
+        }
+        drop(st);
+        status.set_markup(&format!(
+            "<span foreground=\"{}\">Reminder not shown: {}</span>",
+            theme::warning_hex(),
+            glib::markup_escape_text(&failure.unwrap_or_default())
+        ));
+        return;
     }
     let first = &events[0];
     let message = match infos.get(&first.symbol) {
@@ -281,11 +312,7 @@ fn check_earnings_reminders(
 fn notify_earnings(
     event: &alerts::ReminderEvent,
     info: Option<&crate::gui::watch_earnings::EarningsInfo>,
-) {
-    let app = gtk4::Application::default();
-    if !app.is_registered() {
-        return;
-    }
+) -> Result<u32, String> {
     let title = format!("{} earnings reminder", event.symbol);
     let body = match info {
         Some(info) => format!(
@@ -298,55 +325,21 @@ fn notify_earnings(
         ),
         None => format!("Reports {}", event.release_date),
     };
-    send_notification(
-        &app,
-        &format!(
-            "alpacanvas-earnings-{}-{}",
-            event.symbol, event.release_date
-        ),
-        &title,
-        &body,
-    );
+    crate::gui::desktop_notify::send(&title, &body)
 }
 
-fn notify(event: &AlertEvent) -> bool {
-    let app = gtk4::Application::default();
-    if !app.is_registered() {
-        return false;
-    }
+fn notify(event: &AlertEvent) -> Result<u32, String> {
     let title = format!("{} {}", event.symbol, event.condition.label());
     let body = format!(
         "Price {USD}{:.2} crossed {USD}{:.2}",
         event.price, event.target
     );
-    send_notification(
-        &app,
-        &format!("alpacanvas-alert-{}", event.id),
-        &title,
-        &body,
-    );
-    true
+    crate::gui::desktop_notify::send(&title, &body)
 }
 
-fn notify_test(symbol: &str, price: f64) -> bool {
-    let app = gtk4::Application::default();
-    if !app.is_registered() {
-        return false;
-    }
+fn notify_test(symbol: &str, price: f64) -> Result<u32, String> {
     let body = format!("{symbol} at {USD}{price:.2}. Notifications are working.");
-    send_notification(
-        &app,
-        "alpacanvas-alert-test",
-        "AlpaCanvas test alert",
-        &body,
-    );
-    true
-}
-
-fn send_notification(app: &gtk4::Application, id: &str, title: &str, body: &str) {
-    let notification = gtk4::gio::Notification::new(title);
-    notification.set_body(Some(body));
-    app.send_notification(Some(id), &notification);
+    crate::gui::desktop_notify::send("AlpaCanvas test alert", &body)
 }
 
 pub fn open(parent: &ApplicationWindow, state: &Rc<RefCell<AppState>>, options: &ResolveOptions) {
@@ -560,18 +553,18 @@ pub fn open(parent: &ApplicationWindow, state: &Rc<RefCell<AppState>>, options: 
                     .unwrap_or(0.0);
                 (state.selected.clone(), price)
             };
-            let delivered = notify_test(&symbol, price);
-            tracing::debug!(delivered, "test alert notification");
-            test_status.set_markup(&if delivered {
-                format!(
-                    "<span foreground=\"{}\">Test notification sent.</span>",
+            let sent = notify_test(&symbol, price);
+            tracing::debug!(?sent, "test alert notification");
+            test_status.set_markup(&match sent {
+                Ok(id) => format!(
+                    "<span foreground=\"{}\">Test notification sent (id {id}).</span>",
                     theme::up_hex()
-                )
-            } else {
-                format!(
-                    "<span foreground=\"{}\">No desktop notification service in this session.</span>",
-                    theme::warning_hex()
-                )
+                ),
+                Err(error) => format!(
+                    "<span foreground=\"{}\">Could not show a notification: {}</span>",
+                    theme::warning_hex(),
+                    glib::markup_escape_text(&error)
+                ),
             });
             test_status.set_visible(true);
         });

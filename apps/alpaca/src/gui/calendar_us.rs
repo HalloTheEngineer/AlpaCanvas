@@ -79,6 +79,9 @@ pub(crate) struct CalendarUsState {
     pub(crate) stop: Option<String>,
     /// Rows the provider sent that could not be attributed to a listing.
     pub(crate) skipped: usize,
+    /// Symbol or company text typed into the filter. It narrows what is
+    /// shown, never which rows the provider was asked for.
+    pub(crate) filter: String,
     /// Incremented per request so a late answer cannot replace a newer window.
     pub(crate) generation: u64,
 }
@@ -93,6 +96,7 @@ impl Default for CalendarUsState {
             error: None,
             fetched_at: None,
             pages: 0,
+            filter: String::new(),
             complete: true,
             stop: None,
             skipped: 0,

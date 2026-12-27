@@ -1,3 +1,9 @@
+//! AlpaCanvas CLI and GTK shell.
+
+// The developer status snapshot is one large JSON literal; the default macro
+// recursion budget is not enough for every section.
+#![recursion_limit = "512"]
+
 #[cfg(feature = "gui")]
 mod gui;
 

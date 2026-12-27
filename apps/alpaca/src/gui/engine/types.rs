@@ -46,10 +46,7 @@ pub enum Update {
         cached: bool,
         /// Webull fallback series. It is displayed without live merges,
         /// indicators, or watchlist price effects until the primary returns.
-        fallback: bool,
-        /// The Webull listing a fallback series belongs to. `None` for a
-        /// primary series, which is identified by its symbol alone.
-        listing: Option<u64>,
+        fallback: Option<FallbackSelection>,
     },
     /// Older history merged into an existing series after a viewport backfill.
     BarsOlder {
@@ -150,13 +147,7 @@ pub enum Update {
 
 #[derive(Debug, Clone)]
 pub enum Command {
-    Select {
-        symbol: String,
-        timeframe: Timeframe,
-        /// The Webull listing the series should belong to. Two venues can
-        /// share a symbol, so a change of listing reloads the series.
-        listing: Option<u64>,
-    },
+    Select(ChartSelection),
     Refresh,
     /// Load bars older than `before` and merge them into the cached series.
     LoadOlder {
@@ -221,11 +212,29 @@ pub(super) enum Step {
     Retry,
 }
 
+/// Identify an exact chart selection, including a return to the same listing.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct FallbackSelection {
+    pub listing: Option<u64>,
+    pub generation: u64,
+}
+
+#[derive(Debug, Clone)]
+pub struct ChartSelection {
+    pub symbol: String,
+    pub timeframe: Timeframe,
+    pub(crate) fallback: FallbackSelection,
+    /// The destination changed venue since its last selection.
+    pub(crate) invalidate_cached_bars: bool,
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct RefreshTarget<'a> {
     pub symbol: &'a str,
     pub timeframe: Timeframe,
     pub feed: Feed,
+    pub fallback: FallbackSelection,
+    pub selection_changes: &'a tokio::sync::watch::Receiver<u64>,
 }
 
 pub(super) struct CachedSeries {

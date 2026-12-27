@@ -21,7 +21,7 @@
                                     &mut market,
                                     client,
                                     updates,
-                                    RefreshTarget { symbol: &symbol, timeframe, feed },
+                                    RefreshTarget { symbol: &symbol, timeframe, feed, fallback: selection.fallback, selection_changes },
                                     &mut cache,
                                     full,
                                     &disk_cache,

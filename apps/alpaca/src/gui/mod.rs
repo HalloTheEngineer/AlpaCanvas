@@ -27,6 +27,7 @@ mod calendar_tables;
 mod calendar_ui;
 mod calendar_us;
 mod chart_events;
+mod desktop_notify;
 mod developer;
 mod draw_rail;
 mod drawing_actions;
@@ -81,6 +82,7 @@ mod search_webull;
 mod settings;
 mod shortcuts;
 mod state;
+mod symbol_filter;
 mod table_pane;
 mod table_tab;
 mod tables;
@@ -99,6 +101,8 @@ mod updates_equity;
 mod updates_history;
 mod volume_profile;
 mod watch_columns;
+mod watch_columns_menu;
+mod watch_columns_values;
 mod watch_dividends;
 mod watch_drawer;
 mod watch_earnings;
@@ -167,7 +171,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 #[derive(Clone)]
-struct WatchListUi {
+pub(crate) struct WatchListUi {
     list_box: ListBox,
     motion: watchlist_motion::ListMotion,
     dragging: Rc<StdCell<bool>>,
@@ -248,10 +252,21 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         .flatten()
         .map(|session| session.label());
     let network = std::sync::Arc::new(alpa_client::NetworkMonitor::new());
+    let selected_listing =
+        search_webull::listing_for(&initial_symbol).map(|listing| listing.ticker_id);
+    let (chart_selection_generation, selection_changes) = tokio::sync::watch::channel(0);
     let (updates, commands) = engine::spawn(
         resolve,
-        initial_symbol.clone(),
-        initial_timeframe,
+        engine::ChartSelection {
+            symbol: initial_symbol.clone(),
+            timeframe: initial_timeframe,
+            fallback: engine::FallbackSelection {
+                listing: selected_listing,
+                generation: 0,
+            },
+            invalidate_cached_bars: false,
+        },
+        selection_changes,
         ui_state.feed,
         ui_state.market_data,
         ui_state.refresh_secs,
@@ -269,8 +284,12 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         .unwrap_or(0);
     let state = Rc::new(RefCell::new(AppState {
         selected: initial_symbol.clone(),
-        selected_listing: crate::gui::search_webull::listing_for(&initial_symbol)
-            .map(|listing| listing.ticker_id),
+        selected_listing,
+        chart_listings: selected_listing
+            .map(|listing| (initial_symbol.clone(), listing))
+            .into_iter()
+            .collect(),
+        chart_selection_generation,
         network: network.clone(),
         clock: None,
         news: Vec::new(),
@@ -366,7 +385,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         font: ui_state.font,
         numeric_font: ui_state.numeric_font,
         logo_provider: ui_state.logo_provider,
-        watch_columns: ui_state.watch_columns,
+        watch_columns: ui_state.watch_columns.clone(),
         watch_flash: ui_state.watch_flash,
         layout: ui_state.layout.clone(),
         indicators: ui_state.indicators.clone(),
@@ -548,6 +567,14 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         right_open: right_open.clone(),
     });
     watch_ctx.install_column_drags();
+    watch_columns_values::install_metrics_paint({
+        let ctx = watch_ctx.clone();
+        Rc::new(move || watch_columns_values::paint_metrics(&ctx.rows, &ctx.state.borrow()))
+    });
+    watch_columns_values::install_apply({
+        let ctx = watch_ctx.clone();
+        Rc::new(move |columns| ctx.apply_columns(columns))
+    });
 
     actions::wire(&alerts_button, &add_ticker, &watch_ctx);
     watch_sort_ui::wire(&watch_ctx);

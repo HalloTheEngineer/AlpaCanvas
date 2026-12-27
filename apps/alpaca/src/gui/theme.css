@@ -1011,7 +1011,8 @@ list.navigation-sidebar row.watch-row:selected .watch-symbol,
 list.navigation-sidebar row.watch-row:selected .watch-price,
 list.navigation-sidebar row.watch-row:selected .watch-change,
 list.navigation-sidebar row.watch-row:selected .watch-ext,
-list.navigation-sidebar row.watch-row:selected .watch-earn {
+list.navigation-sidebar row.watch-row:selected .watch-earn,
+list.navigation-sidebar row.watch-row:selected .watch-metric {
     color: @text;
 }
 
@@ -1057,7 +1058,8 @@ list.navigation-sidebar row.watch-row.flash-down:selected:hover {
     font-size: 10px;
 }
 
-.watch-earn {
+.watch-earn,
+.watch-metric {
     font-family: "DejaVu Sans Mono", monospace;
     font-size: 10px;
     color: @muted;
@@ -1214,21 +1216,58 @@ button.tf:checked {
     padding-left: 32px;
 }
 
-.screener-results > listview > row {
+/* ColumnView rows and the Calendar's ListBox rows share one look. */
+.screener-results > listview > row,
+.screener-results > row {
     background-color: @bg;
     border-bottom-color: alpha(@border, 0.55);
 }
 
-.screener-results > listview > row:nth-child(even) {
+.screener-results > listview > row:nth-child(even),
+.screener-results > row:nth-child(even) {
     background-color: @panel;
 }
 
-.screener-results > listview > row:hover {
+.screener-results > listview > row:hover,
+.screener-results > row:hover {
     background-color: @surface_hover;
 }
 
-.screener-results > listview > row:selected {
+.screener-results > listview > row:selected,
+.screener-results > row:selected {
     background-color: alpha(@accent, 0.12);
+}
+
+/* The watchlist header menu lists every column as a checkbox. */
+.watch-columns-menu checkbutton {
+    padding: 2px 8px;
+}
+
+.watch-columns-menu checkbutton label {
+    font-size: 12px;
+}
+
+/* A symbol filter belongs to the table it narrows. */
+.symbol-filter-row {
+    padding: 6px 8px;
+    border-bottom: 1px solid @border;
+    background-color: @bg;
+}
+
+.symbol-filter entry {
+    min-width: 150px;
+}
+
+.symbol-filter-count {
+    font-feature-settings: "tnum";
+}
+
+/* The header strip above the Calendar's watchlist rows. */
+.calendar-header {
+    background-color: @panel;
+    border-bottom: 1px solid @border;
+    color: @muted;
+    font-weight: 700;
 }
 
 .screener-results > listview > row > cell {

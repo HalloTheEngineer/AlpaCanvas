@@ -221,21 +221,12 @@ impl MarkerSet {
     }
 }
 
-/// One in-flight request. The listing decides which selection it answers for,
-/// and the request number keeps a late response from touching newer state.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Pending {
-    ticker_id: Option<u64>,
-    request: u64,
-}
-
 /// Cached chart markers keyed by uppercase symbol.
 #[derive(Default)]
 pub(crate) struct ChartEvents {
     sets: HashMap<String, MarkerSet>,
-    /// Listing each in-flight request was started for, so switching to another
-    /// listing can start a new request instead of waiting on the old one.
-    loading: HashMap<String, Pending>,
+    /// Pending marker reads are invalidated when the chart leaves a listing.
+    loading: HashMap<String, u64>,
     failed: HashMap<String, (String, DateTime<Utc>)>,
     /// Monotonic request counter. It is per symbol in effect, because a
     /// response is only accepted while its own entry is still the latest.
@@ -243,6 +234,14 @@ pub(crate) struct ChartEvents {
 }
 
 impl ChartEvents {
+    pub(crate) fn cancel_pending(&mut self, symbol: &str) {
+        self.loading.remove(symbol);
+    }
+
+    pub(crate) fn clear_failure(&mut self, symbol: &str) {
+        self.failed.remove(symbol);
+    }
+
     pub(crate) fn events(&self, symbol: &str) -> Option<&MarkerSet> {
         self.sets.get(&symbol.trim().to_ascii_uppercase())
     }
@@ -319,8 +318,8 @@ impl ChartEvents {
     }
 
     /// True when a request for this exact listing is already running.
-    fn is_loading(&self, symbol: &str, selected: Option<u64>) -> bool {
-        matches!(self.loading.get(symbol), Some(pending) if pending.ticker_id == selected)
+    fn is_loading(&self, symbol: &str) -> bool {
+        self.loading.contains_key(symbol)
     }
 
     fn recently_failed(&self, symbol: &str) -> bool {
@@ -335,7 +334,7 @@ impl ChartEvents {
     /// Developer-status view: markers plus the identity they were fetched for.
     pub(crate) fn status_json(&self, symbol: &str) -> serde_json::Value {
         let mut map = serde_json::Map::new();
-        match self.events(symbol) {
+        match self.current(symbol) {
             Some(set) => {
                 map.insert("markers".into(), set.status_json());
                 map.insert("source".into(), set.source.clone().into());
@@ -366,11 +365,12 @@ pub(crate) fn ensure(state: &Rc<RefCell<AppState>>, symbol: &str) {
         return;
     }
     // The listing the user selected is the identity the request must match.
-    let selected = crate::gui::search_webull::listing_for(&symbol).map(|listing| listing.ticker_id);
-    let (window, request) = {
+    let instrument = crate::gui::search_webull::listing_for(&symbol);
+    let selected = instrument.as_ref().map(|listing| listing.ticker_id);
+    let (window, request, mut changes) = {
         let mut state = state.borrow_mut();
         if state.chart_events.is_fresh(&symbol, selected)
-            || state.chart_events.is_loading(&symbol, selected)
+            || state.chart_events.is_loading(&symbol)
             || state.chart_events.recently_failed(&symbol)
         {
             return;
@@ -387,14 +387,12 @@ pub(crate) fn ensure(state: &Rc<RefCell<AppState>>, symbol: &str) {
         let chart_events = &mut state.chart_events;
         chart_events.requests = chart_events.requests.wrapping_add(1);
         let request = chart_events.requests;
-        chart_events.loading.insert(
-            symbol.clone(),
-            Pending {
-                ticker_id: selected,
-                request,
-            },
-        );
-        ((start, end), request)
+        chart_events.loading.insert(symbol.clone(), request);
+        (
+            (start, end),
+            request,
+            state.chart_selection_generation.subscribe(),
+        )
     };
     let (tx, rx) = async_channel::bounded(1);
     let worker_symbol = symbol.clone();
@@ -405,19 +403,22 @@ pub(crate) fn ensure(state: &Rc<RefCell<AppState>>, symbol: &str) {
                 .enable_all()
                 .build()
                 .map_err(|error| format!("event worker unavailable: {error}"))
-                .and_then(|runtime| runtime.block_on(fetch(&worker_symbol, window)));
+                .and_then(|runtime| {
+                    runtime.block_on(async {
+                        tokio::select! {
+                            biased;
+                            _ = changes.changed() => Err("chart selection changed".to_string()),
+                            result = fetch(&worker_symbol, window, instrument) => result,
+                        }
+                    })
+                });
             let _ = tx.send_blocking(outcome);
         });
     if worker.is_err() {
         let mut state = state.borrow_mut();
         let chart_events = &mut state.chart_events;
         // Only this request's entry is cleared; a newer one keeps its state.
-        if chart_events
-            .loading
-            .get(&symbol)
-            .map(|pending| pending.request)
-            == Some(request)
-        {
+        if chart_events.loading.get(&symbol).copied() == Some(request) {
             chart_events.loading.remove(&symbol);
         }
         chart_events
@@ -432,20 +433,16 @@ pub(crate) fn ensure(state: &Rc<RefCell<AppState>>, symbol: &str) {
             .await
             .unwrap_or_else(|_| Err("event worker stopped before returning data".to_string()));
         let accepted = {
-            // The listing may have changed while the request was running. The
-            // response is only kept when it still describes the current one.
-            let current =
-                crate::gui::search_webull::listing_for(&symbol).map(|listing| listing.ticker_id);
             let mut state = state.borrow_mut();
             let pending = state.chart_events.loading.get(&symbol).copied();
-            if pending.map(|pending| pending.request) != Some(request) {
+            if pending != Some(request) {
                 // A newer request for this symbol owns the slot now. Leaving
                 // its bookkeeping alone is what keeps that request alive.
                 false
             } else {
                 state.chart_events.loading.remove(&symbol);
                 match outcome {
-                    Ok(set) if set.matches(current) => {
+                    Ok(set) if set.matches(selected) => {
                         state.chart_events.failed.remove(&symbol);
                         state.chart_events.sets.insert(symbol.clone(), set);
                         true
@@ -467,9 +464,13 @@ pub(crate) fn ensure(state: &Rc<RefCell<AppState>>, symbol: &str) {
     });
 }
 
-async fn fetch(symbol: &str, (start, end): (NaiveDate, NaiveDate)) -> Result<MarkerSet, String> {
+async fn fetch(
+    symbol: &str,
+    (start, end): (NaiveDate, NaiveDate),
+    instrument: Option<alpa_webull::Instrument>,
+) -> Result<MarkerSet, String> {
     let client = WebullClient::discover();
-    let instrument = match crate::gui::search_webull::listing_for(symbol) {
+    let instrument = match instrument {
         Some(instrument) => instrument,
         None => client
             .resolution(symbol)

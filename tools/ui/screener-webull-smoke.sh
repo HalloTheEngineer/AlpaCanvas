@@ -155,6 +155,15 @@ mode ok
 "$here/wait.sh" 's["screener"]["distribution"]' 15 >/dev/null
 assert_status rows
 
+# The symbol filter narrows the loaded rows and never the scan.
+"$here/action.sh" dev-screener-filter BRK
+"$here/wait.sh" 's["screener"]["filtered"] == [1, 2]' 10 >/dev/null
+"$here/action.sh" dev-screener-filter NOPE
+"$here/wait.sh" 's["screener"]["filtered"] == [0, 2]' 10 >/dev/null
+"$here/action.sh" dev-screener-filter ""
+"$here/wait.sh" 's["screener"]["filtered"] == [2, 2]' 10 >/dev/null
+echo "screener symbol filter ok"
+
 # Activating a result goes through the same path a click takes, and the exact
 # listing the row named is what the app selected.
 "$here/action.sh" dev-screener-activate 1
@@ -536,6 +545,24 @@ clear_cache
 "$here/action.sh" dev-calendar-view us
 "$here/wait.sh" 's["calendar"]["us"]["rows"] == 3 and not s["calendar"]["us"]["loading"]' 40 >/dev/null
 assert_us first_window
+
+# The same filter narrows the U.S. earnings rows, without re-reading them.
+"$here/action.sh" dev-calendar-filter BRK
+sleep 0.4
+"$here/status.sh" "$UI_RUN_DIR/calendar-filter.json" >/dev/null
+python3 - "$UI_RUN_DIR/calendar-filter.json" <<'PY'
+import json
+import sys
+
+calendar = json.load(open(sys.argv[1]))["calendar"]
+us = calendar["us"]
+assert us["filter"] == "BRK", us
+assert us["rows"] == 3, us
+assert calendar["painted"]["us"] == 1, calendar["painted"]
+print("u.s. earnings symbol filter ok")
+PY
+"$here/action.sh" dev-calendar-filter ""
+"$here/wait.sh" 's["calendar"]["painted"]["us"] == 3' 10 >/dev/null
 
 # A full second page is read until an empty page ends the window.
 mode us_full

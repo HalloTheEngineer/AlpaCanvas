@@ -79,8 +79,7 @@ pub(super) async fn refresh(
                         bars: update,
                         at: Utc::now(),
                         cached: false,
-                        fallback: false,
-                        listing: None,
+                        fallback: None,
                     })
                     .await;
             }
@@ -122,8 +121,7 @@ pub(super) async fn refresh(
                             bars,
                             at: Utc::now(),
                             cached: false,
-                            fallback: false,
-                            listing: None,
+                            fallback: None,
                         })
                         .await;
                 }
@@ -270,7 +268,47 @@ pub(super) fn load_disk_series(
     ))
 }
 
+/// How far an overlapping close may move before a merge is read as a new
+/// adjustment rather than a refreshed bar.
+///
+/// A split is at least 1.25x, so a re-adjusted history shows up far above
+/// this; a completed session's close does not move, and a forming bar moves
+/// by a fraction of a percent.
+const READJUSTED_RATIO: f64 = 0.02;
+
+/// Whether the incoming page prices the same sessions on another scale.
+///
+/// Providers re-adjust history after a split (and, more subtly, after a
+/// dividend). Merging pre-split cached bars with post-split bars leaves a
+/// phantom jump that moving averages read as a real move, so the cached
+/// series is dropped instead of patched.
+fn adjusted_scale_changed(series: &[Bar], updates: &[Bar]) -> bool {
+    // The newest bar is still forming and may legitimately have moved.
+    let completed = updates.len().saturating_sub(1);
+    let mut ratios = Vec::new();
+    for bar in &updates[..completed] {
+        let Ok(index) = series.binary_search_by(|existing| existing.time.cmp(&bar.time)) else {
+            continue;
+        };
+        let before = alpa_chart::to_f64(series[index].close);
+        let after = alpa_chart::to_f64(bar.close);
+        if before > 0.0 && after > 0.0 {
+            ratios.push(after / before);
+        }
+    }
+    if ratios.len() < 3 {
+        return false;
+    }
+    ratios.sort_by(|left, right| left.partial_cmp(right).unwrap_or(std::cmp::Ordering::Equal));
+    let median = ratios[ratios.len() / 2];
+    (median - 1.0).abs() > READJUSTED_RATIO
+}
+
 pub(super) fn merge_rest_bars(series: &mut Vec<Bar>, updates: Vec<Bar>, limit: usize) {
+    if adjusted_scale_changed(series, &updates) {
+        // Every cached bar is on the other scale, so none of it can stay.
+        series.clear();
+    }
     for bar in updates {
         match series.binary_search_by(|existing| existing.time.cmp(&bar.time)) {
             Ok(index) => series[index] = bar,
@@ -280,5 +318,59 @@ pub(super) fn merge_rest_bars(series: &mut Vec<Bar>, updates: Vec<Bar>, limit: u
     if series.len() > limit {
         let excess = series.len() - limit;
         series.drain(0..excess);
+    }
+}
+
+#[cfg(test)]
+mod split_tests {
+    use super::*;
+    use rust_decimal::Decimal;
+
+    fn bar(day: i64, close: i64) -> Bar {
+        Bar {
+            time: chrono::DateTime::from_timestamp(day * 86_400, 0).unwrap(),
+            open: Decimal::from(close),
+            high: Decimal::from(close + 1),
+            low: Decimal::from(close - 1),
+            close: Decimal::from(close),
+            volume: 1_000,
+            trade_count: None,
+            vwap: None,
+        }
+    }
+
+    fn series() -> Vec<Bar> {
+        (0..6).map(|day| bar(day, 400)).collect()
+    }
+
+    #[test]
+    fn a_four_to_one_split_drops_the_pre_split_bars() {
+        // The provider re-adjusted a 4:1 split: the same sessions now close
+        // at a quarter of the cached price.
+        let mut held = series();
+        let updates = (2..6).map(|day| bar(day, 100)).collect::<Vec<_>>();
+        merge_rest_bars(&mut held, updates, 260);
+        assert_eq!(held.len(), 4, "the cached 400s must not survive");
+        assert!(held.iter().all(|bar| bar.close == Decimal::from(100)));
+    }
+
+    #[test]
+    fn a_dividend_sized_correction_still_merges() {
+        let mut held = series();
+        let updates = (2..6).map(|day| bar(day, 398)).collect::<Vec<_>>();
+        merge_rest_bars(&mut held, updates, 260);
+        assert_eq!(
+            held.len(),
+            6,
+            "a half-percent move is a refresh, not a split"
+        );
+    }
+
+    #[test]
+    fn a_short_overlap_is_not_enough_to_call_a_re_adjustment() {
+        let mut held = series();
+        let updates = vec![bar(5, 100)];
+        merge_rest_bars(&mut held, updates, 260);
+        assert_eq!(held.len(), 6);
     }
 }

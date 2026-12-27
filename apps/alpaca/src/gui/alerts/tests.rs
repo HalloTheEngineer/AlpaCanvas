@@ -188,6 +188,44 @@ fn a_revised_ex_date_is_announced_on_its_new_schedule() {
 }
 
 #[test]
+fn a_reminder_that_was_not_shown_is_due_again() {
+    let mut store = AlertStore {
+        dividend_reminders: DividendReminderPrefs {
+            enabled: true,
+            lead: ReminderLead::OneDay,
+        },
+        ..AlertStore::default()
+    };
+    let ex_date = date("2026-11-12");
+    let inside = Utc.with_ymd_and_hms(2026, 11, 11, 12, 0, 0).unwrap();
+    let events = due_dividend_reminders(
+        &mut store,
+        [("AAPL", 913_256_135, "42153566", ex_date)],
+        inside,
+    );
+    assert_eq!(events.len(), 1);
+    // Recording the delivery happens before the notification; a desktop that
+    // refused it must not swallow the announcement.
+    assert!(due_dividend_reminders(
+        &mut store,
+        [("AAPL", 913_256_135, "42153566", ex_date)],
+        inside
+    )
+    .is_empty());
+    forget_reminders(&mut store, &events);
+    assert!(store.reminders.is_empty());
+    assert_eq!(
+        due_dividend_reminders(
+            &mut store,
+            [("AAPL", 913_256_135, "42153566", ex_date)],
+            inside,
+        )
+        .len(),
+        1
+    );
+}
+
+#[test]
 fn a_delivered_dividend_is_not_repeated_after_a_restart() {
     let dir = tempfile::tempdir().unwrap();
     let options = options(dir.path());

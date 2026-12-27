@@ -8,5 +8,10 @@ pub(crate) fn click(state: &Rc<RefCell<AppState>>, area: &DrawingArea, x: f64, y
     if crate::gui::volume_profile::click(state, area, width, height, x, y) {
         return true;
     }
-    crate::gui::replay::click(state, area, width, height, x, y)
+    if crate::gui::replay::click(state, area, width, height, x, y) {
+        return true;
+    }
+    // Event badges are small targets below the candles; they win over the
+    // drawing and measure tools so their details stay reachable.
+    super::events::badge_click(state, area, x, y)
 }

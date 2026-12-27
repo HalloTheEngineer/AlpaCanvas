@@ -246,8 +246,7 @@ async fn run(
                                                 bars,
                                                 at: chrono::Utc::now(),
                                                 cached: false,
-                                                fallback: false,
-                                                listing: None,
+                                                fallback: None,
                                             })
                                             .await;
                                     }

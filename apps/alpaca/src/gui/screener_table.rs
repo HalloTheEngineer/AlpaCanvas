@@ -1,13 +1,19 @@
 //! The Screener's scrollable result table and shared column definitions.
 
 use super::search::SearchActivation;
+use super::symbol_filter::{self, SymbolQuery};
 use super::{logos, scroll_motion, widgets};
 use alpa_domain::{
     format_amount, format_number, format_percent, format_price, ScreenProvider, ScreenRow,
 };
 use gtk4::glib::BoxedAnyObject;
 use gtk4::prelude::*;
-use gtk4::{gio, pango, ColumnView, ColumnViewColumn, Label, ListItem, SignalListItemFactory};
+use gtk4::{
+    gio, pango, ColumnView, ColumnViewColumn, Entry, Label, ListItem, Orientation,
+    SignalListItemFactory,
+};
+use std::cell::RefCell;
+use std::rc::Rc;
 
 #[derive(Clone, Copy)]
 enum Availability {
@@ -132,11 +138,16 @@ const COLUMNS: &[Column] = &[
 
 #[derive(Clone)]
 pub(super) struct ScreenerTable {
-    root: gtk4::Overlay,
+    root: gtk4::Box,
     scroll: gtk4::ScrolledWindow,
     columns: Vec<ColumnViewColumn>,
     rows: gio::ListStore,
     empty: Label,
+    /// The rows the last scan loaded, before the symbol filter.
+    all: Rc<RefCell<Vec<ScreenRow>>>,
+    filter: Entry,
+    count: Label,
+    empty_message: Rc<RefCell<String>>,
 }
 
 /// Remember the exact listing a row names, so the chart opens that listing
@@ -175,6 +186,33 @@ pub(crate) fn activate_index(
     if let Some(row) = row {
         activate_row(&row, activation);
     }
+}
+
+thread_local! {
+    /// The live table, so a developer action can type into the same filter a
+    /// user would.
+    static TABLE: RefCell<Option<ScreenerTable>> = const { RefCell::new(None) };
+}
+
+/// Rows on screen and rows loaded, so a check can prove the filter narrowed
+/// the table without losing what the scan returned.
+pub(crate) fn dev_counts() -> Option<(usize, usize)> {
+    TABLE.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .map(|table| (table.rows.n_items() as usize, table.all.borrow().len()))
+    })
+}
+
+/// Type into the table's symbol filter, as a user would.
+pub(crate) fn dev_filter(text: &str) -> bool {
+    TABLE.with(|slot| match slot.borrow().as_ref() {
+        Some(table) => {
+            table.filter.set_text(text);
+            true
+        }
+        None => false,
+    })
 }
 
 impl ScreenerTable {
@@ -219,23 +257,63 @@ impl ScreenerTable {
         empty.set_halign(gtk4::Align::Start);
         empty.add_css_class("screener-empty");
         empty.add_css_class("empty-row");
-        let root = gtk4::Overlay::new();
-        root.add_css_class("screener-table");
+        let overlay = gtk4::Overlay::new();
         // Keep the empty message in the viewport when the table scrolls sideways.
         empty.set_valign(gtk4::Align::Start);
         empty.set_can_target(false);
-        root.set_child(Some(&scroll));
-        root.add_overlay(&empty);
-        Self {
+        overlay.set_child(Some(&scroll));
+        overlay.add_overlay(&empty);
+
+        // The symbol filter sits with the table it narrows, so the same bar
+        // can serve the calendar without either one owning the matching rules.
+        let all: Rc<RefCell<Vec<ScreenRow>>> = Rc::new(RefCell::new(Vec::new()));
+        let empty_message = Rc::new(RefCell::new(String::new()));
+        let count = Label::new(None);
+        count.add_css_class("symbol-filter-count");
+        count.add_css_class("ui-muted");
+        count.set_hexpand(true);
+        count.set_xalign(1.0);
+        let bar = symbol_filter::bar("Filter symbols", {
+            let all = all.clone();
+            let store = rows.clone();
+            let empty = empty.clone();
+            let count = count.clone();
+            let message = empty_message.clone();
+            Rc::new(move |text: String| {
+                apply_filter(
+                    &all.borrow(),
+                    &store,
+                    &empty,
+                    &count,
+                    &message.borrow(),
+                    &SymbolQuery::parse(&text),
+                );
+            })
+        });
+        let root = gtk4::Box::new(Orientation::Vertical, 0);
+        root.add_css_class("screener-table");
+        let filter_row = gtk4::Box::new(Orientation::Horizontal, 8);
+        filter_row.add_css_class("symbol-filter-row");
+        filter_row.append(&bar.widget);
+        filter_row.append(&count);
+        root.append(&filter_row);
+        root.append(&overlay);
+        let table = Self {
             root,
             scroll,
             columns,
             rows,
             empty,
-        }
+            all,
+            filter: bar.entry,
+            count,
+            empty_message,
+        };
+        TABLE.with(|slot| *slot.borrow_mut() = Some(table.clone()));
+        table
     }
 
-    pub(super) fn widget(&self) -> &gtk4::Overlay {
+    pub(super) fn widget(&self) -> &gtk4::Box {
         &self.root
     }
 
@@ -249,12 +327,45 @@ impl ScreenerTable {
         for (spec, column) in COLUMNS.iter().zip(&self.columns) {
             column.set_visible(spec.availability.visible(provider, fundamentals));
         }
-        self.empty.set_text(empty);
-        self.empty.set_visible(rows.is_empty());
-        let items: Vec<_> = rows.into_iter().map(BoxedAnyObject::new).collect();
-        self.rows.splice(0, self.rows.n_items(), &items);
+        *self.empty_message.borrow_mut() = empty.to_string();
+        *self.all.borrow_mut() = rows;
+        let query = SymbolQuery::parse(&self.filter.text());
+        apply_filter(
+            &self.all.borrow(),
+            &self.rows,
+            &self.empty,
+            &self.count,
+            &self.empty_message.borrow(),
+            &query,
+        );
         self.scroll.vadjustment().set_value(0.0);
     }
+}
+
+/// Fill the table from the loaded rows, narrowed by the typed filter.
+fn apply_filter(
+    rows: &[ScreenRow],
+    store: &gio::ListStore,
+    empty: &Label,
+    count: &Label,
+    message: &str,
+    query: &SymbolQuery,
+) {
+    let shown = rows
+        .iter()
+        .filter(|row| query.matches(&row.symbol, &row.name))
+        .cloned()
+        .collect::<Vec<_>>();
+    empty.set_text(message);
+    empty.set_visible(shown.is_empty());
+    // An empty table has nothing to count; a filter with no matches does.
+    count.set_text(&if query.is_empty() || rows.is_empty() {
+        String::new()
+    } else {
+        format!("showing {} of {} loaded", shown.len(), rows.len())
+    });
+    let items: Vec<_> = shown.into_iter().map(BoxedAnyObject::new).collect();
+    store.splice(0, store.n_items(), &items);
 }
 
 fn factory(spec: Column, activation: &SearchActivation) -> SignalListItemFactory {

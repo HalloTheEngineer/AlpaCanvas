@@ -292,6 +292,22 @@ pub fn due_reminders<'a>(
     fired
 }
 
+/// Drop delivery records whose notification never reached the user.
+///
+/// The reminder is recorded before it is shown, so a desktop that refused
+/// the notification would otherwise swallow the announcement for good. The
+/// next check sees the same event as due again and tries once more.
+pub fn forget_reminders(store: &mut AlertStore, events: &[ReminderEvent]) {
+    if events.is_empty() {
+        return;
+    }
+    let keys = events
+        .iter()
+        .map(ReminderEvent::key)
+        .collect::<std::collections::HashSet<_>>();
+    store.reminders.retain(|event| !keys.contains(&event.key()));
+}
+
 /// Deliver at most one reminder per listing, dividend, ex-date, and lead.
 ///
 /// A revised ex-date produces a new key, so the moved event is announced once

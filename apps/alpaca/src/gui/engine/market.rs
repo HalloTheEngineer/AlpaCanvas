@@ -137,14 +137,18 @@ async fn webull_fallback(
     let Some(interval) = fallback_interval(capable, target.timeframe, primary_has_bars) else {
         return;
     };
-    // The listing is chosen before the request starts, so a venue switch while
-    // it runs is detected against the captured value instead of a session
-    // lookup inside the worker.
     let selected = crate::gui::search_webull::listing_for(target.symbol);
-    // Stamped on the update as well, so a venue switch between this check
-    // and the panel applying it cannot paint the old venue's series.
-    let listing = selected.as_ref().map(|instrument| instrument.ticker_id);
-    let Some(bars) = history.bars(target.symbol, interval, selected).await else {
+    if selected.as_ref().map(|instrument| instrument.ticker_id) != target.fallback.listing {
+        return;
+    }
+    let mut changes = target.selection_changes.clone();
+    let bars = tokio::select! {
+        biased;
+        // Stop waiting and leave the cache alone if the chart has moved on.
+        _ = changes.wait_for(|generation| *generation != target.fallback.generation) => return,
+        bars = history.bars(target.symbol, interval, selected) => bars,
+    };
+    let Some(bars) = bars else {
         return;
     };
     let _ = updates
@@ -154,8 +158,7 @@ async fn webull_fallback(
             bars,
             at: chrono::Utc::now(),
             cached: false,
-            fallback: true,
-            listing,
+            fallback: Some(target.fallback),
         })
         .await;
 }
@@ -257,8 +260,7 @@ async fn fetch_tv_bars(
                     bars: merged,
                     at: chrono::Utc::now(),
                     cached: false,
-                    fallback: false,
-                    listing: None,
+                    fallback: None,
                 })
                 .await;
         }
@@ -439,11 +441,16 @@ mod tests {
         }
     }
 
-    fn target(symbol: &str) -> RefreshTarget<'_> {
+    fn target<'a>(
+        symbol: &'a str,
+        selection_changes: &'a tokio::sync::watch::Receiver<u64>,
+    ) -> RefreshTarget<'a> {
         RefreshTarget {
             symbol,
             timeframe: Timeframe::Day1,
             feed: Feed::Iex,
+            fallback: Default::default(),
+            selection_changes,
         }
     }
 
@@ -461,7 +468,8 @@ mod tests {
         let (updates, receiver) = async_channel::bounded(4);
         let cache = HashMap::new();
         let history = FakeHistory(Some(vec![bar(1), bar(2)]));
-        webull_fallback(&updates, target("AAOI"), &cache, true, &history).await;
+        let (_selection, changes) = tokio::sync::watch::channel(0);
+        webull_fallback(&updates, target("AAOI", &changes), &cache, true, &history).await;
         match receiver.try_recv().expect("fallback update") {
             Update::Bars {
                 symbol,
@@ -475,7 +483,7 @@ mod tests {
                 assert_eq!(timeframe, Timeframe::Day1);
                 assert_eq!(bars.len(), 2);
                 assert!(!cached);
-                assert!(fallback, "the series must be marked display-only");
+                assert_eq!(fallback, Some(Default::default()));
             }
             _ => panic!("expected a bars update"),
         }
@@ -492,18 +500,35 @@ mod tests {
             cached(vec![bar(1)]),
         );
         let (updates, receiver) = async_channel::bounded(4);
-        webull_fallback(&updates, target("AAOI"), &cache, true, &history).await;
+        let (_selection, changes) = tokio::sync::watch::channel(0);
+        webull_fallback(&updates, target("AAOI", &changes), &cache, true, &history).await;
         assert!(receiver.try_recv().is_err());
 
         // The capability is off.
         let (updates, receiver) = async_channel::bounded(4);
-        webull_fallback(&updates, target("AAOI"), &HashMap::new(), false, &history).await;
+        let (_selection, changes) = tokio::sync::watch::channel(0);
+        webull_fallback(
+            &updates,
+            target("AAOI", &changes),
+            &HashMap::new(),
+            false,
+            &history,
+        )
+        .await;
         assert!(receiver.try_recv().is_err());
 
         // The provider had nothing usable.
         let empty = FakeHistory(None);
         let (updates, receiver) = async_channel::bounded(4);
-        webull_fallback(&updates, target("AAOI"), &HashMap::new(), true, &empty).await;
+        let (_selection, changes) = tokio::sync::watch::channel(0);
+        webull_fallback(
+            &updates,
+            target("AAOI", &changes),
+            &HashMap::new(),
+            true,
+            &empty,
+        )
+        .await;
         assert!(receiver.try_recv().is_err());
     }
 
@@ -609,6 +634,7 @@ mod tests {
         };
         let mut symbol_ok = false;
         let mut invalid = HashMap::new();
+        let (_selection, changes) = tokio::sync::watch::channel(0);
         refresh_bars_with(
             &mut market,
             &client,
@@ -617,6 +643,8 @@ mod tests {
                 symbol: "AAOI",
                 timeframe,
                 feed: Feed::Iex,
+                fallback: Default::default(),
+                selection_changes: &changes,
             },
             cache,
             true,
@@ -639,7 +667,7 @@ mod tests {
         updates
             .iter()
             .filter_map(|update| match update {
-                Update::Bars { bars, fallback, .. } => Some((*fallback, bars.len())),
+                Update::Bars { bars, fallback, .. } => Some((fallback.is_some(), bars.len())),
                 _ => None,
             })
             .collect()

@@ -18,8 +18,8 @@ use super::streams::{any_crypto, StreamSet};
 use super::tv::TvMarket;
 use super::tv_live::{quote_symbols, TvChartRequest, TvLiveSet};
 use super::types::{
-    CachedBenchmark, CachedSeries, Command, Outcome, RefreshTarget, Snapshot, Step, StreamState,
-    Update, BASE_TICK_SECS, INVALID_SYMBOL_SECS,
+    CachedBenchmark, CachedSeries, ChartSelection, Command, Outcome, RefreshTarget, Snapshot, Step,
+    StreamState, Update, BASE_TICK_SECS, INVALID_SYMBOL_SECS,
 };
 use crate::gui::state::MarketDataSource;
 use alpa_client::{
@@ -39,8 +39,8 @@ pub(super) async fn session(
     updates: &Sender<Update>,
     commands: &Receiver<Command>,
     watchlist: &mut Vec<String>,
-    initial_symbol: String,
-    initial_timeframe: Timeframe,
+    selection: &mut ChartSelection,
+    selection_changes: &tokio::sync::watch::Receiver<u64>,
     initial_feed: Feed,
     initial_market_data: MarketDataSource,
     initial_refresh_secs: u64,
@@ -50,11 +50,8 @@ pub(super) async fn session(
     initial_news: crate::gui::news::NewsPrefs,
     network: &NetworkTap,
 ) -> Outcome {
-    let mut symbol = initial_symbol;
-    let mut timeframe = initial_timeframe;
-    // The Webull listing the current series belongs to, as last selected.
-    // Nothing has been selected from a row or a table yet, so it is unknown.
-    let mut listing: Option<u64> = None;
+    let mut symbol = selection.symbol.clone();
+    let mut timeframe = selection.timeframe;
     let mut feed = initial_feed;
     let mut source = initial_market_data;
     let tv_session = match crate::tv_session::load(options) {
@@ -183,8 +180,7 @@ pub(super) async fn session(
                 bars,
                 at: fetched_at,
                 cached: true,
-                fallback: false,
-                listing: None,
+                fallback: None,
             })
             .await;
         initial_full = !fresh;
@@ -203,6 +199,8 @@ pub(super) async fn session(
                 symbol: &symbol,
                 timeframe,
                 feed,
+                fallback: selection.fallback,
+                selection_changes,
             },
             &mut cache,
             initial_full,
@@ -303,29 +301,29 @@ pub(super) async fn session(
         _ = ticker.tick() => include!("session/tick.rs"),
                     command = commands.recv() => {
                         match command {
-                            Ok(Command::Select { symbol: next_symbol, timeframe: next_timeframe, listing: next_listing }) => {
+                            Ok(Command::Select(next)) => {
+                                let listing = selection.fallback.listing;
+                                let next_listing = next.fallback.listing;
                                 // Two venues can share a symbol, so the same
                                 // symbol on another listing is a new series
                                 // as much as a new symbol is.
-                                let venue_changed =
-                                    next_symbol == symbol && next_listing != listing;
                                 if selects_another_series(
                                     &symbol,
-                                    &next_symbol,
+                                    &next.symbol,
                                     listing,
                                     next_listing,
                                 ) {
                                     streams.abort();
                                 }
-                                if venue_changed {
+                                if next.invalidate_cached_bars {
                                     // Cached bars were read for the other
                                     // venue's listing and cannot be served
                                     // as this one's.
-                                    cache.retain(|(cached, _, _), _| cached != &next_symbol);
+                                    cache.retain(|(cached, _, _), _| cached != &next.symbol);
                                 }
-                                symbol = next_symbol;
-                                timeframe = next_timeframe;
-                                listing = next_listing;
+                                symbol = next.symbol.clone();
+                                timeframe = next.timeframe;
+                                *selection = next;
                                 let _ = updates
                                     .send(Update::Loading {
                                         symbol: symbol.clone(),
@@ -384,8 +382,7 @@ pub(super) async fn session(
                                                 bars,
                                                 at: Utc::now(),
                                                 cached: true,
-                                                fallback: false,
-                                                listing: None,
+                                                fallback: None,
                                             })
                                             .await;
                                         served = true;
@@ -404,8 +401,7 @@ pub(super) async fn session(
                                                     bars,
                                                     at: fetched_at,
                                                     cached: true,
-                                                    fallback: false,
-                                                    listing: None,
+                                                    fallback: None,
                                                 })
                                                 .await;
                                             served = fresh;
@@ -422,7 +418,7 @@ pub(super) async fn session(
                                         &mut market,
                                         client,
                                         updates,
-                                        RefreshTarget { symbol: &symbol, timeframe, feed },
+                                        RefreshTarget { symbol: &symbol, timeframe, feed, fallback: selection.fallback, selection_changes },
                                         &mut cache,
                                         true,
                                         &disk_cache,
@@ -483,6 +479,8 @@ pub(super) async fn session(
                                                 symbol: &symbol,
                                                 timeframe,
                                                 feed,
+                                                fallback: selection.fallback,
+                                                selection_changes,
                                             },
                                             &mut cache,
                                             true,
@@ -525,6 +523,8 @@ pub(super) async fn session(
                                                 symbol: &symbol,
                                                 timeframe,
                                                 feed,
+                                                fallback: selection.fallback,
+                                                selection_changes,
                                             },
                                             &mut cache,
                                             true,

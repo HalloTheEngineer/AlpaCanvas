@@ -149,38 +149,14 @@ fn a_cached_calendar_belongs_to_the_listing_it_came_from() {
 }
 
 #[test]
-fn a_request_for_one_listing_does_not_block_another() {
+fn leaving_and_returning_to_the_same_listing_does_not_reuse_the_pending_request() {
     let mut chart_events = ChartEvents::default();
-    chart_events.loading.insert(
-        "AAPL".to_string(),
-        Pending {
-            ticker_id: Some(913_256_135),
-            request: 1,
-        },
-    );
-    assert!(chart_events.is_loading("AAPL", Some(913_256_135)));
-    // Selecting a different venue starts its own request instead of
-    // waiting on the one already running.
-    assert!(!chart_events.is_loading("AAPL", Some(913_257_561)));
-    assert!(!chart_events.is_loading("AAPL", None));
-}
-
-#[test]
-fn a_late_response_does_not_clear_a_newer_request() {
-    let mut chart_events = ChartEvents::default();
-    chart_events.loading.insert(
-        "AAPL".to_string(),
-        Pending {
-            ticker_id: Some(913_257_561),
-            request: 9,
-        },
-    );
-    // The old response carries request 3, which no longer owns the slot.
-    let pending = chart_events.loading.get("AAPL").copied();
-    assert_ne!(pending.map(|pending| pending.request), Some(3));
-    assert_eq!(pending.map(|pending| pending.request), Some(9));
-    assert!(!chart_events.is_loading("AAPL", Some(913_256_135)));
-    assert!(chart_events.is_loading("AAPL", Some(913_257_561)));
+    chart_events.loading.insert("AAPL".to_string(), 1);
+    assert!(chart_events.is_loading("AAPL"));
+    chart_events.cancel_pending("AAPL");
+    assert!(!chart_events.is_loading("AAPL"));
+    chart_events.loading.insert("AAPL".to_string(), 2);
+    assert_eq!(chart_events.loading.get("AAPL"), Some(&2));
 }
 
 #[test]

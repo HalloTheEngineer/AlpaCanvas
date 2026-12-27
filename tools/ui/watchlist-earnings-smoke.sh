@@ -8,6 +8,10 @@ trap '"$here/stop.sh" >/dev/null 2>&1 || true' EXIT
 
 "$here/stop.sh" >/dev/null 2>&1 || true
 rm -rf "$UI_CONFIG" "$UI_CACHE"
+# The harness bus has no notification daemon, so delivery is checked against
+# a service that records what it was asked to show.
+export NOTIFY_LOG="$UI_RUN_DIR/notifications.jsonl"
+rm -f "$NOTIFY_LOG"
 mkdir -p "$UI_CONFIG/alpa"
 # Reminders are enabled with a known lead and one old delivery, so the run
 # proves both the new delivery and that history survives a restart.
@@ -88,6 +92,17 @@ sleep 0.8
 cp "$UI_RUN_DIR/watchlist-earnings.png" "$here/../../docs/watchlist-earnings.png"
 "$here/action.sh" dev-set-watch-sort manual:desc
 
+# A desktop notification service is present for this run.
+python3 "$here/../../tools/mock_notifications.py" >"$UI_RUN_DIR/notifications.log" 2>&1 &
+notify_pid=$!
+for _ in $(seq 1 50); do
+  if gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+      --method org.freedesktop.DBus.NameHasOwner org.freedesktop.Notifications 2>/dev/null | grep -q true; then
+    break
+  fi
+  sleep 0.1
+done
+
 # A due reminder fires once, persists, and never duplicates.
 "$here/action.sh" dev-check-earnings-reminders
 "$here/wait.sh" 's["watch_earnings"]["reminders"]["total"] == 2' 5
@@ -102,6 +117,23 @@ assert fired[0]["symbol"] == "SPY", fired
 assert fired[0]["lead_days"] == 3
 assert fired[0]["release_date"] == state["watch_earnings"]["next"]["SPY"]["release_date"]
 PY
+
+# The reminder reached the desktop, with the figures it was announcing.
+python3 - "$NOTIFY_LOG" <<'PY'
+import json
+import sys
+
+lines = [json.loads(line) for line in open(sys.argv[1]) if line.strip()]
+earnings = [row for row in lines if "earnings reminder" in row["summary"]]
+assert len(earnings) == 1, lines
+note = earnings[0]
+assert note["summary"] == "SPY earnings reminder", note
+assert note["app_name"] == "AlpaCanvas", note
+assert "Reports " in note["body"], note
+assert "est EPS" in note["body"], note
+assert note["id"] >= 1, note
+print("the earnings reminder reached the desktop")
+PY
 "$here/action.sh" dev-check-earnings-reminders
 sleep 0.5
 "$here/status.sh" "$UI_RUN_DIR/earnings-reminder-repeat.json" >/dev/null
@@ -111,6 +143,17 @@ import sys
 
 state = json.load(open(sys.argv[1]))["watch_earnings"]["reminders"]
 assert state["total"] == 2, state
+PY
+
+# A second check does not announce the same reminder again.
+python3 - "$NOTIFY_LOG" <<'PY'
+import json
+import sys
+
+lines = [json.loads(line) for line in open(sys.argv[1]) if line.strip()]
+earnings = [row for row in lines if "earnings reminder" in row["summary"]]
+assert len(earnings) == 1, lines
+print("a delivered reminder is not announced twice")
 PY
 grep -q 'symbol = "SPY"' "$UI_CONFIG/alpa/alerts.toml"
 grep -q 'lead = "three_days"' "$UI_CONFIG/alpa/alerts.toml"
@@ -183,4 +226,6 @@ sleep 0.8
 "$here/shot.sh" "$UI_RUN_DIR/alerts-reminders.png" 1200x900+0+0 >/dev/null
 cp "$UI_RUN_DIR/alerts-reminders.png" "$here/../../docs/alerts-reminders.png"
 "$here/key.sh" Escape
+# The service is stopped so the run leaves nothing on the bus.
+kill "$notify_pid" >/dev/null 2>&1 || true
 echo "Watchlist earnings smoke test passed."

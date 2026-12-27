@@ -441,6 +441,8 @@ pub(crate) fn install(
                             })
                         })
                         .unwrap_or_default();
+                let badges = crate::gui::chart_widget::events::badge_count();
+                let badge_popover = crate::gui::chart_widget::events::popover_open();
                 map.insert(
                     "chart".to_string(),
                     serde_json::json!({
@@ -496,6 +498,9 @@ pub(crate) fn install(
                         "indicator_warmup": crate::gui::history::indicator_warmup(&state),
                         "events": state.chart_events.status_json(&state.selected),
                         "event_error": state.chart_events.error(&state.selected),
+                        "badges": badges,
+                        "badge_centers": crate::gui::chart_widget::events::badge_centers(&state),
+                        "badge_popover": badge_popover,
                     }),
                 );
             }

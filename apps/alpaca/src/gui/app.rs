@@ -226,6 +226,10 @@ pub struct AppState {
     /// The Webull listing the selected series was built for. Two venues can
     /// share a symbol, so the symbol alone does not identify a series.
     pub selected_listing: Option<u64>,
+    /// Exact listings last used by the chart, including symbols it has left.
+    /// Symbols without a selected listing have no entry.
+    pub chart_listings: HashMap<String, u64>,
+    pub chart_selection_generation: tokio::sync::watch::Sender<u64>,
     pub network: std::sync::Arc<alpa_client::NetworkMonitor>,
     pub clock: Option<alpa_domain::Clock>,
     pub news: Vec<alpa_domain::NewsArticle>,

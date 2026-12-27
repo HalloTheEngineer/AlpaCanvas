@@ -80,7 +80,7 @@ pub(crate) fn request(
     controls: &WatchSortControls,
     force: bool,
 ) {
-    let (field, symbols, source, feed, fundamentals) = {
+    let (field, symbols, source, feed, fundamentals, metric_columns) = {
         let state = state.borrow();
         (
             state.watch_sort.field,
@@ -88,9 +88,12 @@ pub(crate) fn request(
             state.market_data,
             state.feed,
             state.local_fundamentals,
+            state.watch_columns.needs_metrics(),
         )
     };
-    if !field.requires_metrics() {
+    // A visible volume or market-cap column needs the same snapshot the
+    // advanced sorts use, so the table has values without a sort being active.
+    if !field.requires_metrics() && !metric_columns {
         let cancelled = {
             let mut state = state.borrow_mut();
             if state.watch_metrics.loading {
@@ -230,6 +233,8 @@ pub(crate) fn request(
         };
         COMPLETED.with(|slot| *slot.borrow_mut() = Some(completed));
         controls.sync(&state.borrow());
+        // Refresh the metric columns from the snapshot that just landed.
+        crate::gui::watch_columns_values::metrics_changed();
         watch_sort_automatic::invalidate(&state, &watches);
     });
 }
