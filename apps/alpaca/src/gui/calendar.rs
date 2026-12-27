@@ -33,6 +33,8 @@ impl CalendarKind {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CalendarEntry {
     pub symbol: String,
+    /// The provider that supplied this date, shown with the row.
+    pub source: &'static str,
     pub date: NaiveDate,
     pub kind: CalendarKind,
     /// Quarter label for earnings, cash amount for a dividend.
@@ -43,7 +45,7 @@ pub(crate) struct CalendarEntry {
 
 impl CalendarEntry {
     pub(crate) fn source(&self) -> &'static str {
-        "Webull guest calendar"
+        self.source
     }
 }
 
@@ -71,6 +73,7 @@ pub(crate) fn entries(
         }
         rows.push(CalendarEntry {
             symbol: symbol.clone(),
+            source: info.source,
             date: info.release_date,
             kind: CalendarKind::Earnings,
             detail: if info.label.is_empty() {
@@ -88,6 +91,7 @@ pub(crate) fn entries(
         }
         rows.push(CalendarEntry {
             symbol: symbol.clone(),
+            source: info.source,
             date: info.ex_date,
             kind: CalendarKind::Dividend,
             detail: info.cash_label(),
@@ -101,6 +105,7 @@ pub(crate) fn entries(
         }
         rows.push(CalendarEntry {
             symbol: symbol.clone(),
+            source: info.source,
             date: info.effective_date,
             kind: CalendarKind::Split,
             detail: info.ratio_label(),
@@ -130,6 +135,7 @@ mod tests {
 
     fn earnings(date: &str, label: &str, fetched: DateTime<Utc>) -> EarningsInfo {
         EarningsInfo {
+            source: "Webull guest calendar",
             label: label.to_string(),
             release_date: date.parse().unwrap(),
             release_at: None,
@@ -143,6 +149,7 @@ mod tests {
     fn dividend(date: &str, amount: f64, fetched: DateTime<Utc>) -> DividendInfo {
         DividendInfo {
             symbol: "AAPL".to_string(),
+            source: "Webull guest calendar",
             ticker_id: 913_256_135,
             id: "1".to_string(),
             ex_date: date.parse().unwrap(),
@@ -206,6 +213,7 @@ mod tests {
         dividends_state.splits.insert(
             "NVDA".to_string(),
             SplitInfo {
+                source: "Webull guest calendar",
                 symbol: "NVDA".to_string(),
                 ticker_id: 913_257_561,
                 id: "split-1".to_string(),
@@ -219,6 +227,7 @@ mod tests {
         dividends_state.splits.insert(
             "AMD".to_string(),
             SplitInfo {
+                source: "Webull guest calendar",
                 symbol: "AMD".to_string(),
                 ticker_id: 913_256_133,
                 id: "split-2".to_string(),

@@ -66,7 +66,8 @@ pub(super) fn status(state: &AppState) -> serde_json::Value {
             "fetched_at": state.calendar_dividends.fetched_at,
             "first": state.calendar_dividends.rows.first().map(|row| serde_json::json!({
                 "symbol": row.symbol,
-                "ticker_id": row.ticker_id,
+                "listing": row.listing,
+                "source": row.source,
                 "exchange": row.exchange,
                 "ex_date": row.ex_date,
                 "amount": row.amount_label(),
@@ -86,7 +87,8 @@ pub(super) fn status(state: &AppState) -> serde_json::Value {
             "fetched_at": state.calendar_splits.fetched_at,
             "first": state.calendar_splits.rows.first().map(|row| serde_json::json!({
                 "symbol": row.symbol,
-                "ticker_id": row.ticker_id,
+                "listing": row.listing,
+                "source": row.source,
                 "exchange": row.exchange,
                 "date": row.effective_date,
                 "ratio": row.ratio_label(),
@@ -108,10 +110,11 @@ pub(super) fn status(state: &AppState) -> serde_json::Value {
             // window kept listing identity instead of collapsing to a symbol.
             "first": us.events.first().map(|row| serde_json::json!({
                 "symbol": row.symbol,
-                "ticker_id": row.ticker_id,
+                "listing": row.listing,
+                "source": row.source,
                 "exchange": row.exchange,
-                "date": row.event.release_date,
-                "range_end": row.report_end,
+                "date": row.release_date,
+                "range_end": row.release_end,
                 "tentative": row.tentative(),
                 "quarter": row.label(),
             })),

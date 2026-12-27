@@ -7,18 +7,13 @@ use super::movers;
 use super::search::SearchActivation;
 use super::*;
 use alpa_domain::{format_amount, format_percent, format_price};
-use alpa_webull::{MoverRow, MoversSide};
 use chrono::Utc;
 use gtk4::glib::BoxedAnyObject;
 use gtk4::prelude::*;
 use gtk4::{
     gio, ColumnView, ColumnViewColumn, Label, ListItem, Orientation, SignalListItemFactory,
 };
-
-/// The credit this panel owes Webull, and its display-only scope. A surface
-/// that shows guest data names the provider: that credit is the basis on which
-/// the data may be shown at all.
-pub(crate) const MOVERS_NOTE: &str = "Anonymous Webull daily ranking. Display only: these rows never change quotes, alerts, scores, or valuation.";
+use movers::{MoverRow, MoversSide};
 
 fn side_index(side: MoversSide) -> u32 {
     match side {
@@ -37,6 +32,7 @@ fn side_at(index: u32) -> MoversSide {
 pub(crate) fn build_panel(
     state: &Rc<RefCell<AppState>>,
     activation: &SearchActivation,
+    options: &alpa_client::ResolveOptions,
 ) -> gtk4::Box {
     let body = gtk4::Box::new(Orientation::Vertical, 9);
     body.add_css_class("settings-body");
@@ -50,7 +46,9 @@ pub(crate) fn build_panel(
     title.set_xalign(0.0);
     body.append(&title);
 
-    let note = Label::new(Some(MOVERS_NOTE));
+    // The credit line follows the provider the rows came from: a surface that
+    // shows provider data names it.
+    let note = Label::new(Some(movers::source_now().note()));
     note.add_css_class("settings-row-detail");
     note.set_xalign(0.0);
     note.set_wrap(true);
@@ -83,11 +81,16 @@ pub(crate) fn build_panel(
         let activation = activation.clone();
         move |_, position| {
             if let Some(item) = rows.item(position).and_downcast::<BoxedAnyObject>() {
-                let row = item.borrow::<MoverRow>();
-                let listing = movers::instrument(&row);
-                // The exact listing the ranking named, then the chart symbol.
-                crate::gui::search_webull::remember(&listing);
-                activation.activate(&listing.symbol);
+                let row = item.borrow::<MoverRow>().clone();
+                match movers::instrument(&row) {
+                    // The exact listing the ranking named, then the chart symbol.
+                    Some(listing) => {
+                        crate::gui::search_webull::remember(&listing);
+                        activation.activate(&listing.symbol);
+                    }
+                    // A provider that ranks symbols only: open the symbol itself.
+                    None => activation.activate(&row.symbol),
+                }
             }
         }
     });
@@ -114,12 +117,14 @@ pub(crate) fn build_panel(
         let state = state.clone();
         let model = model.clone();
         let status = status.clone();
+        let note = note.clone();
         move || {
-            let (side, rows_side, rows, error, loading, updated, fetched) = {
+            let (side, rows_side, source, rows, error, loading, updated, fetched) = {
                 let st = &state.borrow().movers;
                 (
                     st.side,
                     st.rows_side,
+                    st.source,
                     st.rows.clone(),
                     st.error.clone(),
                     st.loading,
@@ -137,25 +142,37 @@ pub(crate) fn build_panel(
             // The rows name their own side, so a failed switch cannot present
             // old rows as the ranking that was asked for.
             let label = rows_side.unwrap_or(side).label();
+            // A provider switch is visible in the credit line and the status
+            // line, never inferred from the numbers.
+            let source = source.unwrap_or_else(movers::source_now);
+            note.set_text(source.note());
             let coverage = coverage_line(updated, trade, fetched);
             status.set_text(&match (loading, error) {
                 (true, _) => "Loading…".to_string(),
                 (false, Some(error)) if model.n_items() == 0 => error,
                 (false, Some(error)) => format!("{error} · showing {label} · {coverage}"),
-                (false, None) => format!("{} {label} · {coverage}", model.n_items()),
+                (false, None) => {
+                    format!(
+                        "{} {label} · {} · {coverage}",
+                        model.n_items(),
+                        source.label()
+                    )
+                }
             });
         }
     });
     movers::set_refresh(Some(render.clone()));
     side_dd.connect_selected_notify({
         let state = state.clone();
-        move |dropdown| movers::run(&state, side_at(dropdown.selected()))
+        let options = options.clone();
+        move |dropdown| movers::run(&state, &options, side_at(dropdown.selected()))
     });
     refresh.connect_clicked({
         let state = state.clone();
+        let options = options.clone();
         move |_| {
             let side = state.borrow().movers.side;
-            movers::run(&state, side);
+            movers::run(&state, &options, side);
         }
     });
 
@@ -177,7 +194,7 @@ pub(crate) fn build_panel(
     if stale {
         // The borrow ends before the fetch starts, which takes its own.
         let side = state.borrow().movers.side;
-        movers::run(state, side);
+        movers::run(state, options, side);
     }
 
     let page_scroll = crate::gui::scroll_window();
@@ -270,14 +287,4 @@ fn factory(spec: Column) -> SignalListItemFactory {
         cell.set_text(&text);
     });
     factory
-}
-
-#[cfg(test)]
-mod tests {
-    use super::MOVERS_NOTE;
-
-    #[test]
-    fn the_panel_credits_webull() {
-        assert!(MOVERS_NOTE.contains("Webull"));
-    }
 }

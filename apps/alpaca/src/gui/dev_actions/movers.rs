@@ -11,6 +11,8 @@ pub(super) fn status(state: &AppState) -> serde_json::Value {
         "side": state.movers.side.as_str(),
         // The side the rows came from, which a failed switch leaves unchanged.
         "rows_side": state.movers.rows_side.map(|side| side.as_str()),
+        // The provider behind the rows, so a check can prove which one answered.
+        "source": state.movers.source.map(|source| source.label()),
         "rows": state.movers.rows.len(),
         "loading": state.movers.loading,
         "error": state.movers.error,
@@ -19,7 +21,7 @@ pub(super) fn status(state: &AppState) -> serde_json::Value {
         "first_row": state.movers.rows.first().map(|row| {
             serde_json::json!({
                 "symbol": row.symbol,
-                "ticker_id": row.ticker_id,
+                "listing": row.listing,
                 "exchange": row.exchange,
                 "change_ratio": row.change_ratio,
             })
@@ -35,12 +37,14 @@ pub(super) fn install(app: &Application) {
         let Some(side) = alpa_webull::MoversSide::parse(value.trim()) else {
             return;
         };
-        with_handles(|handles| crate::gui::movers::run(&handles.state, side));
+        with_handles(|handles| {
+            crate::gui::movers::run(&handles.state, &handles.options, side);
+        });
     });
     simple_action(app, "dev-movers-refresh", || {
         with_handles(|handles| {
             let side = handles.state.borrow().movers.side;
-            crate::gui::movers::run(&handles.state, side);
+            crate::gui::movers::run(&handles.state, &handles.options, side);
         });
     });
 }

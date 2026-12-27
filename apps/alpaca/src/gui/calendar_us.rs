@@ -5,8 +5,8 @@
 //! score, moves an alert, or reaches valuation. Coverage is reported as the
 //! provider answered it: a window that paging could not finish says so.
 
+use super::calendar_rows::{UsRow, UsWindow};
 use super::*;
-use alpa_webull::{CalendarEvent, CalendarWindow};
 use chrono::{DateTime, Days, Utc};
 use std::time::Duration;
 
@@ -65,7 +65,7 @@ impl CalendarView {
 pub(crate) struct CalendarUsState {
     pub(crate) view: CalendarView,
     pub(crate) range_days: u32,
-    pub(crate) events: Vec<CalendarEvent>,
+    pub(crate) events: Vec<UsRow>,
     pub(crate) loading: bool,
     pub(crate) error: Option<String>,
     /// The oldest observation behind the rows, so a cache hit is not called a
@@ -134,18 +134,18 @@ impl CalendarUsState {
         self.skipped = 0;
     }
 
-    fn apply(&mut self, generation: u64, outcome: Result<CalendarWindow, String>) -> bool {
+    fn apply(&mut self, generation: u64, outcome: Result<UsWindow, String>) -> bool {
         if generation != self.generation {
             return false;
         }
         self.loading = false;
         match outcome {
             Ok(window) => {
-                self.complete = window.complete();
+                self.complete = window.complete;
                 // Only an incomplete window carries a reason; a complete one
                 // must not read as if something had been cut off.
-                self.stop = (!self.complete).then(|| window.stopped.label());
-                self.events = window.events;
+                self.stop = window.stop;
+                self.events = window.rows;
                 self.fetched_at = Some(window.fetched_at);
                 self.pages = window.pages;
                 self.skipped = window.skipped;
@@ -192,11 +192,15 @@ thread_local! {
 /// Read the window the panel is pointed at. Guest data is opt-in, so a build
 /// without the capability reports that instead of requesting.
 pub(crate) fn request(state: &Rc<RefCell<AppState>>, force: bool) {
-    if !crate::research::webull_enabled() {
+    let options = state.borrow().options.clone();
+    let guest = crate::research::webull_capability("earnings");
+    if !guest && !crate::gui::alt_sources::finnhub_configured(&options) {
         let mut st = state.borrow_mut();
         st.calendar_us.loading = false;
-        st.calendar_us.error =
-            Some("Webull is off; set ALPA_WEBULL to include the calendar".to_string());
+        st.calendar_us.error = Some(
+            "The U.S. earnings calendar needs a Finnhub API key (Settings → Screener fundamentals) or ALPA_WEBULL=earnings"
+                .to_string(),
+        );
         drop(st);
         notify();
         return;
@@ -218,11 +222,9 @@ pub(crate) fn request(state: &Rc<RefCell<AppState>>, force: bool) {
     let end = start
         .checked_add_days(Days::new(u64::from(days)))
         .unwrap_or(start);
-    let (tx, rx) = async_channel::bounded::<Result<CalendarWindow, String>>(1);
+    let (tx, rx) = async_channel::bounded::<Result<UsWindow, String>>(1);
     std::thread::spawn(move || {
-        let outcome = alpa_webull::runtime()
-            .block_on(alpa_webull::shared().earnings_calendar(start, end))
-            .map_err(|error| format!("U.S. earnings calendar failed: {error}"));
+        let outcome = alpa_webull::runtime().block_on(fetch(guest, &options, start, end));
         tx.send_blocking(outcome).ok();
     });
     let state = state.clone();
@@ -238,6 +240,78 @@ pub(crate) fn request(state: &Rc<RefCell<AppState>>, force: bool) {
     });
 }
 
+/// Read a window from the first provider that can answer it.
+async fn fetch(
+    guest: bool,
+    options: &alpa_client::ResolveOptions,
+    start: chrono::NaiveDate,
+    end: chrono::NaiveDate,
+) -> Result<UsWindow, String> {
+    if guest {
+        let window = alpa_webull::shared()
+            .earnings_calendar(start, end)
+            .await
+            .map_err(|error| format!("U.S. earnings calendar failed: {error}"))?;
+        return Ok(UsWindow::from_webull(window));
+    }
+    finnhub(options, start, end).await
+}
+
+/// The documented calendar. One request covers every listing the plan allows,
+/// so the window is the endpoint's answer rather than a page count.
+async fn finnhub(
+    options: &alpa_client::ResolveOptions,
+    start: chrono::NaiveDate,
+    end: chrono::NaiveDate,
+) -> Result<UsWindow, String> {
+    let service = crate::gui::alt_sources::finnhub(options)?;
+    let rows = service
+        .earnings_calendar_range(&start.to_string(), &end.to_string())
+        .await
+        .map_err(|error| format!("Finnhub earnings calendar failed: {error}"))?;
+    let mut skipped = 0;
+    let mut events = Vec::new();
+    for row in rows {
+        let Ok(date) = chrono::NaiveDate::parse_from_str(row.date.trim(), "%Y-%m-%d") else {
+            skipped += 1;
+            continue;
+        };
+        if date < start {
+            continue;
+        }
+        events.push(UsRow {
+            symbol: row.symbol.trim().to_ascii_uppercase(),
+            name: String::new(),
+            exchange: String::new(),
+            listing: None,
+            release_date: date,
+            release_end: None,
+            quarter: match (row.year, row.quarter) {
+                (Some(year), Some(quarter)) if quarter > 0 => format!("FY{year} Q{quarter}"),
+                _ => "scheduled".to_string(),
+            },
+            eps_estimate: row.eps_estimate,
+            source: "Finnhub earnings calendar",
+        });
+    }
+    events.sort_by(|left, right| {
+        left.release_date
+            .cmp(&right.release_date)
+            .then_with(|| left.symbol.cmp(&right.symbol))
+    });
+    Ok(UsWindow {
+        rows: events,
+        fetched_at: Utc::now(),
+        pages: 1,
+        // The endpoint answered the whole window in one response; there is no
+        // page budget to run out of.
+        complete: true,
+        stop: None,
+        skipped,
+        source: "Finnhub earnings calendar",
+    })
+}
+
 /// The window as a viewer reads it: what was asked for, and how much of it the
 /// provider answered.
 pub(crate) fn range_label(days: u32) -> String {
@@ -247,39 +321,31 @@ pub(crate) fn range_label(days: u32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use alpa_webull::{CalendarStop, EarningsEvent};
+    use alpa_webull::CalendarStop;
 
-    fn event(symbol: &str, date: &str) -> CalendarEvent {
-        CalendarEvent {
-            ticker_id: 913_256_135,
+    fn event(symbol: &str, date: &str) -> UsRow {
+        UsRow {
             symbol: symbol.to_string(),
             name: "Fixture Inc".to_string(),
             exchange: "NASDAQ".to_string(),
-            report_end: date.parse().ok(),
-            event: EarningsEvent {
-                symbol: symbol.to_string(),
-                fiscal_year: 2027,
-                fiscal_quarter: 1,
-                release_date: date.parse().unwrap(),
-                release_at: None,
-                actual_eps: None,
-                estimated_eps: None,
-                actual_revenue: None,
-                estimated_revenue: None,
-                estimate_date: None,
-                upcoming: true,
-                time_period: None,
-            },
+            listing: Some(913_256_135),
+            release_date: date.parse().unwrap(),
+            release_end: None,
+            quarter: "FY2027 Q1".to_string(),
+            eps_estimate: None,
+            source: "Webull guest calendar",
         }
     }
 
-    fn window(events: Vec<CalendarEvent>, stopped: CalendarStop) -> CalendarWindow {
-        CalendarWindow {
-            events,
+    fn window(events: Vec<UsRow>, stopped: CalendarStop) -> UsWindow {
+        UsWindow {
+            rows: events,
             fetched_at: Utc::now(),
             pages: 2,
-            stopped,
+            complete: stopped == CalendarStop::EmptyPage,
+            stop: (stopped != CalendarStop::EmptyPage).then(|| stopped.label()),
             skipped: 0,
+            source: "Webull guest calendar",
         }
     }
 

@@ -5,7 +5,9 @@ mod actions;
 mod ai_selector;
 mod alerts;
 mod alerts_ui;
+mod alt_sources;
 mod app;
+mod calendar_rows;
 mod chart_controls;
 mod chart_offset;
 mod chart_series;
@@ -26,6 +28,7 @@ mod calendar_splits;
 mod calendar_tables;
 mod calendar_ui;
 mod calendar_us;
+mod chart_doc;
 mod chart_events;
 mod desktop_notify;
 mod developer;
@@ -256,7 +259,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         search_webull::listing_for(&initial_symbol).map(|listing| listing.ticker_id);
     let (chart_selection_generation, selection_changes) = tokio::sync::watch::channel(0);
     let (updates, commands) = engine::spawn(
-        resolve,
+        resolve.clone(),
         engine::ChartSelection {
             symbol: initial_symbol.clone(),
             timeframe: initial_timeframe,
@@ -283,6 +286,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         .max()
         .unwrap_or(0);
     let state = Rc::new(RefCell::new(AppState {
+        options: resolve.clone(),
         selected: initial_symbol.clone(),
         selected_listing,
         chart_listings: selected_listing

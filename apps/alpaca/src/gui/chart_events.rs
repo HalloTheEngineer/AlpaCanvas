@@ -357,7 +357,17 @@ impl ChartEvents {
 /// Fetch markers for the selected symbol when the chart shows bars but no
 /// recent calendar is cached. Failures back off instead of retrying per repaint.
 pub(crate) fn ensure(state: &Rc<RefCell<AppState>>, symbol: &str) {
-    if !crate::research::webull_capability("earnings") {
+    let (options, monitor) = {
+        let st = state.borrow();
+        (st.options.clone(), st.network.clone())
+    };
+    let guest = crate::research::webull_capability("earnings");
+    // Markers come from the documented calendars too: a chart with the guest
+    // capability off still shows its earnings, dividends, and splits.
+    if !guest
+        && !crate::gui::alt_sources::finnhub_configured(&options)
+        && crate::gui::alt_sources::alpaca(&options, &monitor).is_err()
+    {
         return;
     }
     let symbol = symbol.trim().to_ascii_uppercase();
@@ -403,7 +413,7 @@ pub(crate) fn ensure(state: &Rc<RefCell<AppState>>, symbol: &str) {
                 tokio::select! {
                     biased;
                     _ = changes.changed() => Err("chart selection changed".to_string()),
-                    result = fetch(&worker_symbol, window, instrument) => result,
+                    result = fetch(&worker_symbol, window, instrument, guest, &options, &monitor) => result,
                 }
             });
             let _ = tx.send_blocking(outcome);
@@ -462,7 +472,13 @@ async fn fetch(
     symbol: &str,
     (start, end): (NaiveDate, NaiveDate),
     instrument: Option<alpa_webull::Instrument>,
+    guest: bool,
+    options: &alpa_client::ResolveOptions,
+    monitor: &std::sync::Arc<alpa_client::NetworkMonitor>,
 ) -> Result<MarkerSet, String> {
+    if !guest {
+        return super::chart_doc::documented(symbol, start, end, options, monitor).await;
+    }
     let client = alpa_webull::shared();
     let instrument = match instrument {
         Some(instrument) => instrument,

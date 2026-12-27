@@ -103,6 +103,15 @@ impl Service {
         self.client.earnings_calendar(symbol, from, to).await
     }
 
+    /// Every symbol's earnings in a window, for a market-wide calendar.
+    pub async fn earnings_calendar_range(
+        &self,
+        from: &str,
+        to: &str,
+    ) -> Result<Vec<EarningsCalendar>> {
+        self.client.earnings_calendar_range(from, to).await
+    }
+
     pub async fn news(&self, symbol: &str, from: &str, to: &str) -> Result<Vec<NewsItem>> {
         self.client.company_news(symbol, from, to).await
     }

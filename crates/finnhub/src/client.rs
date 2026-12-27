@@ -138,6 +138,21 @@ impl Client {
         Ok(market::parse_calendar(&value))
     }
 
+    /// Every symbol's scheduled and reported earnings in a date window.
+    ///
+    /// The calendar endpoint leaves `symbol` optional; omitting it is what makes
+    /// a market-wide window possible.
+    pub async fn earnings_calendar_range(
+        &self,
+        from: &str,
+        to: &str,
+    ) -> Result<Vec<EarningsCalendar>> {
+        let value = self
+            .get_json("calendar/earnings", &[("from", from), ("to", to)])
+            .await?;
+        Ok(market::parse_calendar(&value))
+    }
+
     pub async fn company_news(&self, symbol: &str, from: &str, to: &str) -> Result<Vec<NewsItem>> {
         let value = self
             .get_json(
@@ -342,6 +357,27 @@ mod tests {
         let error = client(&base).profile("AAPL").await.unwrap_err();
         assert!(matches!(error, Error::RateLimit));
         assert_eq!(requests.lock().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_market_wide_calendar_omits_the_symbol() {
+        let calendar = r#"{"earningsCalendar":[
+            {"symbol":"AAPL","date":"2027-01-27","hour":"amc","quarter":1,"year":2027},
+            {"symbol":"MSFT","date":"2027-01-28","hour":"bmo","quarter":2,"year":2027}
+        ]}"#;
+        let (base, requests) = serve(vec![(200, calendar)]).await;
+        let rows = client(&base)
+            .earnings_calendar_range("2027-01-20", "2027-02-01")
+            .await
+            .unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[1].hour, "bmo");
+        let seen = requests.lock().unwrap();
+        let query = seen[0].clone();
+        assert!(query.contains("from=2027-01-20"));
+        assert!(query.contains("to=2027-02-01"));
+        // No symbol means every listing the plan covers.
+        assert!(!query.contains("symbol="));
     }
 
     #[tokio::test]

@@ -4,7 +4,7 @@
 //! amount — so the cell formatting lives here rather than in the panel that
 //! wires the tables up.
 
-use alpa_webull::{CalendarEvent, DividendEvent, SplitEvent};
+use super::calendar_rows::{DividendRow, SplitRow, UsRow};
 use gtk4::glib::BoxedAnyObject;
 use gtk4::prelude::*;
 use gtk4::{Label, ListItem, SignalListItemFactory};
@@ -78,7 +78,7 @@ pub(crate) fn dividend_factory(spec: DividendColumn) -> SignalListItemFactory {
         let Some(row) = item.item().and_downcast::<BoxedAnyObject>() else {
             return;
         };
-        let row = row.borrow::<DividendEvent>().clone();
+        let row = row.borrow::<DividendRow>().clone();
         let Some(cell) = item.child().and_downcast::<Label>() else {
             return;
         };
@@ -126,7 +126,7 @@ pub(crate) fn split_factory(spec: SplitColumn) -> SignalListItemFactory {
         let Some(row) = item.item().and_downcast::<BoxedAnyObject>() else {
             return;
         };
-        let row = row.borrow::<SplitEvent>().clone();
+        let row = row.borrow::<SplitRow>().clone();
         let Some(cell) = item.child().and_downcast::<Label>() else {
             return;
         };
@@ -176,7 +176,7 @@ pub(crate) fn us_factory(spec: UsColumn) -> SignalListItemFactory {
         let Some(row) = item.item().and_downcast::<BoxedAnyObject>() else {
             return;
         };
-        let row = row.borrow::<CalendarEvent>().clone();
+        let row = row.borrow::<UsRow>().clone();
         let Some(cell) = item.child().and_downcast::<Label>() else {
             return;
         };
@@ -192,7 +192,7 @@ pub(crate) fn us_factory(spec: UsColumn) -> SignalListItemFactory {
             // A provider window is shown as a range, never as one confirmed day.
             UsColumn::Date => row.date_label(),
             UsColumn::Quarter => row.label(),
-            UsColumn::Estimate => match row.event.estimated_eps {
+            UsColumn::Estimate => match row.eps_estimate {
                 Some(value) => format!("{value:.2}"),
                 None => "—".to_string(),
             },

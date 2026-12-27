@@ -3,8 +3,8 @@
 //! A single day is a large stream, so this view reads one date with its own page
 //! budget and reports how far it got. Display-only: no reminder reads these rows.
 
+use super::calendar_rows::{DividendRow, DividendRows};
 use super::*;
-use alpa_webull::{DividendEvent, DividendWindow};
 use chrono::{DateTime, Days, NaiveDate, Utc};
 use std::time::Duration;
 
@@ -17,7 +17,7 @@ pub(crate) const DAY_CHOICES: [u32; 7] = [0, 1, 2, 3, 4, 5, 6];
 /// The dividend window the panel holds.
 #[derive(Debug)]
 pub(crate) struct DividendsState {
-    pub(crate) rows: Vec<DividendEvent>,
+    pub(crate) rows: Vec<DividendRow>,
     /// Days after today, exchange-local.
     pub(crate) offset: u32,
     /// The date the rows actually belong to, which is not `offset` after
@@ -75,16 +75,16 @@ impl DividendsState {
         self.skipped = 0;
     }
 
-    fn apply(&mut self, generation: u64, outcome: Result<DividendWindow, String>) -> bool {
+    fn apply(&mut self, generation: u64, outcome: Result<DividendRows, String>) -> bool {
         if generation != self.generation {
             return false;
         }
         self.loading = false;
         match outcome {
             Ok(window) => {
-                self.complete = window.complete();
-                self.stop = (!self.complete).then(|| window.stopped.label());
-                self.rows = window.dividends;
+                self.complete = window.complete;
+                self.stop = window.stop;
+                self.rows = window.rows;
                 self.date = Some(window.date);
                 self.fetched_at = Some(window.fetched_at);
                 self.pages = window.pages;
@@ -120,11 +120,16 @@ pub(crate) fn date_for(offset: u32, now: DateTime<Utc>) -> NaiveDate {
 
 /// Read the ex-date the panel is pointed at.
 pub(crate) fn request(state: &Rc<RefCell<AppState>>, force: bool) {
-    if !crate::research::webull_enabled() {
+    let options = state.borrow().options.clone();
+    let monitor = state.borrow().network.clone();
+    let guest = crate::research::webull_capability("earnings");
+    if !guest && crate::gui::alt_sources::alpaca(&options, &monitor).is_err() {
         let mut st = state.borrow_mut();
         st.calendar_dividends.loading = false;
-        st.calendar_dividends.error =
-            Some("Webull is off; set ALPA_WEBULL to include the calendar".to_string());
+        st.calendar_dividends.error = Some(
+            "The U.S. dividend calendar needs Alpaca credentials or ALPA_WEBULL=earnings"
+                .to_string(),
+        );
         drop(st);
         super::calendar_us::notify();
         return;
@@ -141,11 +146,9 @@ pub(crate) fn request(state: &Rc<RefCell<AppState>>, force: bool) {
         (dividends.begin_request(), date)
     };
     super::calendar_us::notify();
-    let (tx, rx) = async_channel::bounded::<Result<DividendWindow, String>>(1);
+    let (tx, rx) = async_channel::bounded::<Result<DividendRows, String>>(1);
     std::thread::spawn(move || {
-        let outcome = alpa_webull::runtime()
-            .block_on(alpa_webull::shared().dividend_calendar(date))
-            .map_err(|error| format!("U.S. dividend calendar failed: {error}"));
+        let outcome = alpa_webull::runtime().block_on(fetch(guest, &options, &monitor, date));
         tx.send_blocking(outcome).ok();
     });
     let state = state.clone();
@@ -164,33 +167,101 @@ pub(crate) fn request(state: &Rc<RefCell<AppState>>, force: bool) {
     });
 }
 
+/// Read one ex-date from the first provider that can answer.
+async fn fetch(
+    guest: bool,
+    options: &alpa_client::ResolveOptions,
+    monitor: &std::sync::Arc<alpa_client::NetworkMonitor>,
+    date: NaiveDate,
+) -> Result<DividendRows, String> {
+    if guest {
+        let window = alpa_webull::shared()
+            .dividend_calendar(date)
+            .await
+            .map_err(|error| format!("U.S. dividend calendar failed: {error}"))?;
+        return Ok(DividendRows::from_webull(window));
+    }
+    alpaca(options, monitor, date).await
+}
+
+/// The documented feed for one ex-date. Alpaca filters on the process date, so
+/// the read is padded and the ex-date decides what belongs on the day.
+async fn alpaca(
+    options: &alpa_client::ResolveOptions,
+    monitor: &std::sync::Arc<alpa_client::NetworkMonitor>,
+    date: NaiveDate,
+) -> Result<DividendRows, String> {
+    let client = crate::gui::alt_sources::alpaca(options, monitor)?;
+    let (from, to) = crate::gui::alt_sources::window(date, 45, 45);
+    let page = client
+        .corporate_actions_window(None, alpa_client::ActionKind::Dividend, from, to)
+        .await
+        .map_err(|error| format!("Alpaca dividend calendar failed: {error}"))?;
+    let mut rows = page
+        .actions
+        .iter()
+        .filter(|action| action.ex_date == date)
+        .map(|action| DividendRow {
+            symbol: action.symbol.clone(),
+            name: String::new(),
+            exchange: String::new(),
+            listing: None,
+            id: action.id.clone(),
+            ex_date: action.ex_date,
+            pay_date: action.pay_date,
+            amount: action.rate,
+            currency: Some("USD".to_string()),
+            source: "Alpaca corporate actions",
+        })
+        .collect::<Vec<_>>();
+    // The provider's id is the identity of a distribution, so a duplicated
+    // page cannot show the same one twice.
+    rows.sort_by(|left, right| {
+        left.symbol
+            .cmp(&right.symbol)
+            .then_with(|| left.id.cmp(&right.id))
+    });
+    rows.dedup_by(|left, right| left.id == right.id);
+    let complete = page.next_page_token.is_none();
+    Ok(DividendRows {
+        rows,
+        date,
+        fetched_at: Utc::now(),
+        pages: 1,
+        complete,
+        stop: (!complete).then(|| "the provider had more pages than were read".to_string()),
+        skipped: page.skipped,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use alpa_webull::CalendarStop;
 
-    fn dividend(symbol: &str, id: &str) -> DividendEvent {
-        DividendEvent {
-            ticker_id: 913_256_135,
+    fn dividend(symbol: &str, id: &str) -> DividendRow {
+        DividendRow {
             symbol: symbol.to_string(),
             name: "Fixture Inc".to_string(),
             exchange: "NASDAQ".to_string(),
+            listing: Some(913_256_135),
             id: id.to_string(),
             ex_date: "2026-12-28".parse().unwrap(),
             pay_date: Some("2027-01-13".parse().unwrap()),
             amount: Some(0.15),
             currency: Some("USD".to_string()),
-            plan: None,
+            source: "Webull guest calendar",
         }
     }
 
-    fn window(rows: Vec<DividendEvent>, stopped: CalendarStop) -> DividendWindow {
-        DividendWindow {
-            dividends: rows,
+    fn window(rows: Vec<DividendRow>, stopped: CalendarStop) -> DividendRows {
+        DividendRows {
+            rows,
             date: "2026-12-28".parse().unwrap(),
             fetched_at: Utc::now(),
             pages: 2,
-            stopped,
+            complete: stopped == CalendarStop::EmptyPage,
+            stop: (stopped != CalendarStop::EmptyPage).then(|| stopped.label()),
             skipped: 0,
         }
     }

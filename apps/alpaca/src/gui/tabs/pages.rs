@@ -121,7 +121,7 @@ impl TabPages {
             return page.clone();
         }
         let activation = super::search_activation(&self.ctx);
-        let page = movers_ui::build_panel(&self.ctx.state, &activation);
+        let page = movers_ui::build_panel(&self.ctx.state, &activation, &self.ctx.options);
         self.stack.add_named(&page, Some("movers"));
         *self.movers.borrow_mut() = Some(page.clone());
         page

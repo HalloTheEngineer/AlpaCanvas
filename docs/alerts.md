@@ -26,8 +26,9 @@ triggered alert is removed from the active list and added to the history.
 
 The same dialog can remind you before scheduled earnings for every watchlist
 symbol. Turn on **Earnings reminders** and pick **1 day**, **3 days**, or **1
-week** before the report. The date comes from the Webull guest calendar that
-also fills the watchlist **Next** column.
+week** before the report. The date comes from the same calendar that fills the
+watchlist **Next** column: Finnhub with the Screener key, or the anonymous Webull
+guest calendar when that capability is on.
 
 - A reminder fires once per symbol, release date, and lead time. It is checked
   once a minute while the app runs, so opening the app late still notifies you
@@ -115,7 +116,8 @@ No credentials or order data are stored.
   crossing from one side to the other.
 - Percent-change alerts and server-side alerts are not implemented.
 - Earnings and dividend reminders cover watchlist symbols only and depend on
-  the Webull guest calendar. Dividend reminders announce cash dividends; splits
+  the calendar provider in use: Finnhub and Alpaca, or the Webull guest calendar
+  when it is enabled. Dividend reminders announce cash dividends; splits
   are not announced yet. A symbol with no scheduled event receives no reminder, and a
   refresh that has not succeeded for 48 hours suppresses them.
 - The desktop app must be running; the CLI does not evaluate alerts.

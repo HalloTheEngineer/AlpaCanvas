@@ -6,6 +6,7 @@
 
 use super::calendar;
 use super::calendar_dividends;
+use super::calendar_rows::{DividendRow, SplitRow, UsRow};
 use super::calendar_splits;
 use super::calendar_tables::{
     dividend_factory, split_factory, us_factory, DIVIDEND_COLUMNS, SPLIT_COLUMNS, US_COLUMNS,
@@ -13,7 +14,6 @@ use super::calendar_tables::{
 use super::calendar_us::{self, CalendarView};
 use super::search::SearchActivation;
 use super::*;
-use alpa_webull::{CalendarEvent, DividendEvent, SplitEvent};
 use gtk4::glib::BoxedAnyObject;
 use gtk4::prelude::*;
 use gtk4::{
@@ -116,7 +116,7 @@ pub(crate) fn build_panel(
     body.append(&title_row);
 
     let note = Label::new(Some(
-        "Earnings, ex-dividend, and split dates from the anonymous Webull guest calendar. Dates are the exchange's own; a date shown as a range is the provider's estimate. Nothing here changes quotes, alerts, scores, or valuation.",
+        "Earnings, ex-dividend, and split dates from Alpaca and Finnhub, or the anonymous Webull guest calendar when that capability is on. Each row names its provider. Dates are the exchange's own; a date shown as a range is the provider's estimate. Nothing here changes quotes, alerts, scores, or valuation.",
     ));
     note.add_css_class("settings-row-detail");
     note.set_xalign(0.0);
@@ -197,11 +197,15 @@ pub(crate) fn build_panel(
         let activation = activation.clone();
         move |_, position| {
             if let Some(item) = model.item(position).and_downcast::<BoxedAnyObject>() {
-                let row = item.borrow::<CalendarEvent>();
+                let row = item.borrow::<UsRow>().clone();
                 // The exact listing the calendar named, then the chart symbol.
-                let listing = row.instrument();
-                crate::gui::search_webull::remember(&listing);
-                activation.activate(&listing.symbol);
+                match row.instrument() {
+                    Some(listing) => {
+                        crate::gui::search_webull::remember(&listing);
+                        activation.activate(&listing.symbol);
+                    }
+                    None => activation.activate(&row.symbol),
+                }
             }
         }
     });
@@ -229,10 +233,14 @@ pub(crate) fn build_panel(
         let activation = activation.clone();
         move |_, position| {
             if let Some(item) = split_model.item(position).and_downcast::<BoxedAnyObject>() {
-                let row = item.borrow::<SplitEvent>();
-                let listing = row.instrument();
-                crate::gui::search_webull::remember(&listing);
-                activation.activate(&listing.symbol);
+                let row = item.borrow::<SplitRow>().clone();
+                match row.instrument() {
+                    Some(listing) => {
+                        crate::gui::search_webull::remember(&listing);
+                        activation.activate(&listing.symbol);
+                    }
+                    None => activation.activate(&row.symbol),
+                }
             }
         }
     });
@@ -263,10 +271,14 @@ pub(crate) fn build_panel(
                 .item(position)
                 .and_downcast::<BoxedAnyObject>()
             {
-                let row = item.borrow::<DividendEvent>();
-                let listing = row.instrument();
-                crate::gui::search_webull::remember(&listing);
-                activation.activate(&listing.symbol);
+                let row = item.borrow::<DividendRow>().clone();
+                match row.instrument() {
+                    Some(listing) => {
+                        crate::gui::search_webull::remember(&listing);
+                        activation.activate(&listing.symbol);
+                    }
+                    None => activation.activate(&row.symbol),
+                }
             }
         }
     });

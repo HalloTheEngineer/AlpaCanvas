@@ -222,6 +222,9 @@ pub(crate) type NameAccept = Rc<dyn Fn(String)>;
 pub(crate) type OpenRightSlot = Rc<RefCell<Option<Rc<dyn Fn()>>>>;
 
 pub struct AppState {
+    /// The resolved settings, for a background read that needs its own client.
+    /// The Alpaca calendar and Finnhub fallbacks build one per request.
+    pub options: ResolveOptions,
     pub selected: String,
     /// The Webull listing the selected series was built for. Two venues can
     /// share a symbol, so the symbol alone does not identify a series.

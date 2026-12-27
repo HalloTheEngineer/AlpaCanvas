@@ -23,6 +23,8 @@ const MAX_SYMBOLS: usize = 120;
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct DividendInfo {
     pub(crate) symbol: String,
+    /// The provider that supplied this date, named wherever it is shown.
+    pub(crate) source: &'static str,
     pub(crate) ticker_id: u64,
     pub(crate) id: String,
     pub(crate) ex_date: NaiveDate,
@@ -55,6 +57,8 @@ impl DividendInfo {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct SplitInfo {
     pub(crate) symbol: String,
+    /// The provider that supplied this date, named wherever it is shown.
+    pub(crate) source: &'static str,
     pub(crate) ticker_id: u64,
     pub(crate) id: String,
     pub(crate) effective_date: NaiveDate,
@@ -195,7 +199,7 @@ pub(crate) fn notify() {
 /// Install the periodic refresh. Webull must be opted into, and dividends
 /// alone do not turn it on: the earnings capability enables this clock.
 pub(crate) fn install(state: &Rc<RefCell<AppState>>) {
-    if !crate::research::webull_capability("earnings") {
+    if !available(state) {
         return;
     }
     request(state, true);
@@ -208,9 +212,11 @@ pub(crate) fn install(state: &Rc<RefCell<AppState>>) {
 
 /// Refresh when the watchlist symbol set changed or the cache went stale.
 pub(crate) fn request(state: &Rc<RefCell<AppState>>, force: bool) {
-    if !crate::research::webull_capability("earnings") {
+    if !available(state) {
         return;
     }
+    let options = state.borrow().options.clone();
+    let monitor = state.borrow().network.clone();
     let symbols = {
         let state = state.borrow();
         let mut symbols = watchlist_rows::watchlist_union(&state.watchlists)
@@ -247,7 +253,7 @@ pub(crate) fn request(state: &Rc<RefCell<AppState>>, force: bool) {
     let worker = std::thread::Builder::new()
         .name("alpa-watch-dividends".into())
         .spawn(move || {
-            let outcome = alpa_webull::runtime().block_on(fetch(&symbols));
+            let outcome = alpa_webull::runtime().block_on(fetch(&symbols, &options, &monitor));
             let _ = tx.send_blocking(outcome);
         });
     if worker.is_err() {
@@ -287,7 +293,127 @@ fn watched_symbols(state: &Rc<RefCell<AppState>>) -> HashSet<String> {
         .collect()
 }
 
-async fn fetch(symbols: &[String]) -> Result<CalendarFetch, String> {
+/// Whether any provider can answer: the guest calendar by opt-in, or Alpaca
+/// with resolved credentials.
+fn available(state: &Rc<RefCell<AppState>>) -> bool {
+    if crate::research::webull_capability("earnings") {
+        return true;
+    }
+    alpa_client::Auth::resolve(&state.borrow().options).is_ok()
+}
+
+async fn fetch(
+    symbols: &[String],
+    options: &alpa_client::ResolveOptions,
+    monitor: &std::sync::Arc<alpa_client::NetworkMonitor>,
+) -> Result<CalendarFetch, String> {
+    if crate::research::webull_capability("earnings") {
+        webull(symbols).await
+    } else {
+        alpaca(symbols, options, monitor).await
+    }
+}
+
+/// The documented corporate-action feed, filtered to the watchlist.
+async fn alpaca(
+    symbols: &[String],
+    options: &alpa_client::ResolveOptions,
+    monitor: &std::sync::Arc<alpa_client::NetworkMonitor>,
+) -> Result<CalendarFetch, String> {
+    let client = crate::gui::alt_sources::alpaca(options, monitor)?;
+    // Ex-dates are exchange-local, so the window uses the market date.
+    let today = alpa_chart::et_date(Utc::now());
+    let (start, end) = crate::gui::alt_sources::window(today, LOOKBACK_DAYS, LOOKAHEAD_DAYS);
+    let dividends = client
+        .corporate_actions_window(Some(symbols), alpa_client::ActionKind::Dividend, start, end)
+        .await
+        .map_err(|error| format!("Alpaca dividend calendar failed: {error}"))?;
+    let (splits, split_error) = match client
+        .corporate_actions_window(Some(symbols), alpa_client::ActionKind::Split, start, end)
+        .await
+    {
+        Ok(page) => (page, None),
+        Err(error) => (
+            alpa_client::CorporateActionsPage {
+                actions: Vec::new(),
+                skipped: 0,
+                next_page_token: None,
+            },
+            Some(format!("Alpaca split calendar failed: {error}")),
+        ),
+    };
+    let fetched_at = Utc::now();
+    let mut fetch = CalendarFetch {
+        split_error,
+        ..CalendarFetch::default()
+    };
+    let source = "Alpaca corporate actions";
+    let mut next_dividend: std::collections::BTreeMap<String, &alpa_client::CorporateAction> =
+        Default::default();
+    for action in &dividends.actions {
+        if action.ex_date < today {
+            continue;
+        }
+        next_dividend
+            .entry(action.symbol.clone())
+            .and_modify(|held| {
+                if action.ex_date < held.ex_date {
+                    *held = action;
+                }
+            })
+            .or_insert(action);
+    }
+    for (symbol, action) in next_dividend {
+        fetch.dividends.push((
+            symbol.clone(),
+            DividendInfo {
+                symbol,
+                source,
+                // Alpaca names no listing id; the action id is the identity.
+                ticker_id: 0,
+                id: action.id.clone(),
+                ex_date: action.ex_date,
+                amount: action.rate,
+                currency: Some("USD".to_string()),
+                fetched_at,
+            },
+        ));
+    }
+    let mut next_split: std::collections::BTreeMap<String, &alpa_client::CorporateAction> =
+        Default::default();
+    for action in &splits.actions {
+        if action.ex_date < today {
+            continue;
+        }
+        next_split
+            .entry(action.symbol.clone())
+            .and_modify(|held| {
+                if action.ex_date < held.ex_date {
+                    *held = action;
+                }
+            })
+            .or_insert(action);
+    }
+    for (symbol, action) in next_split {
+        fetch.splits.push((
+            symbol.clone(),
+            SplitInfo {
+                symbol,
+                source,
+                ticker_id: 0,
+                id: action.id.clone(),
+                effective_date: action.ex_date,
+                ratio_new: action.new_rate,
+                ratio_old: action.old_rate,
+                fetched_at,
+            },
+        ));
+    }
+    Ok(fetch)
+}
+
+/// The opt-in guest calendar.
+async fn webull(symbols: &[String]) -> Result<CalendarFetch, String> {
     let client = alpa_webull::shared();
     let mut instruments = Vec::new();
     for symbol in symbols {
@@ -349,6 +475,7 @@ async fn fetch(symbols: &[String]) -> Result<CalendarFetch, String> {
                 symbol.clone(),
                 DividendInfo {
                     symbol: symbol.clone(),
+                    source: "Webull guest calendar",
                     ticker_id: instrument.ticker_id,
                     id: next.id.clone(),
                     ex_date: next.ex_date,
@@ -369,6 +496,7 @@ async fn fetch(symbols: &[String]) -> Result<CalendarFetch, String> {
                 symbol.clone(),
                 SplitInfo {
                     symbol,
+                    source: "Webull guest calendar",
                     ticker_id: instrument.ticker_id,
                     id: split.id.clone(),
                     effective_date: split.ex_date,
@@ -397,6 +525,7 @@ pub(crate) fn dev_inject(state: &Rc<RefCell<AppState>>) -> bool {
         symbol.clone(),
         DividendInfo {
             symbol,
+            source: "Webull guest calendar",
             ticker_id: 1,
             id: "dev-dividend".to_string(),
             ex_date,
@@ -442,6 +571,7 @@ mod tests {
     fn info(fetched_at: DateTime<Utc>) -> DividendInfo {
         DividendInfo {
             symbol: "AAPL".to_string(),
+            source: "Webull guest calendar",
             ticker_id: 913_256_135,
             id: "42153566".to_string(),
             ex_date: "2026-11-12".parse().unwrap(),
@@ -500,6 +630,7 @@ mod tests {
             splits: vec![(
                 "NVDA".to_string(),
                 SplitInfo {
+                    source: "Webull guest calendar",
                     symbol: "NVDA".to_string(),
                     ticker_id: 913_257_561,
                     id: "split-2027-01-05-10-1".to_string(),

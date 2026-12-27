@@ -112,7 +112,7 @@ if check == "gainers":
     assert movers["error"] is None, movers
     first = movers["first_row"]
     assert first["symbol"] == "SGLY", first
-    assert first["ticker_id"] == 913254241, first
+    assert first["listing"] == 913254241, first
     assert first["change_ratio"] > 0, first
 elif check == "losers":
     assert movers["side"] == "fall", movers
@@ -324,7 +324,8 @@ if check == "first_window":
     assert first["symbol"] == "AAPL", first
     assert first["exchange"] == "NASDAQ", first
     assert first["quarter"] == "FY2027 Q1", first
-    assert first["ticker_id"] > 0, first
+    assert first["listing"] > 0, first
+    assert first["source"] == "Webull guest calendar", first
 elif check == "full_pages":
     assert us["rows"] == 4, us
     assert us["pages"] == 3, us
@@ -479,7 +480,8 @@ if check == "first_window":
     assert first["symbol"] == "ADBT", first
     assert first["exchange"] == "NASDAQ", first
     assert first["ratio"] == "1 for 100", first
-    assert first["ticker_id"] > 0, first
+    assert first["listing"] > 0, first
+    assert first["source"] == "Webull guest calendar", first
     # The split list drew the window it read, and its button is pressed.
     assert calendar["painted"]["splits"] == 2, calendar["painted"]
     toggles = calendar["toggles"]

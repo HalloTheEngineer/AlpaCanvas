@@ -528,7 +528,9 @@ around NVDA's 10:1 and TSLA's 3:1 splits); early closes, daylight-saving
 boundaries, and missing bars still need their own check, so fallback bars stay
 out of returns, Forecast, and calibration. The command-line view is `alpa
 webull bars`. See [the Webull guide](webull.md) for the source and its
-the attribution that its permission rests on.
+the attribution that its permission rests on. With the guest capability off, the same markers come from
+Finnhub earnings dates and Alpaca corporate actions, and the marker tooltip
+names the calendars that answered.
 
 ## Earnings and corporate-action markers
 

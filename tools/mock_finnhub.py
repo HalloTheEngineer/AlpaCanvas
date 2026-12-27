@@ -7,6 +7,7 @@ offline fixture (price 100, Buy +40, 365-day target 112.00).
 """
 
 import argparse
+import datetime
 import json
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -20,7 +21,7 @@ EARNINGS = [
 ]
 
 
-def payload(route, symbol):
+def payload(route, symbol, query=None):
     if route == "stock/profile2":
         return {
             "name": f"{symbol} Research Corp",
@@ -92,6 +93,26 @@ def payload(route, symbol):
         ]
     if route == "stock/earnings":
         return [dict(row, symbol=symbol) for row in EARNINGS]
+    if route == "calendar/earnings":
+        # Relative dates keep the window populated whatever day the smoke runs.
+        today = datetime.date.today()
+        rows = []
+        for index, symbol_name in enumerate(["AAPL", "MSFT", "NVDA", "AMZN"]):
+            rows.append(
+                {
+                    "symbol": symbol_name,
+                    "date": (today + datetime.timedelta(days=2 + index * 2)).isoformat(),
+                    "hour": "amc" if index % 2 == 0 else "bmo",
+                    "quarter": 1 + index % 4,
+                    "year": today.year + 1,
+                    "epsEstimate": 1.25 + index / 10,
+                    "revenueEstimate": 100_000_000.0 + index * 1_000_000,
+                }
+            )
+        wanted = ((query or {}).get("symbol") or [""])[0].upper()
+        if wanted:
+            rows = [row for row in rows if row["symbol"] == wanted]
+        return {"earningsCalendar": rows}
     if route == "company-news":
         return [
             {
@@ -145,7 +166,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         symbol = (parse_qs(url.query).get("symbol") or ["AAPL"])[0].upper()
         route = url.path.removeprefix("/api/v1/").strip("/")
-        body = payload(route, symbol)
+        body = payload(route, symbol, parse_qs(url.query))
         if body is None:
             self.send_json({"error": "not found"}, status=404)
         else:

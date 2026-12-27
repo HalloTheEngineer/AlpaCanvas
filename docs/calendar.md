@@ -3,10 +3,17 @@
 The **Calendar** tab has four views. **Watchlist** puts every dated event the
 watchlist already knows about in one order: scheduled earnings releases,
 ex-dividend dates, and split effective dates. **U.S. earnings**, **U.S. splits**,
-and **U.S. dividends** are opt-in, U.S.-wide views. All of them need only the
-anonymous Webull calendar (`ALPA_WEBULL=earnings` or `on`); the pressed button
-always names the view on screen. See [the Webull guide](webull.md) for what
-was verified and the attribution the guest route's permission rests on.
+and **U.S. dividends** are U.S.-wide views. The pressed button always names the
+view on screen.
+
+Every view works with the Webull capability off. Earnings dates come from
+[Finnhub's earnings calendar](../crates/finnhub) using the key configured for
+Screener fundamentals; dividends and splits come from
+[Alpaca's corporate actions](../crates/alpaca). With
+`ALPA_WEBULL=earnings` or `on`, the anonymous Webull calendar answers instead.
+Each row names the provider that supplied it, and the panel note says which
+providers are in play. See [the Webull guide](webull.md) for what was verified
+and the attribution its permission rests on.
 
 ![Watchlist events in the Calendar tab](calendar.png)
 
@@ -31,11 +38,12 @@ the status names the failed pass.
 ![U.S. earnings in the Calendar tab](calendar-us.png)
 
 Pick a window — **Next 7 days**, **Next 14 days**, or **Next 30 days** — and the
-tab lists every U.S. listing reporting in it, one row per listing, from the same
-anonymous route without ticker ids. Each row carries the exact Webull ticker id
-and exchange, so activating one opens that listing rather than re-resolving a
-symbol. The window is read on first use and cached for six hours; it is never
-read while the watchlist view is showing.
+tab lists the listings reporting in it, one row per listing. With Webull on, each
+row carries the exact Webull ticker id and exchange, so activating one opens that
+listing rather than re-resolving a symbol. The documented providers answer by
+symbol, so their rows carry no listing id and activating one opens the symbol.
+The window is read on first use and cached for six hours; it is never read while
+the watchlist view is showing.
 
 How far the read got is stated, not implied:
 

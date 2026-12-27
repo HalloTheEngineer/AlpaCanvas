@@ -23,6 +23,10 @@ sort to volume. Switching to TradingView disables and clears the local-only
 The guest route behind the Webull provider is undocumented; see [the Webull
 guide](webull.md) for its verified scope and the attribution its permission rests on.
 
+The **Movers** tab is not a screener provider: it shows Alpaca's documented
+top market movers, and switches to the anonymous Webull ranking only when
+`ALPA_WEBULL=movers` or `on` is set.
+
 Webull only appears when it is enabled: set `ALPA_WEBULL` to `on` or a
 capability list that includes `screener`. It accepts **price**, **market cap**,
 and **volume** ranges — the only rule ids verified against a live guest

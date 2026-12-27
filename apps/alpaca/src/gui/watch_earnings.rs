@@ -22,6 +22,8 @@ const MAX_SYMBOLS: usize = 120;
 /// The next scheduled report for one symbol.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct EarningsInfo {
+    /// The provider that supplied this date, named in the tooltip.
+    pub(crate) source: &'static str,
     pub(crate) label: String,
     pub(crate) release_date: NaiveDate,
     pub(crate) release_at: Option<DateTime<Utc>>,
@@ -65,7 +67,8 @@ impl EarningsInfo {
             lines.push(format!("Estimate updated {date}"));
         }
         lines.push(format!(
-            "Source: Webull guest calendar · fetched {} ({})",
+            "Source: {} · fetched {} ({})",
+            self.source,
             self.fetched_at.format("%Y-%m-%d %H:%M UTC"),
             self.age_label()
         ));
@@ -231,7 +234,11 @@ pub(crate) fn request(
     watches: &Rc<RefCell<HashMap<u64, WatchListUi>>>,
     force: bool,
 ) {
-    if !crate::research::webull_enabled() {
+    let options = state.borrow().options.clone();
+    let guest = crate::research::webull_capability("earnings");
+    // Either provider can answer: the documented calendar works with the guest
+    // capability off, so the dates are not a Webull-only feature.
+    if !guest && !crate::gui::alt_sources::finnhub_configured(&options) {
         return;
     }
     let symbols = {
@@ -279,7 +286,7 @@ pub(crate) fn request(
     let worker = std::thread::Builder::new()
         .name("alpa-watch-earnings".into())
         .spawn(move || {
-            let outcome = alpa_webull::runtime().block_on(fetch(&symbols));
+            let outcome = alpa_webull::runtime().block_on(fetch(&symbols, &options));
             let _ = tx.send_blocking(outcome);
         });
     if let Err(error) = worker {
@@ -349,7 +356,80 @@ pub(crate) fn apply_rows(rows: &WatchRows, state: &Rc<RefCell<AppState>>) {
     }
 }
 
-async fn fetch(symbols: &[String]) -> Result<Vec<(String, EarningsInfo)>, String> {
+async fn fetch(
+    symbols: &[String],
+    options: &alpa_client::ResolveOptions,
+) -> Result<Vec<(String, EarningsInfo)>, String> {
+    if crate::research::webull_capability("earnings") {
+        webull(symbols).await
+    } else {
+        finnhub(symbols, options).await
+    }
+}
+
+/// The documented calendar: one market-wide request, filtered to the
+/// watchlist. Estimates are Finnhub's adjusted basis, which is stated in the
+/// tooltip rather than mixed with SEC GAAP actuals.
+async fn finnhub(
+    symbols: &[String],
+    options: &alpa_client::ResolveOptions,
+) -> Result<Vec<(String, EarningsInfo)>, String> {
+    let service = crate::gui::alt_sources::finnhub(options)?;
+    let today = Utc::now().date_naive();
+    let (start, end) = crate::gui::alt_sources::window(today, LOOKBACK_DAYS, LOOKAHEAD_DAYS);
+    let rows = service
+        .earnings_calendar_range(&start.to_string(), &end.to_string())
+        .await
+        .map_err(|error| format!("Finnhub calendar failed: {error}"))?;
+    let fetched_at = Utc::now();
+    let wanted = symbols
+        .iter()
+        .map(|symbol| symbol.trim().to_ascii_uppercase())
+        .collect::<std::collections::HashSet<_>>();
+    let mut earliest: std::collections::BTreeMap<String, EarningsInfo> = Default::default();
+    for row in rows {
+        let symbol = row.symbol.trim().to_ascii_uppercase();
+        if !wanted.contains(&symbol) {
+            continue;
+        }
+        let Ok(date) = chrono::NaiveDate::parse_from_str(row.date.trim(), "%Y-%m-%d") else {
+            continue;
+        };
+        if date < today {
+            continue;
+        }
+        let period = match (row.year, row.quarter) {
+            (Some(year), Some(quarter)) if quarter > 0 => format!("FY{year} Q{quarter}"),
+            _ => "scheduled".to_string(),
+        };
+        let label = format!(
+            "{period} · {}",
+            crate::gui::alt_sources::slot_label(&row.hour)
+        );
+        let candidate = EarningsInfo {
+            source: "Finnhub earnings calendar (adjusted estimates)",
+            label,
+            release_date: date,
+            release_at: None,
+            eps_estimate: row.eps_estimate,
+            revenue_estimate: row.revenue_estimate,
+            estimate_date: None,
+            fetched_at,
+        };
+        earliest
+            .entry(symbol)
+            .and_modify(|held| {
+                if candidate.release_date < held.release_date {
+                    *held = candidate.clone();
+                }
+            })
+            .or_insert(candidate);
+    }
+    Ok(earliest.into_iter().collect())
+}
+
+/// The opt-in guest calendar.
+async fn webull(symbols: &[String]) -> Result<Vec<(String, EarningsInfo)>, String> {
     let client = alpa_webull::shared();
     let mut instruments = Vec::new();
     for symbol in symbols {
@@ -395,6 +475,7 @@ async fn fetch(symbols: &[String]) -> Result<Vec<(String, EarningsInfo)>, String
         entries.push((
             instrument.symbol.to_ascii_uppercase(),
             EarningsInfo {
+                source: "Webull guest calendar",
                 label: next.period_label(),
                 release_date: next.release_date,
                 release_at: next.release_at,
@@ -514,6 +595,7 @@ fn inject(
         entries.insert(
             symbol,
             EarningsInfo {
+                source: "Webull guest calendar",
                 label: "FY2026 Q4".to_string(),
                 release_date,
                 release_at: None,
@@ -541,6 +623,7 @@ mod tests {
 
     fn info(release: &str) -> EarningsInfo {
         EarningsInfo {
+            source: "Webull guest calendar",
             label: "FY2026 Q4".to_string(),
             release_date: NaiveDate::parse_from_str(release, "%Y-%m-%d").unwrap(),
             release_at: None,

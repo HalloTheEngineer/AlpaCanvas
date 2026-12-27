@@ -515,6 +515,49 @@ class Handler(BaseHTTPRequestHandler):
                 "losers": losers[:top],
                 "last_updated": now.isoformat().replace("+00:00", "Z"),
             }
+        elif parsed.path == "/v1/corporate-actions":
+            qs = parse_qs(parsed.query)
+            wanted = [s.upper() for s in qs.get("symbols", [""])[0].split(",") if s]
+            types = set(t for t in qs.get("types", [""])[0].split(",") if t)
+            today = datetime.date.today()
+            known = [symbol for symbol in ("AAPL", "MSFT", "NVDA", "AMZN") if symbol in BARS_BY_SYMBOL]
+            action_symbols = [s for s in known if not wanted or s in wanted]
+            dividends = [
+                {
+                    "id": f"div-{symbol}-{index}",
+                    "symbol": symbol,
+                    "cusip": "",
+                    "rate": round(0.25 + index / 100, 2),
+                    "special": False,
+                    "foreign": False,
+                    "process_date": (today + datetime.timedelta(days=2)).isoformat(),
+                    "ex_date": (today + datetime.timedelta(days=2)).isoformat(),
+                    "payable_date": (today + datetime.timedelta(days=18)).isoformat(),
+                    "record_date": (today + datetime.timedelta(days=3)).isoformat(),
+                }
+                for index, symbol in enumerate(action_symbols[:2])
+                if not types or "cash_dividend" in types
+            ]
+            splits = [
+                {
+                    "id": f"split-{symbol}",
+                    "symbol": symbol,
+                    "cusip": "",
+                    "new_rate": 4,
+                    "old_rate": 1,
+                    "process_date": (today + datetime.timedelta(days=5)).isoformat(),
+                    "ex_date": (today + datetime.timedelta(days=5)).isoformat(),
+                }
+                for symbol in action_symbols[2:3]
+                if not types or "forward_split" in types
+            ]
+            body = {
+                "corporate_actions": {
+                    "cash_dividends": dividends,
+                    "forward_splits": splits,
+                },
+                "next_page_token": "",
+            }
         elif parsed.path == "/v1beta1/news":
             qs = parse_qs(parsed.query)
             wanted = [s for s in qs.get("symbols", [""])[0].split(",") if s]

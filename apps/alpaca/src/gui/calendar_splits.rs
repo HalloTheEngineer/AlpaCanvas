@@ -4,8 +4,8 @@
 //! paging rules as the U.S. earnings window and reports the same facts about how
 //! far a read got. Display-only: no reminder reads these rows.
 
+use super::calendar_rows::{SplitRow, SplitRows};
 use super::*;
-use alpa_webull::{SplitEvent, SplitWindow};
 use chrono::{DateTime, Days, Utc};
 use std::time::Duration;
 
@@ -14,7 +14,7 @@ const REFRESH_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 /// The split window the panel holds.
 #[derive(Debug)]
 pub(crate) struct SplitsState {
-    pub(crate) rows: Vec<SplitEvent>,
+    pub(crate) rows: Vec<SplitRow>,
     pub(crate) range_days: u32,
     pub(crate) loading: bool,
     pub(crate) error: Option<String>,
@@ -66,16 +66,16 @@ impl SplitsState {
         self.skipped = 0;
     }
 
-    fn apply(&mut self, generation: u64, outcome: Result<SplitWindow, String>) -> bool {
+    fn apply(&mut self, generation: u64, outcome: Result<SplitRows, String>) -> bool {
         if generation != self.generation {
             return false;
         }
         self.loading = false;
         match outcome {
             Ok(window) => {
-                self.complete = window.complete();
-                self.stop = (!self.complete).then(|| window.stopped.label());
-                self.rows = window.splits;
+                self.complete = window.complete;
+                self.stop = window.stop;
+                self.rows = window.rows;
                 self.fetched_at = Some(window.fetched_at);
                 self.pages = window.pages;
                 self.skipped = window.skipped;
@@ -98,11 +98,15 @@ impl SplitsState {
 
 /// Read the split window the panel is pointed at.
 pub(crate) fn request(state: &Rc<RefCell<AppState>>, force: bool) {
-    if !crate::research::webull_enabled() {
+    let options = state.borrow().options.clone();
+    let monitor = state.borrow().network.clone();
+    let guest = crate::research::webull_capability("earnings");
+    if !guest && crate::gui::alt_sources::alpaca(&options, &monitor).is_err() {
         let mut st = state.borrow_mut();
         st.calendar_splits.loading = false;
-        st.calendar_splits.error =
-            Some("Webull is off; set ALPA_WEBULL to include the calendar".to_string());
+        st.calendar_splits.error = Some(
+            "The U.S. split calendar needs Alpaca credentials or ALPA_WEBULL=earnings".to_string(),
+        );
         drop(st);
         super::calendar_us::notify();
         return;
@@ -123,11 +127,9 @@ pub(crate) fn request(state: &Rc<RefCell<AppState>>, force: bool) {
     let end = start
         .checked_add_days(Days::new(u64::from(days)))
         .unwrap_or(start);
-    let (tx, rx) = async_channel::bounded::<Result<SplitWindow, String>>(1);
+    let (tx, rx) = async_channel::bounded::<Result<SplitRows, String>>(1);
     std::thread::spawn(move || {
-        let outcome = alpa_webull::runtime()
-            .block_on(alpa_webull::shared().split_calendar(start, end))
-            .map_err(|error| format!("U.S. split calendar failed: {error}"));
+        let outcome = alpa_webull::runtime().block_on(fetch(guest, &options, &monitor, start, end));
         tx.send_blocking(outcome).ok();
     });
     let state = state.clone();
@@ -146,30 +148,92 @@ pub(crate) fn request(state: &Rc<RefCell<AppState>>, force: bool) {
     });
 }
 
+/// Read a split window from the first provider that can answer.
+async fn fetch(
+    guest: bool,
+    options: &alpa_client::ResolveOptions,
+    monitor: &std::sync::Arc<alpa_client::NetworkMonitor>,
+    start: chrono::NaiveDate,
+    end: chrono::NaiveDate,
+) -> Result<SplitRows, String> {
+    if guest {
+        let window = alpa_webull::shared()
+            .split_calendar(start, end)
+            .await
+            .map_err(|error| format!("U.S. split calendar failed: {error}"))?;
+        return Ok(SplitRows::from_webull(window));
+    }
+    alpaca(options, monitor, start, end).await
+}
+
+/// The documented feed. Its rows are filtered by process date, so the query is
+/// widened and the displayed effective date decides what belongs in the window.
+async fn alpaca(
+    options: &alpa_client::ResolveOptions,
+    monitor: &std::sync::Arc<alpa_client::NetworkMonitor>,
+    start: chrono::NaiveDate,
+    end: chrono::NaiveDate,
+) -> Result<SplitRows, String> {
+    let client = crate::gui::alt_sources::alpaca(options, monitor)?;
+    // A declared split's process date can sit either side of the date it takes
+    // effect, so the read is padded rather than assumed to match.
+    let (from, to) = crate::gui::alt_sources::window(
+        start,
+        45,
+        45 + u64::from(end.signed_duration_since(start).num_days().max(0) as u32),
+    );
+    let page = client
+        .corporate_actions_window(None, alpa_client::ActionKind::Split, from, to)
+        .await
+        .map_err(|error| format!("Alpaca split calendar failed: {error}"))?;
+    let mut rows = page
+        .actions
+        .iter()
+        .filter(|action| action.ex_date >= start && action.ex_date <= end)
+        .map(SplitRow::from_alpaca)
+        .collect::<Vec<_>>();
+    rows.sort_by(|left, right| {
+        left.effective_date
+            .cmp(&right.effective_date)
+            .then_with(|| left.symbol.cmp(&right.symbol))
+    });
+    let complete = page.next_page_token.is_none();
+    Ok(SplitRows {
+        rows,
+        fetched_at: Utc::now(),
+        pages: 1,
+        complete,
+        stop: (!complete).then(|| "the provider had more pages than were read".to_string()),
+        skipped: page.skipped,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use alpa_webull::CalendarStop;
 
-    fn split(symbol: &str, date: &str, plan: &str) -> SplitEvent {
-        SplitEvent {
-            ticker_id: 951_017_880,
+    fn split(symbol: &str, date: &str, plan: &str) -> SplitRow {
+        SplitRow {
             symbol: symbol.to_string(),
             name: "Fixture Inc".to_string(),
             exchange: "NASDAQ".to_string(),
+            listing: Some(951_017_880),
             effective_date: date.parse().unwrap(),
             ratio_new: Some(1.0),
             ratio_old: Some(100.0),
             plan: Some(plan.to_string()),
+            source: "Webull guest calendar",
         }
     }
 
-    fn window(rows: Vec<SplitEvent>, stopped: CalendarStop) -> SplitWindow {
-        SplitWindow {
-            splits: rows,
+    fn window(rows: Vec<SplitRow>, stopped: CalendarStop) -> SplitRows {
+        SplitRows {
+            rows,
             fetched_at: Utc::now(),
             pages: 2,
-            stopped,
+            complete: stopped == CalendarStop::EmptyPage,
+            stop: (stopped != CalendarStop::EmptyPage).then(|| stopped.label()),
             skipped: 0,
         }
     }

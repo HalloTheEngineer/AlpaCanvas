@@ -1,5 +1,6 @@
 //! Typed REST client for the Alpaca trading and market-data APIs.
 
+mod corporate;
 mod market_data;
 mod news;
 mod portfolio;
@@ -13,6 +14,7 @@ mod screener_tests;
 #[cfg(test)]
 mod tests;
 
+pub use corporate::{ActionKind, CorporateAction, CorporateActionsPage};
 pub use market_data::{BarsQuery, QuoteSnapshot};
 pub use screener::{MostActive, MostActiveBy, Mover, Movers};
 
