@@ -32,6 +32,12 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.82.0" date="2026-12-27">
+      <description>
+        <p>Opt-in Webull guest data with a Calendar tab, chart event badges, and earnings and dividend reminders.</p>
+        <p>Configurable watchlist columns, desktop alerts delivered through the freedesktop notification service, and chart series that follow the exact symbol, venue, and timeframe.</p>
+      </description>
+    </release>
     <release version="0.81.1" date="2026-12-25">
       <description>
         <p>Fix the red-team review so it retries an empty or malformed reply with a larger budget and records why a review was skipped, name each skipped valuation model with its reason, add a trailing-revenue sales-multiple fallback for loss-making growers, and show the macro snapshot when fair value is unavailable.</p>

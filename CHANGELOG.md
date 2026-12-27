@@ -1,5 +1,62 @@
 # Changelog
 
+## 0.82.0 — 2026-12-27
+
+### Added
+
+- **Opt-in Webull guest data.** Exact U.S. listings in the asset search, a
+  display-only watchlist snapshot popover, 1D/1W chart fallback history,
+  watchlist earnings dates, a U.S. screener provider, and a movers ranking.
+  Each is a separate `ALPA_WEBULL` switch and all are off by default. The
+  `alpa webull` commands expose the same reads. The guest routes are
+  undocumented and carry no stated permission, so the capability ships opt-in
+  with that caveat recorded in `docs/webull.md`.
+- **Calendar tab.** Four views: the watchlist's own earnings, ex-dividend, and
+  split dates, plus opt-in U.S.-wide earnings, splits, and dividends windows.
+  Every view reports its page coverage and why it stopped reading.
+- **Earnings and dividend reminders.** Default-off lead times of 1 day, 3 days,
+  or 1 week, delivered once per event and recorded across restarts. Splits stay
+  display-only.
+- **Chart event badges.** Clickable **E**, **D**, and **S** discs on 1D and 1W
+  charts, with merged badges for events that share a weekly candle or a narrow
+  zoom, and a details popover per event.
+- **Configurable watchlist columns.** Optional volume, 10-day average volume,
+  relative volume, and market cap columns join the built-in set and can be
+  hidden, reordered by dragging a heading, and resized. Choices persist, and the
+  header claims the compact width of the columns on screen.
+- **Shared ticker and company filter** for U.S. earnings and the Screener.
+
+### Changed
+
+- **Desktop alerts reach the notification service.** Notifications now call
+  `org.freedesktop.Notifications` directly; the previous call target was never
+  registered, so delivery silently failed. **Test alert** reports the delivered
+  id.
+- **Chart state follows the exact series.** Changing symbol, venue, or timeframe
+  cancels pending history and marker reads, and a late answer for an earlier
+  selection cannot replace the chart. Returning to a ticker on another venue
+  clears its cached candles on every interval.
+- **Empty primary responses keep the fallback.** A provider that answers with
+  nothing no longer blanks a valid fallback series while its refresh runs.
+- **Guest cache retention.** App and CLI writes use separate temporary files,
+  cached bodies older than 14 days are never served, and pruning keeps the
+  newest 512 completed entries.
+- **Research evidence.** Reports carry a deterministic fair value with separate
+  factor outlook and price scenarios, cross-source EPS and revenue comparison, a
+  decision brief, and SPY-calibrated forecast comparisons. An actual EPS figure
+  no longer implies an estimate basis the provider never reported.
+
+### Fixed
+
+- Dragging a watchlist heading left no longer sends the column to the far right,
+  and dropping a column on itself changes nothing.
+- Chart badges are painted above the volume columns without a connecting line,
+  and their letters are centred on the glyph's ink extents.
+- Badge details open in the right place after zooming, panning, or changing UI
+  scale.
+- The Alpaca REST merge drops a cached series instead of merging bars priced on
+  another scale after a split.
+
 ## 0.81.1 — 2026-12-25
 
 ### Fixed
