@@ -51,15 +51,9 @@ pub(crate) fn schedule(
 ) -> async_channel::Receiver<Vec<SearchHit>> {
     let (tx, rx) = async_channel::bounded::<Vec<SearchHit>>(1);
     std::thread::spawn(move || {
-        let rows = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .map_err(|error| error.to_string())
-            .and_then(|runtime| {
-                runtime
-                    .block_on(alpa_webull::shared().search(&query))
-                    .map_err(|error| error.to_string())
-            });
+        let rows = alpa_webull::runtime()
+            .block_on(alpa_webull::shared().search(&query))
+            .map_err(|error| error.to_string());
         let hits = rows
             .map(|rows| {
                 tracing::debug!(rows = rows.len(), "webull rows fetched");

@@ -143,15 +143,9 @@ pub(crate) fn request(state: &Rc<RefCell<AppState>>, force: bool) {
     super::calendar_us::notify();
     let (tx, rx) = async_channel::bounded::<Result<DividendWindow, String>>(1);
     std::thread::spawn(move || {
-        let outcome = match tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-        {
-            Ok(runtime) => runtime
-                .block_on(alpa_webull::shared().dividend_calendar(date))
-                .map_err(|error| format!("U.S. dividend calendar failed: {error}")),
-            Err(error) => Err(format!("calendar worker unavailable: {error}")),
-        };
+        let outcome = alpa_webull::runtime()
+            .block_on(alpa_webull::shared().dividend_calendar(date))
+            .map_err(|error| format!("U.S. dividend calendar failed: {error}"));
         tx.send_blocking(outcome).ok();
     });
     let state = state.clone();

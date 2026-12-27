@@ -30,6 +30,24 @@ pub use types::{
     QuoteBatch,
 };
 
+/// The runtime guest reads run on.
+///
+/// Each caller used to build its own thread and runtime for a single request.
+/// One multi-threaded runtime serves them all, so a read costs a task instead
+/// of a thread pool, and the shared client's request spacing is not disturbed by
+/// runtime startup.
+pub fn runtime() -> &'static tokio::runtime::Runtime {
+    static RUNTIME: std::sync::OnceLock<tokio::runtime::Runtime> = std::sync::OnceLock::new();
+    RUNTIME.get_or_init(|| {
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .thread_name("alpa-webull")
+            .build()
+            .expect("build the Webull runtime")
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

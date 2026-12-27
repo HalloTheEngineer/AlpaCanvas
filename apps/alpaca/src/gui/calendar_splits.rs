@@ -125,15 +125,9 @@ pub(crate) fn request(state: &Rc<RefCell<AppState>>, force: bool) {
         .unwrap_or(start);
     let (tx, rx) = async_channel::bounded::<Result<SplitWindow, String>>(1);
     std::thread::spawn(move || {
-        let outcome = match tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-        {
-            Ok(runtime) => runtime
-                .block_on(alpa_webull::shared().split_calendar(start, end))
-                .map_err(|error| format!("U.S. split calendar failed: {error}")),
-            Err(error) => Err(format!("calendar worker unavailable: {error}")),
-        };
+        let outcome = alpa_webull::runtime()
+            .block_on(alpa_webull::shared().split_calendar(start, end))
+            .map_err(|error| format!("U.S. split calendar failed: {error}"));
         tx.send_blocking(outcome).ok();
     });
     let state = state.clone();

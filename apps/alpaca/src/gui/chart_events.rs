@@ -399,19 +399,13 @@ pub(crate) fn ensure(state: &Rc<RefCell<AppState>>, symbol: &str) {
     let worker = std::thread::Builder::new()
         .name("alpa-chart-events".into())
         .spawn(move || {
-            let outcome = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .map_err(|error| format!("event worker unavailable: {error}"))
-                .and_then(|runtime| {
-                    runtime.block_on(async {
-                        tokio::select! {
-                            biased;
-                            _ = changes.changed() => Err("chart selection changed".to_string()),
-                            result = fetch(&worker_symbol, window, instrument) => result,
-                        }
-                    })
-                });
+            let outcome = alpa_webull::runtime().block_on(async {
+                tokio::select! {
+                    biased;
+                    _ = changes.changed() => Err("chart selection changed".to_string()),
+                    result = fetch(&worker_symbol, window, instrument) => result,
+                }
+            });
             let _ = tx.send_blocking(outcome);
         });
     if worker.is_err() {

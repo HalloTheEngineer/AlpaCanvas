@@ -279,11 +279,7 @@ pub(crate) fn request(
     let worker = std::thread::Builder::new()
         .name("alpa-watch-earnings".into())
         .spawn(move || {
-            let outcome = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .map_err(|error| format!("earnings worker unavailable: {error}"))
-                .and_then(|runtime| runtime.block_on(fetch(&symbols)));
+            let outcome = alpa_webull::runtime().block_on(fetch(&symbols));
             let _ = tx.send_blocking(outcome);
         });
     if let Err(error) = worker {

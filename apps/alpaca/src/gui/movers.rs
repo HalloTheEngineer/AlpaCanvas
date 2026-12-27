@@ -126,15 +126,9 @@ pub(crate) fn run(state: &Rc<RefCell<AppState>>, side: MoversSide) {
     refresh_open();
     let (tx, rx) = async_channel::bounded::<Result<MoversPage, String>>(1);
     std::thread::spawn(move || {
-        let outcome = match tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-        {
-            Ok(runtime) => runtime
-                .block_on(alpa_webull::shared().movers(side, ROWS))
-                .map_err(|error| format!("Webull movers failed: {error}")),
-            Err(error) => Err(format!("movers worker unavailable: {error}")),
-        };
+        let outcome = alpa_webull::runtime()
+            .block_on(alpa_webull::shared().movers(side, ROWS))
+            .map_err(|error| format!("Webull movers failed: {error}"));
         tx.send_blocking(outcome).ok();
     });
     let state = state.clone();

@@ -38,8 +38,11 @@ trigger reminders.
 - Sampling was checked against independent records rather than taken on trust:
   MU and GE dividends matched the issuers' own declarations, ADBT's reverse
   split matched its SEC exhibit, and AAOI's reported quarter matched its 10-Q.
-- One client serves the whole process, so the spacing between guest requests is
-  shared instead of each worker starting a fresh budget.
+- One client and one runtime serve the whole process, so the spacing between
+  guest requests is shared instead of each worker starting a fresh budget, and a
+  calendar read costs a task rather than a thread pool.
+- A calendar or marker read that is superseded is dropped by its generation
+  check, so a late answer cannot replace a newer window.
 - Coverage is stated, never implied. Calendars report page counts and a stop
   reason; the screener separates totals, loaded rows, and bucket totals; Movers
   is a top slice, not a measure of market breadth.
