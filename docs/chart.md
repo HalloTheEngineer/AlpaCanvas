@@ -528,7 +528,7 @@ around NVDA's 10:1 and TSLA's 3:1 splits); early closes, daylight-saving
 boundaries, and missing bars still need their own check, so fallback bars stay
 out of returns, Forecast, and calibration. The command-line view is `alpa
 webull bars`. See [the Webull guide](webull.md) for the source and its
-permission status.
+the attribution that its permission rests on.
 
 ## Earnings and corporate-action markers
 

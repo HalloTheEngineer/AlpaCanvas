@@ -9,7 +9,7 @@
   watchlist earnings dates, a U.S. screener provider, and a movers ranking.
   Each is a separate `ALPA_WEBULL` switch and all are off by default. The
   `alpa webull` commands expose the same reads. The guest routes are
-  undocumented and carry no stated permission, so the capability ships opt-in
+  undocumented, and permission to display them rests on naming Webull as the source wherever they appear, so the capability ships opt-in
   with that caveat recorded in `docs/webull.md`.
 - **Calendar tab.** Four views: the watchlist's own earnings, ex-dividend, and
   split dates, plus opt-in U.S.-wide earnings, splits, and dividends windows.

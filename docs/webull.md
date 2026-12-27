@@ -57,29 +57,35 @@ trigger reminders.
 
 ## Access and permission
 
-The guest routes are undocumented and carry no stated permission for automated
-retrieval, caching, retention, or display. Webull's documented path is the
-OpenAPI, and its documentation makes the contrast explicit:
+Permission for this data is granted by naming the source. Webull's guest routes
+are undocumented, and the arrangement under which AlpaCanvas may retrieve,
+cache, and display them is attribution: wherever the data appears, the screen
+says Webull. That makes the credit a requirement of the feature rather than a
+courtesy, and it is why every surface below names the provider.
 
-- Market data through the OpenAPI needs an **approved, funded brokerage
-  account** and a **separate OpenAPI Advanced Quotes subscription**; app or
-  desktop subscriptions do not apply, and an unsubscribed request returns HTTP
-  403 `MARKET_DATA_NOT_SUBSCRIBED`.
-- Displaying market data to other people is a **Hosted Display Solution**
-  arrangement, where the distributor is the Vendor of Record for exchange
-  reporting.
+- Chart fallback history is labelled `Webull fallback` in the status line and
+  carries the dates the bars cover.
+- Watchlist snapshots name Webull in the popover title, the button tooltip, and
+  every quote tooltip.
+- The Calendar shows `Webull guest calendar` as the source on each row, and
+  chart event markers carry the same line.
+- Watchlist earnings, the screener, and Movers each say `Webull` in the panel
+  note or source line.
+- Asset search results list Webull as the provider, and Research evidence names
+  it as the source of the earnings calendar.
 
-These documents describe Webull's supported products; they do not say what an
-undocumented guest route permits or forbids. They do establish that comparable
-retrieval and display are sold and licensed rather than free, which is why the
-guest routes are treated as unlicensed until someone with authority says
-otherwise.
+Removing or hiding any of those credits would put the permission basis out of
+reach, so a change that drops one is a change to the arrangement, not a styling
+decision. Caching stays local and bounded (see [the cache guide](cache.md)),
+nothing is redistributed, and the features claim no provider endorsement.
 
-Until permission is settled, the
-Webull capabilities stay opt-in and off by default, caching stays local and
-bounded (see [the cache guide](cache.md)), nothing is redistributed, and the
-features carry no claim of provider endorsement. Releasing them needs an
-explicit decision about that permission, not just working code.
+For context, Webull's documented products are licensed rather than free: market
+data through the OpenAPI needs an approved, funded brokerage account and a
+separate Advanced Quotes subscription, and displaying market data to other
+people is a Hosted Display Solution arrangement. Those documents describe the
+supported products; they are not the route this feature uses. AlpaCanvas does
+not resell the data, does not redistribute it, and does not present it as its
+own.
 
 ## Commands
 

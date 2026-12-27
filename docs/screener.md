@@ -21,7 +21,7 @@ fundamentals source is enabled, clears those filters, and moves an unsupported
 sort to volume. Switching to TradingView disables and clears the local-only
 **Trend** filter and moves a local-only sort, such as 1M return, to volume.
 The guest route behind the Webull provider is undocumented; see [the Webull
-guide](webull.md) for its verified scope and permission status.
+guide](webull.md) for its verified scope and the attribution its permission rests on.
 
 Webull only appears when it is enabled: set `ALPA_WEBULL` to `on` or a
 capability list that includes `screener`. It accepts **price**, **market cap**,

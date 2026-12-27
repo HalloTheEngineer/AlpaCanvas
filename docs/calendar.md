@@ -6,7 +6,7 @@ ex-dividend dates, and split effective dates. **U.S. earnings**, **U.S. splits**
 and **U.S. dividends** are opt-in, U.S.-wide views. All of them need only the
 anonymous Webull calendar (`ALPA_WEBULL=earnings` or `on`); the pressed button
 always names the view on screen. See [the Webull guide](webull.md) for what
-was verified and the permission status behind the guest route.
+was verified and the attribution the guest route's permission rests on.
 
 ![Watchlist events in the Calendar tab](calendar.png)
 

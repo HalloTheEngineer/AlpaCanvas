@@ -9,6 +9,7 @@ pub(crate) const LOCAL_NOTE: &str =
 pub(crate) const LOCAL_FUNDAMENTALS_NOTE: &str = "Covers the selected symbol, watchlists, positions, movers, and Alpaca's most active stocks. Fundamentals come from TradingView's public scanner and may be delayed.";
 pub(crate) const FINNHUB_NOTE: &str = "Covers the selected symbol, watchlists, positions, movers, and Alpaca's most active stocks. Fundamentals come from Finnhub's free API with your key; the first scan is slower, then cached.";
 pub(crate) const TRADINGVIEW_NOTE: &str = "Scans US stocks through TradingView's public scanner.";
+// The note is also the credit: a surface that shows guest data names Webull.
 pub(crate) const WEBULL_NOTE: &str = "Anonymous Webull guest screener: price, market-cap, and volume ranges over US listings, sorted by market cap. It returns the top rows, not paged results.";
 
 /// The histogram picker and its one-line result. The scope is stated in the
@@ -164,5 +165,17 @@ pub(crate) fn apply_bounds(
     } else {
         set_entry(min_entry, format!("{low}"));
         set_entry(max_entry, format!("{high}"));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_provider_note_credits_its_source() {
+        assert!(WEBULL_NOTE.contains("Webull"));
+        assert!(FINNHUB_NOTE.contains("Finnhub"));
+        assert!(TRADINGVIEW_NOTE.contains("TradingView"));
     }
 }

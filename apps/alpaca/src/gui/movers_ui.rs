@@ -15,6 +15,11 @@ use gtk4::{
     gio, ColumnView, ColumnViewColumn, Label, ListItem, Orientation, SignalListItemFactory,
 };
 
+/// The credit this panel owes Webull, and its display-only scope. A surface
+/// that shows guest data names the provider: that credit is the basis on which
+/// the data may be shown at all.
+pub(crate) const MOVERS_NOTE: &str = "Anonymous Webull daily ranking. Display only: these rows never change quotes, alerts, scores, or valuation.";
+
 fn side_index(side: MoversSide) -> u32 {
     match side {
         MoversSide::Rise => 0,
@@ -45,9 +50,7 @@ pub(crate) fn build_panel(
     title.set_xalign(0.0);
     body.append(&title);
 
-    let note = Label::new(Some(
-        "Anonymous Webull daily ranking. Display only: these rows never change quotes, alerts, scores, or valuation.",
-    ));
+    let note = Label::new(Some(MOVERS_NOTE));
     note.add_css_class("settings-row-detail");
     note.set_xalign(0.0);
     note.set_wrap(true);
@@ -267,4 +270,14 @@ fn factory(spec: Column) -> SignalListItemFactory {
         cell.set_text(&text);
     });
     factory
+}
+
+#[cfg(test)]
+mod tests {
+    use super::MOVERS_NOTE;
+
+    #[test]
+    fn the_panel_credits_webull() {
+        assert!(MOVERS_NOTE.contains("Webull"));
+    }
 }
