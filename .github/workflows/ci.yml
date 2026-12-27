@@ -155,6 +155,8 @@ jobs:
         run: cargo build -p alpa --locked
       - name: Workspace and Research smoke test
         run: tools/ui/research-smoke.sh --quick
+      - name: Webull guest fixture smoke test
+        run: tools/ui/webull-listing-smoke.sh
       - name: News and font smoke test
         if: github.event_name != 'pull_request'
         run: tools/ui/smoke.sh
