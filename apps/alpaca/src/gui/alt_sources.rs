@@ -59,6 +59,18 @@ pub(crate) fn window(
     )
 }
 
+/// Whether a release slot has already passed for today, exchange-local. A row
+/// whose slot is over is a report that happened, not one to look forward to.
+pub(crate) fn slot_passed(hour: &str, now: chrono::DateTime<chrono::Utc>) -> bool {
+    let clock = alpa_chart::et_clock(now).time();
+    match hour.trim().to_ascii_lowercase().as_str() {
+        "bmo" => clock >= chrono::NaiveTime::from_hms_opt(9, 30, 0).expect("time"),
+        "amc" => clock >= chrono::NaiveTime::from_hms_opt(20, 0, 0).expect("time"),
+        "dmh" => clock >= chrono::NaiveTime::from_hms_opt(16, 0, 0).expect("time"),
+        _ => false,
+    }
+}
+
 /// The release slot a Finnhub `hour` names, as a label rather than a claim
 /// about the minute.
 pub(crate) fn slot_label(hour: &str) -> &'static str {

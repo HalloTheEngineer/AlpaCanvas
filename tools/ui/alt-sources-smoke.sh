@@ -76,6 +76,33 @@ assert first["symbol"], first
 print("U.S. earnings came from Finnhub:", us["rows"], "rows")
 PY
 
+# The watchlist column reads the same calendar, and keeps only a report still
+# ahead of the viewer: the fixture answers with a past report and one from
+# this morning too.
+"$here/wait.sh" 'len(s["watch_earnings"]["next"]) >= 3' 25
+"$here/status.sh" "$UI_RUN_DIR/alt-watch-earnings.json" >/dev/null
+python3 - "$UI_RUN_DIR/alt-watch-earnings.json" <<'PY'
+import datetime as dt
+import json
+import sys
+
+state = json.load(open(sys.argv[1]))["watch_earnings"]
+today = dt.datetime.now(dt.timezone.utc).date()
+next_by_symbol = state["next"]
+assert next_by_symbol, state
+for symbol, info in next_by_symbol.items():
+    date = dt.date.fromisoformat(info["release_date"])
+    assert date >= today, (symbol, date, today)
+# AAPL has a reported row five days ago and a scheduled one in two days; the
+# column must name the scheduled one.
+assert next_by_symbol["AAPL"]["release_date"] > today.isoformat(), next_by_symbol["AAPL"]
+# MSFT reported this morning, so its next report is the later fixture row.
+assert next_by_symbol["MSFT"]["release_date"] > today.isoformat(), next_by_symbol["MSFT"]
+labels = state["labels"]
+assert labels["AAPL"] != "—", labels
+print("watchlist column kept only upcoming reports:", len(next_by_symbol))
+PY
+
 # U.S. splits: Alpaca corporate actions, no guest capability.
 "$here/action.sh" dev-calendar-view splits
 "$here/wait.sh" 's["calendar"]["splits"]["rows"] >= 1' 25

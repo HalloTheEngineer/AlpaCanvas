@@ -109,6 +109,30 @@ def payload(route, symbol, query=None):
                     "revenueEstimate": 100_000_000.0 + index * 1_000_000,
                 }
             )
+        # History the calendar also returns: a report from last week and one
+        # from this morning. Neither is "the next" report.
+        rows.append(
+            {
+                "symbol": "AAPL",
+                "date": (today - datetime.timedelta(days=5)).isoformat(),
+                "hour": "amc",
+                "quarter": 4,
+                "year": today.year,
+                "epsEstimate": 1.1,
+                "epsActual": 1.18,
+            }
+        )
+        rows.append(
+            {
+                "symbol": "MSFT",
+                "date": today.isoformat(),
+                "hour": "bmo",
+                "quarter": 1,
+                "year": today.year + 1,
+                "epsEstimate": 2.0,
+                "epsActual": 2.05,
+            }
+        )
         wanted = ((query or {}).get("symbol") or [""])[0].upper()
         if wanted:
             rows = [row for row in rows if row["symbol"] == wanted]

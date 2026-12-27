@@ -138,17 +138,27 @@ impl SplitRow {
         })
     }
 
-    /// How a holder reads it. The provider's wording carries the direction of a
-    /// reverse split, which `1:100` alone does not.
+    /// How a holder reads it: the ratio, and the direction the provider named.
+    /// `1:100` alone does not say which side of a reverse split it is.
     pub(crate) fn ratio_label(&self) -> String {
-        if let Some(plan) = self.plan.as_deref().map(str::trim) {
-            if !plan.is_empty() {
-                return plan.to_string();
-            }
-        }
+        let plan = self
+            .plan
+            .as_deref()
+            .map(str::trim)
+            .filter(|plan| !plan.is_empty());
         match (self.ratio_new, self.ratio_old) {
-            (Some(new), Some(old)) if old != 0.0 => format!("{new}:{old}"),
-            _ => "ratio n/a".to_string(),
+            (Some(new), Some(old)) if old != 0.0 => match plan {
+                // Alpaca names the direction; a phrase such as "1 for 100"
+                // already says both, so it is not repeated beside the ratio.
+                Some(plan) if plan.to_ascii_lowercase().contains("split") => {
+                    format!("{new}:{old} · {plan}")
+                }
+                Some(plan) => plan.to_string(),
+                None => format!("{new}:{old}"),
+            },
+            // The provider's own wording is better than nothing when it gave no
+            // rates, but it must not stand in for a ratio it did give.
+            _ => plan.map_or_else(|| "ratio n/a".to_string(), str::to_string),
         }
     }
 
@@ -348,7 +358,7 @@ mod tests {
             old_rate: Some(100.0),
         };
         let row = SplitRow::from_alpaca(&action);
-        assert_eq!(row.ratio_label(), "reverse split");
+        assert_eq!(row.ratio_label(), "1:100 · reverse split");
         assert_eq!(row.ratio_new, Some(1.0));
         assert_eq!(row.source, "Alpaca corporate actions");
         assert!(row.instrument().is_none());

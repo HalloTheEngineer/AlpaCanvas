@@ -17,8 +17,8 @@ use super::*;
 use gtk4::glib::BoxedAnyObject;
 use gtk4::prelude::*;
 use gtk4::{
-    gio, Button, ColumnView, ColumnViewColumn, DropDown, Label, ListBox, ListBoxRow, Orientation,
-    Stack, ToggleButton,
+    gio, Button, ColumnView, ColumnViewColumn, Label, ListBox, ListBoxRow, Orientation, Stack,
+    ToggleButton,
 };
 
 thread_local! {
@@ -116,7 +116,7 @@ pub(crate) fn build_panel(
     body.append(&title_row);
 
     let note = Label::new(Some(
-        "Earnings, ex-dividend, and split dates from Alpaca and Finnhub, or the anonymous Webull guest calendar when that capability is on. Each row names its provider. Dates are the exchange's own; a date shown as a range is the provider's estimate. Nothing here changes quotes, alerts, scores, or valuation.",
+        "Earnings, ex-dividend, and splits · each row names its source",
     ));
     note.add_css_class("settings-row-detail");
     note.set_xalign(0.0);
@@ -124,7 +124,8 @@ pub(crate) fn build_panel(
     body.append(&note);
 
     let refresh = Button::with_label("Refresh");
-    let range = DropDown::from_strings(&["Next 7 days", "Next 14 days", "Next 30 days"]);
+    let range =
+        crate::gui::widgets::custom_drop_down(&["Next 7 days", "Next 14 days", "Next 30 days"]);
     range.set_selected(range_index(state.borrow().calendar_us.range_days));
     range.set_visible(false);
     // Dividends are read one ex-date at a time, so this view has its own picker.
@@ -137,7 +138,7 @@ pub(crate) fn build_panel(
         })
         .collect::<Vec<_>>();
     let day_labels = day_labels.iter().map(String::as_str).collect::<Vec<_>>();
-    let day = DropDown::from_strings(&day_labels);
+    let day = crate::gui::widgets::custom_drop_down(&day_labels);
     day.set_visible(false);
     // The same symbol filter the Screener uses. It narrows the rows on
     // screen; the provider is still asked for the whole window.
@@ -514,6 +515,10 @@ fn render_watchlist(state: &Rc<RefCell<AppState>>, list: &ListBox, status: &Labe
             st.watch_earnings.loading || st.watch_dividends.loading,
         )
     };
+    if rows.is_empty() && !loading {
+        status.set_text("No upcoming events for this watchlist");
+        return;
+    }
     let mut parts = vec![format!("{} watchlist events", rows.len())];
     if loading {
         parts.push("refreshing…".to_string());
@@ -549,6 +554,13 @@ fn render_us(state: &Rc<RefCell<AppState>>, model: &gio::ListStore, status: &Lab
         let (watchlist, _, splits, dividends) = paint.get();
         paint.set((watchlist, shown, splits, dividends));
     });
+    if us.events.is_empty() && us.error.is_none() && !us.loading {
+        status.set_text(&format!(
+            "No U.S. reports in the {}",
+            calendar_us::range_label(us.range_days)
+        ));
+        return;
+    }
     let mut parts = vec![if query.is_empty() {
         format!(
             "{} U.S. reports · {}",
@@ -598,6 +610,13 @@ fn render_splits(state: &Rc<RefCell<AppState>>, model: &gio::ListStore, status: 
         let (watchlist, us, _, dividends) = paint.get();
         paint.set((watchlist, us, splits.rows.len(), dividends));
     });
+    if splits.rows.is_empty() && splits.error.is_none() && !splits.loading {
+        status.set_text(&format!(
+            "No U.S. splits in the {}",
+            calendar_us::range_label(splits.range_days)
+        ));
+        return;
+    }
     let mut parts = vec![format!(
         "{} U.S. splits · {}",
         splits.rows.len(),
@@ -645,6 +664,10 @@ fn render_dividends(state: &Rc<RefCell<AppState>>, model: &gio::ListStore, statu
                 .format("%a %d %b")
                 .to_string()
         });
+    if dividends.rows.is_empty() && dividends.error.is_none() && !dividends.loading {
+        status.set_text(&format!("No ex-dividends on {date}"));
+        return;
+    }
     let mut parts = vec![format!(
         "{} U.S. ex-dividend · {date}",
         dividends.rows.len()

@@ -532,7 +532,9 @@ class Handler(BaseHTTPRequestHandler):
                     "foreign": False,
                     "process_date": (today + datetime.timedelta(days=2)).isoformat(),
                     "ex_date": (today + datetime.timedelta(days=2)).isoformat(),
-                    "payable_date": (today + datetime.timedelta(days=18)).isoformat(),
+                    "payable_date": (today + datetime.timedelta(days=18)).isoformat()
+                    if index == 0
+                    else None,
                     "record_date": (today + datetime.timedelta(days=3)).isoformat(),
                 }
                 for index, symbol in enumerate(action_symbols[:2])
@@ -556,7 +558,8 @@ class Handler(BaseHTTPRequestHandler):
                     "cash_dividends": dividends,
                     "forward_splits": splits,
                 },
-                "next_page_token": "",
+                # The documented last page sends null, not an empty string.
+                "next_page_token": None,
             }
         elif parsed.path == "/v1beta1/news":
             qs = parse_qs(parsed.query)

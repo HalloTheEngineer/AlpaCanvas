@@ -94,6 +94,7 @@ pub(crate) fn build_panel(
             }
         }
     });
+    let mut volume_column = None;
     for (title, spec) in [
         ("Symbol", Column::Symbol),
         ("Name", Column::Name),
@@ -104,7 +105,13 @@ pub(crate) fn build_panel(
         let column = ColumnViewColumn::new(Some(title), Some(factory(spec)));
         column.set_expand(matches!(spec, Column::Name));
         view.append_column(&column);
+        if matches!(spec, Column::Volume) {
+            volume_column = Some(column);
+        }
     }
+    // Alpaca's ranking carries no volume, so the column is hidden for it rather
+    // than showing a dash on every row.
+    let volume_column = volume_column.expect("volume column");
 
     let scroll = crate::gui::scroll_motion::scrolled_window();
     crate::gui::scroll_motion::probe(&scroll, "movers-results");
@@ -118,6 +125,7 @@ pub(crate) fn build_panel(
         let model = model.clone();
         let status = status.clone();
         let note = note.clone();
+        let volume_column = volume_column.clone();
         move || {
             let (side, rows_side, source, rows, error, loading, updated, fetched) = {
                 let st = &state.borrow().movers;
@@ -146,6 +154,7 @@ pub(crate) fn build_panel(
             // line, never inferred from the numbers.
             let source = source.unwrap_or_else(movers::source_now);
             note.set_text(source.note());
+            volume_column.set_visible(source.ranks_volume());
             let coverage = coverage_line(updated, trade, fetched);
             status.set_text(&match (loading, error) {
                 (true, _) => "Loading…".to_string(),

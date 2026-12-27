@@ -27,8 +27,9 @@ and the attribution its permission rests on.
   reminder reads them, because a revised date or ratio cannot yet be linked back
   to the same event.
 
-Rows are sorted by date, then symbol, and only dates at or after today are
-listed. Each row names its source and the time of its observation. The status
+Rows are sorted by date, then symbol, and only dates that are still ahead are
+listed: a report whose date has passed, whose slot today has passed, or that
+already carries reported figures is history and does not appear. Each row names its source and the time of its observation. The status
 line counts the events and reports a feed error instead of hiding it. A failed
 split pass costs splits only: dividends and their reminders keep working, and
 the status names the failed pass.
@@ -38,7 +39,8 @@ the status names the failed pass.
 ![U.S. earnings in the Calendar tab](calendar-us.png)
 
 Pick a window — **Next 7 days**, **Next 14 days**, or **Next 30 days** — and the
-tab lists the listings reporting in it, one row per listing. With Webull on, each
+tab lists the listings reporting in it, one row per listing. A report that
+already happened, or whose slot today has passed, is not in the list. With Webull on, each
 row carries the exact Webull ticker id and exchange, so activating one opens that
 listing rather than re-resolving a symbol. The documented providers answer by
 symbol, so their rows carry no listing id and activating one opens the symbol.

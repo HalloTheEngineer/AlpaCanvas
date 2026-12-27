@@ -265,6 +265,7 @@ async fn finnhub(
     end: chrono::NaiveDate,
 ) -> Result<UsWindow, String> {
     let service = crate::gui::alt_sources::finnhub(options)?;
+    let now = Utc::now();
     let rows = service
         .earnings_calendar_range(&start.to_string(), &end.to_string())
         .await
@@ -276,7 +277,18 @@ async fn finnhub(
             skipped += 1;
             continue;
         };
-        if date < start {
+        // The window is the next N days: a report that already happened, or one
+        // whose slot today has passed, is not in it.
+        let today = alpa_chart::et_date(now);
+        if date < start
+            || !crate::gui::watch_earnings::is_upcoming(
+                date,
+                None,
+                row.eps_actual.is_some()
+                    || (date == today && crate::gui::alt_sources::slot_passed(&row.hour, now)),
+                now,
+            )
+        {
             continue;
         }
         events.push(UsRow {

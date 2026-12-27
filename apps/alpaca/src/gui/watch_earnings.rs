@@ -33,8 +33,34 @@ pub(crate) struct EarningsInfo {
     pub(crate) fetched_at: DateTime<Utc>,
 }
 
+/// Whether an event is still ahead of the viewer, exchange-local.
+///
+/// A report whose date has passed, whose slot today has passed, or that already
+/// carries reported figures is history. Only the next one of those is "the next
+/// earnings date"; showing the last one reads as if it were still due.
+pub(crate) fn is_upcoming(
+    date: chrono::NaiveDate,
+    released_at: Option<DateTime<Utc>>,
+    reported: bool,
+    now: DateTime<Utc>,
+) -> bool {
+    if reported {
+        return false;
+    }
+    let today = alpa_chart::et_date(now);
+    if date < today {
+        return false;
+    }
+    match released_at {
+        Some(at) => at > now,
+        // A same-day event without a time is still ahead until the day ends.
+        None => true,
+    }
+}
+
 impl EarningsInfo {
-    /// Compact column text. The tooltip carries the full date and year.
+    /// Compact column text. Only upcoming dates reach this column, so a month and
+    /// day is unambiguous; the tooltip carries the year.
     pub(crate) fn short_date(&self) -> String {
         self.release_date.format("%b %-d").to_string()
     }
@@ -129,7 +155,13 @@ impl EarningsState {
         self.loading = false;
         match result {
             Ok(entries) => {
-                self.next = entries.into_iter().collect();
+                // A provider can answer with history. Only dates at or after the
+                // exchange's today reach the column.
+                let today = alpa_chart::et_date(Utc::now());
+                self.next = entries
+                    .into_iter()
+                    .filter(|(_, info)| info.release_date >= today)
+                    .collect();
                 self.updated = Some(Utc::now());
                 self.error = None;
             }
@@ -341,14 +373,9 @@ pub(crate) fn apply_rows(rows: &WatchRows, state: &Rc<RefCell<AppState>>) {
             None => {
                 entry.earnings.set_text("—");
                 let tooltip = match (&error, loading) {
-                    (Some(error), _) => Some(format!(
-                        "Webull earnings unavailable: {error}\nNo scheduled report is known."
-                    )),
+                    (Some(error), _) => Some(format!("Earnings calendar unavailable: {error}")),
                     (None, true) => Some("Loading the earnings calendar…".to_string()),
-                    (None, false) => Some(
-                        "No scheduled report in the next 13 months (Webull guest calendar)"
-                            .to_string(),
-                    ),
+                    (None, false) => Some("No report scheduled yet".to_string()),
                 };
                 entry.earnings.set_tooltip_text(tooltip.as_deref());
             }
@@ -375,13 +402,14 @@ async fn finnhub(
     options: &alpa_client::ResolveOptions,
 ) -> Result<Vec<(String, EarningsInfo)>, String> {
     let service = crate::gui::alt_sources::finnhub(options)?;
-    let today = Utc::now().date_naive();
+    let now = Utc::now();
+    let today = alpa_chart::et_date(now);
     let (start, end) = crate::gui::alt_sources::window(today, LOOKBACK_DAYS, LOOKAHEAD_DAYS);
     let rows = service
         .earnings_calendar_range(&start.to_string(), &end.to_string())
         .await
         .map_err(|error| format!("Finnhub calendar failed: {error}"))?;
-    let fetched_at = Utc::now();
+    let fetched_at = now;
     let wanted = symbols
         .iter()
         .map(|symbol| symbol.trim().to_ascii_uppercase())
@@ -395,7 +423,16 @@ async fn finnhub(
         let Ok(date) = chrono::NaiveDate::parse_from_str(row.date.trim(), "%Y-%m-%d") else {
             continue;
         };
-        if date < today {
+        // A reported row is history. A slot only decides anything for today:
+        // a weekday morning slot on a future date has not happened yet.
+        let today_row = date == today;
+        if !is_upcoming(
+            date,
+            None,
+            row.eps_actual.is_some()
+                || (today_row && crate::gui::alt_sources::slot_passed(&row.hour, now)),
+            now,
+        ) {
             continue;
         }
         let period = match (row.year, row.quarter) {
@@ -465,9 +502,10 @@ async fn webull(symbols: &[String]) -> Result<Vec<(String, EarningsInfo)>, Strin
         let Some(events) = grouped.get(&instrument.ticker_id) else {
             continue;
         };
+        let now = Utc::now();
         let next = events
             .iter()
-            .filter(|event| event.release_date >= today)
+            .filter(|event| is_upcoming(event.release_date, event.release_at, !event.upcoming, now))
             .min_by_key(|event| event.release_date);
         let Some(next) = next else {
             continue;
@@ -635,9 +673,50 @@ mod tests {
     }
 
     #[test]
+    fn only_a_report_still_ahead_counts_as_next() {
+        let now = chrono::TimeZone::with_ymd_and_hms(&Utc, 2026, 12, 27, 15, 0, 0).unwrap();
+        let day = |month: u32, day: u32| NaiveDate::from_ymd_opt(2026, month, day).unwrap();
+        // Yesterday is history even with no reported figures.
+        assert!(!is_upcoming(day(12, 26), None, false, now));
+        // Today without a time is still ahead; today with a past time is not.
+        assert!(is_upcoming(day(12, 27), None, false, now));
+        assert!(!is_upcoming(
+            day(12, 27),
+            Some(now - chrono::Duration::hours(1)),
+            false,
+            now
+        ));
+        // Reported figures make a future-dated row history as well.
+        assert!(!is_upcoming(day(12, 30), None, true, now));
+        assert!(is_upcoming(day(12, 30), None, false, now));
+    }
+
+    #[test]
+    fn a_past_date_never_reaches_the_column() {
+        let mut state = EarningsState::default();
+        let generation = state.begin_request();
+        let today = alpa_chart::et_date(Utc::now());
+        let past = today - chrono::Duration::days(9);
+        let future = today + chrono::Duration::days(9);
+        let mut stale = info(&past.to_string());
+        stale.release_date = past;
+        assert!(state.apply(
+            generation,
+            Ok(vec![
+                ("AAA".to_string(), stale),
+                ("BBB".to_string(), info(&future.to_string())),
+            ])
+        ));
+        assert!(!state.next.contains_key("AAA"), "a past date was shown");
+        assert!(state.next.contains_key("BBB"));
+    }
+
+    #[test]
     fn short_dates_stay_compact_for_the_column() {
         assert_eq!(info("2027-02-24").short_date(), "Feb 24");
         assert_eq!(info("2026-12-30").short_date(), "Dec 30");
+        // The year is in the tooltip, not the cell, so the column never clips.
+        assert!(info("2027-02-24").tooltip("AAPL").contains("24 Feb 2027"));
     }
 
     #[test]

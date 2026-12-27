@@ -38,10 +38,15 @@ impl Source {
         }
     }
 
+    /// Whether the provider's ranking states traded volume.
+    pub(crate) const fn ranks_volume(self) -> bool {
+        matches!(self, Self::Webull)
+    }
+
     pub(crate) const fn note(self) -> &'static str {
         match self {
-            Self::Alpaca => "Alpaca top market movers. Alpaca resets the ranking at the market open, so before then it lists the previous session. Display only: these rows never change quotes, alerts, scores, or valuation.",
-            Self::Webull => "Anonymous Webull daily ranking. Display only: these rows never change quotes, alerts, scores, or valuation.",
+            Self::Alpaca => "Alpaca top movers · resets at the open · display only",
+            Self::Webull => "Webull guest ranking · display only",
         }
     }
 }

@@ -161,32 +161,41 @@ impl AlpacaClient {
     }
 }
 
+/// The endpoint sends `null` for a field it has no value for, including the
+/// pagination token, so every optional wire string accepts both a missing field
+/// and an explicit null. Deserialising them as plain strings rejected whole
+/// pages of otherwise usable rows.
 #[derive(Deserialize)]
 struct WirePage {
     #[serde(default)]
     corporate_actions: HashMap<String, Vec<WireAction>>,
     #[serde(default)]
-    next_page_token: String,
+    next_page_token: Option<String>,
 }
 
 #[derive(Deserialize)]
 struct WireAction {
     #[serde(default)]
-    id: String,
+    id: Option<String>,
     #[serde(default)]
-    symbol: String,
+    symbol: Option<String>,
     #[serde(default)]
-    process_date: String,
+    process_date: Option<String>,
     #[serde(default)]
-    ex_date: String,
+    ex_date: Option<String>,
     #[serde(default)]
-    payable_date: String,
+    payable_date: Option<String>,
     #[serde(default)]
     rate: Option<f64>,
     #[serde(default)]
     new_rate: Option<f64>,
     #[serde(default)]
     old_rate: Option<f64>,
+}
+
+/// A wire string, where a missing field and an explicit null both mean "none".
+fn wire_text(value: &Option<String>) -> &str {
+    value.as_deref().unwrap_or("")
 }
 
 impl WirePage {
@@ -204,15 +213,18 @@ impl WirePage {
             }
             let action_type = key.trim_end_matches('s').to_string();
             for row in rows {
-                match (date(&row.ex_date), date(&row.process_date)) {
+                match (
+                    date(wire_text(&row.ex_date)),
+                    date(wire_text(&row.process_date)),
+                ) {
                     (Some(ex_date), Some(process_date)) => actions.push(CorporateAction {
-                        id: row.id,
-                        symbol: row.symbol.to_ascii_uppercase(),
+                        id: wire_text(&row.id).to_string(),
+                        symbol: wire_text(&row.symbol).to_ascii_uppercase(),
                         kind: row_kind,
                         action_type: action_type.clone(),
                         process_date,
                         ex_date,
-                        pay_date: date(&row.payable_date),
+                        pay_date: date(wire_text(&row.payable_date)),
                         rate: row.rate,
                         new_rate: row.new_rate,
                         old_rate: row.old_rate,
@@ -232,7 +244,9 @@ impl WirePage {
         CorporateActionsPage {
             actions,
             skipped,
-            next_page_token: (!self.next_page_token.is_empty()).then_some(self.next_page_token),
+            next_page_token: self
+                .next_page_token
+                .filter(|token| !token.trim().is_empty()),
         }
     }
 }
@@ -304,6 +318,34 @@ mod tests {
         );
         assert_eq!(page.actions.len(), 1);
         assert_eq!(page.actions[0].symbol, "AAA");
+    }
+
+    #[test]
+    fn a_null_token_ends_the_pages_and_keeps_the_rows() {
+        // The endpoint documents the token as string or null, and null is the
+        // normal last page. Treating it as a string rejected the whole answer.
+        let page = serde_json::from_str::<WirePage>(
+            r#"{"corporate_actions":{"forward_splits":[
+                {"id":"s","symbol":"SRE","process_date":"2023-08-22","ex_date":"2023-08-22","new_rate":2,"old_rate":1}
+            ]},"next_page_token":null}"#,
+        )
+        .expect("a null token is a value, not a type error")
+        .into_page(ActionKind::Split);
+        assert_eq!(page.actions.len(), 1);
+        assert_eq!(page.actions[0].symbol, "SRE");
+        assert!(page.next_page_token.is_none());
+    }
+
+    #[test]
+    fn null_fields_do_not_reject_the_row() {
+        let page = page(
+            r#"{"corporate_actions":{"cash_dividends":[
+                {"id":"a","symbol":"MU","cusip":null,"process_date":"2026-12-18","ex_date":"2026-12-28","payable_date":null,"rate":0.15}
+            ]},"next_page_token":null}"#,
+        );
+        assert_eq!(page.actions.len(), 1);
+        assert_eq!(page.actions[0].pay_date, None);
+        assert_eq!(page.actions[0].rate, Some(0.15));
     }
 
     #[test]

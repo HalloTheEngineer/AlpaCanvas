@@ -610,6 +610,12 @@ pub fn et_date(time: DateTime<Utc>) -> chrono::NaiveDate {
     time.with_timezone(&New_York).date_naive()
 }
 
+/// The exchange-local clock at `time`, for a same-session comparison such as
+/// whether a report's slot has already passed.
+pub fn et_clock(time: DateTime<Utc>) -> chrono::NaiveDateTime {
+    time.with_timezone(&New_York).naive_local()
+}
+
 pub fn et_datetime(time: DateTime<Utc>) -> String {
     time.with_timezone(&New_York)
         .format("%b %d %H:%M")

@@ -41,7 +41,9 @@ impl UsColumn {
 
 impl SplitColumn {
     pub(crate) const fn expand(self) -> bool {
-        matches!(self, Self::Name)
+        // The ratio carries its direction ("4:1 · reverse split"), so it needs
+        // the room instead of being truncated to the number.
+        matches!(self, Self::Name | Self::Ratio)
     }
 }
 
