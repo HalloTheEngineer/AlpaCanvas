@@ -17,6 +17,19 @@ use tokio::sync::Mutex;
 const BASE: &str = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=";
 const MAX_BYTES: usize = 2 * 1024 * 1024;
 const TTL: Duration = Duration::from_secs(24 * 60 * 60);
+/// A cached series older than this is not served, even when FRED is down. A
+/// valuation built on a series from weeks ago is not better than no valuation.
+const MAX_STALE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+/// How old the newest observation of each series may be before the run says
+/// so. FRED publishes daily, monthly, and quarterly series, so the limit
+/// follows the publication cadence rather than one number for all of them.
+fn freshness_limit(id: &str) -> Duration {
+    match id {
+        "A191RL1Q225SBEA" => Duration::from_secs(150 * 24 * 60 * 60),
+        "CPIAUCSL" | "UNRATE" => Duration::from_secs(60 * 24 * 60 * 60),
+        _ => Duration::from_secs(10 * 24 * 60 * 60),
+    }
+}
 
 #[derive(Debug, Error)]
 pub enum Error {
@@ -46,6 +59,10 @@ pub struct MacroData {
     pub gdp_growth: Option<f64>,
     pub unemployment: Option<f64>,
     pub vix: Option<f64>,
+    /// The newest observation date each series contributed, so a caller can
+    /// state how current the inputs are instead of implying the run time.
+    #[serde(default)]
+    pub latest: std::collections::BTreeMap<String, NaiveDate>,
     #[serde(default)]
     pub warnings: Vec<String>,
 }
@@ -102,10 +119,17 @@ impl FredClient {
         for (id, label) in series {
             match self.series(id, as_of).await {
                 Ok(rows) => {
-                    let value = latest(&rows, as_of).map(|row| row.value);
-                    if let Some(value) = value {
-                        values.insert(id, (rows, value));
+                    let Some(newest) = latest(&rows, as_of).cloned() else {
+                        data.warnings
+                            .push(format!("{label} has no observation as of this date"));
+                        continue;
+                    };
+                    if let Some(warning) = stale_warning(id, label, as_of.date_naive(), newest.date)
+                    {
+                        data.warnings.push(warning);
                     }
+                    data.latest.insert(id.to_string(), newest.date);
+                    values.insert(id, (rows, newest.value));
                 }
                 Err(error) => {
                     failures += 1;
@@ -172,7 +196,13 @@ impl FredClient {
                 }
                 Ok(body)
             }
-            Err(error) => fs::read(&path).map_err(|_| error),
+            // A cached series is a fallback, not a fresh observation, and it
+            // expires: after MAX_STALE the provider error is what the caller
+            // should see.
+            Err(error) => match read_within(&path, MAX_STALE) {
+                Some(body) => Ok(body),
+                None => Err(error),
+            },
         }
     }
 
@@ -252,6 +282,15 @@ fn parse_csv(text: &str, as_of: DateTime<Utc>) -> Vec<Observation> {
         .collect()
 }
 
+/// A warning when the newest observation is older than the series' cadence
+/// allows. FRED lags publication, so a few days is normal; weeks is not.
+fn stale_warning(id: &str, label: &str, as_of: NaiveDate, newest: NaiveDate) -> Option<String> {
+    let age = as_of.signed_duration_since(newest).num_days();
+    let limit = freshness_limit(id).as_secs() / 86_400;
+    (age > 0 && u64::try_from(age).unwrap_or(u64::MAX) > limit)
+        .then(|| format!("{label} is stale: newest observation is {age} days old"))
+}
+
 fn latest(rows: &[Observation], as_of: DateTime<Utc>) -> Option<&Observation> {
     rows.iter()
         .filter(|row| row.date <= as_of.date_naive())
@@ -264,17 +303,17 @@ fn fresh(path: &Path) -> Option<Vec<u8>> {
     (age < TTL).then(|| fs::read(path).ok()).flatten()
 }
 
+/// A cached body no older than `max_age`, for an outage fallback.
+fn read_within(path: &Path, max_age: Duration) -> Option<Vec<u8>> {
+    let modified = fs::metadata(path).ok()?.modified().ok()?;
+    let age = SystemTime::now().duration_since(modified).ok()?;
+    (age < max_age).then(|| fs::read(path).ok()).flatten()
+}
+
 fn save(root: &Path, name: &str, body: &[u8]) -> Result<()> {
-    fs::create_dir_all(root).map_err(|error| Error::Cache(error.to_string()))?;
-    let path = root.join(name);
-    let temporary = path.with_extension("tmp");
-    fs::write(&temporary, body).map_err(|error| Error::Cache(error.to_string()))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(&temporary, fs::Permissions::from_mode(0o600));
-    }
-    fs::rename(&temporary, &path).map_err(|error| Error::Cache(error.to_string()))
+    // A unique temporary file per write keeps concurrent app and CLI refreshes
+    // from moving each other's half-written series into place.
+    alpa_store::atomic_write(root, name, body).map_err(|error| Error::Cache(error.to_string()))
 }
 
 #[cfg(test)]
@@ -289,6 +328,47 @@ mod tests {
         let rows = parse_csv(text, as_of);
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].value, 4.25);
+    }
+
+    #[test]
+    fn an_old_observation_is_reported_as_stale() {
+        let as_of = NaiveDate::from_ymd_opt(2026, 12, 27).unwrap();
+        // A daily series two days behind is publication lag, not staleness.
+        assert!(stale_warning(
+            "DGS10",
+            "10-year Treasury",
+            as_of,
+            as_of - chrono::Duration::days(2)
+        )
+        .is_none());
+        assert_eq!(
+            stale_warning(
+                "DGS10",
+                "10-year Treasury",
+                as_of,
+                as_of - chrono::Duration::days(40)
+            ),
+            Some("10-year Treasury is stale: newest observation is 40 days old".to_string())
+        );
+        // A quarterly series keeps a wider allowance.
+        assert!(stale_warning(
+            "A191RL1Q225SBEA",
+            "real GDP",
+            as_of,
+            as_of - chrono::Duration::days(120)
+        )
+        .is_none());
+    }
+
+    #[test]
+    fn an_expired_cache_is_not_served_during_an_outage() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("DGS10.csv");
+        std::fs::write(&path, "date,DGS10\n").unwrap();
+        assert!(read_within(&path, Duration::from_secs(60)).is_some());
+        // Past the bound the file is ignored, so the caller sees the provider
+        // error instead of a series from weeks ago.
+        assert!(read_within(&path, Duration::ZERO).is_none());
     }
 
     #[test]

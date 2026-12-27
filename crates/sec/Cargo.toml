@@ -6,6 +6,7 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+alpa-store = { path = "../store" }
 chrono.workspace = true
 dirs.workspace = true
 reqwest.workspace = true

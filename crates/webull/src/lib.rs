@@ -50,6 +50,52 @@ mod tests {
     }
 
     #[test]
+    fn earnings_keep_only_the_requested_listing() {
+        // Two venues can share a symbol. The guest route answers for both when
+        // asked, and only the requested listing's row describes this series.
+        let body = json!([
+            {
+                "ticker": {"tickerId": 913_500_001, "symbol": "DUAL"},
+                "year": 2027, "quarter": 1, "startDate": "2027-01-04",
+                "eps": "1.10", "epsEstimate": "1.00"
+            },
+            {
+                "ticker": {"tickerId": 913_500_002, "symbol": "DUAL"},
+                "year": 2027, "quarter": 1, "startDate": "2027-02-04",
+                "eps": "9.90", "epsEstimate": "9.00"
+            }
+        ])
+        .to_string()
+        .into_bytes();
+        let events = client::parse_earnings(&body, "DUAL", 913_500_001).unwrap();
+        assert_eq!(events.len(), 1);
+        assert_eq!(
+            events[0].release_date,
+            NaiveDate::from_ymd_opt(2027, 1, 4).unwrap()
+        );
+        assert_eq!(events[0].actual_eps, Some("1.10".parse().unwrap()));
+        // The other venue's row is not attributed to this one.
+        assert!(client::parse_earnings(&body, "DUAL", 913_500_002)
+            .unwrap()
+            .iter()
+            .all(|event| event.release_date == NaiveDate::from_ymd_opt(2027, 2, 4).unwrap()));
+    }
+
+    #[test]
+    fn a_cached_body_that_no_longer_parses_is_dropped() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let path = directory.path().join("entry.json");
+        cache::save(directory.path(), "entry.json", b"not json").expect("write");
+        assert!(client::fresh_parsed(
+            &path,
+            std::time::Duration::from_secs(60),
+            client::parse_search
+        )
+        .is_none());
+        assert!(!path.exists(), "an unusable entry must not be served again");
+    }
+
+    #[test]
     fn an_unknown_keyword_is_an_empty_result_not_an_error() {
         let rows = client::parse_search(br#"{"hasMore":false}"#).unwrap();
         assert!(rows.is_empty());
@@ -212,7 +258,7 @@ mod tests {
         ])
         .to_string()
         .into_bytes();
-        let events = client::parse_earnings(&body, "AAOI").unwrap();
+        let events = client::parse_earnings(&body, "AAOI", 913_255_767).unwrap();
         assert_eq!(events.len(), 2);
         let reported = &events[0];
         assert_eq!(reported.period_label(), "FY2026 Q3");
@@ -271,7 +317,7 @@ mod tests {
             "startDate": "2026-11-05", "eps": "0.07", "isUpcoming": 0
         });
         let body = json!([row, row]).to_string().into_bytes();
-        let events = client::parse_earnings(&body, "AAOI").unwrap();
+        let events = client::parse_earnings(&body, "AAOI", 913_255_767).unwrap();
         assert_eq!(events.len(), 1);
     }
 

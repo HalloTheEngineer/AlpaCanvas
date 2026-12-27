@@ -96,10 +96,17 @@ alpa cache equity clear   # remove cached equity history
 - Webull guest responses, when those optional capabilities are enabled, are
   cached at `$XDG_CACHE_HOME/alpacanvas/webull/`: one small JSON body per
   request, namespaced by origin so a fixture server can never answer a real
-  lookup with its own entries. App and CLI writes use separate temporary files
-  and atomically replace completed entries. Cached responses older than 14 days
-  are not served, even during a provider outage. Periodic pruning removes files
-  past that age and keeps the newest 512 completed entries.
+  lookup with its own entries. Cached responses older than 14 days are not
+  served, even during a provider outage. Periodic pruning removes files past
+  that age and keeps the newest 512 completed entries.
+- FRED, SEC, and Finnhub responses live beside them in their own directories.
+  Cached FRED series are not served once they are a week old: a valuation built
+  on a month-old macro series is worse than none.
+- Every provider cache writes through one shared atomic writer. Each write uses
+  its own temporary file and replaces the entry only when the body is complete,
+  so overlapping reads from the app and the CLI cannot truncate or swap an entry
+  mid-write. Webull and FRED also parse a body before storing it, so a malformed
+  answer cannot replace a good entry.
 
 ## Polling cadence
 

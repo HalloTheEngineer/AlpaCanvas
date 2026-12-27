@@ -3,7 +3,7 @@
 use crate::error::{Error, Result};
 use std::{
     fs,
-    path::{Path, PathBuf},
+    path::PathBuf,
     time::{Duration, SystemTime},
 };
 
@@ -28,20 +28,10 @@ impl Cache {
     }
 
     pub fn write(&self, name: &str, body: &[u8]) -> Result<()> {
-        fs::create_dir_all(&self.root).map_err(|error| Error::Cache(error.to_string()))?;
-        let path = self.root.join(name);
-        let temporary = path.with_extension("tmp");
-        fs::write(&temporary, body).map_err(|error| Error::Cache(error.to_string()))?;
-        set_private(&temporary);
-        fs::rename(&temporary, &path).map_err(|error| Error::Cache(error.to_string()))
-    }
-}
-
-fn set_private(path: &Path) {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
+        // One temporary file per write: two app or CLI processes refreshing the
+        // same symbol must not move each other's half-written entry into place.
+        alpa_store::atomic_write(&self.root, name, body)
+            .map_err(|error| Error::Cache(error.to_string()))
     }
 }
 

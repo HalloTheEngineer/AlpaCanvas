@@ -292,19 +292,19 @@ impl WebullClient {
             "attach": {"brokerId": BROKER_ID, "hkexPrivilege": false},
         });
         let name = format!("screen-{:x}.json", digest(&payload.to_string()));
-        let fetched = self
-            .cached(
+        let ((total, rows), fetched_at) = self
+            .cached_parsed(
                 &name,
                 SCREENER_TTL,
                 &format!("{base}{SCREEN_QUERY}"),
                 Some(&payload),
+                crate::screener::parse_page,
             )
             .await?;
-        let (total, rows) = crate::screener::parse_page(&fetched.body)?;
         Ok(ScreenerPage {
             total,
             rows,
-            fetched_at: fetched.fetched_at,
+            fetched_at,
         })
     }
 
@@ -316,15 +316,16 @@ impl WebullClient {
             "attach": {"brokerId": BROKER_ID, "hkexPrivilege": false},
         });
         let name = format!("screen-count-{:x}.json", digest(&payload.to_string()));
-        let fetched = self
-            .cached(
+        let (count, _) = self
+            .cached_parsed(
                 &name,
                 SCREENER_TTL,
                 &format!("{base}{SCREEN_COUNT}"),
                 Some(&payload),
+                crate::screener::parse_count,
             )
             .await?;
-        crate::screener::parse_count(&fetched.body)
+        Ok(count)
     }
 
     /// How the matches are spread across one filter. The filter's own range is
@@ -340,15 +341,16 @@ impl WebullClient {
             "rules": crate::screener::rule_map(ranges, Some(filter)),
         });
         let name = format!("screen-distr-{:x}.json", digest(&payload.to_string()));
-        let fetched = self
-            .cached(
+        let (buckets, _) = self
+            .cached_parsed(
                 &name,
                 SCREENER_TTL,
                 &format!("{base}{SCREEN_DISTR}"),
                 Some(&payload),
+                crate::screener::parse_buckets,
             )
             .await?;
-        crate::screener::parse_buckets(&fetched.body)
+        Ok(buckets)
     }
 }
 

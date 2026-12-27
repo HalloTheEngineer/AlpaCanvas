@@ -183,12 +183,13 @@ impl WebullClient {
             side.path()
         );
         let name = format!("movers-{}-{RANK_TYPE}-{limit}.json", side.as_str());
-        let fetched = self.cached(&name, MOVERS_TTL, &url, None).await?;
-        let (updated_at, rows) = parse_page(&fetched.body)?;
+        let ((updated_at, rows), fetched_at) = self
+            .cached_parsed(&name, MOVERS_TTL, &url, None, parse_page)
+            .await?;
         Ok(MoversPage {
             side,
             updated_at,
-            fetched_at: fetched.fetched_at,
+            fetched_at,
             rows,
         })
     }

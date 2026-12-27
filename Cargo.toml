@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/domain",
+    "crates/store",
     "crates/llm",
     "crates/agent",
     "crates/research",
@@ -37,6 +38,7 @@ pangocairo = "0.21"
 async-channel = "2"
 async-trait = "0.1"
 tokio-util = { version = "0.7", features = ["rt"] }
+alpa-store = { path = "crates/store" }
 alpa-llm = { path = "crates/llm" }
 alpa-agent = { path = "crates/agent" }
 alpa-research = { path = "crates/research" }

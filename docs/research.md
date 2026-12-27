@@ -561,6 +561,14 @@ Terminal growth is breakeven inflation plus real GDP growth, clamped to
 1.5%…4.5% and always at least 2 points below WACC. When the 10-year Treasury is unavailable, WACC uses a 4%
 fallback and says so.
 
+Each FRED series carries the date of its newest observation, and the card shows
+the oldest of those dates as "inputs through". A daily series more than ten days
+behind, a monthly one more than sixty, or a quarterly one more than a hundred and
+fifty adds a staleness warning to the report. A cached series is still used while
+FRED is unreachable, but only for a week; past that the run reports the provider
+error rather than valuing on month-old rates. Missing inputs read as **n/a** on
+the card instead of 0.00%.
+
 ### Confidence and scenarios
 
 The card shows the base value, the range across models and policy uncertainty,

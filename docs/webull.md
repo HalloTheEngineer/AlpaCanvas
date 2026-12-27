@@ -39,6 +39,12 @@ trigger reminders.
 - Coverage is stated, never implied. Calendars report page counts and a stop
   reason; the screener separates totals, loaded rows, and bucket totals; Movers
   is a top slice, not a measure of market breadth.
+- A response is parsed before it is cached. An HTTP 200 whose shape does not
+  match is reported and leaves the previous entry in place, and a cached entry
+  that no longer parses is dropped instead of being served again.
+- Only the requested listing's rows are used. The earnings route can answer for
+  several listings at once, and another venue that shares the symbol is never
+  attributed to the one on screen.
 - The offline suites drive the real HTTP shape through `tools/mock_webull.py`,
   including a fixture where two venues share one ticker.
 

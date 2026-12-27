@@ -5,7 +5,7 @@
 //! a documented API, so failures degrade to explicit warnings.
 
 use crate::{
-    cache::{fresh, save, stale, Fetched},
+    cache::{fresh, save, stale},
     error::{Error, Result},
     types::{
         integer, number, text, timestamp, ActionKind, CorporateAction, EarningsEvent, HistoryBatch,
@@ -169,8 +169,10 @@ impl WebullClient {
         let encoded = form_urlencoded::byte_serialize(keyword.as_bytes()).collect::<String>();
         let url = format!("{base}{SEARCH}?brokerId=8&keyword={encoded}&pageIndex=1&pageSize=20");
         let name = format!("search-{:x}.json", digest(keyword));
-        let body = self.cached(&name, SEARCH_TTL, &url, None).await?.body;
-        parse_search(&body)
+        let (rows, _) = self
+            .cached_parsed(&name, SEARCH_TTL, &url, None, parse_search)
+            .await?;
+        Ok(rows)
     }
 
     /// One snapshot per listing. Rows the provider omits are reported in
@@ -250,12 +252,14 @@ impl WebullClient {
             instrument.ticker_id,
             interval.type_code()
         );
-        let fetched = self.cached(&name, HISTORY_TTL, &url, None).await?;
-        let (bars, timezone, has_more) =
-            crate::history::parse_history(&fetched.body, instrument.ticker_id)?;
+        let ((bars, timezone, has_more), fetched_at) = self
+            .cached_parsed(&name, HISTORY_TTL, &url, None, |body| {
+                crate::history::parse_history(body, instrument.ticker_id)
+            })
+            .await?;
         Ok(HistoryBatch {
             source: interval.source().to_string(),
-            fetched_at: fetched.fetched_at,
+            fetched_at,
             interval,
             timezone,
             has_more,
@@ -298,16 +302,16 @@ impl WebullClient {
             "timePeriods": [1, 2, 3, 4],
         });
         let name = format!("earnings-{}-{}-{}.json", instrument.ticker_id, start, end);
-        let fetched = self
-            .cached(
+        let (events, fetched_at) = self
+            .cached_parsed(
                 &name,
                 EARNINGS_TTL,
                 &format!("{base}{EARNINGS}"),
                 Some(&payload),
+                |body| parse_earnings(body, &instrument.symbol, instrument.ticker_id),
             )
             .await?;
-        let events = parse_earnings(&fetched.body, &instrument.symbol)?;
-        Ok((events, fetched.fetched_at))
+        Ok((events, fetched_at))
     }
 
     /// Anonymous dividends and splits announced inside a window.
@@ -382,16 +386,16 @@ impl WebullClient {
                     "actions-batch-{:x}-{action_type}-{start}-{end}.json",
                     digest(&key)
                 );
-                let fetched = self
-                    .cached(
+                let (rows, served_at) = self
+                    .cached_parsed(
                         &name,
                         ACTIONS_TTL,
                         &format!("{base}{ACTIONS}"),
                         Some(&payload),
+                        |body| crate::actions::parse_action_rows(body, kind),
                     )
                     .await?;
-                fetched_at = fetched_at.min(fetched.fetched_at);
-                let rows = crate::actions::parse_action_rows(&fetched.body, kind)?;
+                fetched_at = fetched_at.min(served_at);
                 for mut action in rows {
                     if !requested.contains(&action.ticker_id) {
                         continue;
@@ -455,16 +459,16 @@ impl WebullClient {
                     "earnings-batch-{:x}-{start}-{end}-p{page}.json",
                     digest(&key)
                 );
-                let fetched = self
-                    .cached(
+                let (rows, served_at) = self
+                    .cached_parsed(
                         &name,
                         EARNINGS_TTL,
                         &format!("{base}{EARNINGS}"),
                         Some(&payload),
+                        parse_earnings_entries,
                     )
                     .await?;
-                fetched_at = fetched_at.min(fetched.fetched_at);
-                let rows = parse_earnings_entries(&fetched.body)?;
+                fetched_at = fetched_at.min(served_at);
                 let returned = rows.len();
                 for (ticker_id, mut event) in rows {
                     let Some(ticker_id) = ticker_id else {
@@ -494,33 +498,48 @@ impl WebullClient {
         Ok((grouped, fetched_at))
     }
 
-    pub(crate) async fn cached(
+    /// Read one guest body through the cache and parse it before storing it.
+    ///
+    /// A body is saved only when it parses. An HTTP 200 with an unexpected
+    /// shape therefore cannot replace a good entry and keep failing until it
+    /// expires, and a cached body that no longer parses is dropped rather than
+    /// served.
+    pub(crate) async fn cached_parsed<T>(
         &self,
         name: &str,
         ttl: Duration,
         url: &str,
         payload: Option<&Value>,
-    ) -> Result<Fetched> {
+        parse: impl Fn(&[u8]) -> Result<T>,
+    ) -> Result<(T, DateTime<Utc>)> {
         // A fixture origin gets its own entries, so a test run can never leave
         // data behind that a later real read would treat as current.
         let name = &namespaced(name);
         let path = self.cache.join(name);
-        if let Some(body) = fresh(&path, ttl) {
-            return Ok(body);
+        if let Some(parsed) = fresh_parsed(&path, ttl, &parse) {
+            return Ok(parsed);
         }
         match self.send(url, payload).await {
             Ok(body) => {
+                let value = parse(&body)?;
                 if let Err(error) = save(&self.cache, name, &body) {
                     tracing::warn!(%error, "Webull cache write failed");
                 }
-                Ok(Fetched {
-                    body,
-                    fetched_at: Utc::now(),
-                })
+                Ok((value, Utc::now()))
             }
-            // An expired body keeps its own timestamp: it is a fallback,
-            // not a fresh observation.
-            Err(error) => stale(&path).map_err(|_| error),
+            Err(error) => {
+                // An expired body keeps its own timestamp: it is a fallback,
+                // not a fresh observation. Only a body that still parses is
+                // worth serving, and the provider error is what a caller should
+                // see when nothing usable is left.
+                let Ok(fetched) = stale(&path) else {
+                    return Err(error);
+                };
+                match parse(&fetched.body) {
+                    Ok(value) => Ok((value, fetched.fetched_at)),
+                    Err(_) => Err(error),
+                }
+            }
         }
     }
 
@@ -713,9 +732,17 @@ pub(crate) fn parse_quotes(body: &[u8], wanted: &[u64]) -> Result<Vec<Quote>> {
         .collect())
 }
 
-pub(crate) fn parse_earnings(body: &[u8], symbol: &str) -> Result<Vec<EarningsEvent>> {
+pub(crate) fn parse_earnings(
+    body: &[u8],
+    symbol: &str,
+    ticker_id: u64,
+) -> Result<Vec<EarningsEvent>> {
     let mut events = parse_earnings_entries(body)?
         .into_iter()
+        // The route answers for the listings it was given, but only the row for
+        // the requested listing describes this series. Another venue can share
+        // the symbol and must not be attributed to it.
+        .filter(|(row_ticker, _)| row_ticker.is_none_or(|row_ticker| row_ticker == ticker_id))
         .map(|(_, mut event)| {
             if event.symbol.is_empty() {
                 event.symbol = symbol.to_string();
@@ -728,6 +755,26 @@ pub(crate) fn parse_earnings(body: &[u8], symbol: &str) -> Result<Vec<EarningsEv
         left.fiscal_year == right.fiscal_year && left.fiscal_quarter == right.fiscal_quarter
     });
     Ok(events)
+}
+
+/// A fresh cached body that still parses.
+///
+/// An entry that no longer matches the parser is deleted rather than served:
+/// a provider can change a shape between releases, and a stale-but-readable
+/// body is better than a body every caller rejects.
+pub(crate) fn fresh_parsed<T>(
+    path: &std::path::Path,
+    ttl: Duration,
+    parse: impl Fn(&[u8]) -> Result<T>,
+) -> Option<(T, DateTime<Utc>)> {
+    let fetched = fresh(path, ttl)?;
+    match parse(&fetched.body) {
+        Ok(value) => Some((value, fetched.fetched_at)),
+        Err(_) => {
+            let _ = std::fs::remove_file(path);
+            None
+        }
+    }
 }
 
 /// Cache key for this origin. The public host keeps the plain name; an

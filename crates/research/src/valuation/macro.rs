@@ -37,6 +37,10 @@ pub struct MacroSnapshot {
     pub unemployment: Option<f64>,
     pub vix: Option<f64>,
     pub regime: MacroRegime,
+    /// The newest observation date every input that was found agrees on, so a
+    /// report can say how current the inputs are instead of implying today.
+    #[serde(default)]
+    pub inputs_through: Option<chrono::NaiveDate>,
     #[serde(default)]
     pub warnings: Vec<String>,
 }
@@ -67,8 +71,11 @@ impl MacroSnapshot {
         if risk_free.is_none() {
             warnings.push("10-year Treasury is unavailable; WACC uses a 4% fallback".to_string());
         }
+        // The oldest of the newest dates: the date all present inputs cover.
+        let inputs_through = data.latest.values().min().copied();
         Self {
             as_of: data.as_of,
+            inputs_through,
             risk_free,
             equity_risk_premium: erp,
             breakeven_inflation: data.breakeven_inflation,
@@ -116,6 +123,24 @@ impl MacroSnapshot {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn macro_inputs_report_the_oldest_newest_observation() {
+        let day = |month: u32, day: u32| chrono::NaiveDate::from_ymd_opt(2026, month, day).unwrap();
+        let mut data = MacroData {
+            risk_free: Some(0.042),
+            ..MacroData::default()
+        };
+        data.latest.insert("DGS10".to_string(), day(12, 24));
+        data.latest.insert("CPIAUCSL".to_string(), day(11, 1));
+        let snapshot = MacroSnapshot::from_fred(&data);
+        // The date every present input covers, not today's run time.
+        assert_eq!(snapshot.inputs_through, Some(day(11, 1)));
+        assert_eq!(
+            MacroSnapshot::from_fred(&MacroData::default()).inputs_through,
+            None
+        );
+    }
 
     #[test]
     fn high_rates_and_spreads_change_the_regime_and_probabilities() {

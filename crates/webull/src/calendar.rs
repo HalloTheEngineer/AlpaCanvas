@@ -181,12 +181,13 @@ where
         // Counted before the request, so a page that fails is still reported as
         // a page that was asked for.
         paged.pages = page as usize;
-        let fetched = match client
-            .cached(
+        let (read, served_at) = match client
+            .cached_parsed(
                 &format!("{prefix}-{start}-{end}-p{page}.json"),
                 ttl,
                 &format!("{base}{route}"),
                 Some(&payload(page)),
+                &parse,
             )
             .await
         {
@@ -199,15 +200,7 @@ where
             }
             Err(error) => return Err(error),
         };
-        paged.fetched_at = paged.fetched_at.min(fetched.fetched_at);
-        let read = match parse(&fetched.body) {
-            Ok(read) => read,
-            Err(error) if page > 1 => {
-                paged.stopped = CalendarStop::PageError(error.to_string());
-                break;
-            }
-            Err(error) => return Err(error),
-        };
+        paged.fetched_at = paged.fetched_at.min(served_at);
         if read.raw == 0 {
             paged.stopped = CalendarStop::EmptyPage;
             break;

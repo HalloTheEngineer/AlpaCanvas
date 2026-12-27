@@ -7,7 +7,7 @@
 use chrono::{DateTime, Utc};
 use std::{
     fs::{self, File},
-    io::{self, Read, Write},
+    io::{self, Read},
     path::{Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering},
     time::{Duration, SystemTime},
@@ -52,12 +52,9 @@ pub(crate) fn stale(path: &Path) -> io::Result<Fetched> {
 }
 
 pub(crate) fn save(directory: &Path, name: &str, body: &[u8]) -> io::Result<()> {
-    fs::create_dir_all(directory)?;
     // An exclusive temporary file protects writes from other app and CLI
     // processes too. Persist only after the complete body has been written.
-    let mut temporary = tempfile::NamedTempFile::new_in(directory)?;
-    temporary.write_all(body)?;
-    temporary.persist(directory.join(name))?;
+    alpa_store::atomic_write(directory, name, body)?;
     let writes = WRITES.fetch_add(1, Ordering::Relaxed);
     if writes.is_multiple_of(PRUNE_EVERY) {
         prune(directory, MAX_FILES, MAX_AGE);

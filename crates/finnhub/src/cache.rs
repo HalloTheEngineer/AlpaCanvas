@@ -181,14 +181,9 @@ fn fnv1a(bytes: &[u8]) -> u64 {
 }
 
 fn write_atomic(path: &Path, body: &[u8]) -> Result<()> {
-    let temporary = path.with_extension("json.tmp");
-    fs::write(&temporary, body).map_err(|error| Error::Cache(error.to_string()))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(&temporary, fs::Permissions::from_mode(0o600));
-    }
-    fs::rename(&temporary, path).map_err(|error| Error::Cache(error.to_string()))
+    // A unique temporary file per write, so overlapping refreshes cannot move
+    // each other's partial entry into place.
+    alpa_store::atomic_write_path(path, body).map_err(|error| Error::Cache(error.to_string()))
 }
 
 #[cfg(test)]

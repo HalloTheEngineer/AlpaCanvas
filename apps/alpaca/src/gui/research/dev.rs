@@ -255,6 +255,7 @@ fn fixture_fair_value(price: f64) -> alpa_research::FairValueModel {
             unemployment: Some(0.041),
             vix: Some(16.4),
             regime: MacroRegime::Neutral,
+            inputs_through: Some(chrono::NaiveDate::from_ymd_opt(2026, 12, 24).expect("date")),
             warnings: Vec::new(),
         },
     }))

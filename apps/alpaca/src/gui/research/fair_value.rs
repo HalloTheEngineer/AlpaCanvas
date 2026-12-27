@@ -172,13 +172,23 @@ impl FairValueView {
 }
 
 fn macro_text(macro_snapshot: &MacroSnapshot) -> String {
-    format!(
-        "Macro: {}  ·  10Y {:.2}%  ·  ERP {:.2}%  ·  breakeven {:.2}%  ·  credit {:.2}%  ·  CPI {:.2}%",
+    // A missing input reads as missing. Printing it as 0.00% would look like a
+    // real observation of a zero rate.
+    let percent = |value: Option<f64>| match value {
+        Some(value) => format!("{:.2}%", value * 100.0),
+        None => "n/a".to_string(),
+    };
+    let mut text = format!(
+        "Macro: {}  ·  10Y {}  ·  ERP {:.2}%  ·  breakeven {}  ·  credit {}  ·  CPI {}",
         macro_snapshot.regime.label(),
-        macro_snapshot.risk_free.unwrap_or(0.0) * 100.0,
+        percent(macro_snapshot.risk_free),
         macro_snapshot.equity_risk_premium * 100.0,
-        macro_snapshot.breakeven_inflation.unwrap_or(0.0) * 100.0,
-        macro_snapshot.credit_spread.unwrap_or(0.0) * 100.0,
-        macro_snapshot.cpi_yoy.unwrap_or(0.0) * 100.0,
-    )
+        percent(macro_snapshot.breakeven_inflation),
+        percent(macro_snapshot.credit_spread),
+        percent(macro_snapshot.cpi_yoy),
+    );
+    if let Some(date) = macro_snapshot.inputs_through {
+        text.push_str(&format!("  ·  inputs through {date}"));
+    }
+    text
 }

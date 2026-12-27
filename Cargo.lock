@@ -150,6 +150,7 @@ name = "alpa-finnhub"
 version = "0.82.0"
 dependencies = [
  "alpa-domain",
+ "alpa-store",
  "chrono",
  "dirs",
  "reqwest",
@@ -165,6 +166,7 @@ dependencies = [
 name = "alpa-fred"
 version = "0.82.0"
 dependencies = [
+ "alpa-store",
  "chrono",
  "dirs",
  "reqwest",
@@ -265,6 +267,7 @@ dependencies = [
 name = "alpa-sec"
 version = "0.82.0"
 dependencies = [
+ "alpa-store",
  "chrono",
  "dirs",
  "reqwest",
@@ -273,6 +276,13 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tokio",
+]
+
+[[package]]
+name = "alpa-store"
+version = "0.82.0"
+dependencies = [
+ "tempfile",
 ]
 
 [[package]]
@@ -309,6 +319,7 @@ name = "alpa-webull"
 version = "0.82.0"
 dependencies = [
  "alpa-domain",
+ "alpa-store",
  "chrono",
  "dirs",
  "reqwest",

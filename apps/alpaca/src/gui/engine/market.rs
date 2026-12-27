@@ -92,15 +92,20 @@ pub(super) async fn refresh_bars_with(
 /// History the chart may fall back to. The chart only calls it when the
 /// primary provider returned no usable series, and the answer is a boxed
 /// future so tests can supply a series without a network.
+/// A fallback series together with the provider's observation time, so a
+/// cached answer does not read as freshly fetched.
+pub(super) type FallbackSeries = (Vec<alpa_domain::Bar>, chrono::DateTime<chrono::Utc>);
+
+pub(super) type FallbackFuture<'a> =
+    std::pin::Pin<Box<dyn std::future::Future<Output = Option<FallbackSeries>> + Send + 'a>>;
+
 pub(super) trait FallbackHistory {
     fn bars<'a>(
         &'a self,
         symbol: &'a str,
         interval: alpa_webull::HistoryInterval,
         selected: Option<alpa_webull::Instrument>,
-    ) -> std::pin::Pin<
-        Box<dyn std::future::Future<Output = Option<Vec<alpa_domain::Bar>>> + Send + 'a>,
-    >;
+    ) -> FallbackFuture<'a>;
 }
 
 struct WebullHistory;
@@ -111,9 +116,7 @@ impl FallbackHistory for WebullHistory {
         symbol: &'a str,
         interval: alpa_webull::HistoryInterval,
         selected: Option<alpa_webull::Instrument>,
-    ) -> std::pin::Pin<
-        Box<dyn std::future::Future<Output = Option<Vec<alpa_domain::Bar>>> + Send + 'a>,
-    > {
+    ) -> FallbackFuture<'a> {
         Box::pin(webull_history(symbol, interval, selected))
     }
 }
@@ -148,7 +151,7 @@ async fn webull_fallback(
         _ = changes.wait_for(|generation| *generation != target.fallback.generation) => return,
         bars = history.bars(target.symbol, interval, selected) => bars,
     };
-    let Some(bars) = bars else {
+    let Some((bars, fetched_at)) = bars else {
         return;
     };
     let _ = updates
@@ -156,7 +159,9 @@ async fn webull_fallback(
             symbol: target.symbol.to_string(),
             timeframe: target.timeframe,
             bars,
-            at: chrono::Utc::now(),
+            // The provider's observation time, so a cached series does not read
+            // as freshly updated.
+            at: fetched_at,
             cached: false,
             fallback: Some(target.fallback),
         })
@@ -187,16 +192,16 @@ async fn webull_history(
     symbol: &str,
     interval: alpa_webull::HistoryInterval,
     selected: Option<alpa_webull::Instrument>,
-) -> Option<Vec<alpa_domain::Bar>> {
+) -> Option<(Vec<alpa_domain::Bar>, chrono::DateTime<chrono::Utc>)> {
     let client = alpa_webull::WebullClient::discover();
     let requested = selected.as_ref().map(|listing| listing.ticker_id);
     let instrument = match selected {
         Some(instrument) => instrument,
         None => client.resolution(symbol).await.ok()?.instrument?,
     };
-    let bars = client.history(&instrument, interval).await.ok()?.bars;
+    let batch = client.history(&instrument, interval).await.ok()?;
     let current = crate::gui::search_webull::listing_for(symbol).map(|listing| listing.ticker_id);
-    fallback_bars(requested, current, bars)
+    fallback_bars(requested, current, batch.bars).map(|bars| (bars, batch.fetched_at))
 }
 
 /// The bars a fallback update may show. Choosing another venue while the
@@ -427,17 +432,21 @@ mod tests {
 
     struct FakeHistory(Option<Vec<alpa_domain::Bar>>);
 
+    /// The observation time a fallback series carries. A fixed past instant
+    /// makes a status line that says "now" visible in a test.
+    fn observed_at() -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::from_timestamp(1_792_000_000, 0).expect("timestamp")
+    }
+
     impl FallbackHistory for FakeHistory {
         fn bars<'a>(
             &'a self,
             _symbol: &'a str,
             _interval: alpa_webull::HistoryInterval,
             _selected: Option<alpa_webull::Instrument>,
-        ) -> std::pin::Pin<
-            Box<dyn std::future::Future<Output = Option<Vec<alpa_domain::Bar>>> + Send + 'a>,
-        > {
+        ) -> FallbackFuture<'a> {
             let bars = self.0.clone();
-            Box::pin(async move { bars })
+            Box::pin(async move { bars.map(|bars| (bars, observed_at())) })
         }
     }
 
@@ -477,13 +486,15 @@ mod tests {
                 bars,
                 cached,
                 fallback,
-                ..
+                at,
             } => {
                 assert_eq!(symbol, "AAOI");
                 assert_eq!(timeframe, Timeframe::Day1);
                 assert_eq!(bars.len(), 2);
                 assert!(!cached);
                 assert_eq!(fallback, Some(Default::default()));
+                // The provider's observation time, not the dispatch time.
+                assert_eq!(at, observed_at());
             }
             _ => panic!("expected a bars update"),
         }
@@ -609,12 +620,10 @@ mod tests {
             _symbol: &'a str,
             _interval: alpa_webull::HistoryInterval,
             _selected: Option<alpa_webull::Instrument>,
-        ) -> std::pin::Pin<
-            Box<dyn std::future::Future<Output = Option<Vec<alpa_domain::Bar>>> + Send + 'a>,
-        > {
+        ) -> FallbackFuture<'a> {
             self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             let bars = self.bars.clone();
-            Box::pin(async move { bars })
+            Box::pin(async move { bars.map(|bars| (bars, observed_at())) })
         }
     }
 
