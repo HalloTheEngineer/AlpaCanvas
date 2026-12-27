@@ -6,9 +6,7 @@ use alpa_domain::{
     ScreenResult, ScreenRow, ScreenValue,
 };
 use alpa_screener::LocalError;
-use alpa_webull::{
-    Instrument, ScreenerBucket, ScreenerFilter, ScreenerRange, ScreenerRow, WebullClient,
-};
+use alpa_webull::{Instrument, ScreenerBucket, ScreenerFilter, ScreenerRange, ScreenerRow};
 use std::time::Instant;
 
 pub(crate) struct LocalOutcome {
@@ -102,7 +100,7 @@ pub(crate) fn webull_row(row: ScreenerRow) -> ScreenRow {
 /// `limit` rows exist and no page cursor is offered. The histogram is a
 /// separate request, so a slow distribution never holds back the rows.
 pub(crate) async fn run_webull(query: &ScreenQuery) -> Result<WebullRows, String> {
-    let client = WebullClient::discover();
+    let client = alpa_webull::shared();
     let page = client
         .screen(&webull_ranges(&query.filters), query.limit)
         .await
@@ -130,7 +128,7 @@ pub(crate) async fn webull_distribution(
     query: &ScreenQuery,
     filter: ScreenerFilter,
 ) -> DistributionView {
-    let client = WebullClient::discover();
+    let client = alpa_webull::shared();
     match client
         .screen_distribution(filter, &webull_ranges(&query.filters))
         .await

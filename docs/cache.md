@@ -106,7 +106,8 @@ alpa cache equity clear   # remove cached equity history
   its own temporary file and replaces the entry only when the body is complete,
   so overlapping reads from the app and the CLI cannot truncate or swap an entry
   mid-write. Webull and FRED also parse a body before storing it, so a malformed
-  answer cannot replace a good entry.
+  answer cannot replace a good entry, and Finnhub merges its whole-file cache
+  field by field on write so two overlapping scans keep each other's symbols.
 
 ## Polling cadence
 

@@ -2,6 +2,21 @@
 
 use clap::Subcommand;
 
+impl WebullCommand {
+    /// The `ALPA_WEBULL` capability this read needs. The GUI checks the same
+    /// names, so a command can never reach a route the app would refuse.
+    pub fn capability(&self) -> &'static str {
+        match self {
+            Self::Lookup { .. } | Self::Search { .. } => "search",
+            Self::Quote { .. } => "quotes",
+            Self::Bars { .. } => "history",
+            Self::Screen { .. } => "screener",
+            Self::Calendar { .. } | Self::Splits { .. } | Self::Dividends { .. } => "earnings",
+            Self::Movers { .. } => "movers",
+        }
+    }
+}
+
 #[derive(Subcommand)]
 pub enum WebullCommand {
     /// Resolve a symbol to its listing and report ambiguous matches

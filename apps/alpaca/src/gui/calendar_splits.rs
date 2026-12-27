@@ -5,7 +5,7 @@
 //! far a read got. Display-only: no reminder reads these rows.
 
 use super::*;
-use alpa_webull::{SplitEvent, SplitWindow, WebullClient};
+use alpa_webull::{SplitEvent, SplitWindow};
 use chrono::{DateTime, Days, Utc};
 use std::time::Duration;
 
@@ -130,7 +130,7 @@ pub(crate) fn request(state: &Rc<RefCell<AppState>>, force: bool) {
             .build()
         {
             Ok(runtime) => runtime
-                .block_on(WebullClient::discover().split_calendar(start, end))
+                .block_on(alpa_webull::shared().split_calendar(start, end))
                 .map_err(|error| format!("U.S. split calendar failed: {error}")),
             Err(error) => Err(format!("calendar worker unavailable: {error}")),
         };

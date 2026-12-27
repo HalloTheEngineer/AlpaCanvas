@@ -5,7 +5,7 @@
 //! scores, or the watchlist columns; the data exists to schedule reminders.
 
 use super::*;
-use alpa_webull::{ActionKind, WebullClient};
+use alpa_webull::ActionKind;
 use chrono::{DateTime, Days, NaiveDate, Utc};
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
@@ -292,7 +292,7 @@ fn watched_symbols(state: &Rc<RefCell<AppState>>) -> HashSet<String> {
 }
 
 async fn fetch(symbols: &[String]) -> Result<CalendarFetch, String> {
-    let client = WebullClient::discover();
+    let client = alpa_webull::shared();
     let mut instruments = Vec::new();
     for symbol in symbols {
         match client.resolution(symbol).await {

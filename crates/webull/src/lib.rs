@@ -17,7 +17,7 @@ mod splits;
 mod types;
 
 pub use calendar::{CalendarEvent, CalendarStop, CalendarWindow, CALENDAR_MAX_PAGES};
-pub use client::{Resolution, WebullClient};
+pub use client::{shared, Resolution, WebullClient};
 pub use dividends::{DividendEvent, DividendWindow, DIVIDEND_MAX_PAGES};
 pub use error::{Error, Result};
 pub use movers::{MoverRow, MoversPage, MoversSide, MAX_MOVERS_ROWS, RANK_TYPE};
@@ -67,7 +67,7 @@ mod tests {
         ])
         .to_string()
         .into_bytes();
-        let events = client::parse_earnings(&body, "DUAL", 913_500_001).unwrap();
+        let events = earnings::parse_earnings(&body, "DUAL", 913_500_001).unwrap();
         assert_eq!(events.len(), 1);
         assert_eq!(
             events[0].release_date,
@@ -75,10 +75,30 @@ mod tests {
         );
         assert_eq!(events[0].actual_eps, Some("1.10".parse().unwrap()));
         // The other venue's row is not attributed to this one.
-        assert!(client::parse_earnings(&body, "DUAL", 913_500_002)
+        assert!(earnings::parse_earnings(&body, "DUAL", 913_500_002)
             .unwrap()
             .iter()
             .all(|event| event.release_date == NaiveDate::from_ymd_opt(2027, 2, 4).unwrap()));
+    }
+
+    #[test]
+    fn a_page_reports_rows_it_could_not_read() {
+        let body = json!([
+            {
+                "ticker": {"tickerId": 913_255_767, "symbol": "AAOI"},
+                "year": 2026, "quarter": 3, "startDate": "2026-11-05", "eps": "0.07"
+            },
+            // No fiscal year or quarter, so the row cannot be placed at all.
+            {
+                "ticker": {"tickerId": 913_255_767, "symbol": "AAOI"},
+                "startDate": "2026-12-01", "eps": "0.10"
+            }
+        ])
+        .to_string()
+        .into_bytes();
+        let (entries, raw) = earnings::parse_page(&body).unwrap();
+        assert_eq!(raw, 2, "the provider returned two rows");
+        assert_eq!(entries.len(), 1, "only one row could be read");
     }
 
     #[test]
@@ -258,7 +278,7 @@ mod tests {
         ])
         .to_string()
         .into_bytes();
-        let events = client::parse_earnings(&body, "AAOI", 913_255_767).unwrap();
+        let events = earnings::parse_earnings(&body, "AAOI", 913_255_767).unwrap();
         assert_eq!(events.len(), 2);
         let reported = &events[0];
         assert_eq!(reported.period_label(), "FY2026 Q3");
@@ -301,7 +321,9 @@ mod tests {
         ])
         .to_string()
         .into_bytes();
-        let entries = client::parse_earnings_entries(&body).unwrap();
+        let entries = earnings::parse_page(&body)
+            .map(|(entries, _)| entries)
+            .unwrap();
         assert_eq!(entries.len(), 3);
         assert_eq!(entries[0].0, Some(913_255_767));
         assert_eq!(entries[0].1.symbol, "AAOI");
@@ -317,7 +339,7 @@ mod tests {
             "startDate": "2026-11-05", "eps": "0.07", "isUpcoming": 0
         });
         let body = json!([row, row]).to_string().into_bytes();
-        let events = client::parse_earnings(&body, "AAOI", 913_255_767).unwrap();
+        let events = earnings::parse_earnings(&body, "AAOI", 913_255_767).unwrap();
         assert_eq!(events.len(), 1);
     }
 

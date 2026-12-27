@@ -133,6 +133,31 @@ impl Cache {
         file.entries
     }
 
+    /// Persist these entries without dropping what another process wrote.
+    ///
+    /// A scan loads the whole cache, spends minutes fetching, then writes it
+    /// back. The app and the CLI can overlap, so a plain write would restore
+    /// the older view and lose the other process's profiles and metrics. Each
+    /// field is taken from whichever side observed it later.
+    pub fn merge_and_save(&self, entries: &BTreeMap<String, Entry>) -> Result<()> {
+        let mut merged = self.load();
+        for (symbol, entry) in entries {
+            let target = merged.entry(symbol.clone()).or_default();
+            if entry.profile_at >= target.profile_at {
+                target.snapshot.profile = entry.snapshot.profile.clone();
+                target.profile_at = entry.profile_at;
+            }
+            if entry.metrics_at >= target.metrics_at {
+                target.snapshot.metrics = entry.snapshot.metrics.clone();
+                target.metrics_at = entry.metrics_at;
+            }
+            if target.snapshot.symbol.is_empty() {
+                target.snapshot.symbol = entry.snapshot.symbol.clone();
+            }
+        }
+        self.save(&merged)
+    }
+
     pub fn save(&self, entries: &BTreeMap<String, Entry>) -> Result<()> {
         let Some(root) = self.root.as_ref() else {
             return Ok(());
@@ -190,6 +215,31 @@ fn write_atomic(path: &Path, body: &[u8]) -> Result<()> {
 mod tests {
     use super::*;
     use crate::snapshot::Profile;
+
+    #[test]
+    fn a_second_writer_keeps_the_first_processes_entries() {
+        let directory = tempfile::tempdir().unwrap();
+        let cache = Cache::new_at(directory.path());
+        let now = Utc::now();
+        // The app refreshes AAPL and writes it.
+        let mut app = BTreeMap::new();
+        app.insert("AAPL".to_string(), entry("AAPL", now, now));
+        cache.merge_and_save(&app).unwrap();
+        // The CLI started from an older view that did not include AAPL, then
+        // fetched MSFT.
+        let mut cli = BTreeMap::new();
+        cli.insert("MSFT".to_string(), entry("MSFT", now, now));
+        cache.merge_and_save(&cli).unwrap();
+        let stored = cache.load();
+        assert!(stored.contains_key("AAPL"), "the app's entry survived");
+        assert!(stored.contains_key("MSFT"), "the CLI's entry was added");
+        // A newer observation on one side replaces the older field.
+        let later = now + Duration::seconds(30);
+        let mut refreshed = BTreeMap::new();
+        refreshed.insert("AAPL".to_string(), entry("AAPL", later, now));
+        cache.merge_and_save(&refreshed).unwrap();
+        assert_eq!(cache.load()["AAPL"].profile_at, Some(later));
+    }
 
     fn entry(name: &str, profile_at: DateTime<Utc>, metrics_at: DateTime<Utc>) -> Entry {
         Entry {

@@ -96,6 +96,16 @@ pub struct WebullClient {
     next: Mutex<Instant>,
 }
 
+/// The one guest client for this process.
+///
+/// The client spaces its requests, and that spacing only means something if
+/// every caller shares it. A thread that built its own client would start with
+/// a fresh budget and could burst alongside the others.
+pub fn shared() -> &'static WebullClient {
+    static SHARED: std::sync::OnceLock<WebullClient> = std::sync::OnceLock::new();
+    SHARED.get_or_init(WebullClient::discover)
+}
+
 impl WebullClient {
     pub fn discover() -> Self {
         let cache = dirs::cache_dir()
@@ -308,7 +318,9 @@ impl WebullClient {
                 EARNINGS_TTL,
                 &format!("{base}{EARNINGS}"),
                 Some(&payload),
-                |body| parse_earnings(body, &instrument.symbol, instrument.ticker_id),
+                |body| {
+                    crate::earnings::parse_earnings(body, &instrument.symbol, instrument.ticker_id)
+                },
             )
             .await?;
         Ok((events, fetched_at))
@@ -459,17 +471,22 @@ impl WebullClient {
                     "earnings-batch-{:x}-{start}-{end}-p{page}.json",
                     digest(&key)
                 );
-                let (rows, served_at) = self
+                let ((rows, raw), served_at) = self
                     .cached_parsed(
                         &name,
                         EARNINGS_TTL,
                         &format!("{base}{EARNINGS}"),
                         Some(&payload),
-                        parse_earnings_entries,
+                        crate::earnings::parse_page,
                     )
                     .await?;
                 fetched_at = fetched_at.min(served_at);
-                let returned = rows.len();
+                // An empty page ends the feed. A page with an unreadable row is
+                // still full, so the raw count decides whether to ask again.
+                if raw == 0 {
+                    break;
+                }
+                let mut added = 0;
                 for (ticker_id, mut event) in rows {
                     let Some(ticker_id) = ticker_id else {
                         continue;
@@ -483,8 +500,10 @@ impl WebullClient {
                         }
                     }
                     grouped.entry(ticker_id).or_default().push(event);
+                    added += 1;
                 }
-                if returned < PAGE_SIZE as usize {
+                if added == 0 {
+                    // The provider clamped the offset and repeated a page.
                     break;
                 }
             }
@@ -678,23 +697,6 @@ pub(crate) fn parse_search(body: &[u8]) -> Result<Vec<Instrument>> {
     Ok(instruments)
 }
 
-/// Parse one calendar page into events tagged with their Webull ticker id.
-pub(crate) fn parse_earnings_entries(body: &[u8]) -> Result<Vec<(Option<u64>, EarningsEvent)>> {
-    let value: Value = serde_json::from_slice(body)?;
-    let rows = value
-        .as_array()
-        .ok_or_else(|| Error::Data("earnings response is not a list".to_string()))?;
-    let entries = rows
-        .iter()
-        .filter_map(|row| {
-            let ticker_id = integer(row.get("ticker").and_then(|ticker| ticker.get("tickerId")))
-                .and_then(|value| u64::try_from(value).ok());
-            Some((ticker_id, crate::earnings::parse_row(row)?))
-        })
-        .collect::<Vec<_>>();
-    Ok(entries)
-}
-
 /// Parse one quote batch, keeping only ticker ids that were requested.
 pub(crate) fn parse_quotes(body: &[u8], wanted: &[u64]) -> Result<Vec<Quote>> {
     let value: Value = serde_json::from_slice(body)?;
@@ -730,31 +732,6 @@ pub(crate) fn parse_quotes(body: &[u8], wanted: &[u64]) -> Result<Vec<Quote>> {
             })
         })
         .collect())
-}
-
-pub(crate) fn parse_earnings(
-    body: &[u8],
-    symbol: &str,
-    ticker_id: u64,
-) -> Result<Vec<EarningsEvent>> {
-    let mut events = parse_earnings_entries(body)?
-        .into_iter()
-        // The route answers for the listings it was given, but only the row for
-        // the requested listing describes this series. Another venue can share
-        // the symbol and must not be attributed to it.
-        .filter(|(row_ticker, _)| row_ticker.is_none_or(|row_ticker| row_ticker == ticker_id))
-        .map(|(_, mut event)| {
-            if event.symbol.is_empty() {
-                event.symbol = symbol.to_string();
-            }
-            event
-        })
-        .collect::<Vec<_>>();
-    events.sort_by_key(|event| (event.release_date, event.release_at));
-    events.dedup_by(|left, right| {
-        left.fiscal_year == right.fiscal_year && left.fiscal_quarter == right.fiscal_quarter
-    });
-    Ok(events)
 }
 
 /// A fresh cached body that still parses.

@@ -140,7 +140,7 @@ impl Service {
                     Err(error) => {
                         if fatal(&error) {
                             if dirty {
-                                let _ = self.cache.save(&entries);
+                                let _ = self.cache.merge_and_save(&entries);
                             }
                             return Err(error);
                         }
@@ -159,7 +159,7 @@ impl Service {
                     Err(error) => {
                         if fatal(&error) {
                             if dirty {
-                                let _ = self.cache.save(&entries);
+                                let _ = self.cache.merge_and_save(&entries);
                             }
                             return Err(error);
                         }
@@ -170,7 +170,7 @@ impl Service {
         }
 
         if dirty {
-            let _ = self.cache.save(&entries);
+            let _ = self.cache.merge_and_save(&entries);
         }
 
         let mut output = BTreeMap::new();

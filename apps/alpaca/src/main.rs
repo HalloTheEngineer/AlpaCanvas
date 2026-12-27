@@ -692,42 +692,7 @@ async fn run(cli: Cli) -> Result<(), Error> {
             .await
         }
         Command::Cache { action } => cache_cli::run(action, json),
-        Command::Webull { command } => match command {
-            WebullCommand::Lookup { symbol } => commands::webull_lookup(&symbol, json).await,
-            WebullCommand::Search { query, limit } => {
-                commands::webull_search(&query, limit, json).await
-            }
-            WebullCommand::Quote { symbols } => commands::webull_quote(&symbols, json).await,
-            WebullCommand::Bars {
-                symbol,
-                interval,
-                limit,
-            } => commands::webull_bars(&symbol, &interval, limit, json).await,
-            WebullCommand::Screen {
-                min_price,
-                max_price,
-                min_market_cap,
-                max_market_cap,
-                min_volume,
-                limit,
-                distribution,
-            } => {
-                let screen = commands::webull_screen_request(
-                    min_price,
-                    max_price,
-                    min_market_cap,
-                    max_market_cap,
-                    min_volume,
-                );
-                commands::webull_screen(&screen, limit, distribution.as_deref(), json).await
-            }
-            WebullCommand::Calendar { days } => commands::webull_calendar(days, json).await,
-            WebullCommand::Splits { days } => commands::webull_splits(days, json).await,
-            WebullCommand::Dividends { day } => commands::webull_dividends(day, json).await,
-            WebullCommand::Movers { side, limit } => {
-                commands::webull_movers(&side, limit, json).await
-            }
-        },
+        Command::Webull { command } => commands::webull_dispatch(command, json).await,
         Command::Tv { command } => match command {
             TvCommand::Resolve { symbol } => commands::tv_resolve(&options, &symbol, json).await,
             TvCommand::History {

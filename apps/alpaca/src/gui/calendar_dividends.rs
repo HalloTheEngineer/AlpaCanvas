@@ -4,7 +4,7 @@
 //! budget and reports how far it got. Display-only: no reminder reads these rows.
 
 use super::*;
-use alpa_webull::{DividendEvent, DividendWindow, WebullClient};
+use alpa_webull::{DividendEvent, DividendWindow};
 use chrono::{DateTime, Days, NaiveDate, Utc};
 use std::time::Duration;
 
@@ -148,7 +148,7 @@ pub(crate) fn request(state: &Rc<RefCell<AppState>>, force: bool) {
             .build()
         {
             Ok(runtime) => runtime
-                .block_on(WebullClient::discover().dividend_calendar(date))
+                .block_on(alpa_webull::shared().dividend_calendar(date))
                 .map_err(|error| format!("U.S. dividend calendar failed: {error}")),
             Err(error) => Err(format!("calendar worker unavailable: {error}")),
         };

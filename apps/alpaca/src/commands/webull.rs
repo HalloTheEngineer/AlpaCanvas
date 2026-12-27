@@ -1,9 +1,10 @@
 //! Commands for Webull's anonymous guest listings.
 
+use crate::commands::WebullCommand;
 use alpa_client::Error;
 use alpa_webull::{
     HistoryInterval, Instrument, MoverRow, MoversSide, ScreenerBucket, ScreenerFilter,
-    ScreenerRange, WebullClient,
+    ScreenerRange,
 };
 use chrono::{DateTime, Utc};
 use serde_json::json;
@@ -50,7 +51,7 @@ pub async fn screen(
         })?),
         None => None,
     };
-    let client = WebullClient::discover();
+    let client = alpa_webull::shared();
     let page = client.screen(ranges, limit).await.map_err(map)?;
     let buckets = match distribution_filter {
         Some(filter) => Some(
@@ -113,7 +114,7 @@ pub async fn movers(side: &str, limit: usize, json: bool) -> Result<(), Error> {
             "Webull movers has no side {side}; use gainers or losers"
         ))
     })?;
-    let client = WebullClient::discover();
+    let client = alpa_webull::shared();
     let page = client.movers(side, limit).await.map_err(map)?;
     if json {
         println!(
@@ -147,7 +148,7 @@ pub async fn movers(side: &str, limit: usize, json: bool) -> Result<(), Error> {
 /// read is never mistaken for a complete one.
 pub async fn calendar(days: u32, json: bool) -> Result<(), Error> {
     let days = days.clamp(1, 90);
-    let client = WebullClient::discover();
+    let client = alpa_webull::shared();
     let start = alpa_domain::calendar::exchange_date(Utc::now());
     let end = start
         .checked_add_days(chrono::Days::new(u64::from(days)))
@@ -203,7 +204,7 @@ pub async fn calendar(days: u32, json: bool) -> Result<(), Error> {
 /// the read says when that budget ended it.
 pub async fn dividends(day: u32, json: bool) -> Result<(), Error> {
     let day = day.min(6);
-    let client = WebullClient::discover();
+    let client = alpa_webull::shared();
     let today = alpa_domain::calendar::exchange_date(Utc::now());
     let date = today
         .checked_add_days(chrono::Days::new(u64::from(day)))
@@ -254,7 +255,7 @@ pub async fn dividends(day: u32, json: bool) -> Result<(), Error> {
 /// The U.S.-wide split window. Splits are sparse, so the text form is short.
 pub async fn splits(days: u32, json: bool) -> Result<(), Error> {
     let days = days.clamp(1, 90);
-    let client = WebullClient::discover();
+    let client = alpa_webull::shared();
     let start = alpa_domain::calendar::exchange_date(Utc::now());
     let end = start
         .checked_add_days(chrono::Days::new(u64::from(days)))
@@ -355,7 +356,7 @@ fn print_distribution(filter: ScreenerFilter, buckets: &[ScreenerBucket]) {
 
 /// Show every exact-symbol match, the chosen listing, and any ambiguity.
 pub async fn lookup(symbol: &str, json: bool) -> Result<(), Error> {
-    let client = WebullClient::discover();
+    let client = alpa_webull::shared();
     let resolution = client.resolution(symbol).await.map_err(map)?;
     if json {
         print_json(&resolution)?;
@@ -376,7 +377,7 @@ pub async fn lookup(symbol: &str, json: bool) -> Result<(), Error> {
 }
 
 pub async fn search(query: &str, limit: usize, json: bool) -> Result<(), Error> {
-    let client = WebullClient::discover();
+    let client = alpa_webull::shared();
     let rows = client.search(query).await.map_err(map)?;
     let rows = rows.into_iter().take(limit).collect::<Vec<_>>();
     if json {
@@ -396,7 +397,7 @@ pub async fn search(query: &str, limit: usize, json: bool) -> Result<(), Error> 
 /// One snapshot per resolved listing. Ambiguous or unknown symbols are named
 /// in the output instead of being guessed.
 pub async fn quote(symbols: &[String], json: bool) -> Result<(), Error> {
-    let client = WebullClient::discover();
+    let client = alpa_webull::shared();
     let mut instruments = Vec::new();
     let mut skipped = Vec::new();
     for symbol in symbols {
@@ -501,7 +502,7 @@ pub async fn bars(symbol: &str, interval: &str, limit: usize, json: bool) -> Res
             )))
         }
     };
-    let client = WebullClient::discover();
+    let client = alpa_webull::shared();
     let resolution = client.resolution(symbol).await.map_err(map)?;
     let instrument = match resolution.instrument {
         Some(instrument) => instrument,
@@ -584,6 +585,51 @@ fn print_json(value: &impl serde::Serialize) -> Result<(), Error> {
         serde_json::to_string_pretty(value).map_err(|error| Error::Config(error.to_string()))?
     );
     Ok(())
+}
+
+/// Run one `alpa webull` read behind the same opt-in switch the app uses.
+///
+/// A guest route is undocumented and unlicensed, so the CLI must not be a way
+/// around `ALPA_WEBULL`. Each subcommand names the capability it needs.
+pub async fn dispatch(command: WebullCommand, json: bool) -> Result<(), Error> {
+    let capability = command.capability();
+    if !crate::research::webull_capability(capability) {
+        return Err(Error::Config(format!(
+            "Webull is off for {capability}; set ALPA_WEBULL to include {capability}"
+        )));
+    }
+    match command {
+        WebullCommand::Lookup { symbol } => lookup(&symbol, json).await,
+        WebullCommand::Search { query, limit } => search(&query, limit, json).await,
+        WebullCommand::Quote { symbols } => quote(&symbols, json).await,
+        WebullCommand::Bars {
+            symbol,
+            interval,
+            limit,
+        } => bars(&symbol, &interval, limit, json).await,
+        WebullCommand::Screen {
+            min_price,
+            max_price,
+            min_market_cap,
+            max_market_cap,
+            min_volume,
+            limit,
+            distribution,
+        } => {
+            let ranges = screen_request(
+                min_price,
+                max_price,
+                min_market_cap,
+                max_market_cap,
+                min_volume,
+            );
+            screen(&ranges, limit, distribution.as_deref(), json).await
+        }
+        WebullCommand::Calendar { days } => calendar(days, json).await,
+        WebullCommand::Splits { days } => splits(days, json).await,
+        WebullCommand::Dividends { day } => dividends(day, json).await,
+        WebullCommand::Movers { side, limit } => movers(&side, limit, json).await,
+    }
 }
 
 #[cfg(test)]

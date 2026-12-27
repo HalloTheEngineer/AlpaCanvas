@@ -5,7 +5,6 @@
 //! the chart, alerts on price, or any research score.
 
 use super::*;
-use alpa_webull::WebullClient;
 use chrono::{DateTime, Days, NaiveDate, Utc};
 use std::collections::HashMap;
 use std::time::Duration;
@@ -355,7 +354,7 @@ pub(crate) fn apply_rows(rows: &WatchRows, state: &Rc<RefCell<AppState>>) {
 }
 
 async fn fetch(symbols: &[String]) -> Result<Vec<(String, EarningsInfo)>, String> {
-    let client = WebullClient::discover();
+    let client = alpa_webull::shared();
     let mut instruments = Vec::new();
     for symbol in symbols {
         match client.resolution(symbol).await {

@@ -4,7 +4,6 @@
 //! the request time, and nothing here feeds alerts, charts, or fair value.
 
 use super::*;
-use alpa_webull::WebullClient;
 use chrono::{DateTime, Utc};
 use std::collections::HashMap;
 
@@ -407,7 +406,7 @@ fn request(state: &Rc<RefCell<AppState>>, list_id: u64, ui: &Rc<SnapshotsUi>) {
 }
 
 async fn fetch(symbols: &[String]) -> Result<Snapshots, String> {
-    let client = WebullClient::discover();
+    let client = alpa_webull::shared();
     let mut instruments = Vec::new();
     let mut notes: HashMap<String, String> = HashMap::new();
     for symbol in symbols {

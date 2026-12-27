@@ -5,7 +5,7 @@
 //! rather than resolving the symbol again.
 
 use super::AppState;
-use alpa_webull::{Instrument, MoverRow, MoversPage, MoversSide, WebullClient};
+use alpa_webull::{Instrument, MoverRow, MoversPage, MoversSide};
 use chrono::{DateTime, Utc};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -131,7 +131,7 @@ pub(crate) fn run(state: &Rc<RefCell<AppState>>, side: MoversSide) {
             .build()
         {
             Ok(runtime) => runtime
-                .block_on(WebullClient::discover().movers(side, ROWS))
+                .block_on(alpa_webull::shared().movers(side, ROWS))
                 .map_err(|error| format!("Webull movers failed: {error}")),
             Err(error) => Err(format!("movers worker unavailable: {error}")),
         };

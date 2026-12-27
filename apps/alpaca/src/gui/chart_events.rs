@@ -6,7 +6,7 @@
 //! event is never attached to the latest candle.
 
 use super::*;
-use alpa_webull::{ActionKind, CorporateAction, EarningsEvent, WebullClient};
+use alpa_webull::{ActionKind, CorporateAction, EarningsEvent};
 use chrono::{DateTime, NaiveDate, Utc};
 use std::collections::HashMap;
 use std::time::Duration;
@@ -469,7 +469,7 @@ async fn fetch(
     (start, end): (NaiveDate, NaiveDate),
     instrument: Option<alpa_webull::Instrument>,
 ) -> Result<MarkerSet, String> {
-    let client = WebullClient::discover();
+    let client = alpa_webull::shared();
     let instrument = match instrument {
         Some(instrument) => instrument,
         None => client

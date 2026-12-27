@@ -6,7 +6,7 @@
 //! provider answered it: a window that paging could not finish says so.
 
 use super::*;
-use alpa_webull::{CalendarEvent, CalendarWindow, WebullClient};
+use alpa_webull::{CalendarEvent, CalendarWindow};
 use chrono::{DateTime, Days, Utc};
 use std::time::Duration;
 
@@ -225,7 +225,7 @@ pub(crate) fn request(state: &Rc<RefCell<AppState>>, force: bool) {
             .build()
         {
             Ok(runtime) => runtime
-                .block_on(WebullClient::discover().earnings_calendar(start, end))
+                .block_on(alpa_webull::shared().earnings_calendar(start, end))
                 .map_err(|error| format!("U.S. earnings calendar failed: {error}")),
             Err(error) => Err(format!("calendar worker unavailable: {error}")),
         };

@@ -5,7 +5,7 @@
 //! because selecting a result opens a chart that other providers must know.
 
 use super::search::{SearchCategory, SearchHit, SEARCH_RESULT_LIMIT};
-use alpa_webull::{Instrument, WebullClient};
+use alpa_webull::Instrument;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
@@ -57,7 +57,7 @@ pub(crate) fn schedule(
             .map_err(|error| error.to_string())
             .and_then(|runtime| {
                 runtime
-                    .block_on(WebullClient::discover().search(&query))
+                    .block_on(alpa_webull::shared().search(&query))
                     .map_err(|error| error.to_string())
             });
         let hits = rows

@@ -193,7 +193,7 @@ async fn webull_history(
     interval: alpa_webull::HistoryInterval,
     selected: Option<alpa_webull::Instrument>,
 ) -> Option<(Vec<alpa_domain::Bar>, chrono::DateTime<chrono::Utc>)> {
-    let client = alpa_webull::WebullClient::discover();
+    let client = alpa_webull::shared();
     let requested = selected.as_ref().map(|listing| listing.ticker_id);
     let instrument = match selected {
         Some(instrument) => instrument,

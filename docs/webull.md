@@ -9,7 +9,9 @@ accounts.
 ## Capabilities
 
 Webull is off unless `ALPA_WEBULL` names it. `ALPA_WEBULL=on` enables every
-capability; a comma-separated list enables only those named.
+capability; a comma-separated list enables only those named. The same switches
+gate the command line: `alpa webull` refuses a read whose capability is off, so
+the CLI is never a way around the opt-in.
 
 | Capability | What it adds | Default |
 | --- | --- | --- |
@@ -36,6 +38,8 @@ trigger reminders.
 - Sampling was checked against independent records rather than taken on trust:
   MU and GE dividends matched the issuers' own declarations, ADBT's reverse
   split matched its SEC exhibit, and AAOI's reported quarter matched its 10-Q.
+- One client serves the whole process, so the spacing between guest requests is
+  shared instead of each worker starting a fresh budget.
 - Coverage is stated, never implied. Calendars report page counts and a stop
   reason; the screener separates totals, loaded rows, and bucket totals; Movers
   is a top slice, not a measure of market breadth.
