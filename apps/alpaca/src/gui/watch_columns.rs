@@ -40,7 +40,7 @@ pub(crate) fn tooltip(column: WatchColumn) -> &'static str {
         WatchColumn::Last => "Last regular-session price",
         WatchColumn::Change => "Change since the previous close",
         WatchColumn::Extended => "Change in pre- or post-market trading",
-        WatchColumn::Earnings => "Next scheduled earnings (Webull guest calendar)",
+        WatchColumn::Earnings => "Next earnings report, from the configured calendar",
         WatchColumn::Volume => "Volume in today's session",
         WatchColumn::AverageVolume => "Average volume over ten sessions",
         WatchColumn::RelativeVolume => "Today's volume against its ten-day average",
@@ -48,10 +48,11 @@ pub(crate) fn tooltip(column: WatchColumn) -> &'static str {
     }
 }
 
-/// Next earnings needs the opt-in Webull calendar. Without it the column could
-/// only ever show an em dash, so the table leaves it out.
-pub(crate) fn available(column: WatchColumn) -> bool {
-    column != WatchColumn::Earnings || crate::research::webull_earnings_visible()
+/// Every column is offered. Next earnings used to require the opt-in Webull
+/// calendar; the date now comes from Finnhub or Alpaca as well, and a row with
+/// no scheduled report shows an em dash with a tooltip that says why.
+pub(crate) fn available(_column: WatchColumn) -> bool {
+    true
 }
 
 /// The columns on screen, left to right.

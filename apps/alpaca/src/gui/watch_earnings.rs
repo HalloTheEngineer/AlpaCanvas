@@ -439,10 +439,10 @@ async fn finnhub(
             (Some(year), Some(quarter)) if quarter > 0 => format!("FY{year} Q{quarter}"),
             _ => "scheduled".to_string(),
         };
-        let label = format!(
-            "{period} · {}",
-            crate::gui::alt_sources::slot_label(&row.hour)
-        );
+        let label = match crate::gui::alt_sources::slot_label(&row.hour) {
+            Some(slot) => format!("{period} · {slot}"),
+            None => period,
+        };
         let candidate = EarningsInfo {
             source: "Finnhub earnings calendar (adjusted estimates)",
             label,

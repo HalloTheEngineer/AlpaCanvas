@@ -83,8 +83,8 @@ watchlist metric snapshot, which is fetched while one of them is visible, and a
 missing value stays an em dash. **Next** is the next report still ahead of you —
 a reported one is not shown. It reads the Finnhub earnings calendar with
 the Screener key, or the anonymous Webull calendar when `ALPA_WEBULL=earnings`
-or `on` is set; without either the column is not offered. The tooltip names the
-provider that supplied the date.
+or `on` is set. The column is always offered; a row with no scheduled report
+shows an em dash, and the tooltip names the provider that supplied the date.
 
 ### Configuring columns
 

@@ -5,7 +5,19 @@
 //! and the listing it belongs to, when the provider names one.
 
 use alpa_webull::Instrument;
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
+
+/// A day as a reader needs it: the weekday and date, with the year whenever it
+/// is not the year in view. Without the year, "Mon 08 Nov" reads as this
+/// month's — or last November's — when it is eleven months away.
+pub(crate) fn day_label(date: NaiveDate) -> String {
+    let today = alpa_chart::et_date(Utc::now());
+    if date.year() == today.year() {
+        date.format("%a %d %b").to_string()
+    } else {
+        date.format("%a %d %b %Y").to_string()
+    }
+}
 
 /// One scheduled report.
 #[derive(Clone, Debug, PartialEq)]
@@ -55,9 +67,9 @@ impl UsRow {
             Some(end) if end != self.release_date => format!(
                 "~{} – {}",
                 self.release_date.format("%d %b"),
-                end.format("%d %b")
+                day_label(end)
             ),
-            _ => self.release_date.format("%a %d %b").to_string(),
+            _ => day_label(self.release_date),
         }
     }
 
@@ -268,10 +280,7 @@ impl DividendRow {
 
     /// When the cash is paid, if the provider said so.
     pub(crate) fn pay_label(&self) -> String {
-        self.pay_date.map_or_else(
-            || "—".to_string(),
-            |date| date.format("%a %d %b").to_string(),
-        )
+        self.pay_date.map_or_else(|| "—".to_string(), day_label)
     }
 
     pub(crate) fn from_webull(event: &alpa_webull::DividendEvent) -> Self {
@@ -324,6 +333,18 @@ impl DividendRows {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_date_in_another_year_names_the_year() {
+        let today = alpa_chart::et_date(Utc::now());
+        let this_year = NaiveDate::from_ymd_opt(today.year(), 11, 8).unwrap();
+        let next_year = NaiveDate::from_ymd_opt(today.year() + 1, 11, 8).unwrap();
+        if this_year >= today {
+            assert!(!day_label(this_year).contains(&(today.year().to_string())));
+        }
+        // A November a year out must not read as this November.
+        assert!(day_label(next_year).ends_with(&(today.year() + 1).to_string()));
+    }
 
     #[test]
     fn a_window_is_labelled_as_an_estimate() {

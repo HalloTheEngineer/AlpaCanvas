@@ -4,7 +4,7 @@
 //! amount — so the cell formatting lives here rather than in the panel that
 //! wires the tables up.
 
-use super::calendar_rows::{DividendRow, SplitRow, UsRow};
+use super::calendar_rows::{day_label, DividendRow, SplitRow, UsRow};
 use gtk4::glib::BoxedAnyObject;
 use gtk4::prelude::*;
 use gtk4::{Label, ListItem, SignalListItemFactory};
@@ -93,7 +93,7 @@ pub(crate) fn dividend_factory(spec: DividendColumn) -> SignalListItemFactory {
                 }
             }
             DividendColumn::Name => row.name.clone(),
-            DividendColumn::ExDate => row.ex_date.format("%a %d %b").to_string(),
+            DividendColumn::ExDate => day_label(row.ex_date),
             DividendColumn::Amount => row.amount_label(),
             DividendColumn::Pay => row.pay_label(),
         };
@@ -141,7 +141,7 @@ pub(crate) fn split_factory(spec: SplitColumn) -> SignalListItemFactory {
                 }
             }
             SplitColumn::Name => row.name.clone(),
-            SplitColumn::Date => row.effective_date.format("%a %d %b").to_string(),
+            SplitColumn::Date => day_label(row.effective_date),
             SplitColumn::Ratio => row.ratio_label(),
         };
         cell.set_text(&text);

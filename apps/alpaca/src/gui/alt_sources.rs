@@ -72,12 +72,13 @@ pub(crate) fn slot_passed(hour: &str, now: chrono::DateTime<chrono::Utc>) -> boo
 }
 
 /// The release slot a Finnhub `hour` names, as a label rather than a claim
-/// about the minute.
-pub(crate) fn slot_label(hour: &str) -> &'static str {
+/// about the minute. A row that names no slot gets no suffix: "time not
+/// confirmed" on every line is noise, not information.
+pub(crate) fn slot_label(hour: &str) -> Option<&'static str> {
     match hour.trim().to_ascii_lowercase().as_str() {
-        "bmo" => "before open",
-        "amc" => "after close",
-        "dmh" => "during hours",
-        _ => "time not confirmed",
+        "bmo" => Some("before open"),
+        "amc" => Some("after close"),
+        "dmh" => Some("during hours"),
+        _ => None,
     }
 }

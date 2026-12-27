@@ -740,7 +740,7 @@ fn row_widget(entry: &calendar::CalendarEntry) -> ListBoxRow {
     // per-widget margins that would drift from the styled tables.
     let line = gtk4::Box::new(Orientation::Horizontal, 0);
 
-    let date = Label::new(Some(&entry.date.format("%a %d %b").to_string()));
+    let date = Label::new(Some(&super::calendar_rows::day_label(entry.date)));
     date.add_css_class("screener-cell");
     date.set_width_chars(10);
     date.set_xalign(0.0);
