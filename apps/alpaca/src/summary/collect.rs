@@ -386,7 +386,11 @@ async fn load_bars(
                         .to_std()
                         .is_ok_and(|age| age <= alpa_screener::CACHE_TTL) =>
             {
-                series.insert(symbol.clone(), cached.bars);
+                // A cache hit can hold the chart's longer history; only the
+                // window this build asked for is used.
+                let limit = query.limit as usize;
+                let start = cached.bars.len().saturating_sub(limit);
+                series.insert(symbol.clone(), cached.bars[start..].to_vec());
             }
             _ => missing.push(Symbol::from(symbol.as_str())),
         }

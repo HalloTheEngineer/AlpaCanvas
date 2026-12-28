@@ -170,3 +170,30 @@ fn page_first_merge_fills_only_missing_fundamentals() {
     assert_eq!(result.rows[1].pe, Some(30.0), "missing values are filled");
     assert_eq!(result.rows[1].sector, "Finance");
 }
+
+#[test]
+fn a_long_cached_series_is_cut_to_the_requested_window() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = BarsCache::new_at(dir.path());
+    let query = query();
+    let now = Utc::now();
+    // The chart's cache: far more history than this scan asked for.
+    let history = (1..=600).map(bar).collect::<Vec<_>>();
+    cache
+        .save(&key("AAA", &query), &history, now - TimeDelta::minutes(1))
+        .unwrap();
+
+    let symbols = [Symbol::new("AAA")];
+    let (hits, _) = cached_series(Some(&cache), &symbols, &query, CACHE_TTL, now);
+    let series = &hits["AAA"];
+
+    assert_eq!(series.len(), BAR_LIMIT as usize);
+    // The oldest of the 600 bars is out of the window, so it cannot set the
+    // 52-week low.
+    let low = series
+        .iter()
+        .filter_map(|bar| f64::try_from(bar.low).ok())
+        .reduce(f64::min)
+        .unwrap();
+    assert_eq!(low, f64::from(600 - BAR_LIMIT + 1));
+}

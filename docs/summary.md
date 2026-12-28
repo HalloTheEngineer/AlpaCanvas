@@ -50,7 +50,10 @@ multiples next to them are read values.
 Bar-derived fields use the screener's ten-minute cache rule and are refetched
 when it is older, so a figure is never yesterday's close under today's date.
 `tech` names the session the bars cover. A cached series that is outside the
-window is fetched again rather than reused.
+window is fetched again rather than reused, and a cache holding the chart's
+longer history is cut to the window the build asked for: the 52-week range is
+always the trailing 260 sessions, never the oldest bar the chart happens to
+carry.
 
 The preview's status line says what the block could not read: how many news
 items arrived, whether the news feed itself failed, whether price targets are

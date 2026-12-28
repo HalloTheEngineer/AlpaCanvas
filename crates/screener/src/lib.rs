@@ -284,7 +284,11 @@ fn cached_series(
                 if cached.bars.len() >= needed
                     && now.signed_duration_since(cached.fetched_at).num_seconds() <= ttl_secs =>
             {
-                hits.insert(symbol.as_str().to_string(), cached.bars);
+                // The chart caches as much history as it loaded. Only the
+                // requested window belongs to this scan: keeping the older
+                // bars would turn the 52-week extremes into all-time ones.
+                let start = cached.bars.len() - needed;
+                hits.insert(symbol.as_str().to_string(), cached.bars[start..].to_vec());
             }
             _ => misses.push(symbol.clone()),
         }
