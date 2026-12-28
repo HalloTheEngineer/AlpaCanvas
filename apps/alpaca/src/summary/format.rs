@@ -366,6 +366,7 @@ mod tests {
                 date: "2027-01-27".parse().unwrap(),
                 estimate_revenue: Some(124.3e9),
                 estimate_eps: Some(2.96),
+                slot: Some("amc"),
             }),
             news: vec![NewsLine {
                 date: "2026-12-20".parse().unwrap(),

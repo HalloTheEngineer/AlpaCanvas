@@ -14,6 +14,28 @@ use chrono::NaiveDate;
 /// the same week both fit.
 const MAX_ACTIONS: usize = 4;
 
+/// Ratings that often sit next to the verb but never name the firm.
+const GRADES: [&str; 18] = [
+    "overweight",
+    "underweight",
+    "equal-weight",
+    "equalweight",
+    "equal",
+    "neutral",
+    "buy",
+    "sell",
+    "hold",
+    "outperform",
+    "underperform",
+    "accumulate",
+    "reduce",
+    "add",
+    "positive",
+    "negative",
+    "marketweight",
+    "market",
+];
+
 /// Firms and subjects that are not a firm name.
 const NOT_A_FIRM: [&str; 16] = [
     "analysts",
@@ -223,15 +245,14 @@ fn word_position(haystack: &str, needle: &str) -> Option<usize> {
 fn firm_before(before: &str) -> Option<String> {
     let mut words = Vec::new();
     for word in before.split_whitespace().rev() {
-        let word = word.trim_matches(|character: char| {
-            !character.is_alphanumeric() && character != '&' && character != '.'
-        });
+        let word = clean_word(word);
         let lower = word.to_ascii_lowercase();
-        if word.is_empty()
-            || NOT_A_FIRM.contains(&lower.as_str())
-            || !word.starts_with(char::is_uppercase)
-            || word.chars().any(|character| character.is_ascii_digit())
-        {
+        // A rating can sit between the firm and the verb ("... at Overweight,
+        // lowers ..."); it is not part of the name.
+        if GRADES.contains(&lower.as_str()) {
+            continue;
+        }
+        if !is_name_word(word) || NOT_A_FIRM.contains(&lower.as_str()) {
             break;
         }
         words.push(word.to_string());
@@ -240,7 +261,44 @@ fn firm_before(before: &str) -> Option<String> {
         }
     }
     words.reverse();
+    if !words.is_empty() {
+        return Some(words.join(" "));
+    }
+    // "Wells Fargo maintains Applied Digital at Overweight, lowers ...": the
+    // firm opens the sentence, the rating sits beside the verb.
+    lead_firm(before)
+}
+
+/// The firm that opens a sentence, before the first lowercase word.
+fn lead_firm(before: &str) -> Option<String> {
+    let mut words = Vec::new();
+    for word in before.split_whitespace() {
+        let word = clean_word(word);
+        let lower = word.to_ascii_lowercase();
+        if GRADES.contains(&lower.as_str())
+            || NOT_A_FIRM.contains(&lower.as_str())
+            || !is_name_word(word)
+        {
+            break;
+        }
+        words.push(word.to_string());
+        if words.len() == 3 {
+            break;
+        }
+    }
     (!words.is_empty()).then(|| words.join(" "))
+}
+
+fn clean_word(word: &str) -> &str {
+    word.trim_matches(|character: char| {
+        !character.is_alphanumeric() && character != '&' && character != '.'
+    })
+}
+
+fn is_name_word(word: &str) -> bool {
+    !word.is_empty()
+        && word.starts_with(char::is_uppercase)
+        && !word.chars().any(|character| character.is_ascii_digit())
 }
 
 /// The grades around "to ... from ...", both stated in the same sentence.
@@ -385,6 +443,21 @@ mod tests {
         assert_eq!(actions[0].action, "raised");
         assert_eq!(actions[0].to, "150.00");
         assert_eq!(actions[0].from, "125.00");
+    }
+
+    #[test]
+    fn a_rating_beside_the_verb_is_not_the_firm() {
+        // The headline sits the rating between the firm and "lowers".
+        let items = vec![item(
+            "2026-12-16",
+            "Wells Fargo maintains Applied Digital at Overweight, lowers price target to $18 from $55",
+        )];
+        let actions = from_news(&items);
+        assert_eq!(actions.len(), 1, "{actions:?}");
+        assert_eq!(actions[0].firm, "Wells Fargo");
+        assert_eq!(actions[0].action, "cut");
+        assert_eq!(actions[0].to, "18.00");
+        assert_eq!(actions[0].from, "55.00");
     }
 
     #[test]

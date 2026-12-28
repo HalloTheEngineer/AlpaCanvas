@@ -3,7 +3,8 @@
 use crate::{
     cache::Cache,
     error::{Error, Result},
-    facts::{self, AnnualFundamentals},
+    facts::{self, AnnualFundamentals, Balance},
+    interim,
 };
 use chrono::{DateTime, Utc};
 use std::{
@@ -15,8 +16,19 @@ use tokio::sync::Mutex;
 const MAX_BYTES: usize = 24 * 1024 * 1024;
 const TICKERS_URL: &str = "https://www.sec.gov/files/company_tickers.json";
 const FACTS: &str = "https://data.sec.gov/api/xbrl/companyfacts";
+const SUBMISSIONS: &str = "https://data.sec.gov/submissions";
+const ARCHIVES: &str = "https://www.sec.gov/Archives/edgar/data";
 const TICKERS_TTL: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 const FACTS_TTL: Duration = Duration::from_secs(24 * 60 * 60);
+const SUBMISSIONS_TTL: Duration = Duration::from_secs(24 * 60 * 60);
+const FILING_TTL: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+
+/// A balance sheet older than this is worth reading an interim filing for.
+const INTERIM_AFTER_DAYS: i64 = 180;
+/// How many 6-K filings are searched for the newest statements.
+const INTERIM_FILINGS: usize = 4;
+/// How many documents of one filing are read.
+const INTERIM_DOCS: usize = 3;
 
 pub struct SecClient {
     http: reqwest::Client,
@@ -74,7 +86,115 @@ impl SecClient {
         if parsed.entity_name.is_empty() {
             parsed.entity_name = entity;
         }
+        // A foreign issuer files its quarters as 6-K exhibits, which EDGAR does
+        // not publish as company facts. When the machine-readable balance is
+        // old, the newest interim statements are read instead.
+        let stale = parsed.balance.is_none_or(|balance| {
+            (as_of.date_naive() - balance.period_end).num_days() > INTERIM_AFTER_DAYS
+        });
+        if stale {
+            // A filing that cannot be read leaves the dated XBRL figure.
+            if let Ok(Some(balance)) = self.interim_balance(cik, as_of).await {
+                if parsed
+                    .balance
+                    .is_none_or(|current| balance.period_end > current.period_end)
+                {
+                    parsed.balance = Some(balance);
+                }
+            }
+        }
         Ok(parsed)
+    }
+
+    /// The newest balance sheet filed in a 6-K, when one can be read.
+    async fn interim_balance(&self, cik: u64, as_of: DateTime<Utc>) -> Result<Option<Balance>> {
+        let name = format!("submissions-{cik:010}.json");
+        let url = format!("{SUBMISSIONS}/CIK{cik:010}.json");
+        let body = self.cached(&name, SUBMISSIONS_TTL, &url).await?;
+        let value: serde_json::Value = serde_json::from_slice(&body)?;
+        let recent = value
+            .pointer("/filings/recent")
+            .ok_or_else(|| Error::Data("submissions have no recent filings".to_string()))?;
+        let forms = recent
+            .get("form")
+            .and_then(serde_json::Value::as_array)
+            .ok_or_else(|| Error::Data("submissions have no form list".to_string()))?;
+        let accessions = recent
+            .get("accessionNumber")
+            .and_then(serde_json::Value::as_array);
+        let dates = recent
+            .get("filingDate")
+            .and_then(serde_json::Value::as_array);
+        let mut filings = Vec::new();
+        for (index, form) in forms.iter().enumerate() {
+            if form.as_str() != Some("6-K") {
+                continue;
+            }
+            let accession = accessions
+                .and_then(|rows| rows.get(index))
+                .and_then(serde_json::Value::as_str);
+            let filed = dates
+                .and_then(|rows| rows.get(index))
+                .and_then(serde_json::Value::as_str)
+                .and_then(|date| chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").ok());
+            let (Some(accession), Some(filed)) = (accession, filed) else {
+                continue;
+            };
+            if filed > as_of.date_naive() {
+                continue;
+            }
+            filings.push(accession.to_string());
+            if filings.len() == INTERIM_FILINGS {
+                break;
+            }
+        }
+        for accession in filings {
+            if let Some(balance) = self.interim_filing(cik, &accession, as_of).await? {
+                return Ok(Some(balance));
+            }
+        }
+        Ok(None)
+    }
+
+    /// The balance sheet inside one filing's exhibits.
+    async fn interim_filing(
+        &self,
+        cik: u64,
+        accession: &str,
+        as_of: DateTime<Utc>,
+    ) -> Result<Option<Balance>> {
+        let directory = accession.replace('-', "");
+        let index_url = format!("{ARCHIVES}/{cik}/{directory}/index.json");
+        let name = format!("filing-{directory}-index.json");
+        let body = self.cached(&name, FILING_TTL, &index_url).await?;
+        let value: serde_json::Value = serde_json::from_slice(&body)?;
+        let items = value
+            .pointer("/directory/item")
+            .and_then(serde_json::Value::as_array)
+            .ok_or_else(|| Error::Data("filing index has no items".to_string()))?;
+        let mut documents = items
+            .iter()
+            .filter_map(|item| item.get("name").and_then(serde_json::Value::as_str))
+            .filter(|name| name.to_ascii_lowercase().ends_with(".htm"))
+            .map(str::to_string)
+            .collect::<Vec<_>>();
+        documents.sort_by_key(|name| {
+            if name.to_ascii_lowercase().contains("ex99") {
+                0
+            } else {
+                1
+            }
+        });
+        for document in documents.into_iter().take(INTERIM_DOCS) {
+            let url = format!("{ARCHIVES}/{cik}/{directory}/{document}");
+            let name = format!("filing-{directory}-{document}");
+            let body = self.cached(&name, FILING_TTL, &url).await?;
+            let html = String::from_utf8_lossy(&body);
+            if let Some(balance) = interim::parse(&interim::plain(&html), as_of.date_naive()) {
+                return Ok(Some(balance));
+            }
+        }
+        Ok(None)
     }
 
     async fn cik_for(&self, symbol: &str) -> Result<(u64, String)> {

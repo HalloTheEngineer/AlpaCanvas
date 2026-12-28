@@ -1,6 +1,6 @@
 //! The bar arithmetic and pivots behind the summary.
 
-use super::tradingview::mentions;
+use super::tradingview::{apply_targets, mentions};
 use super::*;
 use chrono::{NaiveDate, TimeZone};
 
@@ -181,4 +181,74 @@ fn the_watchlist_quote_wins_over_the_snapshot() {
     let empty = QuoteInput::default();
     assert!(!apply_watch_quote(&mut row, Some(&empty)));
     assert_eq!(row.price, Some(42.0));
+}
+
+fn target(date: Option<NaiveDate>) -> alpa_tradingview::Targets {
+    alpa_tradingview::Targets {
+        average: Some(101.0),
+        median: Some(100.0),
+        buy: Some(7),
+        hold: Some(2),
+        sell: Some(1),
+        analysts: Some(10),
+        next_earnings: date,
+    }
+}
+
+#[test]
+fn a_close_scanner_date_corrects_the_calendar() {
+    let mut row = SymbolSummary {
+        next_earnings: Some(NextEarnings {
+            date: NaiveDate::from_ymd_opt(2027, 1, 5).unwrap(),
+            estimate_revenue: Some(1.0),
+            estimate_eps: Some(-0.34),
+            slot: Some("amc"),
+        }),
+        ..SymbolSummary::default()
+    };
+    let filled = apply_targets(
+        &mut row,
+        &target(Some(NaiveDate::from_ymd_opt(2027, 1, 7).unwrap())),
+    );
+    assert!(filled, "the empty consensus fields were filled");
+    assert_eq!(
+        row.next_earnings.unwrap().date,
+        NaiveDate::from_ymd_opt(2027, 1, 7).unwrap()
+    );
+    // The estimates and the slot stay the provider's.
+    assert_eq!(row.next_earnings.unwrap().estimate_eps, Some(-0.34));
+    assert_eq!(row.next_earnings.unwrap().slot, Some("amc"));
+}
+
+#[test]
+fn a_far_scanner_date_is_a_different_event() {
+    let mut row = SymbolSummary {
+        next_earnings: Some(NextEarnings {
+            date: NaiveDate::from_ymd_opt(2027, 1, 3).unwrap(),
+            estimate_revenue: None,
+            estimate_eps: Some(1.45),
+            slot: Some("amc"),
+        }),
+        ..SymbolSummary::default()
+    };
+    apply_targets(
+        &mut row,
+        &target(Some(NaiveDate::from_ymd_opt(2027, 2, 24).unwrap())),
+    );
+    assert_eq!(
+        row.next_earnings.unwrap().date,
+        NaiveDate::from_ymd_opt(2027, 1, 3).unwrap()
+    );
+}
+
+#[test]
+fn a_scanner_date_fills_a_missing_calendar_entry() {
+    let mut row = SymbolSummary::default();
+    apply_targets(
+        &mut row,
+        &target(Some(NaiveDate::from_ymd_opt(2027, 1, 7).unwrap())),
+    );
+    let next = row.next_earnings.expect("a date");
+    assert_eq!(next.date, NaiveDate::from_ymd_opt(2027, 1, 7).unwrap());
+    assert_eq!(next.estimate_eps, None);
 }

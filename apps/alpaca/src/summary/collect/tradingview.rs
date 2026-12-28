@@ -165,11 +165,62 @@ pub(super) async fn tradingview_news(symbol: &str, now: DateTime<Utc>) -> Vec<It
     items
 }
 
+/// How far a scanner date may sit from the provider's before it is treated as
+/// a different event rather than a correction.
+const DATE_TOLERANCE_DAYS: i64 = 14;
+
+/// Fill what the provider left empty, and correct a date the provider has a
+/// day or two off. Returns whether a consensus field was filled.
+pub(super) fn apply_targets(row: &mut SymbolSummary, target: &alpa_tradingview::Targets) -> bool {
+    let mut filled = false;
+    if row.median_pt.is_none() {
+        if let Some(median) = target.median {
+            row.median_pt = Some(median);
+            filled = true;
+        }
+    }
+    if row.avg_pt.is_none() {
+        if let Some(average) = target.average {
+            row.avg_pt = Some(average);
+            filled = true;
+        }
+    }
+    // The counts answer the same question when the provider's trends call is
+    // unavailable; buy, hold and sell map one to one.
+    if row.rating.is_none() {
+        if let (Some(buy), Some(hold), Some(sell)) = (target.buy, target.hold, target.sell) {
+            row.rating = Some(RatingCounts { buy, hold, sell });
+            filled = true;
+        }
+    }
+    // The company's announced date is what the scanner usually carries; a
+    // provider calendar can be a day or two off. A date far from the one the
+    // calendar gives is a different event, not a correction.
+    if let Some(date) = target.next_earnings {
+        match row.next_earnings.as_mut() {
+            Some(next) if (date - next.date).num_days().abs() <= DATE_TOLERANCE_DAYS => {
+                next.date = date;
+            }
+            Some(_) => {}
+            None => {
+                row.next_earnings = Some(crate::summary::NextEarnings {
+                    date,
+                    estimate_revenue: None,
+                    estimate_eps: None,
+                    slot: None,
+                })
+            }
+        }
+    }
+    filled
+}
+
 pub(super) async fn fill_targets(rows: &mut [SymbolSummary], coverage: &mut Coverage) {
+    // Every row is asked about: the date matters even when the provider
+    // already supplied targets.
     let wanted = rows
         .iter()
         .enumerate()
-        .filter(|(_, row)| row.median_pt.is_none() && row.avg_pt.is_none())
         .map(|(index, row)| (index, row.symbol.clone()))
         .collect::<Vec<_>>();
     if wanted.is_empty() {
@@ -195,27 +246,7 @@ pub(super) async fn fill_targets(rows: &mut [SymbolSummary], coverage: &mut Cove
         let Some(target) = targets.get(&symbol) else {
             continue;
         };
-        let row = &mut rows[index];
-        if row.median_pt.is_none() {
-            if let Some(median) = target.median {
-                row.median_pt = Some(median);
-                filled = true;
-            }
-        }
-        if row.avg_pt.is_none() {
-            if let Some(average) = target.average {
-                row.avg_pt = Some(average);
-                filled = true;
-            }
-        }
-        // The counts answer the same question when the provider's trends call
-        // is unavailable; buy, hold and sell map one to one.
-        if row.rating.is_none() {
-            if let (Some(buy), Some(hold), Some(sell)) = (target.buy, target.hold, target.sell) {
-                row.rating = Some(RatingCounts { buy, hold, sell });
-                filled = true;
-            }
-        }
+        filled |= apply_targets(&mut rows[index], target);
     }
     if filled {
         // The provider's refusal is no longer the last word on the field.

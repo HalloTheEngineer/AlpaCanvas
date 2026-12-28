@@ -30,14 +30,14 @@ literal `N/A`. The block never fills a gap with an estimate.
 | `levels` | classic floor-trader pivots from the last completed session: `P=(H+L+C)/3`, `R1=2P−L`, `S1=2P−H`, `R2=P+(H−L)`, `S2=P−(H−L)` |
 | mcap | Finnhub profile |
 | ev | market cap plus total debt minus cash, both from the dated balance sheet, so the figure belongs to the same period as the cash and debt beside it; it excludes minority interest and leases, which provider figures may include. When either part is missing, or the arithmetic lands at or below zero, Finnhub's own EV is shown |
-| cash, debt | the newest SEC balance sheet, 10-Q included, dated with its period; a provider metric is the fallback. A debt figure more than four months older than the cash beside it is left `N/A` rather than shown as current |
+| cash, debt | the newest SEC balance sheet, 10-Q included, dated with its period; a provider metric is the fallback. A debt figure more than four months older than the cash beside it is left `N/A` rather than shown as current. When the machine-readable balance is more than six months old — a foreign issuer files its quarters as 6-K exhibits, which EDGAR does not publish as company facts — the newest 6-K financial statements are read instead, and only when their date is newer |
 | `pe_ttm` | price over trailing EPS from the filings, dated with the quarter it covers; Finnhub `peTTM` is the fallback and is labelled `provider` because it carries no date |
 | `ev_sales_ttm` | enterprise value over four reported quarters of revenue, the fourth taken as the annual total minus the three reported quarters. With fewer than four quarters it is the fiscal year, labelled `FY` with its period; a fiscal year more than nine months old is `N/A` rather than a stale base |
 | `prof_status` | the sign of trailing net margin |
 | B/H/S | Finnhub recommendation trends, B = strong buy + buy, S = sell + strong sell; the month the counts describe follows in brackets. When that call is unavailable, TradingView's buy/hold/sell counts fill it, without a month |
 | `median_pt`, `avg_pt` | Finnhub price-target consensus; when the plan gates that endpoint, TradingView's scanner consensus, which is unofficial guest data |
 | `recent` | Finnhub analyst actions: date, firm, action, old→new grade. When the plan gates that endpoint, actions stated verbatim in the symbol's own news: an upgrade or downgrade with both grades, or a price-target move with the new target and the old one when the sentence gives it. A sentence with no named firm is skipped, and each row is dated with its article |
-| `next_earnings` | Finnhub calendar, with the published estimates. The date is the calendar's; a company may announce a call a day or two away from it |
+| `next_earnings` | Finnhub calendar for the estimates and the `bmo`/`amc` slot. The date is TradingView's calendar when it lies within two weeks of Finnhub's — it usually follows the company's own announcement — and Finnhub's otherwise. A date far from the calendar's is treated as a different event, not a correction |
 | `news_14d` | Alpaca company news, which is symbol-tagged; when that feed has nothing for a symbol, TradingView headlines that name the ticker or the company, still dated. Bullets are compressed by the configured model |
 
 `guide` and both forward multiples are always `N/A`: no source we read

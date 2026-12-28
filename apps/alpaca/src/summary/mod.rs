@@ -120,6 +120,8 @@ pub(crate) struct NextEarnings {
     pub(crate) date: NaiveDate,
     pub(crate) estimate_revenue: Option<f64>,
     pub(crate) estimate_eps: Option<f64>,
+    /// The provider's slot: before the open, after the close, or during hours.
+    pub(crate) slot: Option<&'static str>,
 }
 
 /// One dated news bullet.

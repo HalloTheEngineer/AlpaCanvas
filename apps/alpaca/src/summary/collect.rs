@@ -153,17 +153,7 @@ pub(crate) async fn build(request: &Request<'_>) -> Result<(Summary, Coverage), 
         let filings = read_filings(&sec, symbol, now).await;
         if let Some(service) = finnhub.as_ref() {
             fill_fundamentals(&mut row, service, symbol, &mut coverage).await;
-            if let Some((next, slot)) = next_earnings(service, symbol, now).await {
-                if next.date <= today + Duration::days(EVENTS_DAYS) {
-                    let suffix = slot.map(|slot| format!(", {slot}")).unwrap_or_default();
-                    events.push(format!(
-                        "{}: {symbol} earnings (est_eps={}{suffix})",
-                        next.date,
-                        next.estimate_eps
-                            .map(|eps| format!("{eps:.2}"))
-                            .unwrap_or_else(|| "N/A".to_string())
-                    ));
-                }
+            if let Some(next) = next_earnings(service, symbol, now).await {
                 row.next_earnings = Some(next);
             }
         }
@@ -222,9 +212,33 @@ pub(crate) async fn build(request: &Request<'_>) -> Result<(Summary, Coverage), 
     }
     events.sort();
 
-    // The provider's price-target endpoint is plan-gated; the public scanner
-    // answers the same question for the whole list in one call.
+    // The provider's price-target endpoint is plan-gated, and its earnings
+    // dates can drift from the company's own announcement; the public scanner
+    // answers both for the whole list in one call.
     fill_targets(&mut rows, &mut coverage).await;
+
+    // Earnings events are built once the date is final, so the list and the
+    // section never name different days.
+    for row in &rows {
+        let Some(next) = row.next_earnings else {
+            continue;
+        };
+        if next.date < today || next.date > today + Duration::days(EVENTS_DAYS) {
+            continue;
+        }
+        let suffix = next
+            .slot
+            .map(|slot| format!(", {slot}"))
+            .unwrap_or_default();
+        events.push(format!(
+            "{}: {} earnings (est_eps={}{suffix})",
+            next.date,
+            row.symbol,
+            next.estimate_eps
+                .map(|eps| format!("{eps:.2}"))
+                .unwrap_or_else(|| "N/A".to_string())
+        ));
+    }
 
     Ok((
         Summary {
@@ -594,7 +608,7 @@ async fn next_earnings(
     service: &alpa_finnhub::Service,
     symbol: &str,
     now: DateTime<Utc>,
-) -> Option<(NextEarnings, Option<&'static str>)> {
+) -> Option<NextEarnings> {
     let today = alpa_chart::et_date(now);
     let rows = service
         .earnings_calendar(
@@ -611,14 +625,12 @@ async fn next_earnings(
             (date >= today).then_some((date, row))
         })
         .min_by_key(|(date, _)| *date)?;
-    Some((
-        NextEarnings {
-            date: next.0,
-            estimate_revenue: next.1.revenue_estimate,
-            estimate_eps: next.1.eps_estimate,
-        },
-        slot_code(&next.1.hour),
-    ))
+    Some(NextEarnings {
+        date: next.0,
+        estimate_revenue: next.1.revenue_estimate,
+        estimate_eps: next.1.eps_estimate,
+        slot: slot_code(&next.1.hour),
+    })
 }
 
 /// The provider's slot, as the three codes a reader knows.
