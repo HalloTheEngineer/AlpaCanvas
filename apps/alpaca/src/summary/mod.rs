@@ -90,6 +90,9 @@ pub(crate) struct RatingChange {
     pub(crate) from: String,
     pub(crate) to: String,
     pub(crate) reason: Option<String>,
+    /// True when the move is a price target rather than a grade, so the line
+    /// reads with prices instead of an old->new grade arrow.
+    pub(crate) target: bool,
 }
 
 /// What a multiple is computed over, so a fiscal-year figure is never labelled

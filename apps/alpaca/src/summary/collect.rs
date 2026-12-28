@@ -515,6 +515,7 @@ async fn fill_fundamentals(
                     to: action.to_grade.clone(),
                     from: action.from_grade.clone(),
                     reason: None,
+                    target: false,
                 })
             })
             .take(3)

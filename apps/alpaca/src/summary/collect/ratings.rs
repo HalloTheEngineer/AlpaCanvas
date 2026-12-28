@@ -1,16 +1,18 @@
-//! Rating actions stated in the news, when the provider's endpoint is gated.
+//! Analyst actions stated in the news, when the provider's endpoint is gated.
 //!
-//! The match is deliberately narrow: a named firm, an upgrade or downgrade, and
-//! both grades in the sentence. Price-target changes are not rating changes, and
-//! a sentence that only implies an action is dropped. Everything here is
-//! verbatim from the item, dated with the article.
+//! Two kinds are read: a grade change (a named firm, upgrade or downgrade, and
+//! both grades in the sentence) and a price-target move (a named firm, the word
+//! target or PT, and the new price). The match is deliberately narrow — a
+//! sentence that only implies an action is dropped. Everything here is verbatim
+//! from the item, dated with the article.
 
 use super::Item;
 use crate::summary::RatingChange;
 use chrono::NaiveDate;
 
-/// The most actions a section shows, matching what the provider path takes.
-const MAX_ACTIONS: usize = 3;
+/// The most actions a section shows, so a grade change and a target move from
+/// the same week both fit.
+const MAX_ACTIONS: usize = 4;
 
 /// Firms and subjects that are not a firm name.
 const NOT_A_FIRM: [&str; 16] = [
@@ -32,29 +34,54 @@ const NOT_A_FIRM: [&str; 16] = [
     "we",
 ];
 
+/// Verbs that move a price target, with the word the line uses.
+const TARGET_VERBS: [(&str, &str); 19] = [
+    ("cut", "cut"),
+    ("cuts", "cut"),
+    ("cutting", "cut"),
+    ("lowered", "cut"),
+    ("lowers", "cut"),
+    ("lower", "cut"),
+    ("slashed", "cut"),
+    ("slashes", "cut"),
+    ("trims", "cut"),
+    ("trimmed", "cut"),
+    ("raised", "raised"),
+    ("raises", "raised"),
+    ("raise", "raised"),
+    ("hiked", "raised"),
+    ("hikes", "raised"),
+    ("lifted", "raised"),
+    ("lifts", "raised"),
+    ("boosted", "raised"),
+    ("boosts", "raised"),
+];
+
 /// Actions stated in the items, newest first.
 pub(super) fn from_news(items: &[Item]) -> Vec<RatingChange> {
     let mut actions: Vec<RatingChange> = Vec::new();
     for item in items {
         for sentence in sentences(&format!("{}. {}", item.headline, item.summary)) {
-            let Some(change) = parse(&sentence, item.date) else {
-                continue;
-            };
-            if actions.iter().any(|seen| {
-                seen.firm == change.firm
-                    && seen.action == change.action
-                    && seen.from == change.from
-                    && seen.to == change.to
-            }) {
-                continue;
-            }
-            actions.push(change);
-            if actions.len() == MAX_ACTIONS {
-                return actions;
+            for change in parse(&sentence, item.date) {
+                if actions.iter().any(|seen| same(seen, &change)) {
+                    continue;
+                }
+                actions.push(change);
+                if actions.len() == MAX_ACTIONS {
+                    return actions;
+                }
             }
         }
     }
     actions
+}
+
+fn same(left: &RatingChange, right: &RatingChange) -> bool {
+    left.firm == right.firm
+        && left.action == right.action
+        && left.from == right.from
+        && left.to == right.to
+        && left.target == right.target
 }
 
 fn sentences(text: &str) -> Vec<String> {
@@ -65,10 +92,26 @@ fn sentences(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// One sentence into a dated change, when it states all four parts.
-fn parse(sentence: &str, date: NaiveDate) -> Option<RatingChange> {
+/// A sentence can state both a grade change and a target move.
+fn parse(sentence: &str, date: NaiveDate) -> Vec<RatingChange> {
+    let rating = rating(sentence, date);
+    // A second clause often drops the subject ("... and cut its target"), so
+    // the grade's firm stands in for it.
+    let subject = rating.as_ref().map(|change| change.firm.clone());
+    let mut changes = Vec::new();
+    if let Some(change) = rating {
+        changes.push(change);
+    }
+    if let Some(change) = target(sentence, date, subject.as_deref()) {
+        changes.push(change);
+    }
+    changes
+}
+
+/// "Cantor Fitzgerald downgrades Nebius Group to Neutral from Overweight".
+fn rating(sentence: &str, date: NaiveDate) -> Option<RatingChange> {
     let lower = sentence.to_ascii_lowercase();
-    let (position, action, verb) = verb_at(&lower)?;
+    let (position, action, verb) = rating_verb(&lower)?;
     let firm = firm_before(&sentence[..position])?;
     let after = &sentence[position + verb..];
     let (to, from) = grades(after)?;
@@ -79,11 +122,30 @@ fn parse(sentence: &str, date: NaiveDate) -> Option<RatingChange> {
         from,
         to,
         reason: None,
+        target: false,
     })
 }
 
-/// The action verb, its position in bytes, and its length.
-fn verb_at(lower: &str) -> Option<(usize, &'static str, usize)> {
+/// "Wells Fargo cut its Sandisk stock target to $100 from $150".
+fn target(sentence: &str, date: NaiveDate, subject: Option<&str>) -> Option<RatingChange> {
+    let lower = sentence.to_ascii_lowercase();
+    let (target_position, target_length) = target_word(&lower)?;
+    let (position, action, _) = target_verb(&lower[..target_position])?;
+    let firm = firm_before(&sentence[..position]).or_else(|| subject.map(str::to_string))?;
+    let after = &sentence[target_position + target_length..];
+    let (to, from) = prices(after)?;
+    Some(RatingChange {
+        date,
+        firm,
+        action: action.to_string(),
+        from: from.unwrap_or_default(),
+        to,
+        reason: None,
+        target: true,
+    })
+}
+
+fn rating_verb(lower: &str) -> Option<(usize, &'static str, usize)> {
     for (needle, action) in [
         ("downgraded", "downgrade"),
         ("downgrades", "downgrade"),
@@ -96,8 +158,7 @@ fn verb_at(lower: &str) -> Option<(usize, &'static str, usize)> {
             return Some((position, action, needle.len()));
         }
     }
-    // "raised ... rating to X from Y" and "cut ... rating to X from Y" state the
-    // same action in other words.
+    // "raised/cut its rating to X from Y" is the same action in other words.
     for (needle, action) in [
         ("raised", "upgrade"),
         ("raises", "upgrade"),
@@ -111,6 +172,33 @@ fn verb_at(lower: &str) -> Option<(usize, &'static str, usize)> {
         }
     }
     None
+}
+
+/// The word target or PT, and its length.
+fn target_word(lower: &str) -> Option<(usize, usize)> {
+    if let Some(position) = word_position(lower, "target") {
+        return Some((position, "target".len()));
+    }
+    word_position(lower, "pt").map(|position| (position, "pt".len()))
+}
+
+/// The verb nearest before the target word.
+fn target_verb(prefix: &str) -> Option<(usize, &'static str, usize)> {
+    let mut best: Option<(usize, &'static str, usize)> = None;
+    for (needle, action) in TARGET_VERBS {
+        let mut from = 0;
+        while let Some(found) = word_position(&prefix[from..], needle) {
+            let position = from + found;
+            if best
+                .map(|(current, _, _)| position > current)
+                .unwrap_or(true)
+            {
+                best = Some((position, action, needle.len()));
+            }
+            from = position + needle.len();
+        }
+    }
+    best
 }
 
 fn word_position(haystack: &str, needle: &str) -> Option<usize> {
@@ -157,20 +245,44 @@ fn firm_before(before: &str) -> Option<String> {
 
 /// The grades around "to ... from ...", both stated in the same sentence.
 fn grades(after: &str) -> Option<(String, String)> {
-    let (to, from) = split_grades(after)?;
-    Some((clean_grade(&to)?, clean_grade(&from)?))
-}
-
-fn split_grades(after: &str) -> Option<(String, String)> {
     let lower = after.to_ascii_lowercase();
     let to_start = word_position(&lower, "to")? + 2;
     let rest = &after[to_start..];
     let rest_lower = rest.to_ascii_lowercase();
     let from_start = word_position(&rest_lower, "from")?;
-    Some((
-        rest[..from_start].to_string(),
-        rest[from_start + 4..].to_string(),
-    ))
+    let to = clean_grade(&rest[..from_start])?;
+    let from = clean_grade(&rest[from_start + 4..])?;
+    Some((to, from))
+}
+
+/// The new target after "to", and the old one after "from" when stated.
+fn prices(after: &str) -> Option<(String, Option<String>)> {
+    let lower = after.to_ascii_lowercase();
+    let to_start = word_position(&lower, "to")? + 2;
+    let rest = &after[to_start..];
+    let (to, tail) = price_token(rest)?;
+    let tail_lower = tail.to_ascii_lowercase();
+    let from = word_position(&tail_lower, "from")
+        .and_then(|position| price_token(&tail[position + 4..]))
+        .map(|(value, _)| value);
+    Some((to, from))
+}
+
+/// One price token, and the text after it.
+fn price_token(text: &str) -> Option<(String, &str)> {
+    let text = text.trim_start();
+    let token = text.split_whitespace().next()?;
+    let cleaned = token
+        .trim_matches(|character: char| {
+            !character.is_ascii_digit() && character != '.' && character != ','
+        })
+        .replace(',', "");
+    let value: f64 = cleaned.parse().ok()?;
+    if !value.is_finite() || value <= 0.0 {
+        return None;
+    }
+    let rest = &text[token.len()..];
+    Some((format!("{value:.2}"), rest))
 }
 
 /// A grade is a short run of words, not a price or a target.
@@ -178,8 +290,8 @@ fn clean_grade(text: &str) -> Option<String> {
     let text = text
         .split([',', '.', ';', ':', ')', '('])
         .next()
-        .unwrap_or(text)
-        .trim();
+        .unwrap_or(text);
+    let text = text.split(" and ").next().unwrap_or(text).trim();
     if text.is_empty() || text.len() > 40 {
         return None;
     }
@@ -230,6 +342,7 @@ mod tests {
         assert_eq!(change.action, "downgrade");
         assert_eq!(change.from, "Overweight");
         assert_eq!(change.to, "Neutral");
+        assert!(!change.target);
         assert_eq!(change.date, NaiveDate::from_ymd_opt(2026, 12, 28).unwrap());
     }
 
@@ -246,18 +359,58 @@ mod tests {
     }
 
     #[test]
-    fn a_price_target_cut_is_not_a_rating_change() {
+    fn a_target_cut_keeps_its_price() {
+        let items = vec![item(
+            "2026-12-28",
+            "Wells Fargo cut its Sandisk stock target to $100 despite an $88.9 billion backlog.",
+        )];
+        let actions = from_news(&items);
+        assert_eq!(actions.len(), 1, "{actions:?}");
+        let change = &actions[0];
+        assert_eq!(change.firm, "Wells Fargo");
+        assert_eq!(change.action, "cut");
+        assert_eq!(change.to, "100.00");
+        assert_eq!(change.from, "");
+        assert!(change.target);
+    }
+
+    #[test]
+    fn a_target_with_both_prices_keeps_the_old_one() {
+        let items = vec![item(
+            "2026-12-23",
+            "Cantor raised its price target to $150 from $125.",
+        )];
+        let actions = from_news(&items);
+        assert_eq!(actions.len(), 1, "{actions:?}");
+        assert_eq!(actions[0].action, "raised");
+        assert_eq!(actions[0].to, "150.00");
+        assert_eq!(actions[0].from, "125.00");
+    }
+
+    #[test]
+    fn a_target_without_a_firm_or_a_new_price_is_dropped() {
         let items = vec![
-            item(
-                "2026-12-28",
-                "Wells Fargo cut its Sandisk stock target to $100 despite an $88.9 billion backlog.",
-            ),
             item(
                 "2026-12-23",
                 "APLD's substation expansion was approved, Q2 results are set for Jan. 7, and the target was cut to $22.",
             ),
+            item("2026-12-24", "Baird cut its target"),
+            item(
+                "2026-12-23",
+                "Wall Street sees 339% upside for IREN despite funding risks.",
+            ),
         ];
         assert!(from_news(&items).is_empty());
+    }
+
+    #[test]
+    fn a_price_target_cut_is_not_a_rating_change() {
+        let items = vec![item(
+            "2026-12-28",
+            "Wells Fargo cut its Sandisk stock target to $100 despite an $88.9 billion backlog.",
+        )];
+        let actions = from_news(&items);
+        assert!(actions.iter().all(|change| change.target));
     }
 
     #[test]
@@ -279,5 +432,19 @@ mod tests {
         assert_eq!(actions[0].action, "upgrade");
         assert_eq!(actions[0].to, "Overweight");
         assert_eq!(actions[0].from, "Equal-Weight");
+    }
+
+    #[test]
+    fn one_sentence_can_state_both_a_grade_and_a_target() {
+        let items = vec![item(
+            "2026-12-22",
+            "Morgan Stanley downgraded Apple to Equal-Weight from Overweight and cut its target to $180 from $220.",
+        )];
+        let actions = from_news(&items);
+        assert_eq!(actions.len(), 2, "{actions:?}");
+        assert!(!actions[0].target);
+        assert!(actions[1].target);
+        assert_eq!(actions[1].to, "180.00");
+        assert_eq!(actions[1].from, "220.00");
     }
 }

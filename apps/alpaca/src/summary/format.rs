@@ -172,6 +172,18 @@ fn recent(changes: &[RatingChange]) -> String {
     let lines = changes
         .iter()
         .map(|change| {
+            if change.target {
+                // A target move reads with prices; the old target is shown only
+                // when the sentence states it.
+                let mut text = format!(
+                    "{} {} {} target to {}",
+                    change.date, change.firm, change.action, change.to
+                );
+                if !change.from.is_empty() {
+                    text.push_str(&format!(" (from {})", change.from));
+                }
+                return text;
+            }
             let mut text = format!(
                 "{} {} {} {}->{}",
                 change.date, change.firm, change.action, change.from, change.to
@@ -342,6 +354,7 @@ mod tests {
             median_pt: Some(250.0),
             avg_pt: Some(247.5),
             recent: vec![RatingChange {
+                target: false,
                 date: "2026-12-15".parse().unwrap(),
                 firm: "Morgan Stanley".to_string(),
                 action: "upgrade".to_string(),
@@ -359,6 +372,24 @@ mod tests {
                 text: "Supplier raised December build plans.".to_string(),
             }],
         }
+    }
+
+    #[test]
+    fn a_target_move_reads_with_its_price() {
+        let date = "2026-12-28".parse().unwrap();
+        let target = |from: &str| RatingChange {
+            date,
+            firm: "Wells Fargo".to_string(),
+            action: "cut".to_string(),
+            from: from.to_string(),
+            to: "100.00".to_string(),
+            reason: None,
+            target: true,
+        };
+        assert_eq!(
+            recent(&[target(""), target("150.00")]),
+            "[2026-12-28 Wells Fargo cut target to 100.00; 2026-12-28 Wells Fargo cut target to 100.00 (from 150.00)]"
+        );
     }
 
     #[test]

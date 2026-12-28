@@ -36,7 +36,7 @@ literal `N/A`. The block never fills a gap with an estimate.
 | `prof_status` | the sign of trailing net margin |
 | B/H/S | Finnhub recommendation trends, B = strong buy + buy, S = sell + strong sell; the month the counts describe follows in brackets. When that call is unavailable, TradingView's buy/hold/sell counts fill it, without a month |
 | `median_pt`, `avg_pt` | Finnhub price-target consensus; when the plan gates that endpoint, TradingView's scanner consensus, which is unofficial guest data |
-| `recent` | Finnhub analyst actions: date, firm, action, old→new grade. When the plan gates that endpoint, an upgrade or downgrade stated verbatim in the symbol's own news, dated with the article; a price-target change is not a grade change and is ignored |
+| `recent` | Finnhub analyst actions: date, firm, action, old→new grade. When the plan gates that endpoint, actions stated verbatim in the symbol's own news: an upgrade or downgrade with both grades, or a price-target move with the new target and the old one when the sentence gives it. A sentence with no named firm is skipped, and each row is dated with its article |
 | `next_earnings` | Finnhub calendar, with the published estimates. The date is the calendar's; a company may announce a call a day or two away from it |
 | `news_14d` | Alpaca company news, which is symbol-tagged; when that feed has nothing for a symbol, TradingView headlines that name the ticker or the company, still dated. Bullets are compressed by the configured model |
 
