@@ -41,6 +41,9 @@ pub(crate) struct Coverage {
     pub(crate) news_items: usize,
     pub(crate) news_error: Option<String>,
     pub(crate) targets_error: Option<String>,
+    /// True when the consensus came from TradingView instead of the plan-gated
+    /// provider endpoint.
+    pub(crate) targets_fallback: bool,
     /// Symbols whose cash or debt needed the SEC fallback and did not get it.
     pub(crate) sec_errors: usize,
     /// True when the newest bar is older than the session it should cover.
@@ -157,7 +160,7 @@ pub(crate) async fn build(request: &Request<'_>) -> Result<(Summary, Coverage), 
                 row.next_earnings = Some(next);
             }
         }
-        apply_filings(&mut row, filings, &mut coverage);
+        apply_filings(&mut row, filings, &mut coverage, today);
 
         let mut items = news_by_symbol.get(symbol).cloned().unwrap_or_default();
         if items.is_empty() {
@@ -206,6 +209,10 @@ pub(crate) async fn build(request: &Request<'_>) -> Result<(Summary, Coverage), 
         }
     }
     events.sort();
+
+    // The provider's price-target endpoint is plan-gated; the public scanner
+    // answers the same question for the whole list in one call.
+    fill_targets(&mut rows, &mut coverage).await;
 
     Ok((
         Summary {
@@ -584,31 +591,6 @@ async fn fetch_news(
     (articles, error)
 }
 
-/// Headlines for one symbol from TradingView, as dated items.
-async fn tradingview_news(symbol: &str, now: DateTime<Utc>) -> Vec<Item> {
-    let Ok(resolved) = alpa_tradingview::news_symbol(symbol).await else {
-        return Vec::new();
-    };
-    let Ok(feed) = alpa_tradingview::headlines(Some(&resolved), 10).await else {
-        return Vec::new();
-    };
-    let cutoff = now - Duration::days(NEWS_DAYS);
-    let mut items = feed
-        .articles
-        .into_iter()
-        .filter(|article| article.published_at >= cutoff)
-        .map(|article| Item {
-            date: alpa_chart::et_date(article.published_at),
-            headline: article.headline,
-            summary: article.summary,
-        })
-        .collect::<Vec<_>>();
-    items.sort_by_key(|item| item.date);
-    items.reverse();
-    items.dedup_by(|left, right| left.headline == right.headline);
-    items
-}
-
 /// Recent articles per symbol, newest first.
 fn group_news(
     articles: &[alpa_domain::NewsArticle],
@@ -718,5 +700,7 @@ async fn macro_snapshot(
 mod filings;
 #[cfg(test)]
 mod tests;
+mod tradingview;
 
 use filings::{apply_filings, read_filings};
+use tradingview::{fill_targets, tradingview_news};

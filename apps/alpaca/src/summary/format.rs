@@ -262,6 +262,10 @@ fn compact(value: Option<f64>) -> String {
     let Some(value) = value.filter(|value| value.is_finite()) else {
         return MISSING.to_string();
     };
+    // A stated zero is a figure, not a rounding artifact.
+    if value == 0.0 {
+        return "0".to_string();
+    }
     let magnitude = value.abs();
     let (scaled, suffix) = if magnitude >= 1e12 {
         (value / 1e12, "T")
@@ -355,6 +359,11 @@ mod tests {
                 text: "Supplier raised December build plans.".to_string(),
             }],
         }
+    }
+
+    #[test]
+    fn a_stated_zero_is_not_a_rounding_slip() {
+        assert_eq!(compact(Some(0.0)), "0");
     }
 
     #[test]

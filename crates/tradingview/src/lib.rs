@@ -18,6 +18,7 @@ mod scanner;
 mod screen;
 mod story;
 mod stream;
+mod targets;
 mod transport;
 mod types;
 
@@ -28,6 +29,7 @@ pub use auth::{
 };
 pub use error::{Result, TvError};
 pub use market::{search, TvClient, SEARCH_URL};
+pub use news::resolve as resolve_symbol;
 pub use news::{headlines, news_symbol, NewsFeed, NEWS_URL};
 pub use screen::{
     fundamentals_for, fundamentals_request, metrics_for, metrics_for_url, metrics_request,
@@ -36,6 +38,7 @@ pub use screen::{
 };
 pub use story::{parse_story, story, NewsStory};
 pub use stream::{TvStream, TvStreamEvent, DATA_URL};
+pub use targets::{price_targets, Targets, TARGETS_URL};
 pub use types::{
     decimal_value, normalize_resolution, resolution_for, strip_highlights, Quote, SearchHit,
     SessionInfo, SymbolInfo,

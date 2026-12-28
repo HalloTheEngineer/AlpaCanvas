@@ -98,6 +98,7 @@ pub async fn run(options: &ResolveOptions, pos: SummaryArgs<'_>) -> Result<(), E
                 "news_items": coverage.news_items,
                 "news_error": coverage.news_error,
                 "targets_error": coverage.targets_error,
+                "targets_fallback": coverage.targets_fallback,
                 "sec_errors": coverage.sec_errors,
                 "bars_stale": coverage.bars_stale,
             },

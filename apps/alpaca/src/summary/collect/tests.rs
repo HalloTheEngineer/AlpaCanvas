@@ -1,5 +1,6 @@
 //! The bar arithmetic and pivots behind the summary.
 
+use super::tradingview::mentions;
 use super::*;
 use chrono::TimeZone;
 
@@ -74,4 +75,58 @@ fn a_slot_is_named_only_when_the_provider_names_one() {
     assert_eq!(slot_code("amc"), Some("amc"));
     assert_eq!(slot_code(" bmo "), Some("bmo"));
     assert_eq!(slot_code(""), None);
+}
+
+fn hit(symbol: &str, description: &str) -> alpa_tradingview::SearchHit {
+    alpa_tradingview::SearchHit {
+        symbol: symbol.to_string(),
+        name: symbol.rsplit(':').next().unwrap_or(symbol).to_string(),
+        description: description.to_string(),
+        exchange: "NASDAQ".to_string(),
+        kind: "stock".to_string(),
+        provider: None,
+    }
+}
+
+#[test]
+fn a_news_item_must_name_the_company() {
+    let applied = hit("NASDAQ:APLD", "Applied Digital Corp");
+    assert!(mentions(
+        "APLD",
+        &applied,
+        "Applied Digital stock dropped amid a broader risk-off tone."
+    ));
+    assert!(!mentions(
+        "APLD",
+        &applied,
+        "South Korean investors' buying of crypto-linked US stocks slumped."
+    ));
+}
+
+#[test]
+fn a_company_name_beyond_the_ticker_still_counts() {
+    let nebius = hit("NASDAQ:NBIS", "Nebius Group NV");
+    assert!(mentions(
+        "NBIS",
+        &nebius,
+        "Cantor Fitzgerald downgraded Nebius Group to Neutral from Overweight."
+    ));
+    let dell = hit("NYSE:DELL", "Dell Technologies Inc");
+    assert!(mentions("DELL", &dell, "Dell's outlook is up."));
+    assert!(!mentions(
+        "DELL",
+        &dell,
+        "Four tech stocks more than doubled in 2026."
+    ));
+}
+
+#[test]
+fn a_ticker_matches_only_as_a_whole_word() {
+    let iren = hit("NASDAQ:IREN", "IREN Ltd");
+    assert!(mentions(
+        "IREN",
+        &iren,
+        "IREN builds on managed AI services."
+    ));
+    assert!(!mentions("IREN", &iren, "The fireman siren sounded."));
 }

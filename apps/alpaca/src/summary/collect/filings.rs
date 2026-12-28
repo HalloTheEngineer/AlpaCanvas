@@ -7,7 +7,11 @@
 
 use super::{Coverage, SymbolSummary};
 use crate::summary::Basis;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
+
+/// A fiscal year older than this is no longer a fair base for a multiple on a
+/// growing company; the field is left unstated instead.
+const FY_MAX_AGE_DAYS: i64 = 270;
 
 /// What the filings state, read once per symbol.
 #[derive(Clone, Copy, Debug, Default)]
@@ -49,6 +53,7 @@ pub(super) fn apply_filings(
     row: &mut SymbolSummary,
     filings: Option<Filings>,
     coverage: &mut Coverage,
+    today: NaiveDate,
 ) {
     let Some(filings) = filings else {
         // Only a symbol that needed a filing and did not get one is an error; an
@@ -69,14 +74,29 @@ pub(super) fn apply_filings(
         row.debt = Some(value);
         row.debt_date = Some(period);
     }
+    // Enterprise value from the dated parts, when both came from the filing:
+    // market cap plus debt minus cash. A figure at or below zero means the
+    // parts disagree, so the provider's value is left in place.
+    if filings.cash.is_some() && filings.debt.is_some() {
+        if let (Some(market_cap), Some(cash), Some(debt)) = (row.market_cap, row.cash, row.debt) {
+            let computed = market_cap + debt - cash;
+            if computed > 0.0 {
+                row.enterprise_value = Some(computed);
+            }
+        }
+    }
     if let Some(enterprise_value) = row.enterprise_value {
         // Trailing when four quarters exist; the fiscal year is used only with
-        // its own label and period, never called a TTM figure.
+        // its own label and period, never called a TTM figure, and only while
+        // it still describes the company.
         if let Some((revenue, period)) = filings.revenue_ttm.filter(|(value, _)| *value > 0.0) {
             row.ev_sales_ttm = Some(enterprise_value / revenue);
             row.ev_sales_basis = Some(Basis::Ttm);
             row.ev_sales_period = Some(period);
-        } else if let Some((revenue, period)) = filings.revenue_fy.filter(|(value, _)| *value > 0.0)
+        } else if let Some((revenue, period)) = filings
+            .revenue_fy
+            .filter(|(value, _)| *value > 0.0)
+            .filter(|(_, period)| (today - *period).num_days() <= FY_MAX_AGE_DAYS)
         {
             row.ev_sales_ttm = Some(enterprise_value / revenue);
             row.ev_sales_basis = Some(Basis::Fy);
@@ -91,5 +111,93 @@ pub(super) fn apply_filings(
             row.pe_ttm_basis = Some(Basis::Ttm);
             row.pe_ttm_period = Some(period);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row() -> SymbolSummary {
+        SymbolSummary {
+            symbol: "TEST".to_string(),
+            price: Some(100.0),
+            market_cap: Some(1_000.0),
+            enterprise_value: Some(999.0),
+            ..SymbolSummary::default()
+        }
+    }
+
+    fn filings(cash: f64, debt: f64, revenue: f64, period: NaiveDate) -> Filings {
+        Filings {
+            cash: Some((cash, period)),
+            debt: Some((debt, period)),
+            revenue_ttm: Some((revenue, period)),
+            revenue_fy: None,
+            eps_ttm: None,
+        }
+    }
+
+    #[test]
+    fn enterprise_value_comes_from_the_dated_parts() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 28).unwrap();
+        let period = NaiveDate::from_ymd_opt(2026, 9, 30).unwrap();
+        let mut symbol = row();
+        let mut coverage = Coverage::default();
+        apply_filings(
+            &mut symbol,
+            Some(filings(100.0, 400.0, 50.0, period)),
+            &mut coverage,
+            today,
+        );
+        // 1,000 + 400 - 100, not the provider's 999.
+        assert_eq!(symbol.enterprise_value, Some(1_300.0));
+        assert_eq!(symbol.ev_sales_ttm, Some(26.0));
+        assert_eq!(symbol.ev_sales_basis, Some(Basis::Ttm));
+    }
+
+    #[test]
+    fn a_negative_enterprise_value_leaves_the_provider_figure() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 28).unwrap();
+        let period = NaiveDate::from_ymd_opt(2026, 9, 30).unwrap();
+        let mut symbol = row();
+        symbol.market_cap = Some(10.0);
+        let mut coverage = Coverage::default();
+        apply_filings(
+            &mut symbol,
+            Some(filings(5_000.0, 0.0, 50.0, period)),
+            &mut coverage,
+            today,
+        );
+        assert_eq!(symbol.enterprise_value, Some(999.0));
+    }
+
+    #[test]
+    fn a_fiscal_year_past_its_window_is_not_used_for_a_multiple() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 28).unwrap();
+        let stale = NaiveDate::from_ymd_opt(2025, 12, 31).unwrap();
+        let mut symbol = row();
+        let mut coverage = Coverage::default();
+        let mut source = filings(100.0, 400.0, 50.0, stale);
+        source.revenue_ttm = None;
+        source.revenue_fy = Some((529.8, stale));
+        apply_filings(&mut symbol, Some(source), &mut coverage, today);
+        assert_eq!(symbol.ev_sales_ttm, None);
+        assert_eq!(symbol.ev_sales_period, None);
+    }
+
+    #[test]
+    fn a_fiscal_year_still_describing_the_company_is_labelled_fy() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 28).unwrap();
+        let period = NaiveDate::from_ymd_opt(2026, 9, 30).unwrap();
+        let mut symbol = row();
+        let mut coverage = Coverage::default();
+        let mut source = filings(100.0, 400.0, 50.0, period);
+        source.revenue_ttm = None;
+        source.revenue_fy = Some((500.0, period));
+        apply_filings(&mut symbol, Some(source), &mut coverage, today);
+        assert_eq!(symbol.ev_sales_basis, Some(Basis::Fy));
+        assert_eq!(symbol.ev_sales_period, Some(period));
+        assert_eq!(symbol.ev_sales_ttm, Some(1_300.0 / 500.0));
     }
 }

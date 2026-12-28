@@ -29,12 +29,17 @@ pub struct NewsFeed {
 /// Resolve a plain or exchange-qualified app symbol to the primary listing
 /// TradingView uses for news.
 pub async fn news_symbol(symbol: &str) -> Result<String> {
-    let query = symbol.rsplit(':').next().unwrap_or(symbol);
-    let hits = search(query, 10).await?;
-    pick_symbol(&hits, symbol)
+    Ok(resolve(symbol).await?.symbol)
 }
 
-fn pick_symbol(hits: &[SearchHit], requested: &str) -> Result<String> {
+/// The resolved listing, including the company name a reader recognizes.
+pub async fn resolve(symbol: &str) -> Result<SearchHit> {
+    let query = symbol.rsplit(':').next().unwrap_or(symbol);
+    let hits = search(query, 10).await?;
+    pick_hit(&hits, symbol)
+}
+
+fn pick_hit(hits: &[SearchHit], requested: &str) -> Result<SearchHit> {
     let wanted = symbol_tail(requested);
     let usable = |hit: &&SearchHit| {
         symbol_tail(&hit.symbol) == wanted
@@ -46,7 +51,7 @@ fn pick_symbol(hits: &[SearchHit], requested: &str) -> Result<String> {
     hits.iter()
         .find(usable)
         .or_else(|| hits.iter().find(|hit| symbol_tail(&hit.symbol) == wanted))
-        .map(|hit| hit.symbol.clone())
+        .cloned()
         .ok_or_else(|| TvError::Symbol(requested.to_string()))
 }
 
@@ -199,8 +204,8 @@ mod tests {
             hit("BMV:AAPL", "futures"),
             hit("NASDAQ:AAPL", "stock"),
         ];
-        assert_eq!(pick_symbol(&hits, "AAPL").unwrap(), "NASDAQ:AAPL");
-        assert!(pick_symbol(&hits, "SPY").is_err());
+        assert_eq!(pick_hit(&hits, "AAPL").unwrap().symbol, "NASDAQ:AAPL");
+        assert!(pick_hit(&hits, "SPY").is_err());
     }
 
     #[test]

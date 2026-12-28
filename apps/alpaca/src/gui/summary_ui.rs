@@ -32,6 +32,7 @@ thread_local! {
             news_items: 0,
             news_error: None,
             targets_error: None,
+            targets_fallback: false,
             sec_errors: 0,
             bars_stale: false,
         },
@@ -184,7 +185,9 @@ fn status_line(
         },
         count => parts.push(format!("news {count}")),
     }
-    if coverage.targets_error.is_some() {
+    if coverage.targets_fallback {
+        parts.push("price targets from TradingView".to_string());
+    } else if coverage.targets_error.is_some() {
         parts.push("price targets unavailable".to_string());
     }
     if coverage.sec_errors > 0 {
@@ -304,6 +307,7 @@ pub(crate) fn status_json() -> serde_json::Value {
             "news_items": view.coverage.news_items,
             "news_error": view.coverage.news_error,
             "targets_error": view.coverage.targets_error,
+            "targets_fallback": view.coverage.targets_fallback,
             "sec_errors": view.coverage.sec_errors,
             "bars_stale": view.coverage.bars_stale,
             // The whole block, so an offline check compares what was produced
