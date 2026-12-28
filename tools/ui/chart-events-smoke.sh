@@ -146,6 +146,7 @@ assert after["raw_last_time"] == before["raw_last_time"], after
 print("an older fallback answer does not replace a newer one")
 PY
 "$here/action.sh" dev-webull-primary
-"$here/wait.sh" 'not s["chart"]["fallback"] and s["chart"]["raw_bars"] == 130' 5 >/dev/null
+# The primary series replaces the fallback; a newer live bar may sit on top.
+"$here/wait.sh" 'not s["chart"]["fallback"] and s["chart"]["raw_bars"] >= 130' 5 >/dev/null
 echo "the primary series replaces the fallback whole"
 echo "Chart events smoke test passed."

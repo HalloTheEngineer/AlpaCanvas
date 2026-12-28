@@ -36,13 +36,46 @@ BASE_PRICES = {
 }
 
 
+# US market holidays the app's calendar also knows, so a fixture never puts a
+# bar on a day the session logic skips.
+HOLIDAYS = {
+    datetime.date(2025, 11, 27),
+    datetime.date(2025, 12, 25),
+    datetime.date(2026, 1, 1),
+    datetime.date(2026, 1, 19),
+    datetime.date(2026, 2, 16),
+    datetime.date(2026, 4, 3),
+    datetime.date(2026, 5, 25),
+    datetime.date(2026, 6, 19),
+    datetime.date(2026, 7, 3),
+    datetime.date(2026, 9, 7),
+    datetime.date(2026, 11, 26),
+    datetime.date(2026, 12, 25),
+    datetime.date(2027, 1, 1),
+}
+
+
+# Half sessions the app's calendar also knows; the closing print is 13:00 ET.
+EARLY_CLOSES = {
+    datetime.date(2025, 11, 28),
+    datetime.date(2025, 12, 24),
+    datetime.date(2026, 11, 27),
+    datetime.date(2026, 12, 24),
+}
+
+
+def trading_day(day):
+    date = day.date() if isinstance(day, datetime.datetime) else day
+    return date.weekday() < 5 and date not in HOLIDAYS
+
+
 def make_bars(seed, start_price):
     rng = random.Random(seed)
     series = []
     price = start_price
     day = BAR_END - datetime.timedelta(days=420)
     while day <= BAR_END:
-        if day.weekday() < 5:
+        if trading_day(day):
             o = price
             c = max(1.0, o * (1 + rng.gauss(0.0007, 0.011)))
             h = max(o, c) * (1 + abs(rng.gauss(0, 0.004)))
@@ -69,19 +102,27 @@ NY = ZoneInfo("America/New_York")
 INTRADAY_STEPS = {"1Min": 1, "5Min": 5, "15Min": 15, "30Min": 30, "1Hour": 60, "4Hour": 240}
 
 
-def make_intraday(seed, start_price, step_minutes):
-    """Generate weekday bars from 04:00 to 20:00 ET, including extended hours."""
+def make_intraday(seed, start_price, step_minutes, targets=()):
+    """Generate weekday bars from 04:00 to 20:00 ET, including extended hours.
+
+    Each session is rescaled so its 15:59 close equals the daily close for that
+    day, because the app reads regular-session closes from the last minute bars.
+    Without the anchor the walk drifts away from the daily series and the
+    watchlist percentages disagree with the chart.
+    """
     rng = random.Random(seed)
     series = []
     price = start_price
     end_day = BAR_END.date()
     days = []
     day = end_day
-    while len(days) < 3:
-        if day.weekday() < 5:
+    while len(days) < 8:
+        if trading_day(day):
             days.append(day)
         day -= datetime.timedelta(days=1)
-    for date in reversed(days):
+    closes = list(targets)[-8:]
+    for index, date in enumerate(reversed(days)):
+        session = []
         minute = 4 * 60
         while minute < 20 * 60:
             local = datetime.datetime.combine(
@@ -95,7 +136,7 @@ def make_intraday(seed, start_price, step_minutes):
             h = max(o, c) * (1 + abs(rng.gauss(0, 0.0008)))
             l = min(o, c) * (1 - abs(rng.gauss(0, 0.0008)))
             v = int(abs(rng.gauss(120_000, 40_000)))
-            series.append({
+            session.append({
                 "t": moment.strftime("%Y-%m-%dT%H:%M:%SZ"),
                 "o": round(o, 2),
                 "h": round(h, 2),
@@ -105,12 +146,34 @@ def make_intraday(seed, start_price, step_minutes):
             })
             price = c
             minute += step_minutes
+        if index < len(closes) and session:
+            close_hour = 13 if date in EARLY_CLOSES else 16
+            regular = [
+                bar for bar in session
+                if datetime.datetime.fromisoformat(
+                    bar["t"].replace("Z", "+00:00")
+                ).astimezone(NY).hour < close_hour
+            ]
+            base = regular[-1]["c"] if regular else None
+            target = closes[index]
+            if base:
+                factor = target / base
+                for bar in session:
+                    for key in ("o", "h", "l", "c"):
+                        bar[key] = round(bar[key] * factor, 2)
+                price = session[-1]["c"]
+        series.extend(session)
     return series
 
 
 INTRADAY_BY_SYMBOL = {
     symbol: {
-        timeframe: make_intraday(11 + index * 17, price, step)
+        timeframe: make_intraday(
+            11 + index * 17,
+            price,
+            step,
+            [row["c"] for row in BARS_BY_SYMBOL[symbol][-8:]],
+        )
         for timeframe, step in INTRADAY_STEPS.items()
     }
     for index, (symbol, price) in enumerate(BASE_PRICES.items())
@@ -434,9 +497,35 @@ class Handler(BaseHTTPRequestHandler):
             body = ORDERS
         elif parsed.path == "/v2/clock":
             now = datetime.datetime.now(datetime.timezone.utc)
-            body = {"timestamp": now.isoformat().replace("+00:00", "Z"), "is_open": True,
-                    "next_open": now.isoformat().replace("+00:00", "Z"),
-                    "next_close": (now + datetime.timedelta(hours=6)).isoformat().replace("+00:00", "Z")}
+            et = now.astimezone(NY)
+            minutes = et.hour * 60 + et.minute
+            weekday = et.weekday() < 5
+            open_now = weekday and 9 * 60 + 30 <= minutes < 16 * 60
+
+            def at(day, hour, minute=0):
+                return datetime.datetime.combine(
+                    day, datetime.time(hour, minute), tzinfo=NY
+                ).astimezone(datetime.timezone.utc)
+
+            if open_now:
+                next_close = at(et.date(), 16)
+                next_open = at(et.date() + datetime.timedelta(days=1), 9, 30)
+            else:
+                day = et.date()
+                if minutes >= 9 * 60 + 30 and weekday:
+                    next_open = at(day + datetime.timedelta(days=1), 9, 30)
+                else:
+                    next_open = at(day, 9, 30)
+                while next_open < now or next_open.astimezone(NY).weekday() >= 5:
+                    stepped = next_open.astimezone(NY).date() + datetime.timedelta(days=1)
+                    next_open = at(stepped, 9, 30)
+                next_close = next_open + datetime.timedelta(hours=6, minutes=30)
+            body = {
+                "timestamp": now.isoformat().replace("+00:00", "Z"),
+                "is_open": open_now,
+                "next_open": next_open.isoformat().replace("+00:00", "Z"),
+                "next_close": next_close.isoformat().replace("+00:00", "Z"),
+            }
         elif parsed.path == "/v2/assets":
             qs = parse_qs(parsed.query)
             asset_class = qs.get("asset_class", ["us_equity"])[0]

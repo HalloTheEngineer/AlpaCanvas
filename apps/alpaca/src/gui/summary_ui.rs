@@ -75,6 +75,30 @@ fn symbols_of(state: &Rc<RefCell<AppState>>, list_id: u64) -> Vec<String> {
         .collect()
 }
 
+/// The quotes the watchlist is showing, so the block matches its rows.
+///
+/// Price, regular change and extended change are the values the row renders;
+/// a symbol the app has not quoted yet is left out and the snapshot fills it.
+fn watch_quotes(state: &Rc<RefCell<AppState>>) -> HashMap<String, summary::collect::QuoteInput> {
+    let state = state.borrow();
+    let now = chrono::Utc::now();
+    state
+        .quotes
+        .iter()
+        .map(|(symbol, quote)| {
+            let (daily, extended, _) = quote.percentages(symbol, now, state.clock);
+            (
+                symbol.clone(),
+                summary::collect::QuoteInput {
+                    price: f64::try_from(quote.price).ok(),
+                    daily: daily.and_then(|value| f64::try_from(value).ok()),
+                    extended: extended.and_then(|value| f64::try_from(value).ok()),
+                },
+            )
+        })
+        .collect()
+}
+
 /// Read the block in the background, then show it.
 fn start(
     button: &Button,
@@ -91,6 +115,7 @@ fn start(
     });
     let monitor = state.borrow().network.clone();
     let feed = state.borrow().feed;
+    let quotes = watch_quotes(&state);
     let (tx, rx) = async_channel::bounded(1);
     std::thread::spawn(move || {
         let request = summary::collect::Request {
@@ -99,6 +124,7 @@ fn start(
             feed,
             monitor,
             compress_news: true,
+            watch_quotes: &quotes,
         };
         let outcome = alpa_webull::runtime().block_on(summary::collect::build(&request));
         let _ = tx.send_blocking(outcome);
@@ -346,6 +372,7 @@ pub(crate) fn dev_copy(state: &Rc<RefCell<AppState>>, list_name: &str) -> bool {
         view.error = None;
     });
     let count = symbols.len();
+    let quotes = watch_quotes(state);
     let (tx, rx) = async_channel::bounded(1);
     std::thread::spawn(move || {
         let request = summary::collect::Request {
@@ -354,6 +381,7 @@ pub(crate) fn dev_copy(state: &Rc<RefCell<AppState>>, list_name: &str) -> bool {
             feed,
             monitor,
             compress_news: true,
+            watch_quotes: &quotes,
         };
         let outcome = alpa_webull::runtime().block_on(summary::collect::build(&request));
         let _ = tx.send_blocking(outcome);

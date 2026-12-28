@@ -2,7 +2,7 @@
 
 use super::tradingview::mentions;
 use super::*;
-use chrono::TimeZone;
+use chrono::{NaiveDate, TimeZone};
 
 fn decimal(value: f64) -> rust_decimal::Decimal {
     rust_decimal::Decimal::try_from(value).expect("decimal")
@@ -129,4 +129,56 @@ fn a_ticker_matches_only_as_a_whole_word() {
         "IREN builds on managed AI services."
     ));
     assert!(!mentions("IREN", &iren, "The fireman siren sounded."));
+}
+
+#[test]
+fn a_pre_market_trade_moves_only_the_extended_column() {
+    let today = NaiveDate::from_ymd_opt(2026, 12, 28).unwrap();
+    let bars = vec![bar(2026, 12, 24, 100.0), bar(2026, 12, 25, 105.0)];
+    let (price, day, extended) =
+        session_quote(Session::PreMarket, &bars, today, Some(106.0), Some(105.0));
+    assert_eq!(price, Some(105.0));
+    assert!((day.unwrap() - 5.0).abs() < 1e-9);
+    assert!((extended.unwrap() - (106.0 / 105.0 - 1.0) * 100.0).abs() < 1e-9);
+}
+
+#[test]
+fn an_after_hours_print_does_not_pose_as_the_close() {
+    let today = NaiveDate::from_ymd_opt(2026, 12, 28).unwrap();
+    let bars = vec![bar(2026, 12, 25, 100.0), bar(2026, 12, 28, 105.0)];
+    let (price, day, extended) =
+        session_quote(Session::AfterHours, &bars, today, Some(107.0), Some(100.0));
+    assert_eq!(price, Some(105.0));
+    assert!((day.unwrap() - 5.0).abs() < 1e-9);
+    assert!((extended.unwrap() - (107.0 / 105.0 - 1.0) * 100.0).abs() < 1e-9);
+}
+
+#[test]
+fn a_closed_market_states_the_last_close() {
+    let today = NaiveDate::from_ymd_opt(2026, 12, 28).unwrap();
+    let bars = vec![bar(2026, 12, 24, 99.0), bar(2026, 12, 26, 100.0)];
+    let (price, day, extended) =
+        session_quote(Session::Closed, &bars, today, Some(120.0), Some(100.0));
+    assert_eq!(price, Some(100.0));
+    assert!((day.unwrap() - (100.0 / 99.0 - 1.0) * 100.0).abs() < 1e-9);
+    assert_eq!(extended, None, "no session is open to extend");
+}
+
+#[test]
+fn the_watchlist_quote_wins_over_the_snapshot() {
+    let mut row = SymbolSummary::default();
+    let quote = QuoteInput {
+        price: Some(42.0),
+        daily: Some(1.5),
+        extended: Some(0.2),
+    };
+    assert!(apply_watch_quote(&mut row, Some(&quote)));
+    assert_eq!(row.price, Some(42.0));
+    assert_eq!(row.perf_1d, Some(1.5));
+    assert_eq!(row.extended, Some(0.2));
+
+    // A row with no price cannot stand in for the snapshot.
+    let empty = QuoteInput::default();
+    assert!(!apply_watch_quote(&mut row, Some(&empty)));
+    assert_eq!(row.price, Some(42.0));
 }

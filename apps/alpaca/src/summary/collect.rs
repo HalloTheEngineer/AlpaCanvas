@@ -32,6 +32,18 @@ pub(crate) struct Request<'a> {
     pub(crate) monitor: Arc<NetworkMonitor>,
     /// Whether the news bullets may be compressed by the configured model.
     pub(crate) compress_news: bool,
+    /// The quotes the watchlist is showing, keyed by symbol. The block uses
+    /// them so a row and its section never disagree.
+    pub(crate) watch_quotes: &'a HashMap<String, QuoteInput>,
+}
+
+/// One quote as the watchlist displays it: the regular price, the regular
+/// change, and the pre- or after-hours change.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct QuoteInput {
+    pub(crate) price: Option<f64>,
+    pub(crate) daily: Option<f64>,
+    pub(crate) extended: Option<f64>,
 }
 
 /// What the block could not read, for the preview's status line. The block
@@ -65,7 +77,7 @@ pub(crate) async fn build(request: &Request<'_>) -> Result<(Summary, Coverage), 
     let cache = BarsCache::discover();
     let mut coverage = Coverage::default();
 
-    let quotes = client
+    let snapshots = client
         .snapshots(
             &symbols
                 .iter()
@@ -94,22 +106,30 @@ pub(crate) async fn build(request: &Request<'_>) -> Result<(Summary, Coverage), 
     let mut events = Vec::new();
     for symbol in &symbols {
         let series = bars.get(symbol).cloned().unwrap_or_default();
-        let quote = quotes.get(symbol);
+        let snapshot = snapshots.get(symbol);
         let mut row = SymbolSummary {
             symbol: symbol.clone(),
             bars_date: series.last().map(|bar| alpa_chart::et_date(bar.time)),
             ..SymbolSummary::default()
         };
-        row.price = quote.and_then(|quote| quote.price).and_then(float);
-        let prev_close = quote.and_then(|quote| quote.prev_close).and_then(float);
-        // The change the watchlist shows comes from the quote; bars are the
-        // fallback, not the primary, so the two never disagree.
-        row.perf_1d = match (row.price, prev_close) {
-            (Some(price), Some(previous)) if previous > 0.0 => {
-                Some((price / previous - 1.0) * 100.0)
-            }
-            _ => technicals.get(symbol).and_then(|tech| tech.day),
-        };
+        // The watchlist's own quote wins, so the section shows the number on
+        // screen; without one, the session's regular price is rebuilt from the
+        // snapshot and the bars.
+        if !apply_watch_quote(&mut row, request.watch_quotes.get(symbol)) {
+            let (price, day, extended) = session_quote(
+                session,
+                &series,
+                today,
+                snapshot.and_then(|quote| quote.price).and_then(float),
+                snapshot.and_then(|quote| quote.prev_close).and_then(float),
+            );
+            row.price = price;
+            row.perf_1d = day;
+            row.extended = extended;
+        }
+        if row.perf_1d.is_none() {
+            row.perf_1d = technicals.get(symbol).and_then(|tech| tech.day);
+        }
         if let Some(tech) = technicals.get(symbol) {
             row.perf_1m = tech.return_1m;
             row.low_52w = tech.low_52w;
@@ -129,19 +149,6 @@ pub(crate) async fn build(request: &Request<'_>) -> Result<(Summary, Coverage), 
                 coverage.bars_stale |= day < today;
             }
         }
-        // Extended hours: today's regular close is the reference once a session
-        // bar exists, otherwise the previous close.
-        let session_close = series
-            .last()
-            .filter(|bar| alpa_chart::et_date(bar.time) == today)
-            .and_then(close);
-        let reference = session_close.or(prev_close);
-        if let (Some(price), Some(reference)) = (row.price, reference) {
-            if matches!(session, Session::PreMarket | Session::AfterHours) && reference > 0.0 {
-                row.extended = Some((price / reference - 1.0) * 100.0);
-            }
-        }
-
         // One SEC read serves cash, debt, and both trailing multiples.
         let filings = read_filings(&sec, symbol, now).await;
         if let Some(service) = finnhub.as_ref() {
@@ -235,6 +242,65 @@ pub(crate) async fn build(request: &Request<'_>) -> Result<(Summary, Coverage), 
         },
         coverage,
     ))
+}
+
+/// Put the watchlist's quote on the row. False when there is no price to use.
+fn apply_watch_quote(row: &mut SymbolSummary, quote: Option<&QuoteInput>) -> bool {
+    let Some(quote) = quote.filter(|quote| quote.price.is_some()) else {
+        return false;
+    };
+    row.price = quote.price;
+    row.perf_1d = quote.daily;
+    row.extended = quote.extended;
+    true
+}
+
+/// The regular-session price, its change, and the extended-hours change.
+///
+/// The headline price is the regular-session one, as the watchlist shows it:
+/// the live trade while the session is open, the closing price after it. The
+/// latest trade only feeds the pre- or after-hours change, so an after-hours
+/// print never poses as the day's close.
+fn session_quote(
+    session: Session,
+    bars: &[Bar],
+    today: chrono::NaiveDate,
+    trade: Option<f64>,
+    prev_close: Option<f64>,
+) -> (Option<f64>, Option<f64>, Option<f64>) {
+    let completed = || {
+        bars.iter()
+            .rev()
+            .filter(|bar| alpa_chart::et_date(bar.time) < today)
+    };
+    let last_close = completed().next().and_then(close).or(prev_close);
+    let previous_close = completed().nth(1).and_then(close);
+    let today_close = bars
+        .iter()
+        .rev()
+        .find(|bar| alpa_chart::et_date(bar.time) == today)
+        .and_then(close);
+    let change = |price: Option<f64>, base: Option<f64>| match (price, base) {
+        (Some(price), Some(base)) if base > 0.0 => Some((price / base - 1.0) * 100.0),
+        _ => None,
+    };
+    match session {
+        Session::Regular => (trade, change(trade, last_close), None),
+        Session::PreMarket => (
+            last_close,
+            change(last_close, previous_close),
+            change(trade, last_close),
+        ),
+        Session::AfterHours => {
+            let close_today = today_close.or(last_close);
+            (
+                close_today,
+                change(close_today, last_close),
+                change(trade, close_today),
+            )
+        }
+        Session::Closed => (last_close, change(last_close, previous_close), None),
+    }
 }
 
 fn float(value: rust_decimal::Decimal) -> Option<f64> {

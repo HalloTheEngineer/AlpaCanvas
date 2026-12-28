@@ -24,8 +24,8 @@ literal `N/A`. The block never fills a gap with an estimate.
 | SPY / QQQ / SOXX | daily bars; one-day and five-session change |
 | VIX, US10Y, WTI, EUR/USD | FRED, each with the day of its newest observation — FRED lags, so the date is part of the value |
 | `events_14d` | the same Alpaca and Finnhub calendars the Calendar tab reads: earnings with their `bmo`/`amc` slot, ex-dividends, and splits |
-| price, `ext` | the quote the watchlist shows; `ext` is the pre- or after-hours change and stays `N/A` inside the regular session |
-| 1D, 1W, 1M, YTD | 1D is the quote's own change, the one the watchlist shows, with bars as fallback; 1W and YTD come from daily bars, and YTD measures from the last close of the previous year |
+| price, `ext` | the quote the watchlist is showing: the regular-session price and change, with the pre- or after-hours change beside it (`N/A` inside the regular session). The command line has no watchlist, so it rebuilds the same figures from the Alpaca snapshot and the daily bars: the headline price is the session's regular price, and the latest trade only feeds `ext` |
+| 1D, 1W, 1M, YTD | 1D is the regular-session change the watchlist shows (bars when the app has no quote); 1W and YTD come from daily bars, and YTD measures from the last close of the previous year |
 | `range_52w`, RSI14, `vs_SMA50/200`, `rel_vol` | the screener's bar pass over up to 260 sessions; `tech` ends with the session those bars cover |
 | `levels` | classic floor-trader pivots from the last completed session: `P=(H+L+C)/3`, `R1=2P−L`, `S1=2P−H`, `R2=P+(H−L)`, `S2=P−(H−L)` |
 | mcap | Finnhub profile |
