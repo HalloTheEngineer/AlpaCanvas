@@ -98,6 +98,10 @@ for symbol, info in next_by_symbol.items():
 assert next_by_symbol["AAPL"]["release_date"] > today.isoformat(), next_by_symbol["AAPL"]
 # MSFT reported this morning, so its next report is the later fixture row.
 assert next_by_symbol["MSFT"]["release_date"] > today.isoformat(), next_by_symbol["MSFT"]
+# NVDA's nearest row carries a placeholder actual and a quarter is a year out;
+# the nearer date wins, because the date is the fact this rests on.
+near = (today + dt.timedelta(days=7)).isoformat()
+assert next_by_symbol["NVDA"]["release_date"] <= near, next_by_symbol["NVDA"]
 labels = state["labels"]
 assert labels["AAPL"] != "—", labels
 print("watchlist column kept only upcoming reports:", len(next_by_symbol))

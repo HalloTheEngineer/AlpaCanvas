@@ -28,8 +28,10 @@ and the attribution its permission rests on.
   to the same event.
 
 Rows are sorted by date, then symbol, and only dates that are still ahead are
-listed: a report whose date has passed, whose slot today has passed, or that
-already carries reported figures is history and does not appear. Each row names its source and the time of its observation. The status
+listed. The date is what decides: a past date never appears, a future date is
+upcoming even when the provider also attached figures to it, and today appears
+until its stated release time has passed (or, with no time, until the provider
+marks the quarter reported). Each row names its source and the time of its observation. The status
 line counts the events and reports a feed error instead of hiding it. A failed
 split pass costs splits only: dividends and their reminders keep working, and
 the status names the failed pass.

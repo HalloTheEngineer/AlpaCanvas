@@ -21,6 +21,13 @@ use gtk4::{
     ToggleButton,
 };
 
+/// Watchlist column widths, in characters. The header and every row read the
+/// same numbers, so a date that names its year cannot shift the columns after
+/// it — GTK treats a width in characters as a minimum.
+const WATCH_DATE_CHARS: i32 = 15;
+const WATCH_SYMBOL_CHARS: i32 = 8;
+const WATCH_EVENT_CHARS: i32 = 12;
+
 thread_local! {
     /// Rows the tab last painted for each view. A smoke can then check that an
     /// answer repainted the view, not only that it reached the state.
@@ -711,9 +718,9 @@ fn watchlist_header() -> gtk4::Box {
     header.add_css_class("calendar-header");
     let line = gtk4::Box::new(Orientation::Horizontal, 0);
     for (text, width, expand) in [
-        ("Date", 10, false),
-        ("Symbol", 8, false),
-        ("Event", 12, false),
+        ("Date", WATCH_DATE_CHARS, false),
+        ("Symbol", WATCH_SYMBOL_CHARS, false),
+        ("Event", WATCH_EVENT_CHARS, false),
         ("Detail", 0, true),
     ] {
         let cell = Label::new(Some(text));
@@ -742,20 +749,20 @@ fn row_widget(entry: &calendar::CalendarEntry) -> ListBoxRow {
 
     let date = Label::new(Some(&super::calendar_rows::day_label(entry.date)));
     date.add_css_class("screener-cell");
-    date.set_width_chars(10);
+    date.set_width_chars(WATCH_DATE_CHARS);
     date.set_xalign(0.0);
     line.append(&date);
 
     let symbol = Label::new(Some(&entry.symbol));
     symbol.add_css_class("screener-cell");
     symbol.add_css_class("screener-symbol");
-    symbol.set_width_chars(8);
+    symbol.set_width_chars(WATCH_SYMBOL_CHARS);
     symbol.set_xalign(0.0);
     line.append(&symbol);
 
     let kind = Label::new(Some(entry.kind.label()));
     kind.add_css_class("screener-cell");
-    kind.set_width_chars(12);
+    kind.set_width_chars(WATCH_EVENT_CHARS);
     kind.set_xalign(0.0);
     line.append(&kind);
 

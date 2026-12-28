@@ -35,26 +35,30 @@ pub(crate) struct EarningsInfo {
 
 /// Whether an event is still ahead of the viewer, exchange-local.
 ///
-/// A report whose date has passed, whose slot today has passed, or that already
-/// carries reported figures is history. Only the next one of those is "the next
-/// earnings date"; showing the last one reads as if it were still due.
+/// The date is the fact this rests on. A provider also attaches figures to
+/// quarters it has not reported (Finnhub fills `epsActual` with a placeholder),
+/// so "has an actual" is only evidence for a report dated today. Treating it as
+/// evidence for a future date deleted whole quarters and left the next report
+/// looking months away.
 pub(crate) fn is_upcoming(
     date: chrono::NaiveDate,
     released_at: Option<DateTime<Utc>>,
     reported: bool,
     now: DateTime<Utc>,
 ) -> bool {
-    if reported {
-        return false;
-    }
     let today = alpa_chart::et_date(now);
     if date < today {
         return false;
     }
+    if date > today {
+        // A date still ahead is upcoming whatever figures came with it.
+        return true;
+    }
     match released_at {
         Some(at) => at > now,
-        // A same-day event without a time is still ahead until the day ends.
-        None => true,
+        // Today with no stated time: the provider's figures decide, and
+        // without them the day is still open.
+        None => !reported,
     }
 }
 
@@ -686,9 +690,14 @@ mod tests {
             false,
             now
         ));
-        // Reported figures make a future-dated row history as well.
-        assert!(!is_upcoming(day(12, 30), None, true, now));
+        // A future date is upcoming even when the provider stamped figures on
+        // it: Finnhub does that for quarters it has not reported, and treating
+        // it as history deleted the next two quarters.
+        assert!(is_upcoming(day(12, 30), None, true, now));
         assert!(is_upcoming(day(12, 30), None, false, now));
+        // Today is decided by what is known about the day itself.
+        assert!(!is_upcoming(day(12, 27), None, true, now));
+        assert!(is_upcoming(day(12, 27), None, false, now));
     }
 
     #[test]

@@ -80,8 +80,10 @@ columns aligned. It stays visible while the list scrolls.
 
 The first five columns are the default. The four market columns read the
 watchlist metric snapshot, which is fetched while one of them is visible, and a
-missing value stays an em dash. **Next** is the next report still ahead of you —
-a reported one is not shown. It reads the Finnhub earnings calendar with
+missing value stays an em dash. **Next** is the nearest report still ahead of you.
+The date decides what is upcoming, not the figures: a provider can attach a
+placeholder actual to a quarter it has not reported, and treating that as
+history used to hide whole quarters. It reads the Finnhub earnings calendar with
 the Screener key, or the anonymous Webull calendar when `ALPA_WEBULL=earnings`
 or `on` is set. The column is always offered; a row with no scheduled report
 shows an em dash, and the tooltip names the provider that supplied the date.

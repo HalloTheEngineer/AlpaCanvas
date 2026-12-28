@@ -109,6 +109,22 @@ def payload(route, symbol, query=None):
                     "revenueEstimate": 100_000_000.0 + index * 1_000_000,
                 }
             )
+        # Finnhub stamps a placeholder actual on quarters it has not reported.
+        # That shape must not delete the next quarter, so the nearest NVDA row
+        # carries one while a far-future row does not.
+        for row in rows:
+            if row["symbol"] == "NVDA":
+                row["epsActual"] = 0
+        rows.append(
+            {
+                "symbol": "NVDA",
+                "date": (today + datetime.timedelta(days=330)).isoformat(),
+                "hour": "amc",
+                "quarter": 3,
+                "year": today.year + 2,
+                "epsEstimate": 1.9,
+            }
+        )
         # History the calendar also returns: a report from last week and one
         # from this morning. Neither is "the next" report.
         rows.append(
