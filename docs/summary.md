@@ -25,20 +25,20 @@ literal `N/A`. The block never fills a gap with an estimate.
 | VIX, US10Y, WTI, EUR/USD | FRED, each with the day of its newest observation — FRED lags, so the date is part of the value |
 | `events_14d` | the same Alpaca and Finnhub calendars the Calendar tab reads: earnings with their `bmo`/`amc` slot, ex-dividends, and splits |
 | price, `ext` | the quote the watchlist shows; `ext` is the pre- or after-hours change and stays `N/A` inside the regular session |
-| 1D, 1W, 1M, YTD | daily bars (YTD from the first session of the year) |
+| 1D, 1W, 1M, YTD | 1D is the quote's own change, the one the watchlist shows, with bars as fallback; 1W and YTD come from daily bars, and YTD measures from the last close of the previous year |
 | `range_52w`, RSI14, `vs_SMA50/200`, `rel_vol` | the screener's bar pass over up to 260 sessions; `tech` ends with the session those bars cover |
 | `levels` | classic floor-trader pivots from the last completed session: `P=(H+L+C)/3`, `R1=2P−L`, `S1=2P−H`, `R2=P+(H−L)`, `S2=P−(H−L)` |
 | mcap | Finnhub profile |
 | ev | Finnhub metrics, scaled from the endpoint's millions — the same convention as its market cap |
-| cash, debt | Finnhub metrics when the plan returns them; otherwise the newest annual SEC filing, dated with its period |
-| `pe_ttm` | Finnhub `peTTM` |
-| `ev_sales_ttm` | enterprise value over the revenue of the same SEC period the cash figure came from |
+| cash, debt | the newest SEC balance sheet, 10-Q included, dated with its period; a provider metric is the fallback. A debt figure more than four months older than the cash beside it is left `N/A` rather than shown as current |
+| `pe_ttm` | price over trailing EPS from the filings, dated with the quarter it covers; Finnhub `peTTM` is the fallback and is labelled `provider` because it carries no date |
+| `ev_sales_ttm` | enterprise value over four reported quarters of revenue, the fourth taken as the annual total minus the three reported quarters. With fewer than four quarters it is the fiscal year, labelled `FY` with its period |
 | `prof_status` | the sign of trailing net margin |
 | B/H/S | Finnhub recommendation trends, B = strong buy + buy, S = sell + strong sell; the month the counts describe follows in brackets |
 | `median_pt`, `avg_pt` | Finnhub price-target consensus, both labelled as given |
 | `recent` | Finnhub analyst actions: date, firm, action, old→new grade |
 | `next_earnings` | Finnhub calendar, with the published estimates |
-| `news_14d` | Alpaca company news, compressed by the configured model |
+| `news_14d` | Alpaca company news; when that feed has nothing for a symbol, TradingView headlines for it, still dated. Bullets are compressed by the configured model |
 
 `guide` and both forward multiples are always `N/A`: no source we read
 publishes company guidance or forward EV/Sales and P/E, and deriving them from
@@ -53,8 +53,9 @@ when it is older, so a figure is never yesterday's close under today's date.
 window is fetched again rather than reused.
 
 The preview's status line says what the block could not read: how many news
-items arrived, whether price targets are unavailable on the plan, whether an SEC
-read failed, and whether any bars are older than the last session.
+items arrived, whether the news feed itself failed, whether price targets are
+unavailable on the plan, whether an SEC read failed, and whether any bars are
+older than the last session.
 
 ## News bullets
 

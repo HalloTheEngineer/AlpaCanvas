@@ -139,6 +139,8 @@ pub(crate) async fn build(request: &Request<'_>) -> Result<(Summary, Coverage), 
             }
         }
 
+        // One SEC read serves cash, debt, and both trailing multiples.
+        let filings = read_filings(&sec, symbol, now).await;
         if let Some(service) = finnhub.as_ref() {
             fill_fundamentals(&mut row, service, symbol, &mut coverage).await;
             if let Some((next, slot)) = next_earnings(service, symbol, now).await {
@@ -154,22 +156,15 @@ pub(crate) async fn build(request: &Request<'_>) -> Result<(Summary, Coverage), 
                 }
                 row.next_earnings = Some(next);
             }
-            let revenue = fill_sec(&mut row, &sec, symbol, now).await;
-            if row.ev_sales_ttm.is_none() {
-                if let (Some(value), Some(revenue)) = (row.enterprise_value, revenue) {
-                    if revenue > 0.0 {
-                        row.ev_sales_ttm = Some(value / revenue);
-                    }
-                }
-            }
-            if let Some(period) = row.rating_period {
-                row.rating_period = Some(period);
-            }
-        } else {
-            fill_sec(&mut row, &sec, symbol, now).await;
         }
+        apply_filings(&mut row, filings, &mut coverage);
 
-        let items = news_by_symbol.get(symbol).cloned().unwrap_or_default();
+        let mut items = news_by_symbol.get(symbol).cloned().unwrap_or_default();
+        if items.is_empty() {
+            // The documented Alpaca feed sometimes has nothing for a ticker;
+            // TradingView headlines are the fallback, still dated.
+            items = tradingview_news(symbol, now).await;
+        }
         row.news = match model.as_ref() {
             Some(provider) => {
                 let items = items.clone();
@@ -464,6 +459,10 @@ async fn fill_fundamentals(
         row.debt = millions("totalDebt");
         row.net_margin = snapshot.metric("netProfitMarginTTM");
         row.pe_ttm = snapshot.metric("peTTM").filter(|value| *value > 0.0);
+        if row.pe_ttm.is_some() {
+            // The provider does not date its multiple; it says so.
+            row.pe_ttm_basis = Some(super::Basis::Provider);
+        }
     }
     match service.price_targets(symbol).await {
         Ok(target) => {
@@ -505,39 +504,6 @@ async fn fill_fundamentals(
             .take(3)
             .collect();
     }
-}
-
-/// Cash and debt from the newest annual filing, with the period it covers.
-///
-/// The free metric list often omits both, so this fills them from the filing
-/// itself rather than leaving a reader to guess. Returns the revenue of the
-/// same period for a trailing multiple.
-async fn fill_sec(
-    row: &mut SymbolSummary,
-    sec: &alpa_sec::SecClient,
-    symbol: &str,
-    now: DateTime<Utc>,
-) -> Option<f64> {
-    if row.cash.is_some() && row.debt.is_some() {
-        return None;
-    }
-    let fundamentals = match sec.annual_fundamentals(symbol, now).await {
-        Ok(fundamentals) => fundamentals,
-        Err(error) => {
-            tracing::debug!(%error, %symbol, "SEC company facts unavailable");
-            return None;
-        }
-    };
-    let latest = fundamentals.latest()?;
-    if row.cash.is_none() {
-        row.cash = latest.cash;
-        row.cash_date = latest.period_end;
-    }
-    if row.debt.is_none() {
-        row.debt = latest.debt;
-        row.debt_date = latest.period_end;
-    }
-    latest.revenue
 }
 
 /// The next report and the slot it is expected in.
@@ -616,6 +582,31 @@ async fn fetch_news(
         }
     }
     (articles, error)
+}
+
+/// Headlines for one symbol from TradingView, as dated items.
+async fn tradingview_news(symbol: &str, now: DateTime<Utc>) -> Vec<Item> {
+    let Ok(resolved) = alpa_tradingview::news_symbol(symbol).await else {
+        return Vec::new();
+    };
+    let Ok(feed) = alpa_tradingview::headlines(Some(&resolved), 10).await else {
+        return Vec::new();
+    };
+    let cutoff = now - Duration::days(NEWS_DAYS);
+    let mut items = feed
+        .articles
+        .into_iter()
+        .filter(|article| article.published_at >= cutoff)
+        .map(|article| Item {
+            date: alpa_chart::et_date(article.published_at),
+            headline: article.headline,
+            summary: article.summary,
+        })
+        .collect::<Vec<_>>();
+    items.sort_by_key(|item| item.date);
+    items.reverse();
+    items.dedup_by(|left, right| left.headline == right.headline);
+    items
 }
 
 /// Recent articles per symbol, newest first.
@@ -724,5 +715,8 @@ async fn macro_snapshot(
     snapshot
 }
 
+mod filings;
 #[cfg(test)]
 mod tests;
+
+use filings::{apply_filings, read_filings};

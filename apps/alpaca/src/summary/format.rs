@@ -96,8 +96,12 @@ fn section(symbol: &SymbolSummary) -> String {
         // here would be an estimate, which the block's own rules forbid.
         MISSING,
         MISSING,
-        number(symbol.pe_ttm, 2),
-        number(symbol.ev_sales_ttm, 2),
+        multiple(symbol.pe_ttm, symbol.pe_ttm_basis, symbol.pe_ttm_period),
+        multiple(
+            symbol.ev_sales_ttm,
+            symbol.ev_sales_basis,
+            symbol.ev_sales_period,
+        ),
     ));
     out.push_str(&format!(
         "guide: rev_q={} | rev_fy={} | capex_fy={} | prof_status={}\n",
@@ -192,6 +196,27 @@ fn pair(pair: Pair) -> String {
     )
 }
 
+/// A multiple with what it is computed over, so a fiscal-year figure cannot be
+/// read as a trailing-twelve-month one.
+fn multiple(
+    value: Option<f64>,
+    basis: Option<super::Basis>,
+    period: Option<chrono::NaiveDate>,
+) -> String {
+    let Some(value) = value.filter(|value| value.is_finite()) else {
+        return MISSING.to_string();
+    };
+    match (basis, period) {
+        // A fiscal-year figure says so, and says which year, so it is never
+        // read as a trailing-twelve-month one.
+        (Some(basis), Some(period)) => {
+            format!("{value:.2} ({basis} {period})", basis = basis.label())
+        }
+        (Some(basis), None) => format!("{value:.2} ({})", basis.label()),
+        (None, _) => format!("{value:.2}"),
+    }
+}
+
 /// A value and the day its source states, when it states one.
 fn dated(value: String, date: Option<chrono::NaiveDate>) -> String {
     match date {
@@ -267,7 +292,7 @@ pub(crate) fn single_line(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::summary::{NewsLine, NextEarnings, Pivots, RatingCounts};
+    use crate::summary::{Basis, NewsLine, NextEarnings, Pivots, RatingCounts};
 
     fn symbol() -> SymbolSummary {
         SymbolSummary {
@@ -298,7 +323,11 @@ mod tests {
             debt: Some(111.1e9),
             debt_date: Some("2025-09-27".parse().unwrap()),
             pe_ttm: Some(31.42),
+            pe_ttm_basis: Some(Basis::Ttm),
+            pe_ttm_period: Some("2026-09-30".parse().unwrap()),
             ev_sales_ttm: Some(8.13),
+            ev_sales_basis: Some(Basis::Fy),
+            ev_sales_period: Some("2025-09-27".parse().unwrap()),
             net_margin: Some(24.3),
             rating: Some(RatingCounts {
                 buy: 21,
@@ -376,7 +405,7 @@ mod tests {
             "tech: RSI14=58.20 | vs_SMA50=+1.40% | vs_SMA200=+6.20% | rel_vol=1.12x | bars=2026-12-24"
         ));
         assert!(text.contains(
-            "fund: mcap=3.28T | ev=3.31T | cash=65.20B (2025-09-27) | debt=111.10B (2025-09-27) | ev_sales_fwd=N/A | pe_fwd=N/A | pe_ttm=31.42 | ev_sales_ttm=8.13"
+            "fund: mcap=3.28T | ev=3.31T | cash=65.20B (2025-09-27) | debt=111.10B (2025-09-27) | ev_sales_fwd=N/A | pe_fwd=N/A | pe_ttm=31.42 (TTM 2026-09-30) | ev_sales_ttm=8.13 (FY 2025-09-27)"
         ));
         assert!(
             text.contains("guide: rev_q=N/A | rev_fy=N/A | capex_fy=N/A | prof_status=profitable")

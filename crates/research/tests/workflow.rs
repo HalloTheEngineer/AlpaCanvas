@@ -51,6 +51,8 @@ impl ValuationProvider for FakeValuation {
             entity_name: "Fake Valuation Inc.".to_string(),
             years,
             quarters: Vec::new(),
+            balance: None,
+            ttm: None,
             warnings: Vec::new(),
         })
     }

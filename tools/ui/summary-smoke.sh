@@ -84,6 +84,8 @@ assert "ev_sales_fwd=N/A" in text and "pe_fwd=N/A" in text, text
 assert "guide: rev_q=N/A | rev_fy=N/A | capex_fy=N/A" in text, text
 assert "bars=" in text, text
 assert "pe_ttm=" in text and "ev_sales_ttm=" in text, text
+# A multiple says what it is computed over.
+assert re.search(r"pe_ttm=[\d.]+ \((TTM|FY|provider)[^)]*\)", text) or "pe_ttm=N/A" in text, text
 
 # Dates are ISO, and a news bullet is one line with its date.
 for line in text.splitlines():
@@ -103,9 +105,15 @@ assert "Compressed item" in text, text
 assert "mcap=3.28T" in text, text
 assert "recent=[" in text, text
 assert "B/H/S=10/1/1 (2026-" in text or "B/H/S=10/1/1 (" in text, text
+# Cash and debt are dated with the period they describe, from the filing itself.
+assert re.search(r"cash=[\d.]+[BMT] \(\d{4}-\d{2}-\d{2}\)", text) or "cash=N/A" in text, text
+assert re.search(r"debt=[\d.]+[BMT] \(\d{4}-\d{2}-\d{2}\)", text) or "debt=N/A" in text, text
 # The preview says what it read and what it could not.
 assert state["news_items"] >= 1, state
 assert state["news_error"] is None, state
+assert state["bars_stale"] is False, state
+# An ETF has no filings to read, so it is not reported as an SEC failure.
+assert state["sec_errors"] == 0, state
 print("summary block passed:", len(text.splitlines()), "lines,", state["missing"], "N/A fields")
 PY
 

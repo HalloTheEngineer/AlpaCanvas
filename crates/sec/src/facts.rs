@@ -6,10 +6,32 @@
 //! period.
 
 use crate::error::{Error, Result};
-use chrono::{DateTime, Datelike, NaiveDate, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
+
+/// The newest balance sheet the filings state, whichever form carried it.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Balance {
+    #[serde(default)]
+    pub cash: Option<f64>,
+    #[serde(default)]
+    pub debt: Option<f64>,
+    /// The period the figures describe, not the day they were filed.
+    pub period_end: NaiveDate,
+}
+
+/// The last four reported quarters, summed.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Ttm {
+    #[serde(default)]
+    pub revenue: Option<f64>,
+    #[serde(default)]
+    pub eps: Option<f64>,
+    /// The end of the newest quarter in the sum.
+    pub period_end: NaiveDate,
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct AnnualFundamentals {
@@ -21,6 +43,12 @@ pub struct AnnualFundamentals {
     /// a cross-source earnings check. Never a valuation input.
     #[serde(default)]
     pub quarters: Vec<QuarterlyEps>,
+    /// The newest balance sheet, including quarters, when the facts state one.
+    #[serde(default)]
+    pub balance: Option<Balance>,
+    /// Four-quarter totals, when four consecutive quarters were reported.
+    #[serde(default)]
+    pub ttm: Option<Ttm>,
     #[serde(default)]
     pub warnings: Vec<String>,
 }
@@ -122,12 +150,6 @@ impl AnnualYear {
     }
 }
 
-struct FactPoint {
-    end: NaiveDate,
-    filed: NaiveDate,
-    value: f64,
-}
-
 pub(crate) fn parse(
     symbol: &str,
     value: &Value,
@@ -151,7 +173,7 @@ pub(crate) fn parse(
         .ok_or_else(|| Error::Data("companyfacts has no facts".to_string()))?;
     let as_of_date = as_of.date_naive();
 
-    let revenue = annual_series(
+    let mut revenue = annual_series(
         facts,
         "us-gaap",
         &[
@@ -164,6 +186,19 @@ pub(crate) fn parse(
         as_of_date,
         true,
     );
+    // A 20-F filer states nothing in us-gaap; these fill the years and let the
+    // balance sheet stand on its own instead of failing the whole read.
+    for (year, point) in annual_series_forms(
+        facts,
+        "ifrs-full",
+        &["Revenue", "RevenueFromContractsWithCustomers"],
+        "USD",
+        as_of_date,
+        true,
+        &["20-F", "40-F"],
+    ) {
+        revenue.entry(year).or_insert(point);
+    }
     let gross_profit = annual_series(facts, "us-gaap", &["GrossProfit"], "USD", as_of_date, true);
     let operating_income = annual_series(
         facts,
@@ -192,7 +227,7 @@ pub(crate) fn parse(
         as_of_date,
         true,
     );
-    let net_income = annual_series(
+    let mut net_income = annual_series(
         facts,
         "us-gaap",
         &["NetIncomeLoss", "ProfitLoss"],
@@ -235,7 +270,7 @@ pub(crate) fn parse(
         as_of_date,
         true,
     );
-    let equity = annual_series(
+    let mut equity = annual_series(
         facts,
         "us-gaap",
         &[
@@ -283,6 +318,28 @@ pub(crate) fn parse(
         false,
     );
     let debt = merge_debt(&long_term, &long_total, &current_debt);
+    for (year, point) in annual_series_forms(
+        facts,
+        "ifrs-full",
+        &["ProfitLoss", "ProfitLossAttributableToOwnersOfParent"],
+        "USD",
+        as_of_date,
+        true,
+        &["20-F", "40-F"],
+    ) {
+        net_income.entry(year).or_insert(point);
+    }
+    for (year, point) in annual_series_forms(
+        facts,
+        "ifrs-full",
+        &["Equity", "EquityAttributableToOwnersOfParent"],
+        "USD",
+        as_of_date,
+        false,
+        &["20-F", "40-F"],
+    ) {
+        equity.entry(year).or_insert(point);
+    }
     let mut shares = annual_series(
         facts,
         "dei",
@@ -347,7 +404,9 @@ pub(crate) fn parse(
         .collect::<Vec<_>>();
     years.sort_by_key(|year| year.fiscal_year);
     let years = years.into_iter().rev().take(10).rev().collect::<Vec<_>>();
-    if years.is_empty() {
+    let balance = balance_sheet(facts, as_of_date);
+    let ttm = trailing_twelve_months(facts, as_of_date);
+    if years.is_empty() && balance.is_none() && ttm.is_none() {
         return Err(Error::Data(format!(
             "no annual 10-K fundamentals were found for {symbol}"
         )));
@@ -365,349 +424,16 @@ pub(crate) fn parse(
         entity_name,
         years,
         quarters: quarterly_eps(facts, as_of_date),
+        balance,
+        ttm,
         warnings,
     })
 }
 
 /// Quarterly EPS rows from 10-Q and 10-K filings. Only durations close to a
 /// quarter are accepted, and only filings available as of the run date.
-fn quarterly_eps(facts: &Value, as_of: NaiveDate) -> Vec<QuarterlyEps> {
-    let basic = quarterly_eps_series(facts, "EarningsPerShareBasic", as_of);
-    let diluted = quarterly_eps_series(facts, "EarningsPerShareDiluted", as_of);
-    let mut rows: BTreeMap<NaiveDate, QuarterlyEps> = BTreeMap::new();
-    for (end, row) in basic.iter().chain(diluted.iter()) {
-        let entry = rows.entry(*end).or_insert_with(|| QuarterlyEps {
-            fiscal_year: row.fiscal_year,
-            fiscal_quarter: row.fiscal_quarter,
-            period_end: *end,
-            filed: row.filed,
-            form: row.form.clone(),
-            accession: row.accession.clone(),
-            basic: None,
-            diluted: None,
-            revenue: None,
-        });
-        // A later filing for the same period supersedes the earlier figure.
-        if row.filed > entry.filed {
-            entry.filed = row.filed;
-            entry.form = row.form.clone();
-            entry.accession = row.accession.clone();
-            entry.fiscal_year = row.fiscal_year;
-            entry.fiscal_quarter = row.fiscal_quarter;
-        }
-    }
-    for (end, row) in &basic {
-        if let Some(entry) = rows.get_mut(end) {
-            entry.basic = Some(row.value);
-        }
-    }
-    for (end, row) in &diluted {
-        if let Some(entry) = rows.get_mut(end) {
-            entry.diluted = Some(row.value);
-        }
-    }
-    // Revenue is matched on the same period end, so a check can compare the
-    // reported top line next to the EPS figure.
-    for (end, value) in quarterly_revenue(facts, as_of) {
-        if let Some(entry) = rows.get_mut(&end) {
-            entry.revenue = Some(value);
-        }
-    }
-    let rows = rows.into_values().collect::<Vec<_>>();
-    // Keep ten years of quarters at most; the newest matter for a check.
-    let skip = rows.len().saturating_sub(40);
-    rows.into_iter().skip(skip).collect()
-}
-
-/// Quarterly revenue from the first revenue tag that reports a period.
-fn quarterly_revenue(facts: &Value, as_of: NaiveDate) -> BTreeMap<NaiveDate, f64> {
-    let mut output = BTreeMap::new();
-    for tag in [
-        "RevenueFromContractWithCustomerExcludingAssessedTax",
-        "RevenueFromContractWithCustomerIncludingAssessedTax",
-        "Revenues",
-        "SalesRevenueNet",
-    ] {
-        let Some(rows) = facts
-            .get("us-gaap")
-            .and_then(|value| value.get(tag))
-            .and_then(|value| value.get("units"))
-            .and_then(|value| value.get("USD"))
-            .and_then(Value::as_array)
-        else {
-            continue;
-        };
-        let mut series: BTreeMap<NaiveDate, (NaiveDate, f64)> = BTreeMap::new();
-        for row in rows {
-            let Some(form) = row.get("form").and_then(Value::as_str) else {
-                continue;
-            };
-            if !(form.starts_with("10-Q") || form.starts_with("10-K")) {
-                continue;
-            }
-            let Some(value) = row.get("val").and_then(Value::as_f64) else {
-                continue;
-            };
-            if !value.is_finite() {
-                continue;
-            }
-            let date = |key: &str| {
-                row.get(key)
-                    .and_then(Value::as_str)
-                    .and_then(|value| NaiveDate::parse_from_str(value, "%Y-%m-%d").ok())
-            };
-            let (Some(start), Some(end), Some(filed)) = (date("start"), date("end"), date("filed"))
-            else {
-                continue;
-            };
-            if !(80..=100).contains(&(end - start).num_days()) || filed > as_of {
-                continue;
-            }
-            let replace = series
-                .get(&end)
-                .map(|(current, _)| filed > *current)
-                .unwrap_or(true);
-            if replace {
-                series.insert(end, (filed, value));
-            }
-        }
-        for (end, (_, value)) in series {
-            output.entry(end).or_insert(value);
-        }
-    }
-    output
-}
-
-struct EpsRow {
-    fiscal_year: Option<i32>,
-    fiscal_quarter: Option<i32>,
-    filed: NaiveDate,
-    form: String,
-    accession: Option<String>,
-    value: f64,
-}
-
-fn quarterly_eps_series(facts: &Value, tag: &str, as_of: NaiveDate) -> BTreeMap<NaiveDate, EpsRow> {
-    let mut output = BTreeMap::new();
-    let Some(rows) = facts
-        .get("us-gaap")
-        .and_then(|value| value.get(tag))
-        .and_then(|value| value.get("units"))
-        .and_then(|value| value.get("USD/shares"))
-        .and_then(Value::as_array)
-    else {
-        return output;
-    };
-    for row in rows {
-        let Some(form) = row.get("form").and_then(Value::as_str) else {
-            continue;
-        };
-        if !(form.starts_with("10-Q") || form.starts_with("10-K")) {
-            continue;
-        }
-        let Some(value) = row.get("val").and_then(Value::as_f64) else {
-            continue;
-        };
-        if !value.is_finite() {
-            continue;
-        }
-        let date = |key: &str| {
-            row.get(key)
-                .and_then(Value::as_str)
-                .and_then(|value| NaiveDate::parse_from_str(value, "%Y-%m-%d").ok())
-        };
-        let (Some(start), Some(end), Some(filed)) = (date("start"), date("end"), date("filed"))
-        else {
-            continue;
-        };
-        let days = (end - start).num_days();
-        if !(80..=100).contains(&days) || filed > as_of {
-            continue;
-        }
-        let candidate = EpsRow {
-            fiscal_year: row
-                .get("fy")
-                .and_then(Value::as_i64)
-                .and_then(|value| i32::try_from(value).ok()),
-            fiscal_quarter: row
-                .get("fp")
-                .and_then(Value::as_str)
-                .and_then(quarter_number),
-            filed,
-            form: form.to_string(),
-            accession: row.get("accn").and_then(Value::as_str).map(str::to_string),
-            value,
-        };
-        let replace = output
-            .get(&end)
-            .map(|current: &EpsRow| candidate.filed > current.filed)
-            .unwrap_or(true);
-        if replace {
-            output.insert(end, candidate);
-        }
-    }
-    output
-}
-
-fn quarter_number(period: &str) -> Option<i32> {
-    match period {
-        "Q1" => Some(1),
-        "Q2" => Some(2),
-        "Q3" => Some(3),
-        "Q4" => Some(4),
-        _ => None,
-    }
-}
-
-fn merge_debt(
-    long_term: &BTreeMap<i32, FactPoint>,
-    long_total: &BTreeMap<i32, FactPoint>,
-    current: &BTreeMap<i32, FactPoint>,
-) -> BTreeMap<i32, FactPoint> {
-    let mut output = BTreeMap::new();
-    for year in long_term
-        .keys()
-        .chain(long_total.keys())
-        .chain(current.keys())
-        .copied()
-        .collect::<std::collections::BTreeSet<_>>()
-    {
-        if let (Some(long), Some(short)) = (long_term.get(&year), current.get(&year)) {
-            output.insert(
-                year,
-                FactPoint {
-                    end: long.end.max(short.end),
-                    filed: long.filed.max(short.filed),
-                    value: long.value + short.value,
-                },
-            );
-        } else if let Some(total) = long_total.get(&year) {
-            output.insert(year, clone_point(total));
-        } else if let Some(long) = long_term.get(&year) {
-            output.insert(year, clone_point(long));
-        } else if let Some(short) = current.get(&year) {
-            output.insert(year, clone_point(short));
-        }
-    }
-    output
-}
-
-fn clone_point(point: &FactPoint) -> FactPoint {
-    FactPoint {
-        end: point.end,
-        filed: point.filed,
-        value: point.value,
-    }
-}
-
-fn value_at(series: &BTreeMap<i32, FactPoint>, year: i32) -> Option<f64> {
-    series.get(&year).map(|point| point.value)
-}
-
-fn latest_date(
-    left: &BTreeMap<i32, FactPoint>,
-    second: &BTreeMap<i32, FactPoint>,
-    third: &BTreeMap<i32, FactPoint>,
-    fourth: &BTreeMap<i32, FactPoint>,
-    year: i32,
-) -> Option<NaiveDate> {
-    [left, second, third, fourth]
-        .iter()
-        .filter_map(|series| series.get(&year).map(|point| point.end))
-        .max()
-}
-
-fn latest_filed(
-    left: &BTreeMap<i32, FactPoint>,
-    second: &BTreeMap<i32, FactPoint>,
-    third: &BTreeMap<i32, FactPoint>,
-    fourth: &BTreeMap<i32, FactPoint>,
-    year: i32,
-) -> Option<NaiveDate> {
-    [left, second, third, fourth]
-        .iter()
-        .filter_map(|series| series.get(&year).map(|point| point.filed))
-        .max()
-}
-
-fn annual_series(
-    facts: &Value,
-    taxonomy: &str,
-    tags: &[&str],
-    unit: &str,
-    as_of: NaiveDate,
-    flow: bool,
-) -> BTreeMap<i32, FactPoint> {
-    let mut output = BTreeMap::new();
-    for tag in tags {
-        let Some(rows) = facts
-            .get(taxonomy)
-            .and_then(|value| value.get(*tag))
-            .and_then(|value| value.get("units"))
-            .and_then(|value| value.get(unit))
-            .and_then(Value::as_array)
-        else {
-            continue;
-        };
-        for row in rows {
-            let Some(form) = row.get("form").and_then(Value::as_str) else {
-                continue;
-            };
-            if !form.starts_with("10-K") {
-                continue;
-            }
-            let Some(value) = row.get("val").and_then(Value::as_f64) else {
-                continue;
-            };
-            if !value.is_finite() {
-                continue;
-            }
-            let Some(filed) = row
-                .get("filed")
-                .and_then(Value::as_str)
-                .and_then(|value| NaiveDate::parse_from_str(value, "%Y-%m-%d").ok())
-            else {
-                continue;
-            };
-            if filed > as_of {
-                continue;
-            }
-            let Some(end) = row
-                .get("end")
-                .and_then(Value::as_str)
-                .and_then(|value| NaiveDate::parse_from_str(value, "%Y-%m-%d").ok())
-            else {
-                continue;
-            };
-            if flow {
-                let Some(start) = row
-                    .get("start")
-                    .and_then(Value::as_str)
-                    .and_then(|value| NaiveDate::parse_from_str(value, "%Y-%m-%d").ok())
-                else {
-                    continue;
-                };
-                let days = (end - start).num_days();
-                if !(300..=400).contains(&days) {
-                    continue;
-                }
-            }
-            let year = end.year();
-            let candidate = FactPoint { end, filed, value };
-            let replace = output
-                .get(&year)
-                .map(|current: &FactPoint| {
-                    candidate.end > current.end
-                        || (candidate.end == current.end && candidate.filed > current.filed)
-                })
-                .unwrap_or(true);
-            if replace {
-                output.insert(year, candidate);
-            }
-        }
-    }
-    output
-}
+mod series;
+use series::*;
 
 #[cfg(test)]
 mod tests;

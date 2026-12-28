@@ -92,6 +92,25 @@ pub(crate) struct RatingChange {
     pub(crate) reason: Option<String>,
 }
 
+/// What a multiple is computed over, so a fiscal-year figure is never labelled
+/// as a trailing-twelve-month one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Basis {
+    Ttm,
+    Fy,
+    Provider,
+}
+
+impl Basis {
+    pub(crate) const fn label(self) -> &'static str {
+        match self {
+            Self::Ttm => "TTM",
+            Self::Fy => "FY",
+            Self::Provider => "provider",
+        }
+    }
+}
+
 /// The next scheduled report and the estimates published for it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct NextEarnings {
@@ -136,7 +155,11 @@ pub(crate) struct SymbolSummary {
     pub(crate) debt_date: Option<NaiveDate>,
     /// Trailing multiples, read from a source or built from two read values.
     pub(crate) pe_ttm: Option<f64>,
+    pub(crate) pe_ttm_basis: Option<Basis>,
+    pub(crate) pe_ttm_period: Option<NaiveDate>,
     pub(crate) ev_sales_ttm: Option<f64>,
+    pub(crate) ev_sales_basis: Option<Basis>,
+    pub(crate) ev_sales_period: Option<NaiveDate>,
     /// Net profit margin, trailing twelve months, as a percent. It is the only
     /// profitability figure we read, and it says profitable or not.
     pub(crate) net_margin: Option<f64>,

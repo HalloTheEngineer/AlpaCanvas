@@ -41,6 +41,8 @@ fn fundamentals() -> AnnualFundamentals {
                 )
             })
             .collect(),
+        balance: None,
+        ttm: None,
         warnings: Vec::new(),
     }
 }

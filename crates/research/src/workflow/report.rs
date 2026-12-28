@@ -562,6 +562,8 @@ mod tests {
                 ),
                 quarter("10-Q", 2026, 1, "2026-03-31", "2026-05-08", None, None),
             ],
+            balance: None,
+            ttm: None,
             warnings: Vec::new(),
         };
         let announcements = filed_announcements(&fundamentals);
