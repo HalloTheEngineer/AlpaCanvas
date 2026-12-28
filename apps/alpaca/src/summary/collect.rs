@@ -168,6 +168,11 @@ pub(crate) async fn build(request: &Request<'_>) -> Result<(Summary, Coverage), 
             // TradingView headlines are the fallback, still dated.
             items = tradingview_news(symbol, now).await;
         }
+        // The provider's analyst actions are plan-gated; a statement of the
+        // action in the news is the same fact with a date.
+        if row.recent.is_empty() {
+            row.recent = ratings::from_news(&items);
+        }
         row.news = match model.as_ref() {
             Some(provider) => {
                 let items = items.clone();
@@ -702,6 +707,7 @@ async fn macro_snapshot(
 }
 
 mod filings;
+mod ratings;
 #[cfg(test)]
 mod tests;
 mod tradingview;
