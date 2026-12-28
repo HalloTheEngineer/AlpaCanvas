@@ -59,6 +59,10 @@ pub struct MacroData {
     pub gdp_growth: Option<f64>,
     pub unemployment: Option<f64>,
     pub vix: Option<f64>,
+    /// West Texas Intermediate spot, dollars per barrel.
+    pub wti: Option<f64>,
+    /// US dollars per euro.
+    pub eur_usd: Option<f64>,
     /// The newest observation date each series contributed, so a caller can
     /// state how current the inputs are instead of implying the run time.
     #[serde(default)]
@@ -113,6 +117,8 @@ impl FredClient {
             ("A191RL1Q225SBEA", "real GDP"),
             ("UNRATE", "unemployment"),
             ("VIXCLS", "VIX"),
+            ("DCOILWTICO", "WTI"),
+            ("DEXUSEU", "euro-dollar"),
         ];
         let mut values = std::collections::BTreeMap::new();
         let mut failures = 0;
@@ -151,6 +157,8 @@ impl FredClient {
             .map(|(_, value)| *value / 100.0);
         data.unemployment = values.get("UNRATE").map(|(_, value)| *value / 100.0);
         data.vix = values.get("VIXCLS").map(|(_, value)| *value);
+        data.wti = values.get("DCOILWTICO").map(|(_, value)| *value);
+        data.eur_usd = values.get("DEXUSEU").map(|(_, value)| *value);
         data.cpi_yoy = values.get("CPIAUCSL").and_then(|(rows, _)| {
             let latest = latest(rows, as_of)?;
             let target = latest.date - chrono::Duration::days(365);

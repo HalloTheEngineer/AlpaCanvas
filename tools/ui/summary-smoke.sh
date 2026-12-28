@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# Offline checks for the watchlist summary button and its text block.
+#
+# Alpaca, Finnhub, and the model are the checked-in stubs, so the whole path —
+# bars, quotes, fundamentals, analyst counts, calendar, news compression, and
+# the formatter — runs with no network.
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$here/env.sh"
+
+ALPACA_PORT="${ALPACA_MOCK_PORT:-8765}"
+FINNHUB_PORT="${FINNHUB_MOCK_PORT:-8771}"
+LLM_PORT="${LLM_MOCK_PORT:-8772}"
+
+pids=()
+cleanup() {
+  code=$?
+  "$here/stop.sh" >/dev/null 2>&1 || true
+  for pid in "${pids[@]:-}"; do
+    [ -n "$pid" ] && kill "$pid" >/dev/null 2>&1 || true
+  done
+  if [ "$code" -ne 0 ]; then
+    echo "--- status ---" >&2
+    "$here/status.sh" >&2 || true
+  fi
+  exit "$code"
+}
+trap cleanup EXIT
+
+"$here/stop.sh" >/dev/null 2>&1 || true
+rm -rf "$UI_CONFIG" "$UI_CACHE"
+
+python3 "$here/../../tools/mock_finnhub.py" --port "$FINNHUB_PORT" \
+  >"$UI_RUN_DIR/mock-finnhub.log" 2>&1 &
+pids+=($!)
+python3 "$here/../../tools/mock_llm.py" --port "$LLM_PORT" \
+  >"$UI_RUN_DIR/mock-llm.log" 2>&1 &
+pids+=($!)
+
+export FINNHUB_API_KEY="mockfinnhubkey"
+export FINNHUB_BASE_URL="http://127.0.0.1:${FINNHUB_PORT}/api/v1"
+export ALPA_LLM_BASE_URL="http://127.0.0.1:${LLM_PORT}/v1"
+export ALPA_LLM_MODEL="mock-research"
+export ALPA_LLM_API_KEY="mock-llm-key"
+
+for _ in $(seq 1 40); do
+  curl -fsS "http://127.0.0.1:${FINNHUB_PORT}/health" >/dev/null 2>&1 && break
+  sleep 0.25
+done
+
+"$here/start.sh"
+"$here/wait.sh" 's["chart"]["raw_bars"] >= 240' 25
+
+"$here/action.sh" dev-copy-summary Main
+"$here/wait.sh" 's["summary"]["lines"] > 20 and s["summary"]["loading"] is False' 60
+"$here/status.sh" "$UI_RUN_DIR/summary.json" >/dev/null
+python3 - "$UI_RUN_DIR/summary.json" <<'PY'
+import json
+import re
+import sys
+
+state = json.load(open(sys.argv[1]))["summary"]
+text = state["text"]
+assert state["error"] is None, state
+assert text.startswith("[MARKET_SNAPSHOT]\n"), text[:80]
+assert "[WATCHLIST_DATA]" in text, text[:200]
+assert state["symbols"] >= 3, state
+assert state["missing"] >= 1, state
+
+# The market snapshot names the session and every macro value with the day it
+# was observed, because FRED lags.
+assert re.search(r"as_of: \d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z \| session: (PRE|REG|AH|CLOSED) \| eur_usd: ", text), text
+assert re.search(r"VIX: [\d.]+ \(\d{4}-\d{2}-\d{2}\)", text), text
+assert re.search(r"US10Y: [\d.]+% \(\d{4}-\d{2}-\d{2}\)", text), text
+
+# One section per symbol, in the order the list holds them.
+sections = re.findall(r"^### (\S+)$", text, re.M)
+assert sections[:3] == ["SPY", "QQQ", "AAPL"], sections
+
+# Every field the sources cannot supply is the literal, and no invented zero
+# stands in for a missing forward multiple.
+assert "ev_sales_fwd=N/A" in text and "pe_fwd=N/A" in text, text
+assert "guide: rev_q=N/A | rev_fy=N/A | capex_fy=N/A" in text, text
+
+# Dates are ISO, and a news bullet is one line with its date.
+for line in text.splitlines():
+    if line.startswith("- ") and ": " in line and re.match(r"^- \d{4}-\d{2}-\d{2}: ", line):
+        body = line.split(": ", 1)[1]
+        assert "\n" not in body, line
+        assert len(body) <= 220, line
+        break
+else:
+    raise AssertionError("no dated news bullet")
+
+# The model compressed the bullets rather than the provider headline: the stub
+# answers with "Compressed item N.", which can only come through the LLM path.
+assert "Compressed item" in text, text
+
+# Fundamentals and analyst coverage came from the stub's metric map.
+assert "mcap=3.28T" in text, text
+assert "recent=[" in text, text
+assert "B/H/S=10/1/1" in text, text
+print("summary block passed:", len(text.splitlines()), "lines,", state["missing"], "N/A fields")
+PY
+
+echo "Watchlist summary check passed."

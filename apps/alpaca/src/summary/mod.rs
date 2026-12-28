@@ -1,0 +1,158 @@
+//! The copyable watchlist summary.
+//!
+//! One text block per watchlist, in the format the user works in: a market
+//! snapshot, then one section per symbol. The block is built from fields that
+//! were actually read; anything missing is written as `N/A` rather than
+//! estimated. The collector fills these types, and `format::render` turns them
+//! into text — a pure function, so the contract is testable without a network.
+
+pub(crate) mod collect;
+pub(crate) mod format;
+pub(crate) mod news;
+
+use chrono::NaiveDate;
+
+/// Which session the snapshot describes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Session {
+    PreMarket,
+    Regular,
+    AfterHours,
+    Closed,
+}
+
+impl Session {
+    pub(crate) const fn label(self) -> &'static str {
+        match self {
+            Self::PreMarket => "PRE",
+            Self::Regular => "REG",
+            Self::AfterHours => "AH",
+            Self::Closed => "CLOSED",
+        }
+    }
+
+    /// The session at `now`, exchange-local. Pre-market runs 04:00–09:30 ET,
+    /// the regular session 09:30–16:00, and after-hours 16:00–20:00; a weekend
+    /// or holiday is closed.
+    pub(crate) fn at(now: chrono::DateTime<chrono::Utc>) -> Self {
+        use chrono::Timelike;
+        let clock = alpa_chart::et_clock(now);
+        if !alpa_domain::calendar::is_trading_day(clock.date()) {
+            return Self::Closed;
+        }
+        match clock.hour() * 60 + clock.minute() {
+            240..=569 => Self::PreMarket,
+            570..=959 => Self::Regular,
+            960..=1199 => Self::AfterHours,
+            _ => Self::Closed,
+        }
+    }
+}
+
+/// A number and the day it was observed, so a provider that lags says so.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Metric {
+    pub(crate) value: Option<f64>,
+    pub(crate) date: Option<NaiveDate>,
+}
+
+/// An index or ETF quoted with its one-day and one-week change.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Pair {
+    pub(crate) price: Option<f64>,
+    pub(crate) day: Option<f64>,
+    pub(crate) week: Option<f64>,
+}
+
+/// Classic floor-trader pivots from the last completed session.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Pivots {
+    pub(crate) s1: f64,
+    pub(crate) s2: f64,
+    pub(crate) r1: f64,
+    pub(crate) r2: f64,
+}
+
+/// Analyst coverage, with the buy side folded together.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct RatingCounts {
+    pub(crate) buy: u32,
+    pub(crate) hold: u32,
+    pub(crate) sell: u32,
+}
+
+/// One analyst action, with the day it was published.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct RatingChange {
+    pub(crate) date: NaiveDate,
+    pub(crate) firm: String,
+    pub(crate) action: String,
+    pub(crate) from: String,
+    pub(crate) to: String,
+    pub(crate) reason: Option<String>,
+}
+
+/// The next scheduled report and the estimates published for it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct NextEarnings {
+    pub(crate) date: NaiveDate,
+    pub(crate) estimate_revenue: Option<f64>,
+    pub(crate) estimate_eps: Option<f64>,
+}
+
+/// One dated news bullet.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct NewsLine {
+    pub(crate) date: NaiveDate,
+    pub(crate) text: String,
+}
+
+/// Everything one symbol contributes to its section.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct SymbolSummary {
+    pub(crate) symbol: String,
+    pub(crate) price: Option<f64>,
+    /// Extended-hours change, when the quote is outside the regular session.
+    pub(crate) extended: Option<f64>,
+    pub(crate) perf_1d: Option<f64>,
+    pub(crate) perf_1w: Option<f64>,
+    pub(crate) perf_1m: Option<f64>,
+    pub(crate) perf_ytd: Option<f64>,
+    pub(crate) low_52w: Option<f64>,
+    pub(crate) high_52w: Option<f64>,
+    pub(crate) pivots: Option<Pivots>,
+    pub(crate) rsi: Option<f64>,
+    pub(crate) vs_sma50: Option<f64>,
+    pub(crate) vs_sma200: Option<f64>,
+    pub(crate) rel_vol: Option<f64>,
+    pub(crate) market_cap: Option<f64>,
+    pub(crate) enterprise_value: Option<f64>,
+    pub(crate) cash: Option<f64>,
+    pub(crate) debt: Option<f64>,
+    /// Net profit margin, trailing twelve months, as a percent. It is the only
+    /// profitability figure we read, and it says profitable or not.
+    pub(crate) net_margin: Option<f64>,
+    pub(crate) rating: Option<RatingCounts>,
+    pub(crate) median_pt: Option<f64>,
+    pub(crate) avg_pt: Option<f64>,
+    pub(crate) recent: Vec<RatingChange>,
+    pub(crate) next_earnings: Option<NextEarnings>,
+    pub(crate) news: Vec<NewsLine>,
+}
+
+/// The whole block.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Summary {
+    pub(crate) as_of: Option<chrono::DateTime<chrono::Utc>>,
+    pub(crate) session: Option<Session>,
+    pub(crate) eur_usd: Metric,
+    pub(crate) spy: Pair,
+    pub(crate) qqq: Pair,
+    pub(crate) soxx: Pair,
+    pub(crate) vix: Metric,
+    pub(crate) us10y: Metric,
+    pub(crate) wti: Metric,
+    /// Watchlist events in the next fourteen days, already dated.
+    pub(crate) events: Vec<String>,
+    pub(crate) symbols: Vec<SymbolSummary>,
+}

@@ -120,6 +120,9 @@ pub(crate) fn build_watch_panel(
     let snapshots = watch_snapshots::build(state, &selected_watch_id);
     watch_header.append(&add_ticker);
     watch_header.append(&snapshots.button);
+    // The summary reads the same list the header names, not a snapshot of the
+    // selection taken at build time.
+    watch_header.append(&super::summary_ui::button(state, &selected_watch_id));
     watch_header.append(&sort_controls.button);
     let columns = state.borrow().watch_columns.clone();
     let column_header = WatchColumnHeader::build(&columns);

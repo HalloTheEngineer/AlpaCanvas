@@ -37,6 +37,7 @@ dependencies = [
  "alpa-domain",
  "alpa-feeds",
  "alpa-finnhub",
+ "alpa-fred",
  "alpa-indicators",
  "alpa-llm",
  "alpa-pine",

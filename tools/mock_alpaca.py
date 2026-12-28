@@ -161,32 +161,37 @@ ORDERS = [
      "submitted_at": "2026-11-27T13:31:02Z"},
 ]
 
-NEWS = [
+def news_items():
+    """Dated relative to today, so the summary's 14-day window has items."""
+    def stamp(days_ago, hour):
+        day = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=days_ago)
+        return day.replace(hour=hour, minute=0, second=0, microsecond=0).isoformat().replace("+00:00", "Z")
+    return [
     {"id": "mock-news-1", "headline": "Apple expands its services business",
      "summary": "Apple reported growth in services and wearables.",
      "author": "Mock Wire", "source": "benzinga",
-     "created_at": "2026-12-04T14:30:00Z", "updated_at": "2026-12-04T14:31:00Z",
+     "created_at": stamp(1, 14), "updated_at": stamp(1, 14),
      "url": "https://example.com/news/aapl-services", "symbols": ["AAPL"],
      "images": [{"size": "large", "url": "https://example.com/images/aapl.png"}]},
     {"id": "mock-news-2", "headline": "Chip demand lifts semiconductor shares",
      "summary": "Semiconductor stocks moved higher in morning trading.",
      "author": "Mock Wire", "source": "benzinga",
-     "created_at": "2026-12-04T13:05:00Z", "updated_at": "2026-12-04T13:05:00Z",
+     "created_at": stamp(2, 13), "updated_at": stamp(2, 13),
      "url": "https://example.com/news/chips", "symbols": ["NVDA", "AMD"],
      "images": []},
     {"id": "mock-news-3", "headline": "Bitcoin holds above a key level",
      "summary": "Crypto traders watched the latest range.",
      "author": "Mock Wire", "source": "benzinga",
-     "created_at": "2026-12-04T12:15:00Z", "updated_at": "2026-12-04T12:15:00Z",
+     "created_at": stamp(3, 12), "updated_at": stamp(3, 12),
      "url": "https://example.com/news/bitcoin", "symbols": ["BTCUSD"],
      "images": []},
     {"id": "mock-news-4", "headline": "S&P 500 ETFs see steady flows",
      "summary": "Index funds attracted inflows.",
      "author": "Mock Wire", "source": "benzinga",
-     "created_at": "2026-12-04T11:40:00Z", "updated_at": "2026-12-04T11:40:00Z",
+     "created_at": stamp(4, 11), "updated_at": stamp(4, 11),
      "url": "https://example.com/news/spy-flows", "symbols": ["SPY"],
      "images": []},
-]
+    ]
 
 POSITIONS = [{
     "asset_id": "mock", "symbol": "AAPL", "exchange": "NASDAQ", "asset_class": "us_equity",
@@ -566,7 +571,7 @@ class Handler(BaseHTTPRequestHandler):
             wanted = [s for s in qs.get("symbols", [""])[0].split(",") if s]
             limit = int(qs.get("limit", ["50"])[0])
             body = {"news": [
-                item for item in NEWS
+                item for item in news_items()
                 if not wanted or any(s in wanted for s in item["symbols"])
             ][:limit]}
         elif parsed.path in ("/v2/stocks/snapshots", "/v1beta3/crypto/us/snapshots"):

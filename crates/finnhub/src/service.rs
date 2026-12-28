@@ -6,7 +6,7 @@ use crate::{
     error::{Error, Result},
     market::{
         EarningsCalendar, EarningsSurprise, InsiderTransaction, NewsItem, PriceTargetConsensus,
-        Recommendation,
+        Recommendation, Upgrade,
     },
     snapshot::Snapshot,
 };
@@ -118,6 +118,10 @@ impl Service {
 
     pub async fn insiders(&self, symbol: &str) -> Result<Vec<InsiderTransaction>> {
         self.client.insiders(symbol).await
+    }
+
+    pub async fn upgrades(&self, symbol: &str) -> Result<Vec<Upgrade>> {
+        self.client.upgrades(symbol).await
     }
 
     pub async fn peers(&self, symbol: &str) -> Result<Vec<String>> {

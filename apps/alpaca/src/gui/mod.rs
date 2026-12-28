@@ -85,6 +85,7 @@ mod search_webull;
 mod settings;
 mod shortcuts;
 mod state;
+mod summary_ui;
 mod symbol_filter;
 mod table_pane;
 mod table_tab;

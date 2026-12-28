@@ -159,6 +159,8 @@ jobs:
         run: tools/ui/webull-listing-smoke.sh
       - name: Webull-free Movers and Calendar smoke test
         run: tools/ui/alt-sources-smoke.sh
+      - name: Watchlist summary smoke test
+        run: tools/ui/summary-smoke.sh
       - name: News and font smoke test
         if: github.event_name != 'pull_request'
         run: tools/ui/smoke.sh

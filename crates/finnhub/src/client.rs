@@ -4,7 +4,7 @@ use crate::{
     error::{Error, Result},
     market::{
         self, EarningsCalendar, EarningsSurprise, InsiderTransaction, NewsItem,
-        PriceTargetConsensus, Recommendation,
+        PriceTargetConsensus, Recommendation, Upgrade,
     },
     snapshot::Profile,
 };
@@ -168,6 +168,15 @@ impl Client {
             .get_json("stock/insider-transactions", &[("symbol", symbol)])
             .await?;
         Ok(market::parse_insiders(&value))
+    }
+
+    /// Analyst rating actions. The endpoint is plan-gated on some keys; a
+    /// failure is reported so the caller can say the field is unavailable.
+    pub async fn upgrades(&self, symbol: &str) -> Result<Vec<Upgrade>> {
+        let value = self
+            .get_json("stock/upgrade-downgrade", &[("symbol", symbol)])
+            .await?;
+        Ok(market::parse_upgrades(&value))
     }
 
     pub async fn peers(&self, symbol: &str) -> Result<Vec<String>> {

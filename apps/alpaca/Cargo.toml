@@ -11,7 +11,7 @@ path = "src/main.rs"
 
 [features]
 default = ["gui"]
-gui = ["dep:gtk4", "dep:webkit6", "dep:pangocairo", "dep:url", "dep:dom_smoothie", "dep:alpa-chart", "dep:alpa-theme", "dep:alpa-indicators", "dep:alpa-pine", "dep:async-channel", "dep:tempfile"]
+gui = ["dep:gtk4", "dep:webkit6", "dep:pangocairo", "dep:url", "dep:dom_smoothie", "dep:alpa-theme", "dep:alpa-indicators", "dep:alpa-pine", "dep:async-channel", "dep:tempfile"]
 
 [dependencies]
 alpa-client = { path = "../../crates/alpaca" }
@@ -23,7 +23,8 @@ alpa-tradingview = { workspace = true }
 alpa-finnhub = { workspace = true }
 alpa-feeds = { path = "../../crates/feeds" }
 alpa-screener = { workspace = true }
-alpa-chart = { workspace = true, optional = true }
+alpa-chart = { workspace = true }
+alpa-fred = { path = "../../crates/fred" }
 alpa-theme = { workspace = true, optional = true }
 alpa-indicators = { workspace = true, optional = true }
 alpa-pine = { workspace = true, optional = true }

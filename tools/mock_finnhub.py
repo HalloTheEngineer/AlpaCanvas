@@ -31,6 +31,8 @@ def payload(route, symbol, query=None):
             "country": "US",
             "currency": "USD",
             "weburl": "https://example.test/research",
+            "marketCapitalization": 3_280_000.0,
+            "shareOutstanding": 15_000.0,
         }
     if route == "stock/metric":
         # Deterministic variation so peer z-scores have a cross-section.
@@ -42,6 +44,10 @@ def payload(route, symbol, query=None):
                 "52WeekPriceReturnDaily": 14.0 + offset,
                 "monthToDatePriceReturnDaily": 1.5 + offset / 2.0,
                 "52WeekHigh": 118.0 + offset,
+                "enterpriseValue": 3_310_000.0,
+                "totalCash": 65_200.0,
+                "totalDebt": 111_100.0,
+                "netProfitMarginTTM": 24.3,
                 "peTTM": 18.0 + offset,
                 "pb": 3.5 + offset / 4.0,
                 "psTTM": 4.0 + offset / 3.0,
@@ -93,6 +99,17 @@ def payload(route, symbol, query=None):
         ]
     if route == "stock/earnings":
         return [dict(row, symbol=symbol) for row in EARNINGS]
+    if route == "stock/upgrade-downgrade":
+        return [
+            {
+                "symbol": symbol,
+                "gradeTime": int(time.time()) - 86_400 * 3,
+                "company": "Mock Securities",
+                "action": "up",
+                "fromGrade": "Hold",
+                "toGrade": "Buy",
+            }
+        ]
     if route == "calendar/earnings":
         # Relative dates keep the window populated whatever day the smoke runs.
         today = datetime.date.today()

@@ -1,9 +1,7 @@
 //! Developer-only D-Bus actions for driving the UI during verification.
 //!
-//! Enabled with `ALPA_DEV_ACTIONS=1`. The actions are registered on the
-//! `GtkApplication` and are inert when the variable is absent. They exist so
-//! screenshots and end-to-end checks can exercise real handlers without
-//! synthetic pointer input.
+//! Enabled with `ALPA_DEV_ACTIONS=1`; inert otherwise. They let screenshots and
+//! end-to-end checks exercise real handlers without synthetic pointer input.
 
 use super::*;
 use crate::gui::chart_offset;
@@ -21,6 +19,7 @@ mod research_actions;
 mod screener;
 mod scroll;
 mod search;
+mod summary;
 mod ui;
 pub(crate) mod watch;
 use helpers::{apply_theme, editor, refresh_settings};
@@ -56,8 +55,7 @@ pub(crate) fn register_heatmap(open: Rc<dyn Fn()>) {
     HEATMAP.with(|slot| *slot.borrow_mut() = Some(open));
 }
 
-/// Keep the TradingView watchlist picker reachable so screenshots can open it
-/// without guessing at header coordinates.
+/// Keep the watchlist picker reachable so screenshots can open it by name.
 pub(crate) fn register_watch_picker(picker: &gtk4::MenuButton) {
     if !enabled() {
         return;
@@ -189,6 +187,7 @@ pub(crate) fn install(
         settings::settings_search::dev_activate_first();
     });
     simple_action(app, "dev-new-tab", tabs::new_tab);
+    summary::install(app);
     simple_action(app, "dev-close-tab", tabs::close_active);
     simple_action(app, "dev-close-window", || {
         with_handles(|handles| handles.window.close());
@@ -367,6 +366,7 @@ pub(crate) fn install(
                     let state = handles.state.borrow();
                     map.insert("screener".to_string(), screener::status(&state));
                     map.insert("movers".to_string(), movers::status(&state));
+                    map.insert("summary".to_string(), summary::status());
                     map.insert("calendar".to_string(), calendar::status(&state));
                 }
                 watch::status_entries(map, &handles.state);

@@ -16,6 +16,7 @@ mod login;
 mod render;
 mod research;
 mod screen_service;
+mod summary;
 mod tv_login;
 mod tv_session;
 mod web_search;
@@ -395,6 +396,16 @@ enum Command {
         action: cache_cli::CacheAction,
     },
 
+    /// Copyable text summary of a saved watchlist
+    Summary {
+        /// Saved watchlist name; defaults to the list the app last had open
+        #[arg(long)]
+        watchlist: Option<String>,
+        /// Print provider headlines instead of compressing them with the model
+        #[arg(long)]
+        no_llm: bool,
+    },
+
     /// Probe the unofficial TradingView guest market-data protocol
     Tv {
         #[command(subcommand)]
@@ -688,6 +699,17 @@ async fn run(cli: Cli) -> Result<(), Error> {
                 &feeds,
                 limit,
                 json,
+            )
+            .await
+        }
+        Command::Summary { watchlist, no_llm } => {
+            commands::summary_run(
+                &options,
+                commands::SummaryArgs {
+                    watchlist: watchlist.as_deref(),
+                    json,
+                    no_llm,
+                },
             )
             .await
         }

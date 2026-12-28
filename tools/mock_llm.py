@@ -8,6 +8,7 @@ thesis parsing, citation checks, scoring) runs end to end without a network.
 
 import argparse
 import json
+import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
@@ -105,6 +106,29 @@ class Handler(BaseHTTPRequestHandler):
             prompt = ""
         if not path.endswith("/chat/completions"):
             self.send_json({"error": "not found"}, status=404)
+            return
+        # The watchlist summary asks for one dated sentence per news item.
+        if "items:" in prompt:
+            dates = sorted(set(re.findall(r"\d{4}-\d{2}-\d{2}", prompt)), reverse=True)
+            content = "\n".join(
+                f"{date}: Compressed item {index + 1}." for index, date in enumerate(dates)
+            )
+            self.send_json(
+                {
+                    "id": "mock-completion",
+                    "object": "chat.completion",
+                    "created": 0,
+                    "model": "mock-research",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "message": {"role": "assistant", "content": content},
+                            "finish_reason": "stop",
+                        }
+                    ],
+                    "usage": {"prompt_tokens": 100, "completion_tokens": 40, "total_tokens": 140},
+                }
+            )
             return
         self.send_json(
             {

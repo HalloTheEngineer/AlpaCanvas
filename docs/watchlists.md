@@ -88,6 +88,10 @@ the Screener key, or the anonymous Webull calendar when `ALPA_WEBULL=earnings`
 or `on` is set. The column is always offered; a row with no scheduled report
 shows an em dash, and the tooltip names the provider that supplied the date.
 
+The header also has a **Copy summary** button: it builds a text block for the
+list on screen. See [the summary guide](summary.md) for the fields and their
+sources.
+
 ### Configuring columns
 
 **Right-click any header** to open the column menu. Every optional column has a

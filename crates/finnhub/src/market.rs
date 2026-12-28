@@ -113,6 +113,28 @@ pub struct EarningsCalendar {
     pub revenue_actual: Option<f64>,
 }
 
+/// One analyst rating action.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Upgrade {
+    pub symbol: String,
+    /// Unix seconds when the action was published.
+    pub grade_time: i64,
+    pub company: String,
+    pub action: String,
+    pub from_grade: String,
+    pub to_grade: String,
+}
+
+impl Upgrade {
+    /// The day the action was published, in UTC.
+    pub fn date(&self) -> Option<chrono::NaiveDate> {
+        (self.grade_time > 0)
+            .then(|| chrono::DateTime::from_timestamp(self.grade_time, 0).map(|at| at.date_naive()))
+            .flatten()
+    }
+}
+
 /// One company news headline.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -217,6 +239,24 @@ pub fn parse_calendar(value: &serde_json::Value) -> Vec<EarningsCalendar> {
             revenue_actual: number(row, "revenueActual"),
         })
         .collect()
+}
+
+pub fn parse_upgrades(value: &serde_json::Value) -> Vec<Upgrade> {
+    value
+        .as_array()
+        .map(|rows| {
+            rows.iter()
+                .map(|row| Upgrade {
+                    symbol: text(row, "symbol"),
+                    grade_time: integer(row, "gradeTime"),
+                    company: text(row, "company"),
+                    action: text(row, "action"),
+                    from_grade: text(row, "fromGrade"),
+                    to_grade: text(row, "toGrade"),
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 pub fn parse_news(value: &serde_json::Value) -> Vec<NewsItem> {

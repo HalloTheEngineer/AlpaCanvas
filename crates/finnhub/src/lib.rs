@@ -17,7 +17,7 @@ pub use client::{Client, Quote};
 pub use error::{Error, Result};
 pub use market::{
     EarningsCalendar, EarningsSurprise, InsiderTransaction, NewsItem, PriceTargetConsensus,
-    Recommendation,
+    Recommendation, Upgrade,
 };
 pub use sector::canonical;
 pub use service::{Service, MAX_SYMBOLS, METRIC_TTL, PROFILE_TTL};
