@@ -125,14 +125,24 @@ pub(crate) struct SymbolSummary {
     pub(crate) vs_sma50: Option<f64>,
     pub(crate) vs_sma200: Option<f64>,
     pub(crate) rel_vol: Option<f64>,
+    /// The newest session the bar-derived fields cover.
+    pub(crate) bars_date: Option<NaiveDate>,
     pub(crate) market_cap: Option<f64>,
     pub(crate) enterprise_value: Option<f64>,
     pub(crate) cash: Option<f64>,
+    /// The filing period the cash figure comes from.
+    pub(crate) cash_date: Option<NaiveDate>,
     pub(crate) debt: Option<f64>,
+    pub(crate) debt_date: Option<NaiveDate>,
+    /// Trailing multiples, read from a source or built from two read values.
+    pub(crate) pe_ttm: Option<f64>,
+    pub(crate) ev_sales_ttm: Option<f64>,
     /// Net profit margin, trailing twelve months, as a percent. It is the only
     /// profitability figure we read, and it says profitable or not.
     pub(crate) net_margin: Option<f64>,
     pub(crate) rating: Option<RatingCounts>,
+    /// The month the coverage counts describe.
+    pub(crate) rating_period: Option<NaiveDate>,
     pub(crate) median_pt: Option<f64>,
     pub(crate) avg_pt: Option<f64>,
     pub(crate) recent: Vec<RatingChange>,

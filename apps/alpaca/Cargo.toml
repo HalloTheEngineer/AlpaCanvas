@@ -21,6 +21,7 @@ alpa-webull.workspace = true
 alpa-domain = { path = "../../crates/domain" }
 alpa-tradingview = { workspace = true }
 alpa-finnhub = { workspace = true }
+alpa-sec = { workspace = true }
 alpa-feeds = { path = "../../crates/feeds" }
 alpa-screener = { workspace = true }
 alpa-chart = { workspace = true }

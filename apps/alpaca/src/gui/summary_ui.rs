@@ -17,6 +17,7 @@ struct View {
     missing: usize,
     error: Option<String>,
     text: String,
+    coverage: crate::summary::collect::Coverage,
 }
 
 thread_local! {
@@ -27,6 +28,13 @@ thread_local! {
         missing: 0,
         error: None,
         text: String::new(),
+        coverage: crate::summary::collect::Coverage {
+            news_items: 0,
+            news_error: None,
+            targets_error: None,
+            sec_errors: 0,
+            bars_stale: false,
+        },
     }) };
 }
 
@@ -105,7 +113,7 @@ fn start(
             .unwrap_or_else(|_| Err("summary worker stopped before returning data".to_string()));
         VIEW.with(|view| view.borrow_mut().loading = false);
         match outcome {
-            Ok(block) => {
+            Ok((block, coverage)) => {
                 let text = summary::format::render(&block);
                 let missing = text.matches(summary::format::MISSING).count();
                 VIEW.with(|view| {
@@ -113,8 +121,9 @@ fn start(
                     view.symbols = count;
                     view.missing = missing;
                     view.text = text.clone();
+                    view.coverage = coverage.clone();
                 });
-                pending.fill(&text, count, missing);
+                pending.fill(&text, count, missing, &coverage);
             }
             Err(error) => {
                 VIEW.with(|view| view.borrow_mut().error = Some(error.clone()));
@@ -145,15 +154,46 @@ struct Pending {
 
 impl Pending {
     /// Put the finished block in the window.
-    fn fill(&self, text: &str, symbols: usize, missing: usize) {
+    fn fill(
+        &self,
+        text: &str,
+        symbols: usize,
+        missing: usize,
+        coverage: &crate::summary::collect::Coverage,
+    ) {
         self.spinner.stop();
         self.spinner.set_visible(false);
-        self.status.set_text(&format!(
-            "{symbols} symbols · {missing} fields N/A · each line names the source it read"
-        ));
+        self.status
+            .set_text(&status_line(symbols, missing, coverage));
         self.buffer.set_text(text);
         self.copy.set_sensitive(true);
     }
+}
+
+/// What the preview says about the block: how much was read, and what was not.
+fn status_line(
+    symbols: usize,
+    missing: usize,
+    coverage: &crate::summary::collect::Coverage,
+) -> String {
+    let mut parts = vec![format!("{symbols} symbols · {missing} fields N/A")];
+    match coverage.news_items {
+        0 => match coverage.news_error.as_deref() {
+            Some(error) => parts.push(format!("news failed: {error}")),
+            None => parts.push("no news in 14 days".to_string()),
+        },
+        count => parts.push(format!("news {count}")),
+    }
+    if coverage.targets_error.is_some() {
+        parts.push("price targets unavailable".to_string());
+    }
+    if coverage.sec_errors > 0 {
+        parts.push(format!("{} SEC reads failed", coverage.sec_errors));
+    }
+    if coverage.bars_stale {
+        parts.push("some bars are older than the last session".to_string());
+    }
+    parts.join(" · ")
 }
 
 /// Open the preview before the block is ready.
@@ -261,6 +301,11 @@ pub(crate) fn status_json() -> serde_json::Value {
             "error": view.error,
             "lines": view.text.lines().count(),
             "first_line": view.text.lines().next().unwrap_or_default(),
+            "news_items": view.coverage.news_items,
+            "news_error": view.coverage.news_error,
+            "targets_error": view.coverage.targets_error,
+            "sec_errors": view.coverage.sec_errors,
+            "bars_stale": view.coverage.bars_stale,
             // The whole block, so an offline check compares what was produced
             // with what the formatter promises.
             "text": view.text,
@@ -314,7 +359,7 @@ pub(crate) fn dev_copy(state: &Rc<RefCell<AppState>>, list_name: &str) -> bool {
     glib::spawn_future_local(async move {
         let outcome = rx.recv().await;
         VIEW.with(|view| view.borrow_mut().loading = false);
-        if let Ok(Ok(block)) = outcome {
+        if let Ok(Ok((block, coverage))) = outcome {
             let text = summary::format::render(&block);
             let missing = text.matches(summary::format::MISSING).count();
             VIEW.with(|view| {
@@ -322,8 +367,9 @@ pub(crate) fn dev_copy(state: &Rc<RefCell<AppState>>, list_name: &str) -> bool {
                 view.symbols = count;
                 view.missing = missing;
                 view.text = text.clone();
+                view.coverage = coverage.clone();
             });
-            pending.fill(&text, count, missing);
+            pending.fill(&text, count, missing, &coverage);
         } else {
             VIEW.with(|view| {
                 view.borrow_mut().error = Some("summary unavailable".to_string());

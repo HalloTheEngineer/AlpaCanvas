@@ -82,6 +82,8 @@ assert sections[:3] == ["SPY", "QQQ", "AAPL"], sections
 # stands in for a missing forward multiple.
 assert "ev_sales_fwd=N/A" in text and "pe_fwd=N/A" in text, text
 assert "guide: rev_q=N/A | rev_fy=N/A | capex_fy=N/A" in text, text
+assert "bars=" in text, text
+assert "pe_ttm=" in text and "ev_sales_ttm=" in text, text
 
 # Dates are ISO, and a news bullet is one line with its date.
 for line in text.splitlines():
@@ -100,7 +102,10 @@ assert "Compressed item" in text, text
 # Fundamentals and analyst coverage came from the stub's metric map.
 assert "mcap=3.28T" in text, text
 assert "recent=[" in text, text
-assert "B/H/S=10/1/1" in text, text
+assert "B/H/S=10/1/1 (2026-" in text or "B/H/S=10/1/1 (" in text, text
+# The preview says what it read and what it could not.
+assert state["news_items"] >= 1, state
+assert state["news_error"] is None, state
 print("summary block passed:", len(text.splitlines()), "lines,", state["missing"], "N/A fields")
 PY
 

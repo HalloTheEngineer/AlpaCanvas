@@ -72,7 +72,7 @@ fn section(symbol: &SymbolSummary) -> String {
         },
     ));
     out.push_str(&format!(
-        "tech: RSI14={} | vs_SMA50={} | vs_SMA200={} | rel_vol={}\n",
+        "tech: RSI14={} | vs_SMA50={} | vs_SMA200={} | rel_vol={}{}\n",
         number(symbol.rsi, 2),
         percent(symbol.vs_sma50),
         percent(symbol.vs_sma200),
@@ -80,17 +80,24 @@ fn section(symbol: &SymbolSummary) -> String {
             Some(value) => format!("{value:.2}x"),
             None => MISSING.to_string(),
         },
+        // The session the bars cover, so a holiday or a cache hit is visible.
+        match symbol.bars_date {
+            Some(date) => format!(" | bars={date}"),
+            None => String::new(),
+        },
     ));
     out.push_str(&format!(
-        "fund: mcap={} | ev={} | cash={} | debt={} | ev_sales_fwd={} | pe_fwd={}\n",
+        "fund: mcap={} | ev={} | cash={} | debt={} | ev_sales_fwd={} | pe_fwd={} | pe_ttm={} | ev_sales_ttm={}\n",
         compact(symbol.market_cap),
         compact(symbol.enterprise_value),
-        compact(symbol.cash),
-        compact(symbol.debt),
+        dated(compact(symbol.cash), symbol.cash_date),
+        dated(compact(symbol.debt), symbol.debt_date),
         // Forward multiples need forward estimates we do not read; a number
         // here would be an estimate, which the block's own rules forbid.
         MISSING,
         MISSING,
+        number(symbol.pe_ttm, 2),
+        number(symbol.ev_sales_ttm, 2),
     ));
     out.push_str(&format!(
         "guide: rev_q={} | rev_fy={} | capex_fy={} | prof_status={}\n",
@@ -107,7 +114,17 @@ fn section(symbol: &SymbolSummary) -> String {
     out.push_str(&format!(
         "analysts: B/H/S={} | median_pt={} | avg_pt={} | recent={}\n",
         match symbol.rating {
-            Some(rating) => format!("{}/{}/{}", rating.buy, rating.hold, rating.sell),
+            Some(rating) => format!(
+                "{}/{}/{}{}",
+                rating.buy,
+                rating.hold,
+                rating.sell,
+                match symbol.rating_period {
+                    // The month the counts describe, so stale coverage shows.
+                    Some(period) => format!(" ({})", period.format("%Y-%m")),
+                    None => String::new(),
+                },
+            ),
             None => MISSING.to_string(),
         },
         price(symbol.median_pt),
@@ -173,6 +190,14 @@ fn pair(pair: Pair) -> String {
         percent(pair.day),
         percent(pair.week)
     )
+}
+
+/// A value and the day its source states, when it states one.
+fn dated(value: String, date: Option<chrono::NaiveDate>) -> String {
+    match date {
+        Some(date) if value != MISSING => format!("{value} ({date})"),
+        _ => value,
+    }
 }
 
 /// A value with the day it was observed, when that day matters.
@@ -265,16 +290,22 @@ mod tests {
             vs_sma50: Some(1.4),
             vs_sma200: Some(6.2),
             rel_vol: Some(1.12),
+            bars_date: Some("2026-12-24".parse().unwrap()),
             market_cap: Some(3.28e12),
             enterprise_value: Some(3.31e12),
             cash: Some(65.2e9),
+            cash_date: Some("2025-09-27".parse().unwrap()),
             debt: Some(111.1e9),
+            debt_date: Some("2025-09-27".parse().unwrap()),
+            pe_ttm: Some(31.42),
+            ev_sales_ttm: Some(8.13),
             net_margin: Some(24.3),
             rating: Some(RatingCounts {
                 buy: 21,
                 hold: 13,
                 sell: 5,
             }),
+            rating_period: Some("2026-12-01".parse().unwrap()),
             median_pt: Some(250.0),
             avg_pt: Some(247.5),
             recent: vec![RatingChange {
@@ -341,14 +372,16 @@ mod tests {
         assert!(text.contains(
             "range_52w: 164.08 - 260.10 | levels: S1=214.02 S2=209.10 | R1=222.10 R2=228.05"
         ));
-        assert!(
-            text.contains("tech: RSI14=58.20 | vs_SMA50=+1.40% | vs_SMA200=+6.20% | rel_vol=1.12x")
-        );
-        assert!(text.contains("fund: mcap=3.28T | ev=3.31T | cash=65.20B | debt=111.10B | ev_sales_fwd=N/A | pe_fwd=N/A"));
+        assert!(text.contains(
+            "tech: RSI14=58.20 | vs_SMA50=+1.40% | vs_SMA200=+6.20% | rel_vol=1.12x | bars=2026-12-24"
+        ));
+        assert!(text.contains(
+            "fund: mcap=3.28T | ev=3.31T | cash=65.20B (2025-09-27) | debt=111.10B (2025-09-27) | ev_sales_fwd=N/A | pe_fwd=N/A | pe_ttm=31.42 | ev_sales_ttm=8.13"
+        ));
         assert!(
             text.contains("guide: rev_q=N/A | rev_fy=N/A | capex_fy=N/A | prof_status=profitable")
         );
-        assert!(text.contains("analysts: B/H/S=21/13/5 | median_pt=250.00 | avg_pt=247.50 | recent=[2026-12-15 Morgan Stanley upgrade Hold->Overweight: services mix]"));
+        assert!(text.contains("analysts: B/H/S=21/13/5 (2026-12) | median_pt=250.00 | avg_pt=247.50 | recent=[2026-12-15 Morgan Stanley upgrade Hold->Overweight: services mix]"));
         assert!(text.contains("next_earnings: 2027-01-27 (est_rev=124.30B, est_eps=2.96)"));
         assert!(text.contains("news_14d:\n- 2026-12-20: Supplier raised December build plans.\n"));
     }

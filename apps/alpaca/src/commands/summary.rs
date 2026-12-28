@@ -86,7 +86,7 @@ pub async fn run(options: &ResolveOptions, pos: SummaryArgs<'_>) -> Result<(), E
         monitor,
         compress_news: !pos.no_llm && !pos.json,
     };
-    let summary = crate::summary::collect::build(&request)
+    let (summary, coverage) = crate::summary::collect::build(&request)
         .await
         .map_err(Error::Config)?;
     let text = crate::summary::format::render(&summary);
@@ -94,6 +94,13 @@ pub async fn run(options: &ResolveOptions, pos: SummaryArgs<'_>) -> Result<(), E
         let body = serde_json::json!({
             "watchlist": { "symbols": symbols },
             "missing": text.matches(crate::summary::format::MISSING).count(),
+            "coverage": {
+                "news_items": coverage.news_items,
+                "news_error": coverage.news_error,
+                "targets_error": coverage.targets_error,
+                "sec_errors": coverage.sec_errors,
+                "bars_stale": coverage.bars_stale,
+            },
             "text": text,
         });
         println!(

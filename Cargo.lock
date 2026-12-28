@@ -43,6 +43,7 @@ dependencies = [
  "alpa-pine",
  "alpa-research",
  "alpa-screener",
+ "alpa-sec",
  "alpa-theme",
  "alpa-tradingview",
  "alpa-webull",

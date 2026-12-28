@@ -1,9 +1,10 @@
 //! Read the fields the summary needs.
 //!
-//! Every field comes from a source that was actually queried. A provider that
-//! is not configured, is rate-limited, or answers without a field leaves that
-//! field `None`, which renders as `N/A`; nothing here derives a number from a
-//! different one. One symbol failing does not fail the block.
+//! Every field comes from a source that was actually queried, and every value
+//! that has an observation date carries it. A provider that is not configured,
+//! is rate-limited, or answers without a field leaves that field `None`, which
+//! renders as `N/A`; nothing here derives a number from a different one. One
+//! symbol failing does not fail the block.
 
 use super::news::{self, Item};
 use super::{
@@ -12,7 +13,7 @@ use super::{
 use alpa_client::{
     AlpacaClient, Auth, BarKey, BarsCache, BarsQuery, NetworkMonitor, NetworkTap, ResolveOptions,
 };
-use alpa_domain::{Adjustment, Feed, Symbol, Timeframe};
+use alpa_domain::{Adjustment, Bar, Feed, Symbol, Timeframe};
 use chrono::{DateTime, Datelike, Duration, Utc};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -33,8 +34,21 @@ pub(crate) struct Request<'a> {
     pub(crate) compress_news: bool,
 }
 
+/// What the block could not read, for the preview's status line. The block
+/// itself stays honest with `N/A`; this says why.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Coverage {
+    pub(crate) news_items: usize,
+    pub(crate) news_error: Option<String>,
+    pub(crate) targets_error: Option<String>,
+    /// Symbols whose cash or debt needed the SEC fallback and did not get it.
+    pub(crate) sec_errors: usize,
+    /// True when the newest bar is older than the session it should cover.
+    pub(crate) bars_stale: bool,
+}
+
 /// Build the whole block. An empty symbol list still produces a valid block.
-pub(crate) async fn build(request: &Request<'_>) -> Result<Summary, String> {
+pub(crate) async fn build(request: &Request<'_>) -> Result<(Summary, Coverage), String> {
     let symbols = request
         .symbols
         .iter()
@@ -43,8 +57,11 @@ pub(crate) async fn build(request: &Request<'_>) -> Result<Summary, String> {
         .collect::<Vec<_>>();
     let now = Utc::now();
     let session = Session::at(now);
+    let today = alpa_chart::et_date(now);
     let client = client(request.options, &request.monitor)?;
     let cache = BarsCache::discover();
+    let mut coverage = Coverage::default();
+
     let quotes = client
         .snapshots(
             &symbols
@@ -56,19 +73,14 @@ pub(crate) async fn build(request: &Request<'_>) -> Result<Summary, String> {
         .await
         .unwrap_or_default();
     let technicals = technical_rows(&client, &symbols, request.feed, &cache).await;
-    let macro_snapshot = macro_snapshot(request, &client, &cache).await;
+    let bars = load_bars(&client, &cache, &symbols, request.feed, now).await;
+    let macro_snapshot = macro_snapshot(request, &client, &bars).await;
     let finnhub = finnhub(request.options);
-    let articles = client
-        .news(
-            &symbols
-                .iter()
-                .map(|symbol| Symbol::from(symbol.as_str()))
-                .collect::<Vec<_>>(),
-            50,
-        )
-        .await
-        .unwrap_or_default();
+    let sec = alpa_sec::SecClient::discover();
+    let (articles, news_error) = fetch_news(&client, &symbols).await;
+    coverage.news_error = news_error;
     let news_by_symbol = group_news(&articles, &symbols, now);
+    coverage.news_items = news_by_symbol.values().map(Vec::len).sum();
     let model = if request.compress_news {
         model(request.options)
     } else {
@@ -78,31 +90,24 @@ pub(crate) async fn build(request: &Request<'_>) -> Result<Summary, String> {
     let mut rows = Vec::new();
     let mut events = Vec::new();
     for symbol in &symbols {
-        let bars = load_bars(&client, &cache, symbol, request.feed).await;
+        let series = bars.get(symbol).cloned().unwrap_or_default();
+        let quote = quotes.get(symbol);
         let mut row = SymbolSummary {
             symbol: symbol.clone(),
+            bars_date: series.last().map(|bar| alpa_chart::et_date(bar.time)),
             ..SymbolSummary::default()
         };
-        if let Some(quote) = quotes.get(symbol) {
-            row.price = quote.price.and_then(|price| f64::try_from(price).ok());
-            // Extended hours: today's regular close is the reference once a
-            // session bar exists, otherwise the previous close.
-            let today = alpa_chart::et_date(now);
-            let session_close = bars
-                .last()
-                .filter(|bar| alpa_chart::et_date(bar.time) == today)
-                .and_then(close);
-            let reference = session_close
-                .or_else(|| quote.prev_close.and_then(|close| f64::try_from(close).ok()))
-                .filter(|reference| *reference > 0.0);
-            if let (Some(price), Some(reference)) = (row.price, reference) {
-                if matches!(session, Session::PreMarket | Session::AfterHours) {
-                    row.extended = Some((price / reference - 1.0) * 100.0);
-                }
+        row.price = quote.and_then(|quote| quote.price).and_then(float);
+        let prev_close = quote.and_then(|quote| quote.prev_close).and_then(float);
+        // The change the watchlist shows comes from the quote; bars are the
+        // fallback, not the primary, so the two never disagree.
+        row.perf_1d = match (row.price, prev_close) {
+            (Some(price), Some(previous)) if previous > 0.0 => {
+                Some((price / previous - 1.0) * 100.0)
             }
-        }
+            _ => technicals.get(symbol).and_then(|tech| tech.day),
+        };
         if let Some(tech) = technicals.get(symbol) {
-            row.perf_1d = tech.day;
             row.perf_1m = tech.return_1m;
             row.low_52w = tech.low_52w;
             row.high_52w = tech.high_52w;
@@ -111,17 +116,36 @@ pub(crate) async fn build(request: &Request<'_>) -> Result<Summary, String> {
             row.vs_sma50 = tech.vs_sma50;
             row.vs_sma200 = tech.vs_sma200;
         }
-        row.perf_1w = week_change(&bars);
-        row.perf_ytd = ytd_change(&bars, now);
-        row.pivots = pivots(&bars, now);
-        if let Some(service) = finnhub.as_ref() {
-            fill_fundamentals(&mut row, service, symbol).await;
+        row.perf_1w = week_change(&series);
+        row.perf_ytd = ytd_change(&series, now);
+        row.pivots = pivots(&series, now);
+        if let Some(tech) = technicals.get(symbol) {
+            if let Some(day) = tech.last_bar {
+                // A bar older than the last trading session is stale, and the
+                // block says which session it really covers.
+                coverage.bars_stale |= day < today;
+            }
         }
+        // Extended hours: today's regular close is the reference once a session
+        // bar exists, otherwise the previous close.
+        let session_close = series
+            .last()
+            .filter(|bar| alpa_chart::et_date(bar.time) == today)
+            .and_then(close);
+        let reference = session_close.or(prev_close);
+        if let (Some(price), Some(reference)) = (row.price, reference) {
+            if matches!(session, Session::PreMarket | Session::AfterHours) && reference > 0.0 {
+                row.extended = Some((price / reference - 1.0) * 100.0);
+            }
+        }
+
         if let Some(service) = finnhub.as_ref() {
-            if let Some(next) = next_earnings(service, symbol, now).await {
-                if next.date <= today_date(now) + Duration::days(EVENTS_DAYS) {
+            fill_fundamentals(&mut row, service, symbol, &mut coverage).await;
+            if let Some((next, slot)) = next_earnings(service, symbol, now).await {
+                if next.date <= today + Duration::days(EVENTS_DAYS) {
+                    let suffix = slot.map(|slot| format!(", {slot}")).unwrap_or_default();
                     events.push(format!(
-                        "{}: {symbol} earnings (est_eps={})",
+                        "{}: {symbol} earnings (est_eps={}{suffix})",
                         next.date,
                         next.estimate_eps
                             .map(|eps| format!("{eps:.2}"))
@@ -130,7 +154,21 @@ pub(crate) async fn build(request: &Request<'_>) -> Result<Summary, String> {
                 }
                 row.next_earnings = Some(next);
             }
+            let revenue = fill_sec(&mut row, &sec, symbol, now).await;
+            if row.ev_sales_ttm.is_none() {
+                if let (Some(value), Some(revenue)) = (row.enterprise_value, revenue) {
+                    if revenue > 0.0 {
+                        row.ev_sales_ttm = Some(value / revenue);
+                    }
+                }
+            }
+            if let Some(period) = row.rating_period {
+                row.rating_period = Some(period);
+            }
+        } else {
+            fill_sec(&mut row, &sec, symbol, now).await;
         }
+
         let items = news_by_symbol.get(symbol).cloned().unwrap_or_default();
         row.news = match model.as_ref() {
             Some(provider) => {
@@ -143,46 +181,61 @@ pub(crate) async fn build(request: &Request<'_>) -> Result<Summary, String> {
     }
 
     // Dividends and splits in the event window come from the documented feed.
-    if let Ok(page) = client
-        .corporate_actions_window(
-            Some(&symbols),
-            alpa_client::ActionKind::Dividend,
-            today_date(now),
-            today_date(now) + Duration::days(EVENTS_DAYS),
-        )
-        .await
-    {
+    for kind in [
+        alpa_client::ActionKind::Dividend,
+        alpa_client::ActionKind::Split,
+    ] {
+        let Ok(page) = client
+            .corporate_actions_window(
+                Some(&symbols),
+                kind,
+                today,
+                today + Duration::days(EVENTS_DAYS),
+            )
+            .await
+        else {
+            continue;
+        };
         for action in page.actions {
-            events.push(format!(
-                "{}: {} ex-dividend{}",
-                action.ex_date,
-                action.symbol,
-                action
+            let detail = match kind {
+                alpa_client::ActionKind::Dividend => action
                     .rate
-                    .map(|rate| format!(" ({rate:.2})"))
-                    .unwrap_or_default()
-            ));
+                    .map(|rate| format!(" ex-dividend ({rate:.2})"))
+                    .unwrap_or_else(|| " ex-dividend".to_string()),
+                alpa_client::ActionKind::Split => match (action.new_rate, action.old_rate) {
+                    (Some(new), Some(old)) if old != 0.0 => format!(" split {new}:{old}"),
+                    _ => " split".to_string(),
+                },
+            };
+            events.push(format!("{}: {}{detail}", action.ex_date, action.symbol));
         }
     }
     events.sort();
 
-    Ok(Summary {
-        as_of: Some(now),
-        session: Some(session),
-        eur_usd: macro_snapshot.eur_usd,
-        spy: macro_snapshot.spy,
-        qqq: macro_snapshot.qqq,
-        soxx: macro_snapshot.soxx,
-        vix: macro_snapshot.vix,
-        us10y: macro_snapshot.us10y,
-        wti: macro_snapshot.wti,
-        events,
-        symbols: rows,
-    })
+    Ok((
+        Summary {
+            as_of: Some(now),
+            session: Some(session),
+            eur_usd: macro_snapshot.eur_usd,
+            spy: macro_snapshot.spy,
+            qqq: macro_snapshot.qqq,
+            soxx: macro_snapshot.soxx,
+            vix: macro_snapshot.vix,
+            us10y: macro_snapshot.us10y,
+            wti: macro_snapshot.wti,
+            events,
+            symbols: rows,
+        },
+        coverage,
+    ))
 }
 
-fn today_date(now: DateTime<Utc>) -> chrono::NaiveDate {
-    alpa_chart::et_date(now)
+fn float(value: rust_decimal::Decimal) -> Option<f64> {
+    f64::try_from(value).ok()
+}
+
+fn close(bar: &Bar) -> Option<f64> {
+    f64::try_from(bar.close).ok()
 }
 
 fn client(options: &ResolveOptions, monitor: &Arc<NetworkMonitor>) -> Result<AlpacaClient, String> {
@@ -241,6 +294,7 @@ struct Tech {
     rel_vol: Option<f64>,
     vs_sma50: Option<f64>,
     vs_sma200: Option<f64>,
+    last_bar: Option<chrono::NaiveDate>,
 }
 
 async fn technical_rows(
@@ -298,58 +352,85 @@ async fn technical_rows(
                     rel_vol: row.relative_volume,
                     vs_sma50: vs(row.sma50),
                     vs_sma200: vs(row.sma200),
+                    last_bar: None,
                 },
             )
         })
         .collect()
 }
 
-/// Daily bars: the cache the scan just filled, or one request when it is cold.
+/// Daily bars for the whole list: fresh cache hits, then one batched fetch.
+///
+/// Freshness matters more than the network here: a cached series from an older
+/// session would report yesterday's change as today's. The window is the one
+/// the screener uses for the same data.
 async fn load_bars(
     client: &AlpacaClient,
     cache: &BarsCache,
-    symbol: &str,
+    symbols: &[String],
     feed: Feed,
-) -> Vec<alpa_domain::Bar> {
+    now: DateTime<Utc>,
+) -> HashMap<String, Vec<Bar>> {
     let query = BarsQuery::recent(Timeframe::Day1, BAR_LIMIT, feed);
-    let key = BarKey::new(symbol, query.timeframe, query.feed, Adjustment::All);
-    if let Some(cached) = cache.load(&key) {
-        if cached.bars.len() >= 2 {
-            return cached.bars;
+    let mut series = HashMap::new();
+    let mut missing = Vec::new();
+    for symbol in symbols {
+        let key = BarKey::new(symbol, query.timeframe, query.feed, Adjustment::All);
+        match cache.load(&key) {
+            Some(cached)
+                if cached.bars.len() >= 2
+                    && now
+                        .signed_duration_since(cached.fetched_at)
+                        .to_std()
+                        .is_ok_and(|age| age <= alpa_screener::CACHE_TTL) =>
+            {
+                series.insert(symbol.clone(), cached.bars);
+            }
+            _ => missing.push(Symbol::from(symbol.as_str())),
         }
     }
-    let Ok(bars) = client.bars(&Symbol::from(symbol), &query).await else {
-        return Vec::new();
-    };
-    if let Err(error) = cache.save(&key, &bars, Utc::now()) {
-        tracing::debug!(%error, %symbol, "bars cache write failed");
+    if missing.is_empty() {
+        return series;
     }
-    bars
+    let Ok(fetched) = client.bars_multi(&missing, &query).await else {
+        return series;
+    };
+    for (symbol, bars) in fetched {
+        if bars.is_empty() {
+            continue;
+        }
+        let key = BarKey::new(&symbol, query.timeframe, query.feed, Adjustment::All);
+        if let Err(error) = cache.save(&key, &bars, Utc::now()) {
+            tracing::debug!(%error, %symbol, "bars cache write failed");
+        }
+        series.insert(symbol.to_ascii_uppercase(), bars);
+    }
+    series
 }
 
-/// A bar's close as a float, which every comparison here needs.
-fn close(bar: &alpa_domain::Bar) -> Option<f64> {
-    f64::try_from(bar.close).ok()
-}
-
-fn week_change(bars: &[alpa_domain::Bar]) -> Option<f64> {
+fn week_change(bars: &[Bar]) -> Option<f64> {
     let last = close(bars.last()?)?;
     let base = close(bars.iter().rev().nth(5)?)?;
     (base > 0.0).then(|| (last / base - 1.0) * 100.0)
 }
 
-fn ytd_change(bars: &[alpa_domain::Bar], now: DateTime<Utc>) -> Option<f64> {
+/// Year to date: the last close of the previous year against the newest close.
+///
+/// A series that does not reach back that far has no year-to-date figure; its
+/// first bar is the listing, not January, and calling it YTD would overstate.
+fn ytd_change(bars: &[Bar], now: DateTime<Utc>) -> Option<f64> {
     let year = alpa_chart::et_date(now).year();
-    let first = bars
+    let base = bars
         .iter()
-        .find(|bar| alpa_chart::et_date(bar.time).year() == year)?;
-    let base = close(first)?;
+        .rev()
+        .find(|bar| alpa_chart::et_date(bar.time).year() < year)
+        .and_then(close)?;
     let last = close(bars.last()?)?;
     (base > 0.0).then(|| (last / base - 1.0) * 100.0)
 }
 
 /// Classic floor-trader pivots from the last completed session.
-fn pivots(bars: &[alpa_domain::Bar], now: DateTime<Utc>) -> Option<Pivots> {
+fn pivots(bars: &[Bar], now: DateTime<Utc>) -> Option<Pivots> {
     let today = alpa_chart::et_date(now);
     let session = bars
         .iter()
@@ -367,7 +448,12 @@ fn pivots(bars: &[alpa_domain::Bar], now: DateTime<Utc>) -> Option<Pivots> {
     })
 }
 
-async fn fill_fundamentals(row: &mut SymbolSummary, service: &alpa_finnhub::Service, symbol: &str) {
+async fn fill_fundamentals(
+    row: &mut SymbolSummary,
+    service: &alpa_finnhub::Service,
+    symbol: &str,
+    coverage: &mut Coverage,
+) {
     if let Ok(snapshot) = service.snapshot(symbol).await {
         row.market_cap = snapshot.profile.market_cap;
         // The metric endpoint states monetary values in millions, the same
@@ -377,10 +463,18 @@ async fn fill_fundamentals(row: &mut SymbolSummary, service: &alpa_finnhub::Serv
         row.cash = millions("totalCash");
         row.debt = millions("totalDebt");
         row.net_margin = snapshot.metric("netProfitMarginTTM");
+        row.pe_ttm = snapshot.metric("peTTM").filter(|value| *value > 0.0);
     }
-    if let Ok(target) = service.price_targets(symbol).await {
-        row.median_pt = target.target_median;
-        row.avg_pt = target.target_mean;
+    match service.price_targets(symbol).await {
+        Ok(target) => {
+            row.median_pt = target.target_median;
+            row.avg_pt = target.target_mean;
+        }
+        Err(error) => {
+            if coverage.targets_error.is_none() {
+                coverage.targets_error = Some(error.to_string());
+            }
+        }
     }
     if let Ok(rows) = service.recommendation(symbol).await {
         // The endpoint returns one row per month, newest first.
@@ -390,6 +484,8 @@ async fn fill_fundamentals(row: &mut SymbolSummary, service: &alpa_finnhub::Serv
                 hold: u32::try_from(latest.hold).unwrap_or(0),
                 sell: u32::try_from(latest.sell + latest.strong_sell).unwrap_or(0),
             });
+            row.rating_period =
+                chrono::NaiveDate::parse_from_str(latest.period.trim(), "%Y-%m-%d").ok();
         }
     }
     if let Ok(actions) = service.upgrades(symbol).await {
@@ -401,8 +497,8 @@ async fn fill_fundamentals(row: &mut SymbolSummary, service: &alpa_finnhub::Serv
                     date,
                     firm: action.company.clone(),
                     action: action.action.clone(),
-                    from: action.from_grade.clone(),
                     to: action.to_grade.clone(),
+                    from: action.from_grade.clone(),
                     reason: None,
                 })
             })
@@ -411,12 +507,46 @@ async fn fill_fundamentals(row: &mut SymbolSummary, service: &alpa_finnhub::Serv
     }
 }
 
+/// Cash and debt from the newest annual filing, with the period it covers.
+///
+/// The free metric list often omits both, so this fills them from the filing
+/// itself rather than leaving a reader to guess. Returns the revenue of the
+/// same period for a trailing multiple.
+async fn fill_sec(
+    row: &mut SymbolSummary,
+    sec: &alpa_sec::SecClient,
+    symbol: &str,
+    now: DateTime<Utc>,
+) -> Option<f64> {
+    if row.cash.is_some() && row.debt.is_some() {
+        return None;
+    }
+    let fundamentals = match sec.annual_fundamentals(symbol, now).await {
+        Ok(fundamentals) => fundamentals,
+        Err(error) => {
+            tracing::debug!(%error, %symbol, "SEC company facts unavailable");
+            return None;
+        }
+    };
+    let latest = fundamentals.latest()?;
+    if row.cash.is_none() {
+        row.cash = latest.cash;
+        row.cash_date = latest.period_end;
+    }
+    if row.debt.is_none() {
+        row.debt = latest.debt;
+        row.debt_date = latest.period_end;
+    }
+    latest.revenue
+}
+
+/// The next report and the slot it is expected in.
 async fn next_earnings(
     service: &alpa_finnhub::Service,
     symbol: &str,
     now: DateTime<Utc>,
-) -> Option<NextEarnings> {
-    let today = today_date(now);
+) -> Option<(NextEarnings, Option<&'static str>)> {
+    let today = alpa_chart::et_date(now);
     let rows = service
         .earnings_calendar(
             symbol,
@@ -432,11 +562,60 @@ async fn next_earnings(
             (date >= today).then_some((date, row))
         })
         .min_by_key(|(date, _)| *date)?;
-    Some(NextEarnings {
-        date: next.0,
-        estimate_revenue: next.1.revenue_estimate,
-        estimate_eps: next.1.eps_estimate,
-    })
+    Some((
+        NextEarnings {
+            date: next.0,
+            estimate_revenue: next.1.revenue_estimate,
+            estimate_eps: next.1.eps_estimate,
+        },
+        slot_code(&next.1.hour),
+    ))
+}
+
+/// The provider's slot, as the three codes a reader knows.
+fn slot_code(hour: &str) -> Option<&'static str> {
+    match hour.trim().to_ascii_lowercase().as_str() {
+        "bmo" => Some("bmo"),
+        "amc" => Some("amc"),
+        "dmh" => Some("dmh"),
+        _ => None,
+    }
+}
+
+/// Recent articles for the whole list. A batch that fails or answers nothing is
+/// retried per symbol, and the error is kept for the status line.
+async fn fetch_news(
+    client: &AlpacaClient,
+    symbols: &[String],
+) -> (Vec<alpa_domain::NewsArticle>, Option<String>) {
+    let all = symbols
+        .iter()
+        .map(|symbol| Symbol::from(symbol.as_str()))
+        .collect::<Vec<_>>();
+    let mut error = None;
+    let batch = match client.news(&all, 50).await {
+        Ok(articles) if !articles.is_empty() => return (articles, None),
+        Ok(_) => None,
+        Err(failure) => {
+            error = Some(failure.to_string());
+            None
+        }
+    };
+    if let Some(articles) = batch {
+        return (articles, error);
+    }
+    let mut articles = Vec::new();
+    for symbol in symbols {
+        match client.news(&[Symbol::from(symbol.as_str())], 10).await {
+            Ok(mut rows) => articles.append(&mut rows),
+            Err(failure) => {
+                if error.is_none() {
+                    error = Some(failure.to_string());
+                }
+            }
+        }
+    }
+    (articles, error)
 }
 
 /// Recent articles per symbol, newest first.
@@ -485,7 +664,7 @@ struct MacroSnapshot {
 async fn macro_snapshot(
     request: &Request<'_>,
     client: &AlpacaClient,
-    cache: &BarsCache,
+    bars: &HashMap<String, Vec<Bar>>,
 ) -> MacroSnapshot {
     let now = Utc::now();
     let mut snapshot = MacroSnapshot {
@@ -497,8 +676,7 @@ async fn macro_snapshot(
         us10y: Metric::default(),
         wti: Metric::default(),
     };
-    let fred = alpa_fred::FredClient::discover();
-    let macro_data = fred.macro_data(now).await;
+    let macro_data = alpa_fred::FredClient::discover().macro_data(now).await;
     snapshot.vix = Metric {
         value: macro_data.vix,
         date: macro_data.latest.get("VIXCLS").copied(),
@@ -516,16 +694,26 @@ async fn macro_snapshot(
         date: macro_data.latest.get("DEXUSEU").copied(),
     };
     for (symbol, target) in [("SPY", 0u8), ("QQQ", 1), ("SOXX", 2)] {
-        let bars = load_bars(client, cache, symbol, request.feed).await;
+        let series = match bars.get(symbol) {
+            Some(series) => series.clone(),
+            None => {
+                // An index outside the list is fetched on its own.
+                let query = BarsQuery::recent(Timeframe::Day1, BAR_LIMIT, request.feed);
+                client
+                    .bars(&Symbol::from(symbol), &query)
+                    .await
+                    .unwrap_or_default()
+            }
+        };
         let pair = Pair {
-            price: bars.last().and_then(close),
-            day: bars
+            price: series.last().and_then(close),
+            day: series
                 .last()
-                .zip(bars.iter().rev().nth(1))
+                .zip(series.iter().rev().nth(1))
                 .and_then(|(last, previous)| Some((close(last)?, close(previous)?)))
                 .filter(|(_, previous)| *previous > 0.0)
                 .map(|(last, previous)| (last / previous - 1.0) * 100.0),
-            week: week_change(&bars),
+            week: week_change(&series),
         };
         match target {
             0 => snapshot.spy = pair,
@@ -537,62 +725,4 @@ async fn macro_snapshot(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use chrono::TimeZone;
-
-    fn decimal(value: f64) -> rust_decimal::Decimal {
-        rust_decimal::Decimal::try_from(value).expect("decimal")
-    }
-
-    fn bar(day: u32, close: f64) -> alpa_domain::Bar {
-        alpa_domain::Bar {
-            time: Utc.with_ymd_and_hms(2026, 12, day, 14, 30, 0).unwrap(),
-            open: decimal(close),
-            high: decimal(close + 2.0),
-            low: decimal(close - 2.0),
-            close: decimal(close),
-            volume: 1_000,
-            trade_count: None,
-            vwap: None,
-        }
-    }
-
-    fn bars(closes: &[f64]) -> Vec<alpa_domain::Bar> {
-        closes
-            .iter()
-            .enumerate()
-            .map(|(index, close)| bar(1 + index as u32, *close))
-            .collect()
-    }
-
-    #[test]
-    fn a_week_is_five_sessions_back() {
-        let bars = bars(&[100.0, 101.0, 102.0, 103.0, 104.0, 105.0, 110.0]);
-        // Five sessions before the last close (110) is 101, so +8.91%.
-        assert!((week_change(&bars).unwrap() - (110.0 / 101.0 - 1.0) * 100.0).abs() < 1e-9);
-        assert!(
-            week_change(&bars[..5]).is_none(),
-            "a short series has no week"
-        );
-    }
-
-    #[test]
-    fn pivots_use_the_last_completed_session() {
-        let now = Utc.with_ymd_and_hms(2026, 12, 20, 14, 0, 0).unwrap();
-        let bars = vec![bar(18, 100.0), bar(19, 110.0)];
-        let pivots = pivots(&bars, now).expect("a completed session");
-        // H=112, L=108, C=110 -> P=110; S1=108, R1=112, S2=106, R2=114.
-        assert!((pivots.s1 - 108.0).abs() < 1e-9);
-        assert!((pivots.r1 - 112.0).abs() < 1e-9);
-        assert!((pivots.s2 - 106.0).abs() < 1e-9);
-        assert!((pivots.r2 - 114.0).abs() < 1e-9);
-    }
-
-    #[test]
-    fn a_session_that_never_closed_has_no_pivots() {
-        let now = Utc.with_ymd_and_hms(2026, 12, 19, 14, 0, 0).unwrap();
-        let bars = vec![bar(19, 110.0)];
-        assert!(pivots(&bars, now).is_none());
-    }
-}
+mod tests;
