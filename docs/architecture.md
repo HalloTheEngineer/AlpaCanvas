@@ -130,6 +130,26 @@ features, their `register` functions and their `dev-status` contributors;
 Adding a feature touches those two files and the new module, not a central
 `match`.
 
+## Build times
+
+Measured here with the dependency graph warm and the crate artifacts removed:
+
+| Edit | Command | Wall time |
+|---|---|---|
+| none (clean crate) | `cargo check -p alpa` | 14 s |
+| none (clean crate) | `cargo build -p alpa` | 27 s |
+| one leaf module | `cargo build -p alpa` | 3 s |
+| `gui/app.rs` | `cargo check -p alpa` | 2 s |
+| `gui/app.rs` | `cargo build -p alpa` | 17 s |
+
+An `alpa-gui` library was considered and rejected on this evidence. The GUI
+crate has no second consumer — the headless command is the same binary with the
+`gui` feature off — so a lib/bin split would add a boundary without reducing
+codegen. What actually costs time is touching a central file: `app.rs` drags
+17 s of rebuild behind it, a leaf module 3 s. That is the argument for keeping
+`AppState` a composition of stores and for the CLI and provider code living
+outside the GUI modules, which is where the refactor series landed.
+
 ## Module size
 
 Production modules target **at most 800 lines**. `scripts/check-file-size.sh`
