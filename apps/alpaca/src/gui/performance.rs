@@ -167,8 +167,9 @@ impl PerformanceWidgets {
             self.benchmark.set_visible(false);
         }
         self.populate_monthly(&performance.monthly_returns);
-        self.panel
-            .set_visible(state.view == ui_state::ChartView::Equity && state.equity_view.show_stats);
+        self.panel.set_visible(
+            state.viewport.view == ui_state::ChartView::Equity && state.equity_view.show_stats,
+        );
     }
 
     pub(crate) fn populate_monthly(&self, returns: &[MonthlyReturn]) {

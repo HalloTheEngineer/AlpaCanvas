@@ -12,9 +12,9 @@ use std::time::Instant;
 
 fn capture_view(state: &AppState) -> ReplayView {
     ReplayView {
-        offset: state.offset,
-        visible: state.visible,
-        price_range: state.price_range,
+        offset: state.viewport.offset,
+        visible: state.viewport.visible,
+        price_range: state.viewport.price_range,
     }
 }
 
@@ -51,16 +51,16 @@ fn finish_transition(state: &mut AppState) {
     chart_widget::cancel_motion(state);
     state.chart_prefs.range_blend = None;
     state.chart_prefs.last_auto_range.set(None);
-    state.measure = None;
+    state.viewport.measure = None;
     state.drawings.draft = None;
     state.drawings.drag = None;
-    state.hover = None;
+    state.viewport.hover = None;
     let status = status_text(state);
     state.status = status;
 }
 
 pub(crate) fn arm(state: &mut AppState) -> bool {
-    if state.replay.session.is_some() || state.view != ui_state::ChartView::Chart {
+    if state.replay.session.is_some() || state.viewport.view != ui_state::ChartView::Chart {
         return false;
     }
     let key = (state.selection.symbol.clone(), state.selection.timeframe);
@@ -96,11 +96,11 @@ pub(crate) fn start(state: &mut AppState, index: usize) -> bool {
     let Some(session) = ReplaySession::new(key, generation, snapshot, index, return_view) else {
         return false;
     };
-    state.offset = entry_offset_with_default(
+    state.viewport.offset = entry_offset_with_default(
         old_len,
         index,
-        state.visible,
-        state.offset,
+        state.viewport.visible,
+        state.viewport.offset,
         chart_offset::latest(state.chart_prefs.candle_offset),
     );
     state.replay.session = Some(session);
@@ -125,9 +125,9 @@ pub(crate) fn exit(state: &mut AppState) -> bool {
         }
         return changed;
     };
-    state.offset = session.return_view.offset;
-    state.visible = session.return_view.visible;
-    state.price_range = session.return_view.price_range;
+    state.viewport.offset = session.return_view.offset;
+    state.viewport.visible = session.return_view.visible;
+    state.viewport.price_range = session.return_view.price_range;
     finish_transition(state);
     state.status = format!(
         "Live · {} · {}",

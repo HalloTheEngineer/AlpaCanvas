@@ -9,7 +9,7 @@ pub(crate) fn draw_measure(
     points: &[alpa_domain::EquityPoint],
     state: &AppState,
 ) {
-    let Some(measure) = state.measure else {
+    let Some(measure) = state.viewport.measure else {
         return;
     };
     let Some(start_index) = points

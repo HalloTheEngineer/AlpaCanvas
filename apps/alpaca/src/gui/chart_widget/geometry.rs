@@ -38,22 +38,22 @@ pub(crate) fn current_price_range(state: &AppState) -> Option<(f64, f64)> {
 /// The target window is measured without the sampled animation, then the
 /// animation is restored with that same exact range on both ends.
 pub(crate) fn ensure_manual_range(state: &mut AppState) {
-    if state.chart_prefs.auto_scale || state.price_range.is_some() {
+    if state.chart_prefs.auto_scale || state.viewport.price_range.is_some() {
         return;
     }
-    let anim = state.view_anim.take();
+    let anim = state.viewport.view_anim.take();
     let range = current_price_range(state);
-    state.price_range = range;
+    state.viewport.price_range = range;
     if let Some(range) = range {
         state.chart_prefs.range_blend = None;
         if let Some(mut anim) = anim {
             anim.range = Some(range);
             anim.target_range = Some(range);
             anim.range_zoom = None;
-            state.view_anim = Some(anim);
+            state.viewport.view_anim = Some(anim);
         }
     } else {
-        state.view_anim = anim;
+        state.viewport.view_anim = anim;
     }
 }
 
@@ -80,9 +80,9 @@ pub(crate) fn price_axis_contains(layout: &ChartLayout, x: f64, y: f64) -> bool 
 /// target lives in the application state so gestures and history paging see
 /// where the chart is heading.
 pub(crate) fn viewport(state: &AppState, len: usize) -> (usize, i64) {
-    match state.view_anim {
+    match state.viewport.view_anim {
         Some(anim) => super::viewport::sample_window(len, anim.visible, anim.offset),
-        None => (state.visible, state.offset),
+        None => (state.viewport.visible, state.viewport.offset),
     }
 }
 
@@ -232,9 +232,10 @@ pub(crate) fn layout_for(
             None
         } else {
             state
+                .viewport
                 .view_anim
                 .and_then(|anim| anim.range)
-                .or(state.price_range)
+                .or(state.viewport.price_range)
         },
     );
     base.first_slot = first_slot;
@@ -601,7 +602,7 @@ pub(crate) fn hover_slot(
     view: &View,
     all: &[alpa_domain::Bar],
 ) -> Option<HoverSlot> {
-    let (x, y) = state.hover?;
+    let (x, y) = state.viewport.hover?;
     let over = layout.plot.contains(x, y)
         || layout.volume.contains(x, y)
         || stack.panes.iter().any(|pane| pane.contains(x, y));

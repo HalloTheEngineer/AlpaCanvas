@@ -9,7 +9,7 @@ pub(crate) fn equity_loading(ui: &Ui, shared: &Rc<RefCell<AppState>>, range: Equ
     }
     state.equity_view.loading = true;
     state.equity_view.error = None;
-    let equity_view = state.view == ui_state::ChartView::Equity;
+    let equity_view = state.viewport.view == ui_state::ChartView::Equity;
     let status = format!("Loading equity {}…", range.description());
     if equity_view {
         state.status = status.clone();
@@ -49,7 +49,7 @@ pub(crate) fn equity(
     state.equity = Some(history);
     state.equity_view.loading = false;
     state.equity_view.error = None;
-    let equity_view = state.view == ui_state::ChartView::Equity;
+    let equity_view = state.viewport.view == ui_state::ChartView::Equity;
     let status = match updated {
         Some(time) => {
             let suffix = if cached { " · cached" } else { "" };
@@ -90,7 +90,7 @@ pub(crate) fn equity_error(
     state.equity_view.loading = false;
     state.benchmark_loading = false;
     state.equity_view.error = Some(message.clone());
-    let equity_view = state.view == ui_state::ChartView::Equity;
+    let equity_view = state.viewport.view == ui_state::ChartView::Equity;
     if equity_view {
         state.status = message.clone();
     }

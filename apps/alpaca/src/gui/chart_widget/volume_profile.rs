@@ -200,7 +200,7 @@ pub(crate) fn draw_volume_profile(
 ) {
     let prefs = state.chart_prefs.style.volume_profile;
     if prefs.enabled && prefs.range == VolumeProfileRangeMode::Fixed && !replay_blocked(state) {
-        if let Some(fixed) = state.volume_profile.fixed {
+        if let Some(fixed) = state.viewport.volume_profile.fixed {
             draw_time_marker(
                 cr,
                 all,
@@ -212,7 +212,7 @@ pub(crate) fn draw_volume_profile(
             draw_time_marker(cr, all, layout, state, fixed.end, theme::rgb(Token::Accent));
         }
     }
-    if let Some(anchor) = state.volume_profile.anchor {
+    if let Some(anchor) = state.viewport.volume_profile.anchor {
         draw_time_marker(
             cr,
             all,
@@ -235,8 +235,8 @@ pub(crate) fn draw_volume_profile(
         } else {
             0.0
         };
-    if state.volume_profile.armed {
-        let text = if state.volume_profile.anchor.is_some() {
+    if state.viewport.volume_profile.armed {
+        let text = if state.viewport.volume_profile.anchor.is_some() {
             "VP · SELECT SECOND BAR"
         } else {
             "VP · SELECT FIRST BAR"
@@ -244,7 +244,7 @@ pub(crate) fn draw_volume_profile(
         draw_badge(cr, painter, layout, text, badge_y);
     } else if prefs.enabled
         && prefs.range == VolumeProfileRangeMode::Fixed
-        && state.volume_profile.fixed.is_none()
+        && state.viewport.volume_profile.fixed.is_none()
     {
         draw_badge(cr, painter, layout, "VP · CHOOSE FIXED RANGE", badge_y);
     } else if prefs.enabled && replay_blocked(state) {

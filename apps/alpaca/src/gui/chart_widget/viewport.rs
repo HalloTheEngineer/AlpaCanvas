@@ -92,7 +92,7 @@ pub(crate) fn blend_auto_range(state: &Rc<RefCell<AppState>>) {
 
 /// Cancel a view animation or momentum without touching the target viewport.
 pub(crate) fn cancel_motion(state: &mut AppState) {
-    state.view_anim = None;
+    state.viewport.view_anim = None;
     state.chart_prefs.momentum = None;
 }
 
@@ -140,9 +140,9 @@ pub(crate) fn view_slice(len: usize, visible: usize, offset: i64) -> View {
 /// instead of stepping them a whole slot at a time, which reads as a shudder
 /// once the visible window is small enough for a slot to be tens of pixels.
 pub(crate) fn window_f64(state: &AppState, len: usize) -> (f64, f64) {
-    let (visible, offset) = match state.view_anim {
+    let (visible, offset) = match state.viewport.view_anim {
         Some(anim) => (anim.visible, anim.offset),
-        None => (state.visible as f64, state.offset as f64),
+        None => (state.viewport.visible as f64, state.viewport.offset as f64),
     };
     let visible = visible.clamp(1.0, MAX_VISIBLE as f64);
     if len == 0 {
@@ -243,7 +243,7 @@ fn handoff_manual(st: &mut AppState, range: (f64, f64)) -> bool {
         return false;
     }
     st.chart_prefs.auto_scale = false;
-    st.price_range = Some(range);
+    st.viewport.price_range = Some(range);
     st.chart_prefs.range_blend = None;
     true
 }
@@ -278,13 +278,13 @@ pub(crate) fn wheel(
         return;
     }
     let animated = st.motion.zoom;
-    let (sampled_visible, sampled_offset) = match st.view_anim {
+    let (sampled_visible, sampled_offset) = match st.viewport.view_anim {
         Some(anim) => (anim.visible, anim.offset),
-        None => (st.visible as f64, st.offset as f64),
+        None => (st.viewport.visible as f64, st.viewport.offset as f64),
     };
-    let (base_visible, base_offset) = match st.view_anim {
+    let (base_visible, base_offset) = match st.viewport.view_anim {
         Some(anim) => (anim.target_visible, anim.target_offset),
-        None => (st.visible as f64, st.offset as f64),
+        None => (st.viewport.visible as f64, st.viewport.offset as f64),
     };
     // The pointer is measured as a fraction of the plot, not as a bar index in
     // the window currently on screen: while an animation is still catching up
@@ -295,7 +295,7 @@ pub(crate) fn wheel(
     let mut region = WheelRegion::Outside;
     let mut fraction = None;
     let mut pointer_y = None;
-    if let (Some((x, y)), Some(layout)) = (st.hover, layout.as_ref()) {
+    if let (Some((x, y)), Some(layout)) = (st.viewport.hover, layout.as_ref()) {
         region = wheel_region(layout, &stack, x, y);
         if region != WheelRegion::Outside {
             fraction =
@@ -306,12 +306,12 @@ pub(crate) fn wheel(
         }
     }
     let layout_range = if region == WheelRegion::Outside {
-        st.price_range
+        st.viewport.price_range
     } else {
         layout
             .as_ref()
             .map(|layout| (layout.lo, layout.hi))
-            .or(st.price_range)
+            .or(st.viewport.price_range)
     };
     let action = action(modifiers, region);
     let delta = match action {
@@ -338,25 +338,26 @@ pub(crate) fn wheel(
     if action == WheelAction::PanX {
         let target_offset = pan_offset(base_visible, base_offset, len, delta);
         let (next_visible, next_offset) = sample_window(len, base_visible, target_offset);
-        st.visible = next_visible;
-        st.offset = next_offset;
+        st.viewport.visible = next_visible;
+        st.viewport.offset = next_offset;
         history::request_older(&mut st);
         if animated {
             let sampled_range = st
+                .viewport
                 .view_anim
                 .and_then(|anim| anim.range)
                 .or(layout_range)
-                .or(st.price_range);
-            st.view_anim = Some(ViewAnim::new(
+                .or(st.viewport.price_range);
+            st.viewport.view_anim = Some(ViewAnim::new(
                 sampled_visible,
                 sampled_offset,
                 next_visible as f64,
                 next_offset as f64,
                 sampled_range,
-                st.price_range,
+                st.viewport.price_range,
             ));
         } else {
-            st.view_anim = None;
+            st.viewport.view_anim = None;
         }
         drop(st);
         blend_auto_range(state);
@@ -372,14 +373,16 @@ pub(crate) fn wheel(
         // Keep the currently painted range as the animation's starting point,
         // but accumulate repeated wheel events from the target range.
         let sampled_range = st
+            .viewport
             .view_anim
             .and_then(|anim| anim.range)
             .or(layout_range)
-            .or(st.price_range);
+            .or(st.viewport.price_range);
         let base = st
+            .viewport
             .view_anim
             .and_then(|anim| anim.target_range)
-            .or(st.price_range)
+            .or(st.viewport.price_range)
             .unwrap_or((lo, hi));
         let anchor = pointer_y
             .map(|y| {
@@ -393,7 +396,7 @@ pub(crate) fn wheel(
             .unwrap_or((base.0 + base.1) / 2.0);
         if let Some(next) = zoom_price_range(base, anchor, factor, st.chart_prefs.log_scale) {
             auto_changed = handoff_manual(&mut st, (lo, hi));
-            st.price_range = Some(next);
+            st.viewport.price_range = Some(next);
             if animated {
                 // Y-only zoom eases the range while preserving the current X
                 // target. This also continues any in-flight X animation.
@@ -406,8 +409,8 @@ pub(crate) fn wheel(
                     Some(next),
                 );
                 anim.log_range = st.chart_prefs.log_scale;
-                st.view_anim = Some(anim);
-            } else if let Some(anim) = st.view_anim.as_mut() {
+                st.viewport.view_anim = Some(anim);
+            } else if let Some(anim) = st.viewport.view_anim.as_mut() {
                 anim.range = Some(next);
                 anim.target_range = Some(next);
                 anim.range_zoom = None;
@@ -426,7 +429,7 @@ pub(crate) fn wheel(
         // Scale the range the gesture has accumulated instead of the sampled
         // one: mid-animation the sample lags the target, which made the price
         // axis fall behind the time axis on a burst of notches.
-        let base = st.price_range.unwrap_or((lo, hi));
+        let base = st.viewport.price_range.unwrap_or((lo, hi));
         let scale = next_visible_f / base_visible.max(1.0);
         // The price under the cursor comes from what is actually drawn,
         // including the current frame of an in-flight range animation.
@@ -451,7 +454,7 @@ pub(crate) fn wheel(
         }
         next
     } else {
-        st.price_range
+        st.viewport.price_range
     };
 
     let (target_visible, target_offset) =
@@ -459,10 +462,10 @@ pub(crate) fn wheel(
     // The state keeps integers, but store the same rounded window the last
     // animation frame draws so the chart does not jump when the easing ends.
     let (next_visible, next_offset) = sample_window(len, target_visible, target_offset);
-    st.visible = next_visible;
-    st.offset = next_offset;
+    st.viewport.visible = next_visible;
+    st.viewport.offset = next_offset;
     if free_zoom && range.is_some() {
-        st.price_range = range;
+        st.viewport.price_range = range;
     }
     if factor > 1.0 {
         history::request_for_zoom(&mut st, next_visible_f);
@@ -471,10 +474,11 @@ pub(crate) fn wheel(
 
     if animated {
         let sampled_range = st
+            .viewport
             .view_anim
             .and_then(|anim| anim.range)
             .or(layout_range)
-            .or(st.price_range);
+            .or(st.viewport.price_range);
         // Ease onto the same whole-bar window the state keeps: a fractional
         // target would leave the last frame half a slot off and snap when the
         // animation hands over to the state.
@@ -484,12 +488,12 @@ pub(crate) fn wheel(
             next_visible as f64,
             next_offset as f64,
             sampled_range,
-            range.or(st.price_range),
+            range.or(st.viewport.price_range),
         );
         anim.range_zoom = range_zoom;
-        st.view_anim = Some(anim);
+        st.viewport.view_anim = Some(anim);
     } else {
-        st.view_anim = None;
+        st.viewport.view_anim = None;
     }
     drop(st);
     finish_wheel(state, options, auto_changed);
@@ -560,24 +564,24 @@ pub(crate) fn fit(state: &Rc<RefCell<AppState>>) {
             return;
         }
         let sampled_range = current_price_range(&st);
-        let (sampled_visible, sampled_offset) = match st.view_anim {
+        let (sampled_visible, sampled_offset) = match st.viewport.view_anim {
             Some(anim) => (anim.visible, anim.offset),
-            None => (st.visible as f64, st.offset as f64),
+            None => (st.viewport.visible as f64, st.viewport.offset as f64),
         };
         let target_offset = chart_offset::latest(st.chart_prefs.candle_offset);
         let target = fit_window(chart_offset::fit_len(
             all.len(),
             st.chart_prefs.candle_offset,
         ));
-        st.view_anim = None;
+        st.viewport.view_anim = None;
         st.chart_prefs.momentum = None;
-        st.visible = target;
-        st.offset = target_offset;
-        st.price_range = None;
+        st.viewport.visible = target;
+        st.viewport.offset = target_offset;
+        st.viewport.price_range = None;
         // Auto fits continuously. Manual mode captures this fit once and then
         // keeps the resulting range exact during later zoom and pan gestures.
         ensure_manual_range(&mut st);
-        let target_range = st.price_range;
+        let target_range = st.viewport.price_range;
         (
             st.motion.fit,
             sampled_visible,
@@ -589,7 +593,7 @@ pub(crate) fn fit(state: &Rc<RefCell<AppState>>) {
         )
     };
     if animated {
-        state.borrow_mut().view_anim = Some(ViewAnim::new(
+        state.borrow_mut().viewport.view_anim = Some(ViewAnim::new(
             sampled_visible,
             sampled_offset,
             target as f64,
@@ -607,7 +611,7 @@ pub(crate) fn start_momentum(state: &Rc<RefCell<AppState>>, velocity: f64) {
     if !enabled || !velocity.is_finite() || velocity.abs() < 0.08 {
         return;
     }
-    let offset = state.borrow().offset as f64;
+    let offset = state.borrow().viewport.offset as f64;
     state.borrow_mut().chart_prefs.momentum = Some(PanMomentum {
         offset,
         velocity,
@@ -623,16 +627,16 @@ fn run_frames(state: Rc<RefCell<AppState>>, area: DrawingArea) {
             let mut st = state.borrow_mut();
             let now = Instant::now();
             let mut active = false;
-            if let Some(mut anim) = st.view_anim.take() {
+            if let Some(mut anim) = st.viewport.view_anim.take() {
                 if anim.step(now) {
-                    st.view_anim = Some(anim);
+                    st.viewport.view_anim = Some(anim);
                     active = true;
                 }
             }
             if let Some(mut momentum) = st.chart_prefs.momentum.take() {
                 let moving = momentum.step(now);
                 let next = momentum.offset.round() as i64;
-                st.offset = next;
+                st.viewport.offset = next;
                 momentum.offset = next as f64;
                 history::request_older(&mut st);
                 if moving {

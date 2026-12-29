@@ -62,9 +62,9 @@ pub(crate) fn sync(state: &AppState) {
         controls
             .choose
             .set_sensitive(prefs.enabled && prefs.range == VolumeProfileRangeMode::Fixed);
-        let choose_label = if state.volume_profile.armed {
+        let choose_label = if state.viewport.volume_profile.armed {
             "Cancel selection"
-        } else if state.volume_profile.fixed.is_some() {
+        } else if state.viewport.volume_profile.fixed.is_some() {
             "Reselect fixed range"
         } else {
             "Choose fixed range"
@@ -83,7 +83,7 @@ pub(crate) fn sync(state: &AppState) {
             prefs.rows,
             prefs.value_area,
             if prefs.range == VolumeProfileRangeMode::Fixed {
-                if state.volume_profile.fixed.is_some() {
+                if state.viewport.volume_profile.fixed.is_some() {
                     " · fixed range set"
                 } else {
                     " · fixed range not set"

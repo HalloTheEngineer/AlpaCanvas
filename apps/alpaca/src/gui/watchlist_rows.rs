@@ -87,10 +87,10 @@ pub(crate) fn apply_symbol(
     super::replay::exit_context(&mut st);
     st.selection.symbol = symbol.clone();
     st.selection.listing = listing;
-    st.offset = chart_offset::latest(st.chart_prefs.candle_offset);
+    st.viewport.offset = chart_offset::latest(st.chart_prefs.candle_offset);
     crate::gui::chart_widget::cancel_motion(&mut st);
-    st.price_range = None;
-    st.measure = None;
+    st.viewport.price_range = None;
+    st.viewport.measure = None;
     st.drawings.draft = None;
     st.drawings.selected = None;
     st.drawings.undo.clear();

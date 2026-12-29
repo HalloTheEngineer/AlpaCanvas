@@ -256,14 +256,11 @@ pub struct AppState {
     pub selection: crate::gui::chart_selection::ChartSelectionState,
     /// Loaded bars, history, quotes, and fallback keys.
     pub series: crate::gui::chart_series_state::ChartSeriesState,
+    /// Visible window, offset, crosshair, price range and view animation.
+    pub viewport: crate::gui::viewport_state::ViewportState,
     /// Chart scales, style, extended hours, offset, and view animation state.
     pub chart_prefs: crate::gui::chart_prefs::ChartPrefs,
-    pub(crate) volume_profile: volume_profile::VolumeProfileSession,
     /// Per-series history backfill state (loading/exhausted).
-    pub visible: usize,
-    pub offset: i64,
-    pub hover: Option<(f64, f64)>,
-    pub measure: Option<MeasureState>,
     /// Drawings, the active tool, the draft, and undo/redo.
     pub drawings: crate::gui::drawings_state::DrawingsState,
     pub alerts: AlertStore,
@@ -280,16 +277,13 @@ pub struct AppState {
     pub quote_refresh_secs: u64,
     pub motion: crate::gui::motion::MotionPrefs,
     /// Sampled viewport while a zoom or fit animation is running.
-    pub view_anim: Option<crate::gui::motion::ViewAnim>,
     /// Horizontal inertia after a chart drag.
     /// Automatic price range easing after a series or data change.
     /// Fade-in state for freshly loaded chart content.
     /// Last price range actually painted, used as the blend start.
     /// Series key of the last chart frame, used to detect a series change.
     pub chart_bars: std::collections::HashMap<(String, Timeframe), Vec<Bar>>,
-    pub price_range: Option<(f64, f64)>,
     pub crypto_stream: StreamState,
-    pub view: ui_state::ChartView,
     pub text_scale: u16,
     pub font_apply_all: bool,
     pub ui_scale: u16,

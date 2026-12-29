@@ -34,10 +34,10 @@ pub(crate) fn select_timeframe(state: &Rc<RefCell<AppState>>, timeframe: Timefra
     let symbol = st.selection.symbol.clone();
     st.chart_events.cancel_pending(&symbol);
     st.selection.timeframe = timeframe;
-    st.offset = chart_offset::latest(st.chart_prefs.candle_offset);
+    st.viewport.offset = chart_offset::latest(st.chart_prefs.candle_offset);
     chart_widget::cancel_motion(&mut st);
-    st.price_range = None;
-    st.measure = None;
+    st.viewport.price_range = None;
+    st.viewport.measure = None;
     st.drawings.draft = None;
     st.drawings.selected = None;
     st.drawings.undo.clear();
@@ -145,13 +145,13 @@ pub(super) fn build_chart_controls(
             }
             state.equity_view.range = next;
             state.equity = None;
-            state.measure = None;
+            state.viewport.measure = None;
             state.benchmark = None;
             state.benchmark_loading = false;
             state.benchmark_error = None;
             state.equity_view.error = None;
             state.equity_view.loading = true;
-            let visible = state.view == ui_state::ChartView::Equity;
+            let visible = state.viewport.view == ui_state::ChartView::Equity;
             let reporting = equity_reporting(state.equity_view.extended_hours);
             let benchmark = state.equity_view.benchmark;
             let _ = state.commands.try_send(Command::SetEquityView {
@@ -230,7 +230,7 @@ pub(super) fn build_chart_controls(
             state.benchmark_loading = false;
             state.benchmark_error = None;
             state.equity_view.error = None;
-            let visible = state.view == ui_state::ChartView::Equity;
+            let visible = state.viewport.view == ui_state::ChartView::Equity;
             state.equity_view.loading = visible;
             let range = state.equity_view.range;
             let reporting = equity_reporting(state.equity_view.extended_hours);
@@ -266,9 +266,9 @@ pub(super) fn build_chart_controls(
                 state.benchmark_loading = false;
                 state.benchmark_error = None;
             } else {
-                state.benchmark_loading = state.view == ui_state::ChartView::Equity;
+                state.benchmark_loading = state.viewport.view == ui_state::ChartView::Equity;
             }
-            let visible = state.view == ui_state::ChartView::Equity;
+            let visible = state.viewport.view == ui_state::ChartView::Equity;
             let range = state.equity_view.range;
             let reporting = equity_reporting(state.equity_view.extended_hours);
             let benchmark = state.equity_view.benchmark;
@@ -343,7 +343,8 @@ pub(super) fn build_chart_controls(
                 return;
             }
             state.equity_view.show_stats = button.is_active();
-            let show = state.equity_view.show_stats && state.view == ui_state::ChartView::Equity;
+            let show =
+                state.equity_view.show_stats && state.viewport.view == ui_state::ChartView::Equity;
             drop(state);
             widgets.panel.set_visible(show);
             if show {
@@ -590,10 +591,11 @@ pub(super) fn build_chart_controls(
                 chart_widget::current_price_range(&state)
             };
             state.chart_prefs.auto_scale = active;
-            state.price_range = price_range;
+            state.viewport.price_range = price_range;
             state.chart_prefs.range_blend = None;
             if !active {
-                if let (Some(anim), Some(range)) = (state.view_anim.as_mut(), price_range) {
+                if let (Some(anim), Some(range)) = (state.viewport.view_anim.as_mut(), price_range)
+                {
                     anim.range = Some(range);
                     anim.target_range = Some(range);
                     anim.range_zoom = None;
@@ -624,7 +626,7 @@ pub(super) fn build_chart_controls(
             }
             super::replay::exit_context(&mut state);
             state.chart_prefs.extended_hours = button.is_active();
-            state.offset = chart_offset::latest(state.chart_prefs.candle_offset);
+            state.viewport.offset = chart_offset::latest(state.chart_prefs.candle_offset);
             super::chart_series::rebuild(&mut state);
             let _ = state.commands.try_send(Command::SetChartExtended {
                 extended: button.is_active(),
@@ -696,11 +698,11 @@ pub(super) fn build_chart_controls(
                 return;
             }
             let mut state = st.borrow_mut();
-            if state.view == ui_state::ChartView::Chart {
+            if state.viewport.view == ui_state::ChartView::Chart {
                 return;
             }
-            state.view = ui_state::ChartView::Chart;
-            state.measure = None;
+            state.viewport.view = ui_state::ChartView::Chart;
+            state.viewport.measure = None;
             state.drawings.draft = None;
             state.drawings.selected = None;
             let range = state.equity_view.range;
@@ -738,11 +740,11 @@ pub(super) fn build_chart_controls(
                 return;
             }
             let mut state = st.borrow_mut();
-            if state.view == ui_state::ChartView::Equity {
+            if state.viewport.view == ui_state::ChartView::Equity {
                 return;
             }
-            state.view = ui_state::ChartView::Equity;
-            state.measure = None;
+            state.viewport.view = ui_state::ChartView::Equity;
+            state.viewport.measure = None;
             state.drawings.draft = None;
             state.drawings.selected = None;
             state.equity_view.loading = state.equity.is_none();

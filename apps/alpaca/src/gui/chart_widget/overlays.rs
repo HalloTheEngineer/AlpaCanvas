@@ -35,6 +35,7 @@ pub(crate) fn draw_drawings(
         return;
     };
     let end = state
+        .viewport
         .hover
         .filter(|(x, y)| drawing_bounds(layout).contains(*x, *y))
         .and_then(|(x, y)| {
@@ -290,7 +291,7 @@ pub(crate) fn draw_measure(
     bars: &[alpa_domain::Bar],
     state: &AppState,
 ) {
-    let Some(measure) = state.measure else {
+    let Some(measure) = state.viewport.measure else {
         return;
     };
     let clock = SeriesClock::for_state(state);
@@ -303,7 +304,7 @@ pub(crate) fn draw_measure(
         };
         (index, end.value, false)
     } else {
-        let Some((mouse_x, mouse_y)) = state.hover else {
+        let Some((mouse_x, mouse_y)) = state.viewport.hover else {
             return;
         };
         if !price_point_contains(layout, mouse_x, mouse_y) {

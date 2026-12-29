@@ -138,7 +138,7 @@ pub(crate) enum Align {
 
 /// Pointer shape for the current chart region and mode.
 fn chart_cursor(state: &AppState, width: f64, height: f64, x: f64, y: f64) -> &'static str {
-    if state.drawings.tool != DrawingTool::Cursor || state.measure.is_some() {
+    if state.drawings.tool != DrawingTool::Cursor || state.viewport.measure.is_some() {
         return "crosshair";
     }
     if reset_view_hit(state, width, height, x, y) {
@@ -205,7 +205,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
         motion.connect_motion(move |_, x, y| {
             let (x, y) = pointer(x, y);
             let mut state = state_motion.borrow_mut();
-            state.hover = Some((x, y));
+            state.viewport.hover = Some((x, y));
             let cursor = chart_cursor(
                 &state,
                 area_width(&area_motion),
@@ -220,7 +220,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
         let state_leave = state.clone();
         let area_leave = area.clone();
         motion.connect_leave(move |_| {
-            state_leave.borrow_mut().hover = None;
+            state_leave.borrow_mut().viewport.hover = None;
             area_leave.set_cursor_from_name(Some("default"));
             area_leave.queue_draw();
         });
@@ -240,7 +240,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                 .current_event()
                 .and_then(|event| event.position());
             if let Some((x, y)) = position {
-                state.borrow_mut().hover = Some(pointer(x, y));
+                state.borrow_mut().viewport.hover = Some(pointer(x, y));
             }
             let modifiers = controller.current_event_state();
             let wheel_modifiers = WheelModifiers {
@@ -287,7 +287,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
             let (x, y) = pointer(x, y);
             let mut state = state_begin.borrow_mut();
             if state.drawings.tool == DrawingTool::Cursor
-                && state.measure.is_none()
+                && state.viewport.measure.is_none()
                 && reset_view_hit(
                     &state,
                     area_width(&area_begin),
@@ -305,7 +305,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
             cancel_motion(&mut state);
             let symbol = state.selection.symbol.clone();
             let timeframe = state.selection.timeframe;
-            if state.drawings.tool == DrawingTool::Cursor && state.measure.is_none() {
+            if state.drawings.tool == DrawingTool::Cursor && state.viewport.measure.is_none() {
                 if let Some((index, handle)) = drawing_grab_at(
                     &state,
                     area_width(&area_begin),
@@ -361,7 +361,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
             area_begin.set_cursor_from_name(Some("grabbing"));
             pan_velocity_begin.set(0.0);
             drag_sample_begin.set((0.0, std::time::Instant::now()));
-            origin_begin.set((slot, state.offset, start_range, plot_height));
+            origin_begin.set((slot, state.viewport.offset, start_range, plot_height));
         });
         let state_update = state.clone();
         let area_update = area_drag.clone();
@@ -388,7 +388,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                             layout.plot.h.max(1.0),
                             state.chart_prefs.log_scale,
                         ) {
-                            state.price_range = Some(range);
+                            state.viewport.price_range = Some(range);
                             state.chart_prefs.range_blend = None;
                         }
                     }
@@ -541,8 +541,8 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
             pan_velocity_update.set(((dx - previous_x) / slot.max(1.0)) / elapsed);
             drag_sample_update.set((dx, now));
             let delta = (dx / slot.max(1.0)).round() as i64;
-            let previous_offset = state.offset;
-            state.offset = start_offset.saturating_add(delta);
+            let previous_offset = state.viewport.offset;
+            state.viewport.offset = start_offset.saturating_add(delta);
             history::request_older(&mut state);
             let mut auto_changed = false;
             if let Some(range) = start_range {
@@ -550,7 +550,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                     if let Some(next) =
                         pan_price_range(range, dy, plot_height, state.chart_prefs.log_scale)
                     {
-                        state.price_range = Some(next);
+                        state.viewport.price_range = Some(next);
                         state.chart_prefs.range_blend = None;
                         if state.chart_prefs.auto_scale {
                             // Dragging vertically freezes the current range.
@@ -560,7 +560,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                     }
                 }
             }
-            let blend_range = state.offset != previous_offset && dy.abs() <= 0.5;
+            let blend_range = state.viewport.offset != previous_offset && dy.abs() <= 0.5;
             drop(state);
             if blend_range {
                 blend_auto_range(&state_update);
@@ -580,14 +580,14 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
             area_end.set_cursor_from_name(Some("default"));
             if axis_end.take().is_some() {
                 tracing::debug!(
-                    range = ?state_end.borrow().price_range,
+                    range = ?state_end.borrow().viewport.price_range,
                     "manual price scale"
                 );
                 area_end.queue_draw();
                 return;
             }
             // A vertical drag may have frozen Auto; persist that choice.
-            if state_end.borrow().price_range.is_some() {
+            if state_end.borrow().viewport.price_range.is_some() {
                 persist(&options_drag, &state_end);
             }
             let mut borrowed = state_end.borrow_mut();
@@ -653,7 +653,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                 // A cursor click in the volume strip can still select a
                 // drawing whose body extends down there.
                 let mut state = state.borrow_mut();
-                if !shift && tool == DrawingTool::Cursor && state.measure.is_none() {
+                if !shift && tool == DrawingTool::Cursor && state.viewport.measure.is_none() {
                     state.drawings.selected = drawing_hit_at(
                         &state,
                         area_width(&area_click),
@@ -703,18 +703,21 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                 return;
             }
 
-            let complete = state.measure.is_some_and(|measure| measure.end.is_some());
+            let complete = state
+                .viewport
+                .measure
+                .is_some_and(|measure| measure.end.is_some());
             if shift {
                 tracing::debug!(time = ?point.time, value = point.value, "measure start");
-                state.measure = Some(MeasureState {
+                state.viewport.measure = Some(MeasureState {
                     start: point,
                     end: None,
                 });
             } else if complete {
                 tracing::debug!("measure cleared");
-                state.measure = None;
+                state.viewport.measure = None;
                 state.drawings.selected = None;
-            } else if let Some(measure) = state.measure.as_mut() {
+            } else if let Some(measure) = state.viewport.measure.as_mut() {
                 tracing::debug!(time = ?point.time, value = point.value, "measure end");
                 measure.end = Some(point);
             } else if let Some(index) = drawing_hit_at(

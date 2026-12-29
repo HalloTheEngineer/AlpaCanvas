@@ -164,7 +164,7 @@ pub(crate) fn draw(
         let _ = cr.paint_with_alpha(fade);
     }
 
-    if let Some((mouse_x, mouse_y)) = state.hover {
+    if let Some((mouse_x, mouse_y)) = state.viewport.hover {
         if let Some(hover) = hover_slot(state, &layout, &stack, &view, all) {
             draw_crosshair(
                 cr,

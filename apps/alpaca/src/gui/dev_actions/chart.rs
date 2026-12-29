@@ -99,7 +99,7 @@ fn inject_chart_events() {
             let key = (state.selection.symbol.clone(), state.selection.timeframe);
             let bars = state.series.bars.get(&key).cloned().unwrap_or_default();
             let symbol = state.selection.symbol.clone();
-            (symbol, bars, state.visible.max(20))
+            (symbol, bars, state.viewport.visible.max(20))
         };
         let (symbol, bars, visible) = prepared;
         if bars.len() < 4 {
@@ -324,7 +324,7 @@ pub(super) fn register(app: &gtk4::Application) {
                 }
                 replay::exit_context(&mut state);
                 state.chart_prefs.extended_hours = on;
-                state.offset = chart_offset::latest(state.chart_prefs.candle_offset);
+                state.viewport.offset = chart_offset::latest(state.chart_prefs.candle_offset);
                 chart_series::rebuild(&mut state);
                 let _ = state
                     .commands
@@ -343,7 +343,7 @@ pub(super) fn register(app: &gtk4::Application) {
                 .and_then(|(x, y)| Some((x.trim().parse().ok()?, y.trim().parse().ok()?)))
         };
         with_handles(|handles| {
-            handles.state.borrow_mut().hover = hover;
+            handles.state.borrow_mut().viewport.hover = hover;
             theme::queue_redraw();
         });
     });

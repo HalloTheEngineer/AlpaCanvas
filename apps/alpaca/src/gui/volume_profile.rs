@@ -39,7 +39,7 @@ pub(crate) struct VolumeProfileSession {
 /// Whether the active fixed range extends beyond the replay display prefix.
 pub(crate) fn replay_blocked(state: &AppState) -> bool {
     state.chart_prefs.style.volume_profile.range == VolumeProfileRangeMode::Fixed
-        && state.volume_profile.fixed.is_some_and(|fixed| {
+        && state.viewport.volume_profile.fixed.is_some_and(|fixed| {
             state
                 .replay
                 .session
@@ -70,7 +70,7 @@ pub(crate) fn calculate(
             compute_volume_profile(bars, rows, low, high, value_area)
         }
         VolumeProfileRangeMode::Fixed => {
-            let fixed = state.volume_profile.fixed?;
+            let fixed = state.viewport.volume_profile.fixed?;
             if replay_blocked(state) {
                 return None;
             }
@@ -80,10 +80,10 @@ pub(crate) fn calculate(
 }
 
 pub(crate) fn selection_text(state: &AppState) -> String {
-    if !state.volume_profile.armed {
+    if !state.viewport.volume_profile.armed {
         return String::new();
     }
-    if state.volume_profile.anchor.is_some() {
+    if state.viewport.volume_profile.anchor.is_some() {
         "VP · click second loaded bar · Esc to cancel".to_string()
     } else {
         "VP · click first loaded bar · Esc to cancel".to_string()
@@ -91,14 +91,14 @@ pub(crate) fn selection_text(state: &AppState) -> String {
 }
 
 fn stop_selection(state: &mut AppState) {
-    state.volume_profile.armed = false;
-    state.volume_profile.anchor = None;
+    state.viewport.volume_profile.armed = false;
+    state.viewport.volume_profile.anchor = None;
 }
 
 pub(crate) fn clear_context(state: &mut AppState) {
-    let had_profile =
-        state.volume_profile != VolumeProfileSession::default() || state.status.starts_with("VP");
-    state.volume_profile = VolumeProfileSession::default();
+    let had_profile = state.viewport.volume_profile != VolumeProfileSession::default()
+        || state.status.starts_with("VP");
+    state.viewport.volume_profile = VolumeProfileSession::default();
     if had_profile {
         state.status = format!(
             "Live · {} · {}",
@@ -109,7 +109,7 @@ pub(crate) fn clear_context(state: &mut AppState) {
 }
 
 pub(crate) fn cancel_armed(state: &mut AppState) -> bool {
-    if !state.volume_profile.armed {
+    if !state.viewport.volume_profile.armed {
         return false;
     }
     stop_selection(state);
@@ -119,10 +119,10 @@ pub(crate) fn cancel_armed(state: &mut AppState) -> bool {
 
 /// Arm or cancel fixed-range selection. Selection is session-only.
 pub(crate) fn arm(state: &mut AppState) -> bool {
-    if state.volume_profile.armed {
+    if state.viewport.volume_profile.armed {
         return cancel_armed(state);
     }
-    if state.view != ui_state::ChartView::Chart {
+    if state.viewport.view != ui_state::ChartView::Chart {
         return false;
     }
     let key = (state.selection.symbol.clone(), state.selection.timeframe);
@@ -133,8 +133,8 @@ pub(crate) fn arm(state: &mut AppState) -> bool {
     state.replay.armed = false;
     state.chart_prefs.style.volume_profile.enabled = true;
     state.chart_prefs.style.volume_profile.range = VolumeProfileRangeMode::Fixed;
-    state.volume_profile.armed = true;
-    state.volume_profile.anchor = None;
+    state.viewport.volume_profile.armed = true;
+    state.viewport.volume_profile.anchor = None;
     let status = selection_text(state);
     state.status = status;
     replay::controls::sync(state);
@@ -161,7 +161,7 @@ pub(crate) fn click(
     x: f64,
     y: f64,
 ) -> bool {
-    if !state.borrow().volume_profile.armed {
+    if !state.borrow().viewport.volume_profile.armed {
         return false;
     }
     let time = {
@@ -171,12 +171,12 @@ pub(crate) fn click(
     {
         let mut state = state.borrow_mut();
         if let Some(time) = time {
-            if let Some(first) = state.volume_profile.anchor {
-                state.volume_profile.fixed = Some(FixedRange::new(first, time));
+            if let Some(first) = state.viewport.volume_profile.anchor {
+                state.viewport.volume_profile.fixed = Some(FixedRange::new(first, time));
                 stop_selection(&mut state);
                 state.status = "VP · fixed range selected".to_string();
             } else {
-                state.volume_profile.anchor = Some(time);
+                state.viewport.volume_profile.anchor = Some(time);
                 let status = selection_text(&state);
                 state.status = status;
             }
@@ -197,7 +197,7 @@ fn set_fixed_indices(state: &mut AppState, first: usize, second: usize) -> bool 
     let (Some(first), Some(second)) = (bars.get(first), bars.get(second)) else {
         return false;
     };
-    state.volume_profile.fixed = Some(FixedRange::new(first.time, second.time));
+    state.viewport.volume_profile.fixed = Some(FixedRange::new(first.time, second.time));
     stop_selection(state);
     state.chart_prefs.style.volume_profile.enabled = true;
     state.chart_prefs.style.volume_profile.range = VolumeProfileRangeMode::Fixed;
@@ -229,7 +229,7 @@ pub(crate) fn command(state: &mut AppState, raw: &str) -> bool {
             stop_selection(state);
             state.status = if raw == "visible" {
                 "VP · visible range".to_string()
-            } else if state.volume_profile.fixed.is_some() {
+            } else if state.viewport.volume_profile.fixed.is_some() {
                 "VP · fixed range".to_string()
             } else {
                 "VP · choose fixed range".to_string()
@@ -239,7 +239,7 @@ pub(crate) fn command(state: &mut AppState, raw: &str) -> bool {
         "arm" => return arm(state),
         "cancel" => return cancel_armed(state),
         "clear" => {
-            state.volume_profile.fixed = None;
+            state.viewport.volume_profile.fixed = None;
             stop_selection(state);
             state.status = "VP · fixed range cleared".to_string();
             return true;
@@ -327,9 +327,9 @@ pub(crate) fn dev_status(state: &AppState) -> serde_json::Value {
         "split": prefs.split,
         "opacity": prefs.opacity,
         "width": prefs.width,
-        "armed": state.volume_profile.armed,
-        "anchor": state.volume_profile.anchor.map(|time| time.to_rfc3339()),
-        "fixed": state.volume_profile.fixed.map(|fixed| serde_json::json!({
+        "armed": state.viewport.volume_profile.armed,
+        "anchor": state.viewport.volume_profile.anchor.map(|time| time.to_rfc3339()),
+        "fixed": state.viewport.volume_profile.fixed.map(|fixed| serde_json::json!({
             "start": fixed.start.to_rfc3339(),
             "end": fixed.end.to_rfc3339(),
         })),

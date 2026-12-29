@@ -136,7 +136,13 @@ pub(crate) fn request_older(state: &mut AppState) {
     };
     let load = state.series.history.get(&key).copied().unwrap_or_default();
     let warmup = indicator_warmup(state);
-    if let Some(count) = older_request(len, state.visible, state.offset, warmup, load) {
+    if let Some(count) = older_request(
+        len,
+        state.viewport.visible,
+        state.viewport.offset,
+        warmup,
+        load,
+    ) {
         send_page(state, key, oldest, count);
     }
 }

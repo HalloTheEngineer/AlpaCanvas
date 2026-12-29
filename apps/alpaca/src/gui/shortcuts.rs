@@ -66,7 +66,13 @@ pub(crate) fn install(handles: Handles) {
         let text_focus = keybinds::text_focus(&key_window);
         let action = {
             let state = state.borrow();
-            keybinds::resolve(&state.keybinds, key, modifiers, text_focus, state.view)
+            keybinds::resolve(
+                &state.keybinds,
+                key,
+                modifiers,
+                text_focus,
+                state.viewport.view,
+            )
         };
         let Some(action) = action else {
             return glib::Propagation::Proceed;
@@ -191,7 +197,7 @@ pub(crate) fn install(handles: Handles) {
                     return glib::Propagation::Stop;
                 }
                 let draft = state.drawings.draft.take().is_some();
-                let measure = state.measure.take().is_some();
+                let measure = state.viewport.measure.take().is_some();
                 let selection = state.drawings.selected.take().is_some();
                 let tool_changed = state.drawings.tool != DrawingTool::Cursor;
                 if tool_changed {

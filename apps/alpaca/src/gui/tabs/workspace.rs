@@ -137,7 +137,7 @@ pub(crate) fn session_from_saved(saved: &SavedTab, ctx: &WatchCtx) -> ChartSessi
             _ => ChartView::Chart,
         },
         offset: saved.offset.unwrap_or(0),
-        visible: saved.visible.unwrap_or(state.visible).max(1),
+        visible: saved.visible.unwrap_or(state.viewport.visible).max(1),
         price_range: saved
             .price_low
             .zip(saved.price_high)

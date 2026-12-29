@@ -241,14 +241,14 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
             let (view, range, reporting, benchmark) = {
                 let mut state = state.borrow_mut();
                 state.equity = None;
-                state.measure = None;
+                state.viewport.measure = None;
                 state.benchmark = None;
                 state.benchmark_loading = false;
                 state.benchmark_error = None;
                 state.equity_view.error = None;
-                state.equity_view.loading = state.view == ui_state::ChartView::Equity;
+                state.equity_view.loading = state.viewport.view == ui_state::ChartView::Equity;
                 (
-                    state.view,
+                    state.viewport.view,
                     state.equity_view.range,
                     equity_reporting(state.equity_view.extended_hours),
                     state.equity_view.benchmark,
@@ -271,7 +271,7 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
             let mut state = state.borrow_mut();
             state.feed = feed;
             state.market_data = market_data;
-            state.measure = None;
+            state.viewport.measure = None;
             state.series.bars.clear();
             state.chart_bars.clear();
             state.series.quotes.clear();
@@ -303,7 +303,7 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
             let (view, connection, refresh_secs, account_secs, market) = {
                 let state = state.borrow();
                 (
-                    state.view,
+                    state.viewport.view,
                     connection_status(&state),
                     state.refresh_secs,
                     state.account_refresh_secs,

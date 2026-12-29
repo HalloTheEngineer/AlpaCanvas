@@ -196,17 +196,20 @@ pub fn build(state: Rc<RefCell<AppState>>) -> DrawingArea {
                 .current_event_state()
                 .contains(gtk4::gdk::ModifierType::SHIFT_MASK);
             let mut state = state.borrow_mut();
-            let complete = state.measure.is_some_and(|measure| measure.end.is_some());
+            let complete = state
+                .viewport
+                .measure
+                .is_some_and(|measure| measure.end.is_some());
             if shift {
                 tracing::debug!(time = ?point.time, value = point.value, "measure start");
-                state.measure = Some(MeasureState {
+                state.viewport.measure = Some(MeasureState {
                     start: point,
                     end: None,
                 });
             } else if complete {
                 tracing::debug!("measure cleared");
-                state.measure = None;
-            } else if let Some(measure) = state.measure.as_mut() {
+                state.viewport.measure = None;
+            } else if let Some(measure) = state.viewport.measure.as_mut() {
                 tracing::debug!(time = ?point.time, value = point.value, "measure end");
                 measure.end = Some(point);
             }

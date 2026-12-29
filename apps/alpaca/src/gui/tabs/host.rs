@@ -352,7 +352,7 @@ impl TabHost {
             (
                 state.selection.symbol.clone(),
                 state.selection.timeframe,
-                state.view,
+                state.viewport.view,
             )
         };
         if !session.symbol.is_empty() && current.0 != session.symbol {
@@ -379,9 +379,10 @@ impl TabHost {
         let _ = session.view;
         {
             let mut state = ctx.state.borrow_mut();
-            state.offset = chart_offset::actual(session.offset, state.chart_prefs.candle_offset);
-            state.visible = session.visible.max(1);
-            state.price_range = session.price_range;
+            state.viewport.offset =
+                chart_offset::actual(session.offset, state.chart_prefs.candle_offset);
+            state.viewport.visible = session.visible.max(1);
+            state.viewport.price_range = session.price_range;
         }
         ctx.chart.queue_draw();
     }
@@ -481,7 +482,7 @@ impl TabHost {
                     (
                         state.selection.symbol.clone(),
                         state.selection.timeframe,
-                        state.view,
+                        state.viewport.view,
                         chart_offset::relative(saved.offset, state.chart_prefs.candle_offset),
                         saved.visible,
                         saved.price_range,

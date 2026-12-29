@@ -121,11 +121,11 @@ pub(super) fn build(app: &Application, resolve: ResolveOptions, open_login: bool
         orders: Vec::new(),
         positions_visible: true,
         replay: crate::gui::replay_state::ReplayState::default(),
-        volume_profile: VolumeProfileSession::default(),
-        visible: 140,
-        offset: chart_offset::latest(ui_state.chart_candle_offset),
-        hover: None,
-        measure: None,
+        viewport: crate::gui::viewport_state::ViewportState {
+            visible: 140,
+            offset: chart_offset::latest(ui_state.chart_candle_offset),
+            ..Default::default()
+        },
         drawings: crate::gui::drawings_state::DrawingsState {
             store: drawings,
             ..Default::default()
@@ -151,11 +151,8 @@ pub(super) fn build(app: &Application, resolve: ResolveOptions, open_login: bool
             ..Default::default()
         },
         motion: ui_state.motion,
-        view_anim: None,
         chart_bars: HashMap::new(),
-        price_range: None,
         crypto_stream: StreamState::Connecting,
-        view: initial_view,
         equity_view: crate::gui::equity_state::EquityState {
             range: initial_range,
             adjust_cashflows: ui_state.equity_adjust_cashflows,

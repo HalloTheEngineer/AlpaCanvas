@@ -45,7 +45,7 @@ pub(crate) fn bars(
     let (current, chart_view, replay_active, status_text) = {
         let mut state = state.borrow_mut();
         let current = state.selection.symbol == symbol && state.selection.timeframe == timeframe;
-        let chart_view = state.view == ui_state::ChartView::Chart;
+        let chart_view = state.viewport.view == ui_state::ChartView::Chart;
         let replay_active = current && state.replay.session.is_some();
         // A series that is currently a Webull fallback is replaced whole. Its
         // last candle belongs to another provider, so it must not become the
@@ -145,7 +145,7 @@ pub(crate) fn bars(
         if chart_view {
             ui.status.set_text(&status_text);
         }
-        let view = state.borrow().view;
+        let view = state.borrow().viewport.view;
         ui.chart_stack.set_visible_child_name(chart_page(view));
         if !replay_active {
             chart_widget::blend_auto_range(state);

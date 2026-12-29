@@ -35,7 +35,7 @@ pub(crate) fn build(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -> 
             crate::gui::replay::exit_context(&mut state);
             state.market_data = next;
             state.loading = true;
-            state.measure = None;
+            state.viewport.measure = None;
             state.series.bars.clear();
             state.chart_bars.clear();
             state.series.quotes.clear();
@@ -270,7 +270,7 @@ pub(crate) fn build(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -> 
             crate::gui::replay::exit_context(&mut state);
             state.feed = next;
             state.loading = true;
-            state.measure = None;
+            state.viewport.measure = None;
             state.series.bars.clear();
             state.chart_bars.clear();
             let refresh_secs = state.refresh_secs;

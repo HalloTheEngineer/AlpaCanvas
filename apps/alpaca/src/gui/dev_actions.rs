@@ -462,19 +462,19 @@ pub(crate) fn install(
                         "style": state.chart_prefs.style.candle.as_id(),
                         "presentation_last": presentation_last,
                         "drawing_count": state.drawings.store.get(&state.selection.symbol, state.selection.timeframe).len(),
-                        "measuring": state.measure.is_some(),
-                        "visible": state.visible,
-                        "offset": state.offset,
+                        "measuring": state.viewport.measure.is_some(),
+                        "visible": state.viewport.visible,
+                        "offset": state.viewport.offset,
                         "candle_offset": state.chart_prefs.candle_offset,
                         "relative_offset": chart_offset::relative(
-                            state.offset,
+                            state.viewport.offset,
                             state.chart_prefs.candle_offset,
                         ),
                         "right_blank": right_blank,
-                        "animated": state.view_anim.is_some(),
-                        "target_visible": state.view_anim.map(|anim| anim.target_visible),
-                        "target_offset": state.view_anim.map(|anim| anim.target_offset),
-                        "view": state.view_anim.map(|anim| serde_json::json!({
+                        "animated": state.viewport.view_anim.is_some(),
+                        "target_visible": state.viewport.view_anim.map(|anim| anim.target_visible),
+                        "target_offset": state.viewport.view_anim.map(|anim| anim.target_offset),
+                        "view": state.viewport.view_anim.map(|anim| serde_json::json!({
                             "visible": anim.visible,
                             "offset": anim.offset,
                             "lo": anim.range.map(|range| range.0),
@@ -500,7 +500,7 @@ pub(crate) fn install(
                         "log_scale": state.chart_prefs.log_scale,
                         "extended": state.chart_prefs.extended_hours,
                         "auto_toggle_active": crate::gui::chart_widget::auto_scale_toggle_active(),
-                        "price_range": state.price_range,
+                        "price_range": state.viewport.price_range,
                         "range": crate::gui::chart_widget::current_price_range(&state),
                         "history_loading": state.series.history.get(&key).is_some_and(|load| load.loading),
                         "indicator_warmup": crate::gui::history::indicator_warmup(&state),
@@ -755,7 +755,7 @@ pub(crate) fn install(
                 replay::exit_context(&mut state);
                 state.market_data = next;
                 state.loading = true;
-                state.measure = None;
+                state.viewport.measure = None;
                 state.series.bars.clear();
                 state.chart_bars.clear();
                 state.series.quotes.clear();

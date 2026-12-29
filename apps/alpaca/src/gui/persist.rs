@@ -29,7 +29,7 @@ pub(crate) fn persist(options: &ResolveOptions, state: &Rc<RefCell<AppState>>) {
         state.chart_prefs.log_scale,
         state.chart_prefs.extended_hours,
         state.motion,
-        state.view,
+        state.viewport.view,
         state.equity_view.range,
         state.equity_view.adjust_cashflows,
         state.equity_view.extended_hours,
