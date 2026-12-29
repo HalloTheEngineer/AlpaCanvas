@@ -1,8 +1,12 @@
 //! Script drawing objects: lines, labels, and boxes on price overlays and in
 //! separate panes.
 
-use super::*;
+use crate::gui::theme;
 use alpa_indicators::{HLineStyle, LabelStyle, ScriptObjects};
+use alpa_theme::Token;
+use gtk4::cairo;
+
+use super::{Align, Canvas, Painter, SeriesView};
 
 /// Every anchor a script object uses, for pane auto-scaling.
 pub(super) fn object_points(objects: &ScriptObjects) -> impl Iterator<Item = (f64, f64)> + '_ {

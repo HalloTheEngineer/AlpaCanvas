@@ -1,8 +1,17 @@
 //! Transient chart feedback: recover from an off-screen view and show history
 //! backfill progress without covering the series.
 
-use super::*;
-use crate::gui::chart_series::presentation;
+use crate::gui::chart_series::{presentation, series};
+use crate::gui::theme;
+use crate::gui::AppState;
+use alpa_chart::{ChartLayout, Rect};
+use alpa_domain::Bar;
+use alpa_theme::Token;
+use gtk4::cairo;
+
+use super::{
+    chart_view_with_presentation, fill_alpha, set_color, stroke, text, Align, Painter, View,
+};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 fn reset_rect(layout: &ChartLayout) -> Rect {

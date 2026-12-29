@@ -1,6 +1,10 @@
 //! Close-price line and area presentation using raw analytical bars.
 
-use super::*;
+use crate::gui::theme;
+use alpa_chart::ChartLayout;
+use alpa_domain::Bar;
+use gtk4::cairo;
+
 use crate::gui::chart_style::ChartStyle;
 use alpa_theme::Token;
 

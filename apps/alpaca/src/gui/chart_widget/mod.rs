@@ -57,7 +57,7 @@ use alpa_domain::{Bar, OrderType, Timeframe};
 use alpa_theme::Token;
 use gtk4::cairo;
 use gtk4::prelude::*;
-use gtk4::{glib, pango, DrawingArea};
+use gtk4::{glib, DrawingArea};
 use std::cell::RefCell;
 use std::rc::Rc;
 

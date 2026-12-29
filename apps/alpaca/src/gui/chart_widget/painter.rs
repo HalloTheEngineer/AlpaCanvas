@@ -3,7 +3,11 @@
 //! It keeps one Pango context for the chart area and draws labels in the
 //! numeric font, with tabular figures so prices do not jitter.
 
-use super::*;
+use super::{set_color, Align};
+use crate::gui::theme;
+use gtk4::cairo;
+use gtk4::prelude::*;
+use gtk4::{pango, DrawingArea};
 
 pub(crate) struct Painter {
     context: pango::Context,
