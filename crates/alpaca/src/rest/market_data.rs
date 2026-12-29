@@ -199,8 +199,10 @@ impl AlpacaClient {
                     .collect::<Vec<_>>()
                     .join(","),
             )];
+            // The crypto endpoint wraps its payload in a `snapshots` object;
+            // the stock endpoint is top level.
             match self
-                .get::<SnapshotResponse>(
+                .get::<CryptoSnapshotResponse>(
                     &self.auth.data_url,
                     "/v1beta3/crypto/us/snapshots",
                     &params,
@@ -363,28 +365,45 @@ struct SnapshotResponse {
 
 impl SnapshotResponse {
     fn quotes(self) -> HashMap<String, QuoteSnapshot> {
-        self.symbols
-            .into_iter()
-            .map(|(symbol, entry)| {
-                let trade = entry
-                    .latest_trade
-                    .and_then(|trade| Some((trade.p?, trade.t)));
-                let price = trade
-                    .map(|(price, _)| price)
-                    .or_else(|| entry.minute_bar.and_then(|bar| bar.c))
-                    .or_else(|| entry.daily_bar.and_then(|bar| bar.c));
-                let prev_close = entry.prev_daily_bar.and_then(|bar| bar.c);
-                (
-                    symbol.to_ascii_uppercase(),
-                    QuoteSnapshot {
-                        price,
-                        prev_close,
-                        trade_at: trade.and_then(|(_, at)| at),
-                    },
-                )
-            })
-            .collect()
+        quotes(self.symbols)
     }
+}
+
+#[derive(Debug, Deserialize)]
+struct CryptoSnapshotResponse {
+    #[serde(default)]
+    snapshots: HashMap<String, SnapshotEntry>,
+}
+
+impl CryptoSnapshotResponse {
+    fn quotes(self) -> HashMap<String, QuoteSnapshot> {
+        quotes(self.snapshots)
+    }
+}
+
+/// Turn one market's snapshot entries into quotes.
+fn quotes(symbols: HashMap<String, SnapshotEntry>) -> HashMap<String, QuoteSnapshot> {
+    symbols
+        .into_iter()
+        .map(|(symbol, entry)| {
+            let trade = entry
+                .latest_trade
+                .and_then(|trade| Some((trade.p?, trade.t)));
+            let price = trade
+                .map(|(price, _)| price)
+                .or_else(|| entry.minute_bar.and_then(|bar| bar.c))
+                .or_else(|| entry.daily_bar.and_then(|bar| bar.c));
+            let prev_close = entry.prev_daily_bar.and_then(|bar| bar.c);
+            (
+                symbol.to_ascii_uppercase(),
+                QuoteSnapshot {
+                    price,
+                    prev_close,
+                    trade_at: trade.and_then(|(_, at)| at),
+                },
+            )
+        })
+        .collect()
 }
 
 #[derive(Debug, Deserialize)]

@@ -40,7 +40,9 @@ struct NewsResponse {
 
 #[derive(Debug, Deserialize)]
 struct AlpacaNews {
-    #[serde(default)]
+    /// The API sends an integer id for most articles; the rest of the feed is
+    /// text, so the id is read as either rather than failing the whole page.
+    #[serde(default, deserialize_with = "text")]
     id: String,
     #[serde(default)]
     headline: String,
@@ -68,6 +70,20 @@ struct AlpacaImage {
     url: Option<String>,
     #[serde(default)]
     size: String,
+}
+
+/// A field the API writes as a string or a number.
+fn text<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = Option::<serde_json::Value>::deserialize(deserializer)?;
+    Ok(match value {
+        Some(serde_json::Value::String(text)) => text,
+        Some(serde_json::Value::Number(number)) => number.to_string(),
+        Some(serde_json::Value::Bool(flag)) => flag.to_string(),
+        _ => String::new(),
+    })
 }
 
 impl AlpacaNews {

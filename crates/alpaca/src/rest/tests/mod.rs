@@ -491,7 +491,8 @@ async fn snapshots_fetch_each_market_once_and_parse_prices() {
             let body = if request.contains("/v2/stocks/snapshots") {
                 r#"{"AAPL":{"latestTrade":{"p":191.25,"t":"2026-01-15T14:30:00Z"},"dailyBar":{"c":190.5},"prevDailyBar":{"c":180.0}}}"#
             } else {
-                r#"{"BTC/USD":{"latestTrade":{"p":64000.5},"prevDailyBar":{"c":63000.0}}}"#
+                // The live endpoint wraps crypto snapshots in an object.
+                r#"{"snapshots":{"BTC/USD":{"latestTrade":{"p":64000.5},"prevDailyBar":{"c":63000.0}}}}"#
             };
             let response = format!(
                 "HTTP/1.1 200 OK
