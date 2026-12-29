@@ -53,6 +53,63 @@ pub(crate) struct QuoteInput {
     pub(crate) extended: Option<f64>,
 }
 
+/// Keyed fundamentals, analyst ratings and the earnings calendar.
+#[async_trait::async_trait]
+pub(crate) trait FundamentalsSource: Send + Sync {
+    async fn snapshot(&self, symbol: &str) -> Option<alpa_finnhub::Snapshot>;
+    async fn earnings(
+        &self,
+        symbol: &str,
+        from: &str,
+        to: &str,
+    ) -> Vec<alpa_finnhub::EarningsCalendar>;
+    async fn price_targets(
+        &self,
+        symbol: &str,
+    ) -> alpa_finnhub::Result<alpa_finnhub::PriceTargetConsensus>;
+    async fn recommendation(
+        &self,
+        symbol: &str,
+    ) -> alpa_finnhub::Result<Vec<alpa_finnhub::Recommendation>>;
+    async fn upgrades(&self, symbol: &str) -> alpa_finnhub::Result<Vec<alpa_finnhub::Upgrade>>;
+}
+
+#[async_trait::async_trait]
+impl FundamentalsSource for alpa_finnhub::Service {
+    async fn snapshot(&self, symbol: &str) -> Option<alpa_finnhub::Snapshot> {
+        alpa_finnhub::Service::snapshot(self, symbol).await.ok()
+    }
+
+    async fn earnings(
+        &self,
+        symbol: &str,
+        from: &str,
+        to: &str,
+    ) -> Vec<alpa_finnhub::EarningsCalendar> {
+        self.earnings_calendar(symbol, from, to)
+            .await
+            .unwrap_or_default()
+    }
+
+    async fn price_targets(
+        &self,
+        symbol: &str,
+    ) -> alpa_finnhub::Result<alpa_finnhub::PriceTargetConsensus> {
+        alpa_finnhub::Service::price_targets(self, symbol).await
+    }
+
+    async fn recommendation(
+        &self,
+        symbol: &str,
+    ) -> alpa_finnhub::Result<Vec<alpa_finnhub::Recommendation>> {
+        alpa_finnhub::Service::recommendation(self, symbol).await
+    }
+
+    async fn upgrades(&self, symbol: &str) -> alpa_finnhub::Result<Vec<alpa_finnhub::Upgrade>> {
+        alpa_finnhub::Service::upgrades(self, symbol).await
+    }
+}
+
 /// The provider clients one block uses, built once at the edge.
 ///
 /// `build` used to construct each client itself, which hid where the
@@ -60,7 +117,7 @@ pub(crate) struct QuoteInput {
 /// The shell and the command line now build this bundle and pass it in.
 pub(crate) struct Services {
     pub(crate) alpaca: AlpacaClient,
-    pub(crate) finnhub: Option<alpa_finnhub::Service>,
+    pub(crate) finnhub: Option<std::sync::Arc<dyn FundamentalsSource>>,
     pub(crate) sec: std::sync::Arc<dyn filings::FilingsSource>,
 }
 
@@ -82,7 +139,8 @@ impl Services {
         let finnhub = crate::fundamentals::load_key(options)
             .ok()
             .flatten()
-            .and_then(|key| alpa_finnhub::Service::discover(key).ok());
+            .and_then(|key| alpa_finnhub::Service::discover(key).ok())
+            .map(|service| std::sync::Arc::new(service) as std::sync::Arc<dyn FundamentalsSource>);
         Ok(Self {
             alpaca,
             finnhub,
@@ -155,7 +213,7 @@ pub(crate) async fn build(request: &Request<'_>) -> Result<(Summary, Coverage), 
         bars.extend(load_bars(client, &cache, &remaining, request.feed, now).await);
     }
     let macro_snapshot = macro_snapshot(request, client, &bars).await;
-    let finnhub = request.services.finnhub.as_ref();
+    let finnhub = request.services.finnhub.as_deref();
     let sec = &request.services.sec;
     let (mut articles, news_error) = fetch_news(client, &symbols).await;
     coverage.news_error = news_error;
@@ -444,11 +502,11 @@ async fn ask(provider: &Arc<dyn alpa_llm::LlmProvider>, prompt: String) -> Resul
 
 async fn fill_fundamentals(
     row: &mut SymbolSummary,
-    service: &alpa_finnhub::Service,
+    service: &dyn FundamentalsSource,
     symbol: &str,
     coverage: &mut Coverage,
 ) {
-    if let Ok(snapshot) = service.snapshot(symbol).await {
+    if let Some(snapshot) = service.snapshot(symbol).await {
         row.market_cap = snapshot.profile.market_cap;
         // The metric endpoint states monetary values in millions, the same
         // convention as the market cap the profile parser already scales.
@@ -508,19 +566,18 @@ async fn fill_fundamentals(
 
 /// The next report and the slot it is expected in.
 async fn next_earnings(
-    service: &alpa_finnhub::Service,
+    service: &dyn FundamentalsSource,
     symbol: &str,
     now: DateTime<Utc>,
 ) -> Option<NextEarnings> {
     let today = alpa_chart::et_date(now);
     let rows = service
-        .earnings_calendar(
+        .earnings(
             symbol,
             &today.to_string(),
             &(today + Duration::days(400)).to_string(),
         )
-        .await
-        .ok()?;
+        .await;
     let next = rows
         .iter()
         .filter_map(|row| {

@@ -374,3 +374,49 @@ async fn a_silent_filings_source_reads_nothing() {
     let files = read_filings(&EmptyFilings, "AAPL", Utc::now()).await;
     assert!(files.is_none());
 }
+
+struct NoFundamentals;
+
+#[async_trait::async_trait]
+impl super::FundamentalsSource for NoFundamentals {
+    async fn snapshot(&self, _symbol: &str) -> Option<alpa_finnhub::Snapshot> {
+        None
+    }
+
+    async fn earnings(
+        &self,
+        _symbol: &str,
+        _from: &str,
+        _to: &str,
+    ) -> Vec<alpa_finnhub::EarningsCalendar> {
+        Vec::new()
+    }
+
+    async fn price_targets(
+        &self,
+        _symbol: &str,
+    ) -> alpa_finnhub::Result<alpa_finnhub::PriceTargetConsensus> {
+        Err(alpa_finnhub::Error::Http("no targets".into()))
+    }
+
+    async fn recommendation(
+        &self,
+        _symbol: &str,
+    ) -> alpa_finnhub::Result<Vec<alpa_finnhub::Recommendation>> {
+        Ok(Vec::new())
+    }
+
+    async fn upgrades(&self, _symbol: &str) -> alpa_finnhub::Result<Vec<alpa_finnhub::Upgrade>> {
+        Ok(Vec::new())
+    }
+}
+
+#[tokio::test]
+async fn a_silent_fundamentals_source_fills_nothing() {
+    let mut row = SymbolSummary::default();
+    let mut coverage = Coverage::default();
+    fill_fundamentals(&mut row, &NoFundamentals, "AAPL", &mut coverage).await;
+    assert!(row.market_cap.is_none());
+    let now = Utc.with_ymd_and_hms(2026, 12, 29, 15, 0, 0).unwrap();
+    assert!(next_earnings(&NoFundamentals, "AAPL", now).await.is_none());
+}
