@@ -577,4 +577,31 @@ mod tests {
         assert!((report.balance.debt.unwrap() - 2_000_000.0).abs() < 1.0);
         assert!(report.revenue.is_none());
     }
+
+    #[test]
+    fn statements_split_across_exhibits_read_as_one_report() {
+        let as_of = NaiveDate::from_ymd_opt(2026, 12, 28).unwrap();
+        let balance = plain(
+            "<p>CONDENSED CONSOLIDATED BALANCE SHEET</p>\
+             <p>(In thousands)</p>\
+             <tr><td>As of June 30, 2026</td></tr>\
+             <tr><td>Cash and cash equivalents</td><td>1,500</td></tr>\
+             <tr><td>Long-term debt</td><td>2,000</td></tr>",
+        );
+        let operations = plain(
+            "<p>CONDENSED CONSOLIDATED STATEMENTS OF OPERATIONS</p>\
+             <p>(In thousands)</p>\
+             <p>Nine months ended June 30,</p>\
+             <tr><td></td><td>2025</td><td>2026</td></tr>\
+             <tr><td>Revenues</td><td>900</td><td>1,200</td></tr>\
+             <tr><td>Net loss</td><td>(50)</td><td>(20)</td></tr>",
+        );
+        // Neither document is a full report on its own.
+        assert!(parse(&balance, as_of).is_some());
+        assert!(parse(&operations, as_of).is_none());
+        let report = parse(&format!("{balance}\n{operations}"), as_of).expect("one report");
+        assert!((report.balance.cash.unwrap() - 1_500_000.0).abs() < 1.0);
+        let (_, revenue) = report.revenue.expect("a trailing revenue pair");
+        assert!((revenue - 1_200_000.0).abs() < 1.0);
+    }
 }

@@ -28,7 +28,7 @@ const INTERIM_AFTER_DAYS: i64 = 180;
 /// How many 6-K filings are searched for the newest statements.
 const INTERIM_FILINGS: usize = 4;
 /// How many documents of one filing are read.
-const INTERIM_DOCS: usize = 3;
+const INTERIM_DOCS: usize = 4;
 
 pub struct SecClient {
     http: reqwest::Client,
@@ -195,16 +195,26 @@ impl SecClient {
                 1
             }
         });
+        // A filing sometimes splits the statements across exhibits: the balance
+        // sheet in one document, the income statement in another. Each document
+        // is tried alone first, then all of them joined, so a split still reads.
+        let mut combined = String::new();
         for document in documents.into_iter().take(INTERIM_DOCS) {
             let url = format!("{ARCHIVES}/{cik}/{directory}/{document}");
             let name = format!("filing-{directory}-{document}");
             let body = self.cached(&name, FILING_TTL, &url).await?;
             let html = String::from_utf8_lossy(&body);
-            if let Some(report) = interim::parse(&interim::plain(&html), as_of.date_naive()) {
+            let text = interim::plain(&html);
+            if let Some(report) = interim::parse(&text, as_of.date_naive()) {
                 return Ok(Some(report));
             }
+            combined.push_str(&text);
+            combined.push('\n');
         }
-        Ok(None)
+        if combined.is_empty() {
+            return Ok(None);
+        }
+        Ok(interim::parse(&combined, as_of.date_naive()))
     }
 
     async fn cik_for(&self, symbol: &str) -> Result<(u64, String)> {
