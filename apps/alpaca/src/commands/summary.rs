@@ -17,16 +17,18 @@ pub async fn run(options: &ResolveOptions, pos: SummaryArgs<'_>) -> Result<(), E
         ));
     }
     let monitor = std::sync::Arc::new(alpa_client::NetworkMonitor::new());
+    let services =
+        crate::summary::collect::Services::discover(options, &monitor).map_err(Error::Config)?;
     // The command has no watchlist on screen; prices come from the snapshot.
     let watch_quotes = std::collections::HashMap::new();
     let request = crate::summary::collect::Request {
         symbols: &symbols,
         options,
         feed: alpa_domain::Feed::Iex,
-        monitor,
         compress_news: !pos.no_llm && !pos.json,
         watch_quotes: &watch_quotes,
         bars_source,
+        services: &services,
     };
     let (summary, coverage) = crate::summary::collect::build(&request)
         .await

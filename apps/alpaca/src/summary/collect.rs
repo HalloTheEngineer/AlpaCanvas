@@ -32,7 +32,6 @@ pub(crate) struct Request<'a> {
     pub(crate) symbols: &'a [String],
     pub(crate) options: &'a ResolveOptions,
     pub(crate) feed: Feed,
-    pub(crate) monitor: Arc<NetworkMonitor>,
     /// Whether the news bullets may be compressed by the configured model.
     pub(crate) compress_news: bool,
     /// The quotes the watchlist is showing, keyed by symbol. The block uses
@@ -41,6 +40,8 @@ pub(crate) struct Request<'a> {
     /// Which provider's daily bars the technical line describes. The chart's
     /// provider is the one on screen, so the block follows it.
     pub(crate) bars_source: BarsSource,
+    /// The provider clients, built once by the caller.
+    pub(crate) services: &'a Services,
 }
 
 /// One quote as the watchlist displays it: the regular price, the regular
@@ -50,6 +51,44 @@ pub(crate) struct QuoteInput {
     pub(crate) price: Option<f64>,
     pub(crate) daily: Option<f64>,
     pub(crate) extended: Option<f64>,
+}
+
+/// The provider clients one block uses, built once at the edge.
+///
+/// `build` used to construct each client itself, which hid where the
+/// credentials and caches came from and left no way to substitute a source.
+/// The shell and the command line now build this bundle and pass it in.
+pub(crate) struct Services {
+    pub(crate) alpaca: AlpacaClient,
+    pub(crate) finnhub: Option<alpa_finnhub::Service>,
+    pub(crate) sec: alpa_sec::SecClient,
+}
+
+impl Services {
+    pub(crate) fn discover(
+        options: &ResolveOptions,
+        monitor: &Arc<NetworkMonitor>,
+    ) -> Result<Self, String> {
+        let auth = Auth::resolve(options).map_err(|error| {
+            let mut message = error.to_string();
+            if let Some(hint) = error.hint() {
+                message.push_str(" — ");
+                message.push_str(hint);
+            }
+            message
+        })?;
+        let alpaca = AlpacaClient::with_network(auth, NetworkTap::new(monitor))
+            .map_err(|error| error.to_string())?;
+        let finnhub = crate::fundamentals::load_key(options)
+            .ok()
+            .flatten()
+            .and_then(|key| alpa_finnhub::Service::discover(key).ok());
+        Ok(Self {
+            alpaca,
+            finnhub,
+            sec: alpa_sec::SecClient::discover(),
+        })
+    }
 }
 
 /// What the block could not read, for the preview's status line. The block
@@ -79,7 +118,7 @@ pub(crate) async fn build(request: &Request<'_>) -> Result<(Summary, Coverage), 
     let now = Utc::now();
     let session = Session::at(now);
     let today = alpa_chart::et_date(now);
-    let client = client(request.options, &request.monitor)?;
+    let client = &request.services.alpaca;
     let cache = BarsCache::discover();
     let mut coverage = Coverage::default();
 
@@ -113,12 +152,12 @@ pub(crate) async fn build(request: &Request<'_>) -> Result<(Summary, Coverage), 
         .collect::<Vec<_>>();
     if !remaining.is_empty() {
         technicals.extend(technical_rows(&client, &remaining, request.feed, &cache).await);
-        bars.extend(load_bars(&client, &cache, &remaining, request.feed, now).await);
+        bars.extend(load_bars(client, &cache, &remaining, request.feed, now).await);
     }
-    let macro_snapshot = macro_snapshot(request, &client, &bars).await;
-    let finnhub = finnhub(request.options);
-    let sec = alpa_sec::SecClient::discover();
-    let (mut articles, news_error) = fetch_news(&client, &symbols).await;
+    let macro_snapshot = macro_snapshot(request, client, &bars).await;
+    let finnhub = request.services.finnhub.as_ref();
+    let sec = &request.services.sec;
+    let (mut articles, news_error) = fetch_news(client, &symbols).await;
     coverage.news_error = news_error;
     let mut news_by_symbol = group_news(&articles, &symbols, now);
     // The batch is one request for the whole list, so a busy ticker can crowd
@@ -203,8 +242,8 @@ pub(crate) async fn build(request: &Request<'_>) -> Result<(Summary, Coverage), 
         // request and answer nothing.
         if !crypto {
             // One SEC read serves cash, debt, and both trailing multiples.
-            let filings = read_filings(&sec, symbol, now).await;
-            if let Some(service) = finnhub.as_ref() {
+            let filings = read_filings(sec, symbol, now).await;
+            if let Some(service) = finnhub {
                 fill_fundamentals(&mut row, service, symbol, &mut coverage).await;
                 if let Some(next) = next_earnings(service, symbol, now).await {
                     row.next_earnings = Some(next);
@@ -373,23 +412,6 @@ fn session_quote(
 
 fn float(value: rust_decimal::Decimal) -> Option<f64> {
     f64::try_from(value).ok()
-}
-
-fn client(options: &ResolveOptions, monitor: &Arc<NetworkMonitor>) -> Result<AlpacaClient, String> {
-    let auth = Auth::resolve(options).map_err(|error| {
-        let mut message = error.to_string();
-        if let Some(hint) = error.hint() {
-            message.push_str(" — ");
-            message.push_str(hint);
-        }
-        message
-    })?;
-    AlpacaClient::with_network(auth, NetworkTap::new(monitor)).map_err(|error| error.to_string())
-}
-
-fn finnhub(options: &ResolveOptions) -> Option<alpa_finnhub::Service> {
-    let key = crate::fundamentals::load_key(options).ok().flatten()?;
-    alpa_finnhub::Service::discover(key).ok()
 }
 
 fn model(options: &ResolveOptions) -> Option<Arc<dyn alpa_llm::LlmProvider>> {

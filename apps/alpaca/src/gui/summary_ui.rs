@@ -128,16 +128,20 @@ fn start(
     let quotes = watch_quotes(&state);
     let (tx, rx) = async_channel::bounded(1);
     std::thread::spawn(move || {
-        let request = summary::collect::Request {
-            symbols: &symbols,
-            options: &options,
-            feed,
-            monitor,
-            compress_news: true,
-            watch_quotes: &quotes,
-            bars_source,
-        };
-        let outcome = alpa_webull::runtime().block_on(summary::collect::build(&request));
+        let outcome = summary::collect::Services::discover(&options, &monitor)
+            .map_err(|error| error)
+            .and_then(|services| {
+                let request = summary::collect::Request {
+                    symbols: &symbols,
+                    options: &options,
+                    feed,
+                    compress_news: true,
+                    watch_quotes: &quotes,
+                    bars_source,
+                    services: &services,
+                };
+                alpa_webull::runtime().block_on(summary::collect::build(&request))
+            });
         let _ = tx.send_blocking(outcome);
     });
     let state_for_view = state.clone();
@@ -387,16 +391,19 @@ pub(crate) fn dev_copy(state: &Rc<RefCell<AppState>>, list_name: &str) -> bool {
     let quotes = watch_quotes(state);
     let (tx, rx) = async_channel::bounded(1);
     std::thread::spawn(move || {
-        let request = summary::collect::Request {
-            symbols: &symbols,
-            options: &options,
-            feed,
-            monitor,
-            compress_news: true,
-            watch_quotes: &quotes,
-            bars_source,
-        };
-        let outcome = alpa_webull::runtime().block_on(summary::collect::build(&request));
+        let outcome =
+            summary::collect::Services::discover(&options, &monitor).and_then(|services| {
+                let request = summary::collect::Request {
+                    symbols: &symbols,
+                    options: &options,
+                    feed,
+                    compress_news: true,
+                    watch_quotes: &quotes,
+                    bars_source,
+                    services: &services,
+                };
+                alpa_webull::runtime().block_on(summary::collect::build(&request))
+            });
         let _ = tx.send_blocking(outcome);
     });
     let state = state.clone();
