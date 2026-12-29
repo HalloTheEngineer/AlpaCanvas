@@ -23,12 +23,12 @@ pub(crate) fn bars(
     if let Some(requested) = fallback {
         let state = state.borrow();
         let current = FallbackSelection {
-            listing: state.selected_listing,
-            generation: *state.chart_selection_generation.borrow(),
+            listing: state.selection.listing,
+            generation: *state.selection.generation.borrow(),
         };
         if requested != current
-            || state.selected != symbol
-            || state.timeframe != timeframe
+            || state.selection.symbol != symbol
+            || state.selection.timeframe != timeframe
             || fallback_would_regress(
                 state.bars.get(&key).map(Vec::as_slice),
                 state.fallback_series.contains(&key),
@@ -44,7 +44,7 @@ pub(crate) fn bars(
     let last_price = bars.last().map(|last| last.close);
     let (current, chart_view, replay_active, status_text) = {
         let mut state = state.borrow_mut();
-        let current = state.selected == symbol && state.timeframe == timeframe;
+        let current = state.selection.symbol == symbol && state.selection.timeframe == timeframe;
         let chart_view = state.view == ui_state::ChartView::Chart;
         let replay_active = current && state.replay.session.is_some();
         // A series that is currently a Webull fallback is replaced whole. Its

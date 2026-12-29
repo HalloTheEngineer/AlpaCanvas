@@ -14,7 +14,7 @@ pub(crate) fn draw_drawings(
     for (index, drawing) in state
         .drawings
         .store
-        .get(&state.selected, state.timeframe)
+        .get(&state.selection.symbol, state.selection.timeframe)
         .iter()
         .enumerate()
     {
@@ -487,7 +487,7 @@ pub(crate) fn draw_crosshair(
 
     // Blank padding slots still show the extrapolated time, without an
     // OHLC summary because there is no bar there yet.
-    let time_label = alpa_chart::detailed_time_label(hover.time, state.timeframe);
+    let time_label = alpa_chart::detailed_time_label(hover.time, state.selection.timeframe);
     let (time_width, _) = painter.measure(&time_label, 10);
     let tag_width = f64::from(time_width) + 14.0;
     let tag_x = (hover.x - tag_width / 2.0).clamp(layout.plot.x, layout.plot.right() - tag_width);
@@ -519,7 +519,11 @@ pub(crate) fn draw_crosshair(
     } else {
         None
     };
-    let line_one = format!("{} · {}", state.selected, state.timeframe.as_api());
+    let line_one = format!(
+        "{} · {}",
+        state.selection.symbol,
+        state.selection.timeframe.as_api()
+    );
     let ha_bar = hover
         .bar
         .and_then(|index| presentation_all.get(view.start + index));
@@ -537,9 +541,10 @@ pub(crate) fn draw_crosshair(
         .unwrap_or(0);
     // A hovered bar with an earnings event names the quarter and its source in
     // the same box as OHLC, so the marker has details without a second panel.
-    let event_line = state
-        .chart_events
-        .event_for_bar(&state.selected, state.timeframe, bar);
+    let event_line =
+        state
+            .chart_events
+            .event_for_bar(&state.selection.symbol, state.selection.timeframe, bar);
     let event_width = event_line
         .as_ref()
         .map(|line| painter.measure(line, 10).0)

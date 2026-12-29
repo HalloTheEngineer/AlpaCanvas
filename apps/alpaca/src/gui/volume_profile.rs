@@ -100,7 +100,11 @@ pub(crate) fn clear_context(state: &mut AppState) {
         state.volume_profile != VolumeProfileSession::default() || state.status.starts_with("VP");
     state.volume_profile = VolumeProfileSession::default();
     if had_profile {
-        state.status = format!("Live · {} · {}", state.selected, state.timeframe.as_api());
+        state.status = format!(
+            "Live · {} · {}",
+            state.selection.symbol,
+            state.selection.timeframe.as_api()
+        );
     }
 }
 
@@ -121,7 +125,7 @@ pub(crate) fn arm(state: &mut AppState) -> bool {
     if state.view != ui_state::ChartView::Chart {
         return false;
     }
-    let key = (state.selected.clone(), state.timeframe);
+    let key = (state.selection.symbol.clone(), state.selection.timeframe);
     if chart_series::series(state, &key).is_none_or(|bars| bars.is_empty()) {
         state.status = "VP · loaded chart bars are required".to_string();
         return false;
@@ -138,7 +142,7 @@ pub(crate) fn arm(state: &mut AppState) -> bool {
 }
 
 fn bar_time_at(state: &AppState, width: f64, height: f64, x: f64, y: f64) -> Option<DateTime<Utc>> {
-    let key = (state.selected.clone(), state.timeframe);
+    let key = (state.selection.symbol.clone(), state.selection.timeframe);
     let all = chart_series::series(state, &key)?;
     let (_, layout) = chart_widget::chart_view(state, all, width, height)?;
     if !chart_widget::drawing_bounds(&layout).contains(x, y) {
@@ -186,7 +190,7 @@ pub(crate) fn click(
 }
 
 fn set_fixed_indices(state: &mut AppState, first: usize, second: usize) -> bool {
-    let key = (state.selected.clone(), state.timeframe);
+    let key = (state.selection.symbol.clone(), state.selection.timeframe);
     let Some(bars) = chart_series::series(state, &key) else {
         return false;
     };
@@ -300,7 +304,7 @@ pub(crate) fn command(state: &mut AppState, raw: &str) -> bool {
 
 pub(crate) fn dev_status(state: &AppState) -> serde_json::Value {
     let prefs = state.chart_prefs.style.volume_profile;
-    let key = (state.selected.clone(), state.timeframe);
+    let key = (state.selection.symbol.clone(), state.selection.timeframe);
     let profile = chart_series::series(state, &key).and_then(|all| {
         let (view, layout) = chart_widget::chart_view(state, all, 800.0, 600.0)?;
         calculate(state, all, view.start, view.data_len, layout.lo, layout.hi)

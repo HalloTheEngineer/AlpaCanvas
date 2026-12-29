@@ -14,8 +14,8 @@ pub(crate) struct SeriesClock {
 impl SeriesClock {
     pub(crate) fn for_state(state: &AppState) -> Self {
         Self {
-            timeframe: state.timeframe,
-            crypto: Market::from_symbol(&state.selected).is_crypto(),
+            timeframe: state.selection.timeframe,
+            crypto: Market::from_symbol(&state.selection.symbol).is_crypto(),
             replay: state.replay.session.is_some(),
         }
     }
@@ -202,7 +202,7 @@ pub(crate) fn blank_time_ticks(
         layout.plot.w,
         layout.slot,
         &layout.plot,
-        state.timeframe,
+        state.selection.timeframe,
     );
     for tick in &mut ticks {
         tick.x += shift;

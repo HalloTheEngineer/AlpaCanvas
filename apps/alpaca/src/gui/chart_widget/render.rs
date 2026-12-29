@@ -35,7 +35,7 @@ pub(crate) fn draw(
         panel(),
     );
 
-    let key = (state.selected.clone(), state.timeframe);
+    let key = (state.selection.symbol.clone(), state.selection.timeframe);
     let all = series(state, &key).unwrap_or(&[]);
 
     if all.is_empty() {
@@ -54,12 +54,16 @@ pub(crate) fn draw(
             14,
             Align::Center,
         );
-        if !state.selected.is_empty() {
+        if !state.selection.symbol.is_empty() {
             painter.text(
                 cr,
                 width / 2.0,
                 height / 2.0 + 14.0,
-                &format!("{} · {}", state.selected, state.timeframe.as_api()),
+                &format!(
+                    "{} · {}",
+                    state.selection.symbol,
+                    state.selection.timeframe.as_api()
+                ),
                 dim(),
                 11,
                 Align::Center,
@@ -496,9 +500,9 @@ fn draw_price_tag(
 
 /// Time remaining in the candle period shown on the live price tag.
 fn candle_countdown(state: &AppState) -> String {
-    let is_crypto = Market::from_symbol(&state.selected).is_crypto();
+    let is_crypto = Market::from_symbol(&state.selection.symbol).is_crypto();
     let remaining =
-        alpa_chart::time_until_bucket_end(chrono::Utc::now(), state.timeframe, is_crypto);
+        alpa_chart::time_until_bucket_end(chrono::Utc::now(), state.selection.timeframe, is_crypto);
     format!("{} left", alpa_chart::format_measure_duration(remaining))
 }
 
@@ -530,12 +534,12 @@ pub(super) fn extended_live_price(state: &AppState, latest: &alpa_domain::Bar) -
     ) {
         return None;
     }
-    let quote = state.quotes.get(&state.selected)?;
+    let quote = state.quotes.get(&state.selection.symbol)?;
     quote.extended?;
     let live = alpa_chart::to_f64(quote.display_price(phase));
     extended_price_line(
         state.chart_prefs.extended_hours,
-        state.timeframe,
+        state.selection.timeframe,
         market_session(phase),
         Some(live),
         close,
@@ -579,7 +583,7 @@ pub(crate) fn draw_position_levels(
     if !state.positions_visible || state.replay.session.is_some() {
         return;
     }
-    let symbol = state.selected.as_str();
+    let symbol = state.selection.symbol.as_str();
     if let Some(position) = state
         .positions
         .iter()

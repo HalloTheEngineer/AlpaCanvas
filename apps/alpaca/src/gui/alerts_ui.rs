@@ -360,7 +360,7 @@ pub fn open(parent: &ApplicationWindow, state: &Rc<RefCell<AppState>>, options: 
     let form = gtk4::Box::new(Orientation::Horizontal, 8);
     let symbol_entry = Entry::new();
     symbol_entry.set_width_chars(8);
-    symbol_entry.set_text(&state.borrow().selected);
+    symbol_entry.set_text(&state.borrow().selection.symbol);
     let condition = crate::gui::widgets::custom_drop_down(&["Above", "Below"]);
     condition.set_valign(gtk4::Align::Center);
     let price_entry = Entry::new();
@@ -547,14 +547,14 @@ pub fn open(parent: &ApplicationWindow, state: &Rc<RefCell<AppState>>, options: 
         test.connect_clicked(move |_| {
             let (symbol, price) = {
                 let state = st.borrow();
-                let key = (state.selected.clone(), state.timeframe);
+                let key = (state.selection.symbol.clone(), state.selection.timeframe);
                 let price = state
                     .bars
                     .get(&key)
                     .and_then(|bars| bars.last())
                     .map(|bar| alpa_chart::to_f64(bar.close))
                     .unwrap_or(0.0);
-                (state.selected.clone(), price)
+                (state.selection.symbol.clone(), price)
             };
             let sent = notify_test(&symbol, price);
             tracing::debug!(?sent, "test alert notification");
@@ -679,7 +679,7 @@ pub fn open(parent: &ApplicationWindow, state: &Rc<RefCell<AppState>>, options: 
 
 fn seed_price(state: &Rc<RefCell<AppState>>) -> Option<f64> {
     let state = state.borrow();
-    let key = (state.selected.clone(), state.timeframe);
+    let key = (state.selection.symbol.clone(), state.selection.timeframe);
     state
         .bars
         .get(&key)

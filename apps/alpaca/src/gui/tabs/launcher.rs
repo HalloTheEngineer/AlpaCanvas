@@ -137,7 +137,7 @@ pub(crate) fn build(ctx: &WatchCtx, recents: &[String]) -> Launcher {
     grid.set_homogeneous(true);
     grid.set_min_children_per_line(1);
     grid.set_max_children_per_line(3);
-    let selected = ctx.state.borrow().selected.clone();
+    let selected = ctx.state.borrow().selection.symbol.clone();
     for card in &CARDS {
         grid.append(&card_button(card, &selected));
     }

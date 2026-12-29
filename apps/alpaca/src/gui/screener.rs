@@ -194,7 +194,7 @@ pub fn run(state: &Rc<RefCell<AppState>>, options: &ResolveOptions, query: Scree
     }
     let base_symbols = {
         let state = state.borrow();
-        let mut symbols = vec![state.selected.clone()];
+        let mut symbols = vec![state.selection.symbol.clone()];
         for list in &state.watchlist.lists {
             symbols.extend(list.symbols.iter().cloned());
         }

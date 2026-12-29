@@ -40,7 +40,7 @@ fn reset_visible(
 
 /// Whether the pointer is over the floating reset action.
 pub(crate) fn reset_view_hit(state: &AppState, width: f64, height: f64, x: f64, y: f64) -> bool {
-    let key = (state.selected.clone(), state.timeframe);
+    let key = (state.selection.symbol.clone(), state.selection.timeframe);
     let Some(all) = series(state, &key) else {
         return false;
     };
@@ -63,7 +63,7 @@ fn draw_history_loading(
     if state.replay.session.is_some() {
         return;
     }
-    let key = (state.selected.clone(), state.timeframe);
+    let key = (state.selection.symbol.clone(), state.selection.timeframe);
     if !state.history.get(&key).is_some_and(|load| load.loading) {
         return;
     }

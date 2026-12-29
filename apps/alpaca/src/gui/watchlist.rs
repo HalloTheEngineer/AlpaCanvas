@@ -434,7 +434,7 @@ Scroll to cycle lists"
             self.watch_body
                 .set_visible_child_full(&id.to_string(), transition);
         }
-        let selected_symbol = self.state.borrow().selected.clone();
+        let selected_symbol = self.state.borrow().selection.symbol.clone();
         select_symbol_rows(&selected_symbol, &self.watches, &self.rows);
         self.selecting_list.set(false);
         self.sync_symbol_group();
@@ -444,7 +444,7 @@ Scroll to cycle lists"
     }
 
     pub(crate) fn add_current(&self, list_id: u64) {
-        let symbol = self.state.borrow().selected.clone();
+        let symbol = self.state.borrow().selection.symbol.clone();
         if symbol.is_empty() {
             return;
         }
@@ -682,7 +682,7 @@ pub(crate) fn sync_watchlist(state: &Rc<RefCell<AppState>>) {
         let state = state.borrow();
         (
             watchlist_union(&state.watchlist.lists),
-            state.selected.clone(),
+            state.selection.symbol.clone(),
             state.commands.clone(),
         )
     };

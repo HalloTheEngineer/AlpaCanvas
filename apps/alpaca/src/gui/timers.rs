@@ -42,7 +42,7 @@ pub(crate) fn start_tick_timer(state: &Rc<RefCell<AppState>>, widgets: &TickWidg
                 connection_status(&state),
                 state.refresh_secs,
                 state.account_refresh_secs,
-                Market::from_symbol(&state.selected),
+                Market::from_symbol(&state.selection.symbol),
             )
         };
         set_connection(&connection, &status, refresh_secs, account_secs, market);

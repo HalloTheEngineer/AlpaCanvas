@@ -27,13 +27,13 @@ pub(super) struct ChartControls {
 /// the same path. Returns whether the timeframe changed.
 pub(crate) fn select_timeframe(state: &Rc<RefCell<AppState>>, timeframe: Timeframe) -> bool {
     let mut st = state.borrow_mut();
-    if st.timeframe == timeframe {
+    if st.selection.timeframe == timeframe {
         return false;
     }
     super::replay::exit_context(&mut st);
-    let symbol = st.selected.clone();
+    let symbol = st.selection.symbol.clone();
     st.chart_events.cancel_pending(&symbol);
-    st.timeframe = timeframe;
+    st.selection.timeframe = timeframe;
     st.offset = chart_offset::latest(st.chart_prefs.candle_offset);
     chart_widget::cancel_motion(&mut st);
     st.price_range = None;
@@ -500,7 +500,7 @@ pub(super) fn build_chart_controls(
                     state
                         .drawings
                         .store
-                        .get(&state.selected, state.timeframe)
+                        .get(&state.selection.symbol, state.selection.timeframe)
                         .get(index)
                 })
                 .map(|drawing| drawing.style.dashed)

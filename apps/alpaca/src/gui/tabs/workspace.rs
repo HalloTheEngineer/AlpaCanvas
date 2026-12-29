@@ -121,7 +121,7 @@ pub(crate) fn saved_tab(tab: &Tab) -> SavedTab {
 pub(crate) fn session_from_saved(saved: &SavedTab, ctx: &WatchCtx) -> ChartSession {
     let state = ctx.state.borrow();
     let symbol = if saved.symbol.trim().is_empty() {
-        state.selected.clone()
+        state.selection.symbol.clone()
     } else {
         saved.symbol.trim().to_ascii_uppercase()
     };
@@ -131,7 +131,7 @@ pub(crate) fn session_from_saved(saved: &SavedTab, ctx: &WatchCtx) -> ChartSessi
             .timeframe
             .as_deref()
             .and_then(|value| Timeframe::from_str(value).ok())
-            .unwrap_or(state.timeframe),
+            .unwrap_or(state.selection.timeframe),
         view: match saved.view.as_deref() {
             Some("equity") => ChartView::Equity,
             _ => ChartView::Chart,

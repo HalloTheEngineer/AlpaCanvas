@@ -90,14 +90,14 @@ impl Cache {
         // across providers, and drop any output left from the previous series.
         if state
             .fallback_series
-            .contains(&(state.selected.clone(), state.timeframe))
+            .contains(&(state.selection.symbol.clone(), state.selection.timeframe))
         {
             *self = Self::default();
             return;
         }
         let key = Key {
-            symbol: state.selected.clone(),
-            timeframe: state.timeframe,
+            symbol: state.selection.symbol.clone(),
+            timeframe: state.selection.timeframe,
             extended: state.chart_prefs.extended_hours,
             replay: state
                 .replay

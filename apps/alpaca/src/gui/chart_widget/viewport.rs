@@ -269,7 +269,7 @@ pub(crate) fn wheel(
     let height = area_height(area);
     let mut st = state.borrow_mut();
     st.chart_prefs.momentum = None;
-    let key = (st.selected.clone(), st.timeframe);
+    let key = (st.selection.symbol.clone(), st.selection.timeframe);
     let Some(all) = series(&st, &key) else {
         return;
     };
@@ -552,7 +552,7 @@ pub(crate) fn fit(state: &Rc<RefCell<AppState>>) {
         target_range,
     ) = {
         let mut st = state.borrow_mut();
-        let key = (st.selected.clone(), st.timeframe);
+        let key = (st.selection.symbol.clone(), st.selection.timeframe);
         let Some(all) = series(&st, &key) else {
             return;
         };
@@ -658,7 +658,7 @@ fn run_frames(state: Rc<RefCell<AppState>>, area: DrawingArea) {
             } else {
                 active = true;
             }
-            let key = (st.selected.clone(), st.timeframe);
+            let key = (st.selection.symbol.clone(), st.selection.timeframe);
             let history_loading = st.history.get(&key).is_some_and(|load| load.loading);
             active || history_loading
         };

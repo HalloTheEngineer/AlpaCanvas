@@ -9,8 +9,8 @@ pub(crate) fn save_drawings_now(options: &ResolveOptions, state: &AppState) {
 }
 
 pub(crate) fn undo_drawing(state: &mut AppState) -> bool {
-    let symbol = state.selected.clone();
-    let timeframe = state.timeframe;
+    let symbol = state.selection.symbol.clone();
+    let timeframe = state.selection.timeframe;
     let changed = drawings::undo(
         &mut state.drawings.store,
         &symbol,
@@ -26,8 +26,8 @@ pub(crate) fn undo_drawing(state: &mut AppState) -> bool {
 }
 
 pub(crate) fn redo_drawing(state: &mut AppState) -> bool {
-    let symbol = state.selected.clone();
-    let timeframe = state.timeframe;
+    let symbol = state.selection.symbol.clone();
+    let timeframe = state.selection.timeframe;
     let changed = drawings::redo(
         &mut state.drawings.store,
         &symbol,
@@ -50,8 +50,8 @@ pub(crate) fn delete_selected_drawing(state: &mut AppState) -> bool {
     let Some(index) = state.drawings.selected else {
         return false;
     };
-    let symbol = state.selected.clone();
-    let timeframe = state.timeframe;
+    let symbol = state.selection.symbol.clone();
+    let timeframe = state.selection.timeframe;
     let before = state.drawings.store.get(&symbol, timeframe).to_vec();
     if index >= before.len() {
         state.drawings.selected = None;
@@ -74,8 +74,8 @@ pub(crate) fn style_selected_drawing(
     let Some(index) = state.drawings.selected else {
         return false;
     };
-    let symbol = state.selected.clone();
-    let timeframe = state.timeframe;
+    let symbol = state.selection.symbol.clone();
+    let timeframe = state.selection.timeframe;
     let before = state.drawings.store.get(&symbol, timeframe).to_vec();
     let mut next = before.clone();
     let Some(drawing) = next.get_mut(index) else {
@@ -88,8 +88,8 @@ pub(crate) fn style_selected_drawing(
 }
 
 pub(crate) fn clear_drawings(state: &mut AppState) -> bool {
-    let symbol = state.selected.clone();
-    let timeframe = state.timeframe;
+    let symbol = state.selection.symbol.clone();
+    let timeframe = state.selection.timeframe;
     let before = state.drawings.store.get(&symbol, timeframe).to_vec();
     if before.is_empty() {
         return false;

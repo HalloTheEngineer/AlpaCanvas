@@ -352,7 +352,7 @@ pub(crate) fn install(
                     map.insert(
                         "webull_listing".to_string(),
                         serde_json::json!({
-                            "selected": crate::gui::search_webull::listing_for(&state.selected)
+                            "selected": crate::gui::search_webull::listing_for(&state.selection.symbol)
                                 .map(|listing| serde_json::json!({
                                     "symbol": listing.symbol,
                                     "ticker_id": listing.ticker_id,
@@ -381,7 +381,7 @@ pub(crate) fn install(
                     );
                 }
                 let state = handles.state.borrow();
-                let key = (state.selected.clone(), state.timeframe);
+                let key = (state.selection.symbol.clone(), state.selection.timeframe);
                 let (bars, last_volume, max_volume, last_time, last_close) =
                     crate::gui::chart_series::series(&state, &key)
                         .map(|bars| {
@@ -449,14 +449,14 @@ pub(crate) fn install(
                 map.insert(
                     "chart".to_string(),
                     serde_json::json!({
-                        "symbol": state.selected,
+                        "symbol": state.selection.symbol,
                         // The listing the visible series was built for. Two
                         // venues can share a symbol, so this is not implied.
-                        "listing": state.selected_listing,
-                        "timeframe": state.timeframe.as_api(),
+                        "listing": state.selection.listing,
+                        "timeframe": state.selection.timeframe.as_api(),
                         "style": state.chart_prefs.style.candle.as_id(),
                         "presentation_last": presentation_last,
-                        "drawing_count": state.drawings.store.get(&state.selected, state.timeframe).len(),
+                        "drawing_count": state.drawings.store.get(&state.selection.symbol, state.selection.timeframe).len(),
                         "measuring": state.measure.is_some(),
                         "visible": state.visible,
                         "offset": state.offset,
@@ -489,7 +489,7 @@ pub(crate) fn install(
                         "indicator_points": indicator_points,
                         "fallback": state
                             .fallback_series
-                            .contains(&(state.selected.clone(), state.timeframe)),
+                            .contains(&(state.selection.symbol.clone(), state.selection.timeframe)),
                         "status": state.status,
                         "auto_scale": state.chart_prefs.auto_scale,
                         "log_scale": state.chart_prefs.log_scale,
@@ -499,8 +499,8 @@ pub(crate) fn install(
                         "range": crate::gui::chart_widget::current_price_range(&state),
                         "history_loading": state.history.get(&key).is_some_and(|load| load.loading),
                         "indicator_warmup": crate::gui::history::indicator_warmup(&state),
-                        "events": state.chart_events.status_json(&state.selected),
-                        "event_error": state.chart_events.error(&state.selected),
+                        "events": state.chart_events.status_json(&state.selection.symbol),
+                        "event_error": state.chart_events.error(&state.selection.symbol),
                         "badges": badges,
                         "badge_centers": crate::gui::chart_widget::events::badge_centers(&state),
                         "badge_popover": badge_popover,

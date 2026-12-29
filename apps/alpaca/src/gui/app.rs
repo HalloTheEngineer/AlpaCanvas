@@ -225,14 +225,10 @@ pub struct AppState {
     /// The resolved settings, for a background read that needs its own client.
     /// The Alpaca calendar and Finnhub fallbacks build one per request.
     pub options: ResolveOptions,
-    pub selected: String,
     /// The Webull listing the selected series was built for. Two venues can
     /// share a symbol, so the symbol alone does not identify a series.
-    pub selected_listing: Option<u64>,
     /// Exact listings last used by the chart, including symbols it has left.
     /// Symbols without a selected listing have no entry.
-    pub chart_listings: HashMap<String, u64>,
-    pub chart_selection_generation: tokio::sync::watch::Sender<u64>,
     pub network: std::sync::Arc<alpa_client::NetworkMonitor>,
     pub clock: Option<alpa_domain::Clock>,
     /// The News tab: feed, request generation, read store and notifications.
@@ -252,13 +248,14 @@ pub struct AppState {
     /// Series currently served by the Webull fallback, keyed by symbol and
     /// timeframe. Fallback bars never mix with live or primary-provider data.
     pub fallback_series: HashSet<(String, Timeframe)>,
-    pub timeframe: Timeframe,
     pub assets: Vec<Asset>,
     pub positions: Vec<Position>,
     pub orders: Vec<Order>,
     pub positions_visible: bool,
     pub bars: HashMap<(String, Timeframe), Vec<Bar>>,
     pub(crate) replay: crate::gui::replay_state::ReplayState,
+    /// The chart's symbol, listing, timeline and timeframe.
+    pub selection: crate::gui::chart_selection::ChartSelectionState,
     /// Chart scales, style, extended hours, offset, and view animation state.
     pub chart_prefs: crate::gui::chart_prefs::ChartPrefs,
     pub(crate) volume_profile: volume_profile::VolumeProfileSession,

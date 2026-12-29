@@ -305,7 +305,7 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
                     connection_status(&state),
                     state.refresh_secs,
                     state.account_refresh_secs,
-                    Market::from_symbol(&state.selected),
+                    Market::from_symbol(&state.selection.symbol),
                 )
             };
             ui.chart_stack.set_visible_child_name(chart_page(view));
@@ -430,7 +430,7 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
                 state.clock = snapshot.clock;
             }
             update_snapshot(ui, &snapshot);
-            let selected = state.borrow().selected.clone();
+            let selected = state.borrow().selection.symbol.clone();
             select_table_row(&ui.positions_list, &selected);
             ui.chart.queue_draw();
         }
@@ -440,10 +440,10 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
             time,
         } => {
             let mut state = state.borrow_mut();
-            if state.selected != symbol {
+            if state.selection.symbol != symbol {
                 return;
             }
-            let timeframe = state.timeframe;
+            let timeframe = state.selection.timeframe;
             let crypto = Market::from_symbol(&symbol).is_crypto();
             if state.fallback_series.contains(&(symbol.clone(), timeframe)) {
                 return;
@@ -467,10 +467,10 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
         }
         Update::TvBar { symbol, bar } => {
             let mut state = state.borrow_mut();
-            if state.selected != symbol {
+            if state.selection.symbol != symbol {
                 return;
             }
-            let timeframe = state.timeframe;
+            let timeframe = state.selection.timeframe;
             let crypto = Market::from_symbol(&symbol).is_crypto();
             if state.fallback_series.contains(&(symbol.clone(), timeframe)) {
                 return;
@@ -490,10 +490,10 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
         }
         Update::LiveBar { symbol, bar } => {
             let mut state = state.borrow_mut();
-            if state.selected != symbol {
+            if state.selection.symbol != symbol {
                 return;
             }
-            let timeframe = state.timeframe;
+            let timeframe = state.selection.timeframe;
             let crypto = Market::from_symbol(&symbol).is_crypto();
             if state.fallback_series.contains(&(symbol.clone(), timeframe)) {
                 return;
@@ -518,7 +518,7 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
         Update::SymbolNotFound { symbol, message } => {
             let current = {
                 let mut state = state.borrow_mut();
-                if state.selected != symbol {
+                if state.selection.symbol != symbol {
                     return;
                 }
                 state.loading = false;
@@ -553,7 +553,7 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
                     connection_status(&state),
                     state.refresh_secs,
                     state.account_refresh_secs,
-                    Market::from_symbol(&state.selected),
+                    Market::from_symbol(&state.selection.symbol),
                 )
             };
             set_connection(
@@ -584,7 +584,7 @@ pub(crate) fn connection_status(state: &AppState) -> StreamState {
     if state.market_data == ui_state::MarketDataSource::TradingView {
         return StreamState::TradingView;
     }
-    if Market::from_symbol(&state.selected).is_crypto() {
+    if Market::from_symbol(&state.selection.symbol).is_crypto() {
         state.crypto_stream.clone()
     } else {
         state.equity_view.stream.clone()

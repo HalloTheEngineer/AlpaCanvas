@@ -18,8 +18,8 @@ pub(crate) fn persist(options: &ResolveOptions, state: &Rc<RefCell<AppState>>) {
     if let Err(error) = ui_state::save(
         options,
         &state.watchlist.lists,
-        &state.selected,
-        state.timeframe,
+        &state.selection.symbol,
+        state.selection.timeframe,
         state.feed,
         state.market_data,
         state.refresh_secs,

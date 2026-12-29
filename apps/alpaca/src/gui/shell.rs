@@ -85,13 +85,16 @@ pub(super) fn build(app: &Application, resolve: ResolveOptions, open_login: bool
         .unwrap_or(0);
     let state = Rc::new(RefCell::new(AppState {
         options: resolve.clone(),
-        selected: initial_symbol.clone(),
-        selected_listing,
-        chart_listings: selected_listing
-            .map(|listing| (initial_symbol.clone(), listing))
-            .into_iter()
-            .collect(),
-        chart_selection_generation,
+        selection: crate::gui::chart_selection::ChartSelectionState {
+            symbol: initial_symbol.clone(),
+            listing: selected_listing,
+            listings: selected_listing
+                .map(|listing| (initial_symbol.clone(), listing))
+                .into_iter()
+                .collect(),
+            generation: chart_selection_generation,
+            timeframe: initial_timeframe,
+        },
         network: network.clone(),
         clock: None,
         news: crate::gui::news_state::NewsState {
@@ -113,7 +116,6 @@ pub(super) fn build(app: &Application, resolve: ResolveOptions, open_login: bool
         calendar: crate::gui::calendar_state::CalendarState::default(),
         chart_events: crate::gui::chart_events::ChartEvents::default(),
         fallback_series: HashSet::new(),
-        timeframe: initial_timeframe,
         assets,
         positions: Vec::new(),
         orders: Vec::new(),

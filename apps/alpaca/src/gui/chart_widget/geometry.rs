@@ -27,7 +27,10 @@ pub(crate) struct View {
 }
 
 pub(crate) fn current_price_range(state: &AppState) -> Option<(f64, f64)> {
-    let all = series(state, &(state.selected.clone(), state.timeframe))?;
+    let all = series(
+        state,
+        &(state.selection.symbol.clone(), state.selection.timeframe),
+    )?;
     chart_view(state, all, 800.0, 600.0).map(|(_, layout)| (layout.lo, layout.hi))
 }
 
@@ -281,7 +284,7 @@ pub(crate) fn price_range_target(state: &AppState) -> Option<(f64, f64)> {
     if !state.chart_prefs.auto_scale {
         return None;
     }
-    let key = (state.selected.clone(), state.timeframe);
+    let key = (state.selection.symbol.clone(), state.selection.timeframe);
     let all = series(state, &key)?;
     if all.is_empty() {
         return None;
@@ -335,9 +338,9 @@ fn build_layout(
         bars,
         width,
         stack.layout_height,
-        state.timeframe,
+        state.selection.timeframe,
         range,
-        !Market::from_symbol(&state.selected).is_crypto(),
+        !Market::from_symbol(&state.selection.symbol).is_crypto(),
         mark,
         extra,
         pad_start,
@@ -445,7 +448,7 @@ pub(crate) fn drawing_point_at(
     x: f64,
     y: f64,
 ) -> Option<MeasurePoint> {
-    let key = (state.selected.clone(), state.timeframe);
+    let key = (state.selection.symbol.clone(), state.selection.timeframe);
     let all = series(state, &key)?;
     if all.is_empty() {
         return None;
@@ -469,7 +472,7 @@ pub(crate) fn measure_point_at(
     x: f64,
     y: f64,
 ) -> Option<MeasurePoint> {
-    let key = (state.selected.clone(), state.timeframe);
+    let key = (state.selection.symbol.clone(), state.selection.timeframe);
     let all = series(state, &key)?;
     if all.is_empty() {
         return None;
@@ -492,7 +495,7 @@ pub(crate) fn snap_drawing_point(
     snap: bool,
 ) -> DrawingPoint {
     let price = if snap {
-        let key = (state.selected.clone(), state.timeframe);
+        let key = (state.selection.symbol.clone(), state.selection.timeframe);
         series(state, &key)
             .and_then(|all| all.iter().find(|bar| bar.time == point.time))
             .map(|bar| {
@@ -521,14 +524,14 @@ pub(crate) fn add_drawing(state: &mut AppState, options: &ResolveOptions, drawin
     let before = state
         .drawings
         .store
-        .get(&state.selected, state.timeframe)
+        .get(&state.selection.symbol, state.selection.timeframe)
         .to_vec();
     drawings::remember(&mut state.drawings.undo, &mut state.drawings.redo, before);
     let len = {
         let list = state
             .drawings
             .store
-            .get_mut(&state.selected, state.timeframe);
+            .get_mut(&state.selection.symbol, state.selection.timeframe);
         list.push(drawing);
         if list.len() > drawings::MAX_DRAWINGS_PER_CHART {
             list.remove(0);
@@ -675,7 +678,7 @@ pub(crate) fn drawing_grab_at(
     x: f64,
     y: f64,
 ) -> Option<(usize, DragHandle)> {
-    let key = (state.selected.clone(), state.timeframe);
+    let key = (state.selection.symbol.clone(), state.selection.timeframe);
     let all = series(state, &key)?;
     if all.is_empty() {
         return None;
@@ -687,7 +690,7 @@ pub(crate) fn drawing_grab_at(
     state
         .drawings
         .store
-        .get(&state.selected, state.timeframe)
+        .get(&state.selection.symbol, state.selection.timeframe)
         .iter()
         .enumerate()
         .rev()

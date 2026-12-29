@@ -30,7 +30,8 @@ pub(crate) fn workspace_view(state: &AppState) -> ReplayView {
 
 pub(crate) fn status_text(state: &AppState) -> String {
     if let Some(session) = state.replay.session.as_ref() {
-        let time = alpa_chart::detailed_time_label(session.cursor_bar().time, state.timeframe);
+        let time =
+            alpa_chart::detailed_time_label(session.cursor_bar().time, state.selection.timeframe);
         return format!(
             "REPLAY · {} · bar {}/{} · {} · {}",
             time,
@@ -62,7 +63,7 @@ pub(crate) fn arm(state: &mut AppState) -> bool {
     if state.replay.session.is_some() || state.view != ui_state::ChartView::Chart {
         return false;
     }
-    let key = (state.selected.clone(), state.timeframe);
+    let key = (state.selection.symbol.clone(), state.selection.timeframe);
     if chart_series::series(state, &key).is_none_or(|bars| bars.is_empty()) {
         state.status = "REPLAY · loaded chart bars are required".to_string();
         return false;
@@ -79,7 +80,7 @@ pub(crate) fn start(state: &mut AppState, index: usize) -> bool {
     if state.replay.session.is_some() {
         exit(state);
     }
-    let key = (state.selected.clone(), state.timeframe);
+    let key = (state.selection.symbol.clone(), state.selection.timeframe);
     let Some(snapshot) = chart_series::series(state, &key).map(|bars| bars.to_vec()) else {
         return false;
     };
@@ -116,7 +117,11 @@ pub(crate) fn exit(state: &mut AppState) -> bool {
     let Some(session) = state.replay.session.take() else {
         if changed {
             finish_transition(state);
-            state.status = format!("Live · {} · {}", state.selected, state.timeframe.as_api());
+            state.status = format!(
+                "Live · {} · {}",
+                state.selection.symbol,
+                state.selection.timeframe.as_api()
+            );
         }
         return changed;
     };
@@ -124,7 +129,11 @@ pub(crate) fn exit(state: &mut AppState) -> bool {
     state.visible = session.return_view.visible;
     state.price_range = session.return_view.price_range;
     finish_transition(state);
-    state.status = format!("Live · {} · {}", state.selected, state.timeframe.as_api());
+    state.status = format!(
+        "Live · {} · {}",
+        state.selection.symbol,
+        state.selection.timeframe.as_api()
+    );
     true
 }
 
@@ -213,7 +222,7 @@ pub(crate) fn command(state: &mut AppState, raw: &str) -> bool {
 }
 
 fn bar_index_at(state: &AppState, width: f64, height: f64, x: f64, y: f64) -> Option<usize> {
-    let key = (state.selected.clone(), state.timeframe);
+    let key = (state.selection.symbol.clone(), state.selection.timeframe);
     let all = chart_series::series(state, &key)?;
     let (_, layout) = chart_widget::chart_view(state, all, width, height)?;
     if !chart_widget::drawing_bounds(&layout).contains(x, y) {

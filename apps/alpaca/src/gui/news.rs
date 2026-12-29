@@ -198,7 +198,7 @@ pub fn quiet_hours(prefs: &NewsPrefs, now: chrono::NaiveTime) -> bool {
 /// Symbols requested for the chosen scope. The selected symbol comes first
 /// so TradingView's limited per-symbol news budget favors the chart.
 pub fn scope_symbols(state: &AppState, scope: NewsScope) -> Vec<String> {
-    let mut symbols = vec![state.selected.clone()];
+    let mut symbols = vec![state.selection.symbol.clone()];
     if scope == NewsScope::Watchlist {
         for list in &state.watchlist.lists {
             symbols.extend(list.symbols.iter().cloned());
@@ -310,7 +310,7 @@ pub(crate) fn apply_update(
             &state.news.read,
             &articles,
             &state.news.prefs,
-            &state.selected,
+            &state.selection.symbol,
             &state
                 .watchlist
                 .lists

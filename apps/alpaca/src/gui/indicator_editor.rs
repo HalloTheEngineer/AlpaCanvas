@@ -466,7 +466,7 @@ pub(crate) fn edit_indicator(
                     let state = state.borrow();
                     state
                         .bars
-                        .get(&(state.selected.clone(), state.timeframe))
+                        .get(&(state.selection.symbol.clone(), state.selection.timeframe))
                         .cloned()
                 };
                 if let Some(bars) = bars {

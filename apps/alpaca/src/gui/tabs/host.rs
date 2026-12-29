@@ -163,8 +163,8 @@ impl TabHost {
         let state = self.ctx.state.borrow();
         let saved = crate::gui::replay::workspace_view(&state);
         ChartSession {
-            symbol: state.selected.clone(),
-            timeframe: state.timeframe,
+            symbol: state.selection.symbol.clone(),
+            timeframe: state.selection.timeframe,
             view: ChartView::Chart,
             offset: chart_offset::relative(saved.offset, state.chart_prefs.candle_offset),
             visible: saved.visible,
@@ -349,7 +349,11 @@ impl TabHost {
         let ctx = &self.ctx;
         let current = {
             let state = ctx.state.borrow();
-            (state.selected.clone(), state.timeframe, state.view)
+            (
+                state.selection.symbol.clone(),
+                state.selection.timeframe,
+                state.view,
+            )
         };
         if !session.symbol.is_empty() && current.0 != session.symbol {
             apply_symbol(
@@ -475,8 +479,8 @@ impl TabHost {
                     let state = self.ctx.state.borrow();
                     let saved = crate::gui::replay::workspace_view(&state);
                     (
-                        state.selected.clone(),
-                        state.timeframe,
+                        state.selection.symbol.clone(),
+                        state.selection.timeframe,
                         state.view,
                         chart_offset::relative(saved.offset, state.chart_prefs.candle_offset),
                         saved.visible,
@@ -546,7 +550,7 @@ pub(crate) fn ensure_chart() {
             host.activate_index(index);
             return;
         }
-        let symbol = host.ctx.state.borrow().selected.clone();
+        let symbol = host.ctx.state.borrow().selection.symbol.clone();
         host.open_chart(&symbol);
     });
 }
@@ -589,7 +593,7 @@ pub(crate) fn toggle_account() {
                 host.activate_index(chart);
                 return;
             }
-            let symbol = host.ctx.state.borrow().selected.clone();
+            let symbol = host.ctx.state.borrow().selection.symbol.clone();
             host.open_chart(&symbol);
         } else {
             host.open_singleton(TabKind::Account);

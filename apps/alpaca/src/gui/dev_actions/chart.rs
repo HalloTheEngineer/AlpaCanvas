@@ -52,12 +52,12 @@ fn send_series(bars: Vec<alpa_domain::Bar>, fallback: bool) {
         with_handles(|handles| {
             let (symbol, timeframe, selection) = {
                 let state = handles.state.borrow();
-                let generation = *state.chart_selection_generation.borrow();
+                let generation = *state.selection.generation.borrow();
                 (
-                    state.selected.clone(),
-                    state.timeframe,
+                    state.selection.symbol.clone(),
+                    state.selection.timeframe,
                     crate::gui::engine::FallbackSelection {
-                        listing: state.selected_listing,
+                        listing: state.selection.listing,
                         generation,
                     },
                 )
@@ -84,7 +84,7 @@ fn send_series(bars: Vec<alpa_domain::Bar>, fallback: bool) {
 /// discards it.
 fn show_fallback(base: f64, count: usize) {
     with_handles(|handles| {
-        let symbol = handles.state.borrow().selected.clone();
+        let symbol = handles.state.borrow().selection.symbol.clone();
         crate::gui::watchlist_rows::forget_series(&mut handles.state.borrow_mut(), &symbol);
     });
     send_fixture(true, base, count);
@@ -96,9 +96,9 @@ fn inject_chart_events() {
     with_handles(|handles| {
         let prepared = {
             let state = handles.state.borrow();
-            let key = (state.selected.clone(), state.timeframe);
+            let key = (state.selection.symbol.clone(), state.selection.timeframe);
             let bars = state.bars.get(&key).cloned().unwrap_or_default();
-            let symbol = state.selected.clone();
+            let symbol = state.selection.symbol.clone();
             (symbol, bars, state.visible.max(20))
         };
         let (symbol, bars, visible) = prepared;
@@ -170,7 +170,7 @@ fn send_older(count: usize) {
         with_handles(|handles| {
             let (symbol, timeframe) = {
                 let state = handles.state.borrow();
-                (state.selected.clone(), state.timeframe)
+                (state.selection.symbol.clone(), state.selection.timeframe)
             };
             handle_update(
                 ui,
@@ -254,7 +254,7 @@ pub(super) fn register(app: &gtk4::Application) {
     string_action(app, "dev-chart-bars", |path| {
         with_handles(|handles| {
             let state = handles.state.borrow();
-            let key = (state.selected.clone(), state.timeframe);
+            let key = (state.selection.symbol.clone(), state.selection.timeframe);
             let bars = state.bars.get(&key).map(Vec::as_slice).unwrap_or_default();
             match serde_json::to_vec(bars) {
                 Ok(body) => {

@@ -29,16 +29,17 @@ pub(crate) fn needs_reselect(
 
 pub(crate) fn select_chart_series(state: &mut AppState, invalidate_cached_bars: bool) {
     state
-        .chart_selection_generation
+        .selection
+        .generation
         .send_modify(|current| *current = current.wrapping_add(1));
     let _ = state
         .commands
         .try_send(Command::Select(engine::ChartSelection {
-            symbol: state.selected.clone(),
-            timeframe: state.timeframe,
+            symbol: state.selection.symbol.clone(),
+            timeframe: state.selection.timeframe,
             fallback: engine::FallbackSelection {
-                listing: state.selected_listing,
-                generation: *state.chart_selection_generation.borrow(),
+                listing: state.selection.listing,
+                generation: *state.selection.generation.borrow(),
             },
             invalidate_cached_bars,
         }));
@@ -66,17 +67,17 @@ pub(crate) fn apply_symbol(
     ensure_chart();
     let listing = crate::gui::search_webull::listing_for(&symbol).map(|listing| listing.ticker_id);
     let mut st = state.borrow_mut();
-    if !needs_reselect(&st.selected, &symbol, st.selected_listing, listing) {
+    if !needs_reselect(&st.selection.symbol, &symbol, st.selection.listing, listing) {
         return;
     }
-    let previous = st.selected.clone();
+    let previous = st.selection.symbol.clone();
     st.chart_events.cancel_pending(&previous);
     // History stays in memory after leaving a symbol. Compare against its last
     // listing, even when coming from a different symbol, and evict every interval
     // on a venue change before the new chart can render.
     let previous_listing = match listing {
-        Some(id) => st.chart_listings.insert(symbol.clone(), id),
-        None => st.chart_listings.remove(&symbol),
+        Some(id) => st.selection.listings.insert(symbol.clone(), id),
+        None => st.selection.listings.remove(&symbol),
     };
     let venue_changed = previous_listing != listing;
     if venue_changed {
@@ -84,8 +85,8 @@ pub(crate) fn apply_symbol(
         forget_series(&mut st, &symbol);
     }
     super::replay::exit_context(&mut st);
-    st.selected = symbol.clone();
-    st.selected_listing = listing;
+    st.selection.symbol = symbol.clone();
+    st.selection.listing = listing;
     st.offset = chart_offset::latest(st.chart_prefs.candle_offset);
     crate::gui::chart_widget::cancel_motion(&mut st);
     st.price_range = None;

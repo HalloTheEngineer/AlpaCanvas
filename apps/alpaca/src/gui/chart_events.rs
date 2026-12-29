@@ -385,7 +385,7 @@ pub(crate) fn ensure(state: &Rc<RefCell<AppState>>, symbol: &str) {
         {
             return;
         }
-        let timeframe = state.timeframe;
+        let timeframe = state.selection.timeframe;
         let Some(bars) = state.bars.get(&(symbol.clone(), timeframe)) else {
             return;
         };
@@ -401,7 +401,7 @@ pub(crate) fn ensure(state: &Rc<RefCell<AppState>>, symbol: &str) {
         (
             (start, end),
             request,
-            state.chart_selection_generation.subscribe(),
+            state.selection.generation.subscribe(),
         )
     };
     let (tx, rx) = async_channel::bounded(1);

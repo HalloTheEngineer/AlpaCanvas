@@ -19,7 +19,7 @@ pub(crate) fn bars_older(
     let count = bars.len();
     let (current, chart_view, replay_active, status_text) = {
         let mut state = state.borrow_mut();
-        let current = state.selected == symbol && state.timeframe == timeframe;
+        let current = state.selection.symbol == symbol && state.selection.timeframe == timeframe;
         let chart_view = state.view == ui_state::ChartView::Chart;
         let replay_active = current && state.replay.session.is_some();
         let key = (symbol.clone(), timeframe);

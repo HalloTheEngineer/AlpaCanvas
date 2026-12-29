@@ -144,7 +144,7 @@ fn chart_cursor(state: &AppState, width: f64, height: f64, x: f64, y: f64) -> &'
     if reset_view_hit(state, width, height, x, y) {
         return "pointer";
     }
-    let key = (state.selected.clone(), state.timeframe);
+    let key = (state.selection.symbol.clone(), state.selection.timeframe);
     let Some(all) = series(state, &key) else {
         return "default";
     };
@@ -303,8 +303,8 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                 return;
             }
             cancel_motion(&mut state);
-            let symbol = state.selected.clone();
-            let timeframe = state.timeframe;
+            let symbol = state.selection.symbol.clone();
+            let timeframe = state.selection.timeframe;
             if state.drawings.tool == DrawingTool::Cursor && state.measure.is_none() {
                 if let Some((index, handle)) = drawing_grab_at(
                     &state,
@@ -332,7 +332,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
             let mut start_range = None;
             let mut plot_height = 1.0;
             let mut slot = 1.0;
-            let key = (state.selected.clone(), state.timeframe);
+            let key = (state.selection.symbol.clone(), state.selection.timeframe);
             if let Some(all) = series(&state, &key) {
                 if let Some((_, layout)) = chart_view(
                     &state,
@@ -371,8 +371,8 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
         drag.connect_drag_update(move |_, dx, dy| {
             let (dx, dy) = delta(dx, dy);
             let mut state = state_update.borrow_mut();
-            let symbol = state.selected.clone();
-            let timeframe = state.timeframe;
+            let symbol = state.selection.symbol.clone();
+            let timeframe = state.selection.timeframe;
             if let Some(active) = axis_update.get() {
                 let key = (symbol, timeframe);
                 if let Some(all) = series(&state, &key) {
@@ -598,8 +598,8 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                 return;
             };
             let state = &mut *borrowed;
-            let symbol = state.selected.clone();
-            let timeframe = state.timeframe;
+            let symbol = state.selection.symbol.clone();
+            let timeframe = state.selection.timeframe;
             let current = state.drawings.store.get(&symbol, timeframe).to_vec();
             if current != active.before {
                 tracing::debug!(index = active.index, "drawing moved");

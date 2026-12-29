@@ -153,7 +153,7 @@ impl TabPages {
             panel.refresh_engine_summary();
             return panel.root.clone();
         }
-        let symbol = self.ctx.state.borrow().selected.clone();
+        let symbol = self.ctx.state.borrow().selection.symbol.clone();
         let watchlist: Rc<dyn Fn() -> Vec<String>> = {
             let state = self.ctx.state.clone();
             Rc::new(move || {

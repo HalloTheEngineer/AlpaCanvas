@@ -109,7 +109,10 @@ fn marker_color(kind: MarkerKind, reported: bool) -> (f64, f64, f64) {
 }
 
 fn marker_timeframe(state: &AppState) -> bool {
-    matches!(state.timeframe, Timeframe::Day1 | Timeframe::Week1)
+    matches!(
+        state.selection.timeframe,
+        Timeframe::Day1 | Timeframe::Week1
+    )
 }
 
 /// Every marker inside the view, with its x and the figures it draws.
@@ -119,8 +122,8 @@ fn placed_markers(
     start_index: usize,
     state: &AppState,
 ) -> Vec<(f64, MarkerKind, bool, String)> {
-    let timeframe = state.timeframe;
-    let Some(set) = state.chart_events.current(&state.selected) else {
+    let timeframe = state.selection.timeframe;
+    let Some(set) = state.chart_events.current(&state.selection.symbol) else {
         return Vec::new();
     };
     let mut markers = Vec::new();
@@ -211,11 +214,17 @@ pub(crate) fn draw_event_badges(
         PAINTED.with(|painted| painted.set(0));
         return;
     }
-    let Some(set) = state.chart_events.current(&state.selected) else {
+    let Some(set) = state.chart_events.current(&state.selection.symbol) else {
         PAINTED.with(|painted| painted.set(0));
         return;
     };
-    let badges = badge_positions(layout, bars, start_index, state.timeframe, &set.markers);
+    let badges = badge_positions(
+        layout,
+        bars,
+        start_index,
+        state.selection.timeframe,
+        &set.markers,
+    );
     PAINTED.with(|painted| painted.set(badges.len()));
     for badge in badges {
         let marker = &set.markers[badge.markers[0]];
@@ -269,12 +278,18 @@ fn current_badges(
     if !marker_timeframe(state) {
         return None;
     }
-    let key = (state.selected.clone(), state.timeframe);
+    let key = (state.selection.symbol.clone(), state.selection.timeframe);
     let all = series(state, &key)?;
     let (view, layout) = super::geometry::chart_view(state, all, width, height)?;
-    let set = state.chart_events.current(&state.selected)?;
+    let set = state.chart_events.current(&state.selection.symbol)?;
     let bars = all.get(view.start..view.start + view.data_len)?;
-    let badges = badge_positions(&layout, bars, view.start, state.timeframe, &set.markers);
+    let badges = badge_positions(
+        &layout,
+        bars,
+        view.start,
+        state.selection.timeframe,
+        &set.markers,
+    );
     Some((badges, set.fetched_at))
 }
 
@@ -290,7 +305,7 @@ fn badge_markers(
 ) -> (Vec<ChartMarker>, DateTime<Utc>) {
     let markers = state
         .chart_events
-        .current(&state.selected)
+        .current(&state.selection.symbol)
         .map(|set| {
             badge
                 .markers
