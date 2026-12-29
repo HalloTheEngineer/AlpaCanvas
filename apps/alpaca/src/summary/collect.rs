@@ -61,7 +61,7 @@ pub(crate) struct QuoteInput {
 pub(crate) struct Services {
     pub(crate) alpaca: AlpacaClient,
     pub(crate) finnhub: Option<alpa_finnhub::Service>,
-    pub(crate) sec: alpa_sec::SecClient,
+    pub(crate) sec: std::sync::Arc<dyn filings::FilingsSource>,
 }
 
 impl Services {
@@ -86,7 +86,7 @@ impl Services {
         Ok(Self {
             alpaca,
             finnhub,
-            sec: alpa_sec::SecClient::discover(),
+            sec: std::sync::Arc::new(alpa_sec::SecClient::discover()),
         })
     }
 }
@@ -242,7 +242,7 @@ pub(crate) async fn build(request: &Request<'_>) -> Result<(Summary, Coverage), 
         // request and answer nothing.
         if !crypto {
             // One SEC read serves cash, debt, and both trailing multiples.
-            let filings = read_filings(sec, symbol, now).await;
+            let filings = read_filings(sec.as_ref(), symbol, now).await;
             if let Some(service) = finnhub {
                 fill_fundamentals(&mut row, service, symbol, &mut coverage).await;
                 if let Some(next) = next_earnings(service, symbol, now).await {

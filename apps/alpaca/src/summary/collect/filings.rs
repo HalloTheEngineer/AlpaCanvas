@@ -33,12 +33,37 @@ pub(super) struct Filings {
 }
 
 /// The newest balance sheet and trailing totals, from one company-facts read.
+/// A source of annual and interim filings for one symbol.
+///
+/// The collector talks to this rather than to `SecClient`, so a test can
+/// supply a source that answers without a network and the SEC client stays a
+/// detail of the composition root.
+#[async_trait::async_trait]
+pub(crate) trait FilingsSource: Send + Sync {
+    async fn annual(
+        &self,
+        symbol: &str,
+        as_of: DateTime<Utc>,
+    ) -> Option<alpa_sec::AnnualFundamentals>;
+}
+
+#[async_trait::async_trait]
+impl FilingsSource for alpa_sec::SecClient {
+    async fn annual(
+        &self,
+        symbol: &str,
+        as_of: DateTime<Utc>,
+    ) -> Option<alpa_sec::AnnualFundamentals> {
+        self.annual_fundamentals(symbol, as_of).await.ok()
+    }
+}
+
 pub(super) async fn read_filings(
-    sec: &alpa_sec::SecClient,
+    sec: &dyn FilingsSource,
     symbol: &str,
     now: DateTime<Utc>,
 ) -> Option<Filings> {
-    let fundamentals = sec.annual_fundamentals(symbol, now).await.ok()?;
+    let fundamentals = sec.annual(symbol, now).await?;
     let balance = fundamentals.balance;
     let ttm = fundamentals.ttm;
     let latest = fundamentals.latest();

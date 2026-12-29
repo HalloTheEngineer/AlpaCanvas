@@ -355,3 +355,22 @@ fn a_template_headline_is_dropped_before_the_model() {
         NaiveDate::from_ymd_opt(2026, 12, 23).unwrap()
     );
 }
+
+struct EmptyFilings;
+
+#[async_trait::async_trait]
+impl super::filings::FilingsSource for EmptyFilings {
+    async fn annual(
+        &self,
+        _symbol: &str,
+        _as_of: chrono::DateTime<Utc>,
+    ) -> Option<alpa_sec::AnnualFundamentals> {
+        None
+    }
+}
+
+#[tokio::test]
+async fn a_silent_filings_source_reads_nothing() {
+    let files = read_filings(&EmptyFilings, "AAPL", Utc::now()).await;
+    assert!(files.is_none());
+}
