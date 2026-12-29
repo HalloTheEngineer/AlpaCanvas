@@ -549,6 +549,7 @@ pub fn open(parent: &ApplicationWindow, state: &Rc<RefCell<AppState>>, options: 
                 let state = st.borrow();
                 let key = (state.selection.symbol.clone(), state.selection.timeframe);
                 let price = state
+                    .series
                     .bars
                     .get(&key)
                     .and_then(|bars| bars.last())
@@ -681,6 +682,7 @@ fn seed_price(state: &Rc<RefCell<AppState>>) -> Option<f64> {
     let state = state.borrow();
     let key = (state.selection.symbol.clone(), state.selection.timeframe);
     state
+        .series
         .bars
         .get(&key)
         .and_then(|bars| bars.last())

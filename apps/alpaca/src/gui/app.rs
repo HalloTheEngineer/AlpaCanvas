@@ -247,22 +247,19 @@ pub struct AppState {
     pub chart_events: crate::gui::chart_events::ChartEvents,
     /// Series currently served by the Webull fallback, keyed by symbol and
     /// timeframe. Fallback bars never mix with live or primary-provider data.
-    pub fallback_series: HashSet<(String, Timeframe)>,
     pub assets: Vec<Asset>,
     pub positions: Vec<Position>,
     pub orders: Vec<Order>,
     pub positions_visible: bool,
-    pub bars: HashMap<(String, Timeframe), Vec<Bar>>,
     pub(crate) replay: crate::gui::replay_state::ReplayState,
     /// The chart's symbol, listing, timeline and timeframe.
     pub selection: crate::gui::chart_selection::ChartSelectionState,
+    /// Loaded bars, history, quotes, and fallback keys.
+    pub series: crate::gui::chart_series_state::ChartSeriesState,
     /// Chart scales, style, extended hours, offset, and view animation state.
     pub chart_prefs: crate::gui::chart_prefs::ChartPrefs,
     pub(crate) volume_profile: volume_profile::VolumeProfileSession,
     /// Per-series history backfill state (loading/exhausted).
-    pub history: HashMap<(String, Timeframe), crate::gui::history::HistoryLoad>,
-    pub quotes: HashMap<String, QuoteState>,
-    pub dirty_quotes: HashSet<String>,
     pub visible: usize,
     pub offset: i64,
     pub hover: Option<(f64, f64)>,

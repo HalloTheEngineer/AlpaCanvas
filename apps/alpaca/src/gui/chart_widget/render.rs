@@ -534,7 +534,7 @@ pub(super) fn extended_live_price(state: &AppState, latest: &alpa_domain::Bar) -
     ) {
         return None;
     }
-    let quote = state.quotes.get(&state.selection.symbol)?;
+    let quote = state.series.quotes.get(&state.selection.symbol)?;
     quote.extended?;
     let live = alpa_chart::to_f64(quote.display_price(phase));
     extended_price_line(

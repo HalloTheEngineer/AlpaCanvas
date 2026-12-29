@@ -465,6 +465,7 @@ pub(crate) fn edit_indicator(
                 let bars = {
                     let state = state.borrow();
                     state
+                        .series
                         .bars
                         .get(&(state.selection.symbol.clone(), state.selection.timeframe))
                         .cloned()

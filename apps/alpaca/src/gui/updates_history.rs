@@ -26,8 +26,8 @@ pub(crate) fn bars_older(
         // A fallback series is display-only and single-provider. An older page
         // from the primary provider must never be merged into it, so the page
         // is dropped and the load flag cleared.
-        if state.fallback_series.contains(&key) {
-            if let Some(entry) = state.history.get_mut(&key) {
+        if state.series.fallback.contains(&key) {
+            if let Some(entry) = state.series.history.get_mut(&key) {
                 entry.loading = false;
                 entry.exhausted = true;
             }
@@ -39,19 +39,20 @@ pub(crate) fn bars_older(
             None
         } else {
             state
+                .series
                 .bars
                 .get(&key)
                 .and_then(|series| series.last().cloned())
         };
-        state.bars.insert(key.clone(), bars);
+        state.series.bars.insert(key.clone(), bars);
         if let Some(tail) = live_tail {
-            if let Some(series) = state.bars.get_mut(&key) {
+            if let Some(series) = state.series.bars.get_mut(&key) {
                 merge_live_tail(series, tail);
             }
         }
         refresh_key(&mut state, &key);
         {
-            let entry = state.history.entry(key.clone()).or_default();
+            let entry = state.series.history.entry(key.clone()).or_default();
             entry.loading = false;
             if exhausted {
                 entry.exhausted = true;
@@ -79,7 +80,7 @@ pub(crate) fn bars_older(
 
 pub(crate) fn bars_older_failed(state: &Rc<RefCell<AppState>>, symbol: &str, timeframe: Timeframe) {
     let key = (symbol.to_string(), timeframe);
-    if let Some(entry) = state.borrow_mut().history.get_mut(&key) {
+    if let Some(entry) = state.borrow_mut().series.history.get_mut(&key) {
         entry.loading = false;
     }
 }

@@ -120,7 +120,7 @@ pub(crate) fn add_empty_row(list: &ListBox, text: &str) {
 
 pub(crate) fn refresh_position_prices(state: &Rc<RefCell<AppState>>) -> bool {
     let mut state = state.borrow_mut();
-    let quotes = state.quotes.clone();
+    let quotes = state.series.quotes.clone();
     let mut changed = false;
     for position in &mut state.positions {
         let Some(quote) = quotes.get(position.symbol.as_str()).copied() else {

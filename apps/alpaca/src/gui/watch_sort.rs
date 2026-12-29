@@ -219,10 +219,12 @@ pub(crate) fn compare(
         }
         field if field.uses_quotes() => {
             let left_value = state
+                .series
                 .quotes
                 .get(left)
                 .and_then(|quote| quote_value(quote, left, field, now, state.clock));
             let right_value = state
+                .series
                 .quotes
                 .get(right)
                 .and_then(|quote| quote_value(quote, right, field, now, state.clock));
@@ -255,6 +257,7 @@ pub(crate) fn value(
 ) -> Option<f64> {
     if field.uses_quotes() {
         return state
+            .series
             .quotes
             .get(symbol)
             .and_then(|quote| quote_value(quote, symbol, field, now, state.clock));

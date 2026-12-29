@@ -7,10 +7,10 @@ use crate::gui::chart_offset;
 /// display-only marks, the filtered drawing cache, and pending older-history
 /// loads. All of it describes the venue that was selected before.
 pub(crate) fn forget_series(state: &mut AppState, symbol: &str) {
-    state.bars.retain(|(kept, _), _| kept != symbol);
+    state.series.bars.retain(|(kept, _), _| kept != symbol);
     state.chart_bars.retain(|(kept, _), _| kept != symbol);
-    state.fallback_series.retain(|(kept, _)| kept != symbol);
-    state.history.retain(|(kept, _), _| kept != symbol);
+    state.series.fallback.retain(|(kept, _)| kept != symbol);
+    state.series.history.retain(|(kept, _), _| kept != symbol);
 }
 
 /// Whether activating `symbol` has to reload the series.

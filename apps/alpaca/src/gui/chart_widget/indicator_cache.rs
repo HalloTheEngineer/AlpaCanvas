@@ -89,7 +89,8 @@ impl Cache {
         // A Webull fallback series is display-only: never compute indicators
         // across providers, and drop any output left from the previous series.
         if state
-            .fallback_series
+            .series
+            .fallback
             .contains(&(state.selection.symbol.clone(), state.selection.timeframe))
         {
             *self = Self::default();

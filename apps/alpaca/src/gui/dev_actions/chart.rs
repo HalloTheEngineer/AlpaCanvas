@@ -97,7 +97,7 @@ fn inject_chart_events() {
         let prepared = {
             let state = handles.state.borrow();
             let key = (state.selection.symbol.clone(), state.selection.timeframe);
-            let bars = state.bars.get(&key).cloned().unwrap_or_default();
+            let bars = state.series.bars.get(&key).cloned().unwrap_or_default();
             let symbol = state.selection.symbol.clone();
             (symbol, bars, state.visible.max(20))
         };
@@ -255,7 +255,12 @@ pub(super) fn register(app: &gtk4::Application) {
         with_handles(|handles| {
             let state = handles.state.borrow();
             let key = (state.selection.symbol.clone(), state.selection.timeframe);
-            let bars = state.bars.get(&key).map(Vec::as_slice).unwrap_or_default();
+            let bars = state
+                .series
+                .bars
+                .get(&key)
+                .map(Vec::as_slice)
+                .unwrap_or_default();
             match serde_json::to_vec(bars) {
                 Ok(body) => {
                     if let Err(error) = std::fs::write(path, body) {

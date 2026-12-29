@@ -121,7 +121,7 @@ impl WatchCtx {
         if let Some(ui) = self.watches.borrow().get(&list_id) {
             ui.empty_label.set_visible(false);
         }
-        if let Some(quote) = self.state.borrow().quotes.get(symbol).copied() {
+        if let Some(quote) = self.state.borrow().series.quotes.get(symbol).copied() {
             let (daily, extended, phase, feed) = {
                 let state = self.state.borrow();
                 let (daily, extended, phase) =

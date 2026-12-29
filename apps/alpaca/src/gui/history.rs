@@ -100,7 +100,7 @@ fn series_bounds(state: &AppState) -> Option<((String, Timeframe), usize, DateTi
     }
     let key = (state.selection.symbol.clone(), state.selection.timeframe);
     // A Webull fallback series cannot be extended from another provider.
-    if state.fallback_series.contains(&key) {
+    if state.series.fallback.contains(&key) {
         return None;
     }
     let all = series(state, &key)?;
@@ -112,7 +112,7 @@ fn series_bounds(state: &AppState) -> Option<((String, Timeframe), usize, DateTi
 fn send_page(state: &mut AppState, key: (String, Timeframe), oldest: DateTime<Utc>, count: usize) {
     let symbol = key.0.clone();
     let timeframe = key.1;
-    state.history.entry(key.clone()).or_default().loading = true;
+    state.series.history.entry(key.clone()).or_default().loading = true;
     tracing::debug!(count, "history: requesting older page");
     let command = Command::LoadOlder {
         symbol,
@@ -121,7 +121,7 @@ fn send_page(state: &mut AppState, key: (String, Timeframe), oldest: DateTime<Ut
         count: count as u32,
     };
     if state.commands.try_send(command).is_err() {
-        if let Some(entry) = state.history.get_mut(&key) {
+        if let Some(entry) = state.series.history.get_mut(&key) {
             entry.loading = false;
         }
     } else {
@@ -134,7 +134,7 @@ pub(crate) fn request_older(state: &mut AppState) {
     let Some((key, len, oldest)) = series_bounds(state) else {
         return;
     };
-    let load = state.history.get(&key).copied().unwrap_or_default();
+    let load = state.series.history.get(&key).copied().unwrap_or_default();
     let warmup = indicator_warmup(state);
     if let Some(count) = older_request(len, state.visible, state.offset, warmup, load) {
         send_page(state, key, oldest, count);
@@ -148,7 +148,7 @@ pub(crate) fn request_for_zoom(state: &mut AppState, target_visible: f64) {
     let Some((key, len, oldest)) = series_bounds(state) else {
         return;
     };
-    let load = state.history.get(&key).copied().unwrap_or_default();
+    let load = state.series.history.get(&key).copied().unwrap_or_default();
     if let Some(count) = zoom_page(len, target_visible, load) {
         send_page(state, key, oldest, count);
     }

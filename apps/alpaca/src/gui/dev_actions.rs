@@ -394,7 +394,12 @@ pub(crate) fn install(
                             )
                         })
                         .unwrap_or((0, None, None, None, None));
-                let raw = state.bars.get(&key).map(Vec::as_slice).unwrap_or(&[]);
+                let raw = state
+                    .series
+                    .bars
+                    .get(&key)
+                    .map(Vec::as_slice)
+                    .unwrap_or(&[]);
                 let raw_bars = raw.len();
                 let raw_last_time = raw.last().map(|bar| bar.time.to_rfc3339());
                 let raw_last_close = raw.last().map(|bar| alpa_chart::to_f64(bar.close));
@@ -488,7 +493,7 @@ pub(crate) fn install(
                         "indicator_last_values": indicator_last_values,
                         "indicator_points": indicator_points,
                         "fallback": state
-                            .fallback_series
+                            .series.fallback
                             .contains(&(state.selection.symbol.clone(), state.selection.timeframe)),
                         "status": state.status,
                         "auto_scale": state.chart_prefs.auto_scale,
@@ -497,7 +502,7 @@ pub(crate) fn install(
                         "auto_toggle_active": crate::gui::chart_widget::auto_scale_toggle_active(),
                         "price_range": state.price_range,
                         "range": crate::gui::chart_widget::current_price_range(&state),
-                        "history_loading": state.history.get(&key).is_some_and(|load| load.loading),
+                        "history_loading": state.series.history.get(&key).is_some_and(|load| load.loading),
                         "indicator_warmup": crate::gui::history::indicator_warmup(&state),
                         "events": state.chart_events.status_json(&state.selection.symbol),
                         "event_error": state.chart_events.error(&state.selection.symbol),
@@ -751,10 +756,10 @@ pub(crate) fn install(
                 state.market_data = next;
                 state.loading = true;
                 state.measure = None;
-                state.bars.clear();
+                state.series.bars.clear();
                 state.chart_bars.clear();
-                state.quotes.clear();
-                state.dirty_quotes.clear();
+                state.series.quotes.clear();
+                state.series.dirty.clear();
                 let feed = state.feed;
                 let refresh_secs = state.refresh_secs;
                 let account_refresh_secs = state.account_refresh_secs;

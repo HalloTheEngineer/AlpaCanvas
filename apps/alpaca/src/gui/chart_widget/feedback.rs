@@ -64,7 +64,12 @@ fn draw_history_loading(
         return;
     }
     let key = (state.selection.symbol.clone(), state.selection.timeframe);
-    if !state.history.get(&key).is_some_and(|load| load.loading) {
+    if !state
+        .series
+        .history
+        .get(&key)
+        .is_some_and(|load| load.loading)
+    {
         return;
     }
     let rect = Rect {

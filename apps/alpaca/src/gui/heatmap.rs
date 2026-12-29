@@ -653,7 +653,7 @@ fn fit_metric(source: &HeatmapSource, metric: HeatmapMetric) -> HeatmapMetric {
 }
 
 fn portfolio_data(state: &AppState) -> HeatmapData {
-    portfolio_tiles(&state.positions, &state.quotes, &state.assets)
+    portfolio_tiles(&state.positions, &state.series.quotes, &state.assets)
 }
 
 fn portfolio_tiles(

@@ -30,8 +30,8 @@ pub(crate) fn bars(
             || state.selection.symbol != symbol
             || state.selection.timeframe != timeframe
             || fallback_would_regress(
-                state.bars.get(&key).map(Vec::as_slice),
-                state.fallback_series.contains(&key),
+                state.series.bars.get(&key).map(Vec::as_slice),
+                state.series.fallback.contains(&key),
                 &bars,
             )
         {
@@ -50,12 +50,16 @@ pub(crate) fn bars(
         // A series that is currently a Webull fallback is replaced whole. Its
         // last candle belongs to another provider, so it must not become the
         // tail of the primary series that just recovered.
-        let replaces_fallback = state.fallback_series.contains(&key);
+        let replaces_fallback = state.series.fallback.contains(&key);
         // An empty primary response isn't recovery. Keep the current fallback
         // visible while its refresh runs or if the provider is unavailable.
         if replaces_fallback
             && bars.is_empty()
-            && state.bars.get(&key).is_some_and(|held| !held.is_empty())
+            && state
+                .series
+                .bars
+                .get(&key)
+                .is_some_and(|held| !held.is_empty())
         {
             return;
         }
@@ -70,27 +74,28 @@ pub(crate) fn bars(
             None
         } else {
             state
+                .series
                 .bars
                 .get(&key)
                 .and_then(|series| series.last().cloned())
         };
-        state.bars.insert(key.clone(), bars);
+        state.series.bars.insert(key.clone(), bars);
         // The flag decides live merges, indicators, and the status label, so
         // it follows every Bars update for this key.
         if fallback {
-            state.fallback_series.insert(key.clone());
+            state.series.fallback.insert(key.clone());
         } else {
-            state.fallback_series.remove(&key);
+            state.series.fallback.remove(&key);
         }
         if let Some(tail) = live_tail {
-            if let Some(series) = state.bars.get_mut(&key) {
+            if let Some(series) = state.series.bars.get_mut(&key) {
                 merge_live_tail(series, tail);
             }
         }
         if replaces_fallback {
             // The fallback series could not page, so its history entry was
             // marked exhausted. The recovered primary series can page again.
-            if let Some(entry) = state.history.get_mut(&key) {
+            if let Some(entry) = state.series.history.get_mut(&key) {
                 entry.exhausted = false;
                 entry.loading = false;
             }

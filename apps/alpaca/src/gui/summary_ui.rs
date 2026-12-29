@@ -85,6 +85,7 @@ fn watch_quotes(state: &Rc<RefCell<AppState>>) -> HashMap<String, summary::colle
     let state = state.borrow();
     let now = chrono::Utc::now();
     state
+        .series
         .quotes
         .iter()
         .map(|(symbol, quote)| {

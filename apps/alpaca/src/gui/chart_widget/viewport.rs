@@ -659,7 +659,7 @@ fn run_frames(state: Rc<RefCell<AppState>>, area: DrawingArea) {
                 active = true;
             }
             let key = (st.selection.symbol.clone(), st.selection.timeframe);
-            let history_loading = st.history.get(&key).is_some_and(|load| load.loading);
+            let history_loading = st.series.history.get(&key).is_some_and(|load| load.loading);
             active || history_loading
         };
         area.queue_draw();

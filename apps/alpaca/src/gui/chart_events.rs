@@ -386,7 +386,7 @@ pub(crate) fn ensure(state: &Rc<RefCell<AppState>>, symbol: &str) {
             return;
         }
         let timeframe = state.selection.timeframe;
-        let Some(bars) = state.bars.get(&(symbol.clone(), timeframe)) else {
+        let Some(bars) = state.series.bars.get(&(symbol.clone(), timeframe)) else {
             return;
         };
         let (Some(first), Some(last)) = (bars.first(), bars.last()) else {

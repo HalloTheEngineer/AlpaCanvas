@@ -36,10 +36,10 @@ pub(crate) fn build(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -> 
             state.market_data = next;
             state.loading = true;
             state.measure = None;
-            state.bars.clear();
+            state.series.bars.clear();
             state.chart_bars.clear();
-            state.quotes.clear();
-            state.dirty_quotes.clear();
+            state.series.quotes.clear();
+            state.series.dirty.clear();
             let feed = state.feed;
             let refresh_secs = state.refresh_secs;
             let account_refresh_secs = state.account_refresh_secs;
@@ -271,7 +271,7 @@ pub(crate) fn build(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -> 
             state.feed = next;
             state.loading = true;
             state.measure = None;
-            state.bars.clear();
+            state.series.bars.clear();
             state.chart_bars.clear();
             let refresh_secs = state.refresh_secs;
             let account_refresh_secs = state.account_refresh_secs;

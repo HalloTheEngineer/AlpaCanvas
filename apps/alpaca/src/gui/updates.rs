@@ -35,7 +35,7 @@ pub(crate) fn apply_watch_quote(state: &Rc<RefCell<AppState>>, symbol: &str, quo
     use std::collections::hash_map::Entry;
 
     let mut state = state.borrow_mut();
-    match state.quotes.entry(symbol.to_string()) {
+    match state.series.quotes.entry(symbol.to_string()) {
         Entry::Occupied(mut occupied) => {
             let entry = occupied.get_mut();
             // Extended ticks arrive without the regular price, and a poll can
@@ -75,12 +75,13 @@ pub(crate) fn apply_watch_quote(state: &Rc<RefCell<AppState>>, symbol: &str, quo
             });
         }
     }
-    state.dirty_quotes.insert(symbol.to_string());
+    state.series.dirty.insert(symbol.to_string());
 }
 
 pub(crate) fn apply_watch_price(state: &Rc<RefCell<AppState>>, symbol: &str, price: Decimal) {
     let mut state = state.borrow_mut();
     let entry = state
+        .series
         .quotes
         .entry(symbol.to_string())
         .or_insert(QuoteState {
@@ -92,7 +93,7 @@ pub(crate) fn apply_watch_price(state: &Rc<RefCell<AppState>>, symbol: &str, pri
             direct_change: None,
         });
     entry.price = price;
-    state.dirty_quotes.insert(symbol.to_string());
+    state.series.dirty.insert(symbol.to_string());
 }
 
 pub(crate) fn flush_watch_quotes(
@@ -102,10 +103,10 @@ pub(crate) fn flush_watch_quotes(
 ) {
     let dirty = {
         let mut state = state.borrow_mut();
-        if state.dirty_quotes.is_empty() {
+        if state.series.dirty.is_empty() {
             return;
         }
-        state.dirty_quotes.drain().collect::<Vec<_>>()
+        state.series.dirty.drain().collect::<Vec<_>>()
     };
     let (quotes, clock, feed) = {
         let state = state.borrow();
@@ -113,6 +114,7 @@ pub(crate) fn flush_watch_quotes(
             .into_iter()
             .filter_map(|symbol| {
                 state
+                    .series
                     .quotes
                     .get(&symbol)
                     .copied()
@@ -270,10 +272,10 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
             state.feed = feed;
             state.market_data = market_data;
             state.measure = None;
-            state.bars.clear();
+            state.series.bars.clear();
             state.chart_bars.clear();
-            state.quotes.clear();
-            state.dirty_quotes.clear();
+            state.series.quotes.clear();
+            state.series.dirty.clear();
             drop(state);
             ui.chart.queue_draw();
         }
@@ -319,7 +321,7 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
             {
                 let mut state = state.borrow_mut();
                 state.loading = true;
-                state.history.insert(
+                state.series.history.insert(
                     (symbol.clone(), timeframe),
                     crate::gui::history::HistoryLoad::default(),
                 );
@@ -380,6 +382,7 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
             let (price, at) = if phase != app::QuotePhase::Regular
                 && state
                     .borrow()
+                    .series
                     .quotes
                     .get(&symbol)
                     .is_some_and(|quote| quote.extended.is_some())
@@ -445,16 +448,20 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
             }
             let timeframe = state.selection.timeframe;
             let crypto = Market::from_symbol(&symbol).is_crypto();
-            if state.fallback_series.contains(&(symbol.clone(), timeframe)) {
+            if state.series.fallback.contains(&(symbol.clone(), timeframe)) {
                 return;
             }
             tracing::trace!(%symbol, %price, ?time, ?timeframe, "live trade");
-            if let Some(bars) = state.bars.get_mut(&(symbol.clone(), timeframe)) {
+            if let Some(bars) = state.series.bars.get_mut(&(symbol.clone(), timeframe)) {
                 alpa_chart::merge_trade(bars, time, price, timeframe, crypto);
                 tracing::trace!(len = bars.len(), last = ?bars.last().map(|bar| (bar.time, bar.open, bar.close)), "after trade merge");
             }
             if timeframe != Timeframe::Min1 {
-                if let Some(bars) = state.bars.get_mut(&(symbol.clone(), Timeframe::Min1)) {
+                if let Some(bars) = state
+                    .series
+                    .bars
+                    .get_mut(&(symbol.clone(), Timeframe::Min1))
+                {
                     alpa_chart::merge_trade(bars, time, price, Timeframe::Min1, crypto);
                 }
             }
@@ -472,11 +479,11 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
             }
             let timeframe = state.selection.timeframe;
             let crypto = Market::from_symbol(&symbol).is_crypto();
-            if state.fallback_series.contains(&(symbol.clone(), timeframe)) {
+            if state.series.fallback.contains(&(symbol.clone(), timeframe)) {
                 return;
             }
             tracing::trace!(%symbol, time = ?bar.time, close = %bar.close, volume = bar.volume, "snapshot bar");
-            if let Some(bars) = state.bars.get_mut(&(symbol.clone(), timeframe)) {
+            if let Some(bars) = state.series.bars.get_mut(&(symbol.clone(), timeframe)) {
                 alpa_chart::replace_live_bar(bars, bar, timeframe, crypto);
                 tracing::trace!(
                     len = bars.len(),
@@ -495,16 +502,20 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
             }
             let timeframe = state.selection.timeframe;
             let crypto = Market::from_symbol(&symbol).is_crypto();
-            if state.fallback_series.contains(&(symbol.clone(), timeframe)) {
+            if state.series.fallback.contains(&(symbol.clone(), timeframe)) {
                 return;
             }
             tracing::trace!(%symbol, bar_time = ?bar.time, close = %bar.close, ?timeframe, "live bar");
-            if let Some(bars) = state.bars.get_mut(&(symbol.clone(), timeframe)) {
+            if let Some(bars) = state.series.bars.get_mut(&(symbol.clone(), timeframe)) {
                 alpa_chart::merge_live_bar(bars, bar.clone(), timeframe, crypto);
                 tracing::trace!(len = bars.len(), last = ?bars.last().map(|bar| (bar.time, bar.open, bar.close)), "after bar merge");
             }
             if timeframe != Timeframe::Min1 {
-                if let Some(bars) = state.bars.get_mut(&(symbol.clone(), Timeframe::Min1)) {
+                if let Some(bars) = state
+                    .series
+                    .bars
+                    .get_mut(&(symbol.clone(), Timeframe::Min1))
+                {
                     alpa_chart::merge_live_bar(bars, bar.clone(), Timeframe::Min1, crypto);
                 }
             }

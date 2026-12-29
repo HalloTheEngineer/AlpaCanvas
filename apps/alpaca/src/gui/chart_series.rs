@@ -26,7 +26,7 @@ pub(crate) fn series<'a>(state: &'a AppState, key: &(String, Timeframe)) -> Opti
             return Some(bars);
         }
     }
-    state.bars.get(key).map(Vec::as_slice)
+    state.series.bars.get(key).map(Vec::as_slice)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -102,7 +102,7 @@ pub(crate) fn refresh_key(state: &mut AppState, key: &(String, Timeframe)) {
         state.chart_bars.remove(key);
         return;
     }
-    match state.bars.get(key) {
+    match state.series.bars.get(key) {
         Some(bars) => {
             let filtered = regular_only(bars);
             state.chart_bars.insert(key.clone(), filtered);
@@ -118,7 +118,7 @@ pub(crate) fn rebuild(state: &mut AppState) {
     if state.chart_prefs.extended_hours {
         return;
     }
-    let keys = state.bars.keys().cloned().collect::<Vec<_>>();
+    let keys = state.series.bars.keys().cloned().collect::<Vec<_>>();
     for key in keys {
         refresh_key(state, &key);
     }
