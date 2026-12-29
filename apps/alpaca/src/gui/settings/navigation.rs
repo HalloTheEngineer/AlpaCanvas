@@ -1,5 +1,9 @@
 //! Custom Settings category selector.
 
+use gtk4::{Image, ListBox};
+use std::cell::Cell as StdCell;
+use std::rc::Rc;
+
 use super::*;
 
 pub(super) fn sidebar(stack: &Stack) -> ListBox {

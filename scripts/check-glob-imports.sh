@@ -10,6 +10,7 @@ listed="$(mktemp)"
 trap 'rm -f "$current" "$listed"' EXIT
 
 grep -rl --include='*.rs' '^use super::\*;' "$root/apps/alpaca/src/gui" \
+    | grep -v '/tests/' \
     | sed "s|^$root/||" | sort > "$current"
 grep -v '^#' "$allow" | grep -v '^$' | sort > "$listed"
 

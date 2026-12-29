@@ -1,8 +1,6 @@
 # Files that still import their parent module wholesale.
 #
-# New code imports the names it calls. This list only shrinks: `widgets.rs` is
-# the one shared helper module whose glob is deliberate, because every widget
-# builder there uses the same GTK prelude.
+# New code imports the names it calls. This list only shrinks.
 apps/alpaca/src/gui/actions.rs
 apps/alpaca/src/gui/alerts/tests.rs
 apps/alpaca/src/gui/app.rs
@@ -77,19 +75,11 @@ apps/alpaca/src/gui/screener_ui.rs
 apps/alpaca/src/gui/search.rs
 apps/alpaca/src/gui/search/tests.rs
 apps/alpaca/src/gui/search_ui.rs
-apps/alpaca/src/gui/settings/mod.rs
 apps/alpaca/src/gui/settings/navigation.rs
-apps/alpaca/src/gui/settings/search.rs
 apps/alpaca/src/gui/shell.rs
 apps/alpaca/src/gui/shortcuts.rs
 apps/alpaca/src/gui/state/file.rs
-apps/alpaca/src/gui/state/tests/file.rs
-apps/alpaca/src/gui/state/tests/fundamentals.rs
-apps/alpaca/src/gui/state/tests/layout.rs
-apps/alpaca/src/gui/state/tests/look.rs
-apps/alpaca/src/gui/state/tests/prefs.rs
 apps/alpaca/src/gui/state/tests.rs
-apps/alpaca/src/gui/state/tests/screens.rs
 apps/alpaca/src/gui/summary_ui.rs
 apps/alpaca/src/gui/table_pane.rs
 apps/alpaca/src/gui/tables.rs

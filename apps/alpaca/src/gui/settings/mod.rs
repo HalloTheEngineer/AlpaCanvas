@@ -1,5 +1,14 @@
 //! Settings dialog navigation and shared layout helpers.
 
+use crate::gui::scroll_motion::scrolled_window as scroll_window;
+use crate::gui::{chart_settings, chrome, news_settings, AppState};
+use alpa_client::ResolveOptions;
+use gtk4::glib::object::IsA;
+use gtk4::prelude::*;
+use gtk4::{glib, ApplicationWindow, Label, Orientation, Stack};
+use std::cell::RefCell;
+use std::rc::Rc;
+
 pub(crate) mod ai;
 mod appearance;
 mod market_data;
@@ -9,7 +18,6 @@ pub(crate) mod settings_search;
 mod shortcuts;
 mod system;
 
-use super::*;
 use crate::gui::dev_actions;
 use gtk4::prelude::ObjectExt;
 use std::cell::Cell;

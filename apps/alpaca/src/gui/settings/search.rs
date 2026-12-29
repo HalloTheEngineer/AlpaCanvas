@@ -1,6 +1,13 @@
 //! Metadata-driven search across the rows in the Settings dialog.
 
-use super::*;
+use super::SettingsPage;
+use crate::gui::scroll_motion::scrolled_window as scroll_window;
+use gtk4::glib;
+use gtk4::pango;
+use gtk4::prelude::*;
+use gtk4::{Label, ListBox, ListBoxRow, Orientation, Stack};
+use std::cell::{Cell as StdCell, RefCell};
+use std::rc::Rc;
 
 const MAX_RESULTS: usize = 12;
 const HIGHLIGHT_CLASS: &str = "settings-search-hit";
