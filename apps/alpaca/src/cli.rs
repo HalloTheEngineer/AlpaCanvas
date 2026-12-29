@@ -1,0 +1,413 @@
+//! Command-line surface: flags, subcommands, and value parsers.
+
+use crate::cache_cli::CacheAction;
+use crate::commands::WebullCommand;
+use alpa_client::Backend;
+use clap::{Parser, Subcommand, ValueEnum};
+use std::path::PathBuf;
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub(crate) enum NewsSourceArg {
+    All,
+    Alpaca,
+    #[value(alias = "tradingview", alias = "tv")]
+    TradingView,
+    Rss,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub(crate) enum BackendArg {
+    Auto,
+    Keyring,
+    File,
+}
+
+impl From<BackendArg> for Backend {
+    fn from(value: BackendArg) -> Self {
+        match value {
+            BackendArg::Auto => Self::Auto,
+            BackendArg::Keyring => Self::Keyring,
+            BackendArg::File => Self::File,
+        }
+    }
+}
+
+#[derive(Parser)]
+#[command(
+    name = "alpa",
+    version,
+    about = "Read-only Alpaca desktop and CLI dashboard",
+    long_about = "Read-only Alpaca dashboard with a native GTK4 chart, positions, open \
+                  orders, and live market data. Order entry is deliberately absent."
+)]
+pub(crate) struct Cli {
+    /// Config directory (default: ~/.config/alpa)
+    #[arg(long, global = true)]
+    pub(crate) config_dir: Option<PathBuf>,
+
+    /// Profile to use
+    #[arg(long, short, global = true)]
+    pub(crate) profile: Option<String>,
+
+    /// Secret storage backend
+    #[arg(long, global = true, value_enum, default_value_t = BackendArg::Auto)]
+    pub(crate) secrets: BackendArg,
+
+    /// Machine-readable JSON output
+    #[arg(long, global = true)]
+    pub(crate) json: bool,
+
+    /// Verbose logs on stderr
+    #[arg(long, short, global = true)]
+    pub(crate) verbose: bool,
+
+    #[command(subcommand)]
+    pub(crate) command: Option<Command>,
+}
+
+#[derive(Subcommand)]
+pub(crate) enum TvCommand {
+    /// Resolve a symbol to its canonical TradingView symbol
+    Resolve {
+        /// Exchange-qualified or plain symbol, e.g. NASDAQ:AAPL
+        symbol: String,
+    },
+
+    /// Fetch OHLCV history
+    History {
+        /// Exchange-qualified or plain symbol, e.g. CRYPTO:BTCUSD
+        symbol: String,
+        /// 1, 5, 15, 30, 60, 240, D, W, or M
+        #[arg(long, default_value = "D")]
+        resolution: String,
+        /// Bars in the first page
+        #[arg(long, default_value_t = 30)]
+        count: usize,
+        /// Page older bars until this many are loaded
+        #[arg(long)]
+        total: Option<usize>,
+        /// Include pre-market and after-hours bars
+        #[arg(long)]
+        extended: bool,
+    },
+
+    /// Fetch quote snapshots
+    Quote {
+        #[arg(required = true)]
+        symbols: Vec<String>,
+    },
+
+    /// Search TradingView's public symbol directory
+    Search {
+        text: String,
+        #[arg(long, default_value_t = 10)]
+        limit: usize,
+    },
+
+    /// Sign in to TradingView through the browser
+    Login {
+        /// Print the sign-in URL instead of opening a browser
+        #[arg(long)]
+        no_browser: bool,
+        /// Two-factor code, when TradingView asks for one
+        #[arg(long = "2fa-code")]
+        two_factor_code: Option<String>,
+        /// Sign in again even when a session is stored
+        #[arg(long)]
+        force: bool,
+    },
+
+    /// Show the stored TradingView account
+    Status,
+
+    /// Remove the stored TradingView session
+    Logout,
+
+    /// Internal tradingview:// callback handler
+    #[command(hide = true)]
+    Handle { url: String },
+
+    /// Restore the previous tradingview:// handler after a failed login
+    RestoreHandler,
+
+    /// Stream live chart bars and quotes for a few seconds
+    Stream {
+        /// Exchange-qualified or plain symbol, e.g. CRYPTO:BTCUSD
+        symbol: String,
+        /// 1, 5, 15, 30, 60, 240, D, W, or M
+        #[arg(long, default_value = "D")]
+        resolution: String,
+        /// How long to listen, in seconds
+        #[arg(long, default_value_t = 20)]
+        seconds: u64,
+        /// Also subscribe to quotes for these symbols
+        #[arg(long = "quote")]
+        quotes: Vec<String>,
+        /// Include pre-market and after-hours bars
+        #[arg(long)]
+        extended: bool,
+    },
+}
+
+#[derive(Subcommand)]
+#[allow(clippy::large_enum_variant)]
+pub(crate) enum Command {
+    /// Diagnose config, credentials, and connectivity
+    Doctor,
+
+    /// Show the account summary
+    Account,
+
+    /// List open positions
+    Positions,
+
+    /// List orders
+    Orders {
+        /// open, closed, or all
+        #[arg(long, default_value = "open")]
+        status: String,
+    },
+
+    /// Fetch historical bars
+    Bars {
+        symbol: String,
+        #[arg(long, default_value = "1Day")]
+        timeframe: String,
+        #[arg(long, default_value_t = 30)]
+        limit: u32,
+        #[arg(long, default_value = "iex")]
+        feed: String,
+        #[arg(long, default_value = "all")]
+        adjustment: String,
+        /// Start of the range (RFC3339 or YYYY-MM-DD); defaults to a recent window
+        #[arg(long)]
+        start: Option<String>,
+        /// End of the range (RFC3339 or YYYY-MM-DD); defaults to now
+        #[arg(long)]
+        end: Option<String>,
+    },
+
+    /// Show the market clock
+    Clock,
+
+    /// Fetch recent news headlines
+    News {
+        /// Symbol, exchange-qualified or plain; omit for market-wide headlines
+        symbol: Option<String>,
+        /// Provider to query
+        #[arg(long, value_enum, default_value_t = NewsSourceArg::All)]
+        source: NewsSourceArg,
+        #[arg(long, default_value_t = 30)]
+        limit: u32,
+        /// RSS or Atom feed URL; repeatable, otherwise configured feeds are used
+        #[arg(long = "feed")]
+        feeds: Vec<String>,
+    },
+
+    /// Screen US stocks by price, fundamentals, and technicals
+    Screen {
+        /// Minimum market cap, for example 10B or 1e9
+        #[arg(long)]
+        min_cap: Option<String>,
+        #[arg(long)]
+        max_cap: Option<String>,
+        #[arg(long)]
+        min_price: Option<f64>,
+        #[arg(long)]
+        max_price: Option<f64>,
+        /// Minimum volume, for example 1M
+        #[arg(long)]
+        min_volume: Option<String>,
+        #[arg(long)]
+        min_change: Option<f64>,
+        #[arg(long)]
+        max_change: Option<f64>,
+        #[arg(long)]
+        max_pe: Option<f64>,
+        #[arg(long)]
+        min_yield: Option<f64>,
+        #[arg(long)]
+        min_rsi: Option<f64>,
+        #[arg(long)]
+        max_rsi: Option<f64>,
+        #[arg(long)]
+        sector: Option<String>,
+        /// market_cap, price, change, volume, pe, rsi, dividend_yield, or symbol
+        /// (default: market_cap for tradingview and webull, volume for local)
+        #[arg(long)]
+        sort: Option<String>,
+        /// asc or desc
+        #[arg(long, default_value = "desc")]
+        order: String,
+        #[arg(long, default_value_t = 50)]
+        limit: usize,
+        #[arg(long, default_value_t = 0)]
+        offset: usize,
+        /// Extra filter as field:op:value, repeatable (for example pe:lt:25)
+        #[arg(long = "filter")]
+        filters: Vec<String>,
+        /// tradingview (default), local, or webull (guest, opt-in); local uses Alpaca data and indicators
+        #[arg(long, default_value = "tradingview")]
+        provider: String,
+        /// Extra symbols for a local scan (comma-separated)
+        #[arg(long, value_delimiter = ',')]
+        symbols: Vec<String>,
+        /// Market data feed for a local scan
+        #[arg(long, default_value = "iex")]
+        feed: String,
+        /// Fundamentals for a local scan: none (default), tradingview, or
+        /// finnhub. TradingView data is unofficial and may be delayed; Finnhub
+        /// uses FINNHUB_API_KEY or a key saved in Settings.
+        #[arg(long, default_value = "none")]
+        fundamentals: String,
+    },
+
+    /// Run evidence-backed research, list saved runs, or prune local history
+    Research {
+        /// Plain asset symbol, for example AAPL. Required unless --prune or
+        /// --calibrate is set.
+        #[arg(required_unless_present_any = ["prune", "calibrate"])]
+        symbol: Option<String>,
+        /// Override the configured cloud model
+        #[arg(long)]
+        model: Option<String>,
+        /// Research horizon in calendar days
+        #[arg(long, default_value_t = 365)]
+        horizon_days: u32,
+        /// Forecast horizon in trading days (5-252); overrides --horizon-days
+        #[arg(long, value_parser = clap::value_parser!(u32).range(1..=252))]
+        horizon_trading_days: Option<u32>,
+        /// Hard maximum duration in minutes (1-30)
+        #[arg(long, default_value_t = 30, value_parser = clap::value_parser!(u64).range(1..=30))]
+        max_minutes: u64,
+        /// List saved runs instead of starting a new one
+        #[arg(long)]
+        list: bool,
+        /// Enable Brave web search for this cloud run
+        #[arg(long)]
+        web_search: bool,
+        /// Repair the newest incomplete run from its saved model output
+        #[arg(long)]
+        repair_latest: bool,
+        /// Prune saved runs using the retention policy
+        #[arg(long)]
+        prune: bool,
+        /// Keep the newest N runs per symbol when pruning (0 disables the limit)
+        #[arg(long, default_value_t = 100)]
+        keep: usize,
+        /// Remove runs older than N days when pruning (0 disables the limit)
+        #[arg(long, default_value_t = 365)]
+        days: u64,
+        /// Report what pruning would remove without deleting anything
+        #[arg(long)]
+        dry_run: bool,
+        /// Score matured forecasts against realized quotes
+        #[arg(long)]
+        calibrate: bool,
+    },
+
+    /// Check read-only access end to end
+    Verify {
+        #[arg(long, default_value = "SPY")]
+        symbol: String,
+        #[arg(long, default_value = "iex")]
+        feed: String,
+        /// Seconds to wait for websocket authentication and subscription
+        #[arg(long, default_value_t = 15)]
+        timeout: u64,
+        /// Treat a skipped stream check as a failure (OAuth profiles)
+        #[arg(long)]
+        require_stream: bool,
+    },
+
+    /// Stream market data over websocket
+    Watch {
+        #[arg(required = true)]
+        symbols: Vec<String>,
+        /// Stop after this many data events
+        #[arg(long, default_value_t = 10)]
+        count: usize,
+        #[arg(long)]
+        trades: bool,
+        #[arg(long)]
+        bars: bool,
+        #[arg(long)]
+        quotes: bool,
+        #[arg(long, default_value = "iex")]
+        feed: String,
+    },
+
+    /// Store credentials in a profile
+    Login {
+        /// Use browser OAuth instead of API keys (paper accounts only)
+        #[arg(long)]
+        oauth: bool,
+        /// Print the OAuth URL instead of opening a browser
+        #[arg(long, requires = "oauth")]
+        no_browser: bool,
+        #[arg(long)]
+        live: bool,
+        #[arg(long)]
+        name: Option<String>,
+        #[arg(long, conflicts_with = "oauth")]
+        key: Option<String>,
+        #[arg(long, conflicts_with = "oauth")]
+        secret: Option<String>,
+        #[arg(long)]
+        no_validate: bool,
+    },
+
+    /// Remove a profile
+    Logout { name: Option<String> },
+
+    /// List profiles
+    Profiles,
+
+    /// Set the default profile
+    Switch { name: String },
+
+    /// Print the config directory
+    ConfigPath,
+
+    /// Inspect or clear the bar or account-equity cache
+    Cache {
+        #[command(subcommand)]
+        action: CacheAction,
+    },
+
+    /// Copyable text summary of a saved watchlist
+    Summary {
+        /// Saved watchlist name; defaults to the list the app last had open
+        #[arg(long)]
+        watchlist: Option<String>,
+        /// Print provider headlines instead of compressing them with the model
+        #[arg(long)]
+        no_llm: bool,
+    },
+
+    /// Check or print the design-token CSS
+    Style {
+        /// Validate every placeholder and summarize the token table
+        #[arg(long)]
+        check: bool,
+    },
+
+    /// Probe the unofficial TradingView guest market-data protocol
+    Tv {
+        #[command(subcommand)]
+        command: TvCommand,
+    },
+
+    /// Probe Webull's anonymous guest listings and earnings data
+    Webull {
+        #[command(subcommand)]
+        command: WebullCommand,
+    },
+
+    /// Open the native chart window
+    Gui {
+        /// Open the sign-in dialog at startup
+        #[arg(long)]
+        sign_in: bool,
+    },
+}
