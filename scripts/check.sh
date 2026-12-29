@@ -17,6 +17,10 @@ cargo test --workspace --all-targets --locked
 echo "==> Headless build"
 cargo check -p alpa --no-default-features --locked
 
+echo "==> Style tokens"
+# Default features, so this leaves the GUI binary the UI smokes expect.
+cargo run -q -p alpa --locked -- style --check
+
 echo "==> Documentation"
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 

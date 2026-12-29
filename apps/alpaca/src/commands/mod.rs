@@ -4,6 +4,7 @@ mod news;
 mod read;
 mod research;
 mod screen;
+mod style;
 mod summary;
 mod tv;
 mod verify;
@@ -18,6 +19,7 @@ pub use news::news;
 pub use read::{account, bars, clock, doctor, orders, positions, BarsRequest};
 pub use research::{research, ResearchCliRequest};
 pub use screen::{screen, ScreenRequest};
+pub use style::check_style;
 pub use summary::{run as summary_run, SummaryArgs};
 pub use tv::{
     history as tv_history, quote as tv_quote, resolve as tv_resolve, search as tv_search,

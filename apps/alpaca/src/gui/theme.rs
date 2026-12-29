@@ -25,6 +25,8 @@ thread_local! {
         const { RefCell::new(Vec::new()) };
     static TEXT_SCALE: StdCell<u16> = const { StdCell::new(100) };
     static UI_SCALE: StdCell<u16> = const { StdCell::new(100) };
+    static LOOK: StdCell<ui_state::Look> = const { StdCell::new(ui_state::Look::Classic) };
+    static WATCHING: StdCell<bool> = const { StdCell::new(false) };
 }
 
 /// Install a theme using every appearance preference in the shared app state.
@@ -41,20 +43,23 @@ pub(crate) fn install(theme: &Theme, text_scale: u16, ui_scale: u16, look: ui_st
     ACTIVE_THEME.with(|slot| *slot.borrow_mut() = theme.clone());
     TEXT_SCALE.with(|slot| slot.set(text_scale));
     UI_SCALE.with(|slot| slot.set(ui_scale));
+    LOOK.with(|slot| slot.set(look));
     if let Some(settings) = gtk4::Settings::default() {
         settings.set_gtk_application_prefer_dark_theme(theme.is_dark());
     }
-    let look_css = match look {
-        ui_state::Look::Classic => String::new(),
-        ui_state::Look::TradingView => {
-            scaled_theme_with_ui(include_str!("look_tradingview.css"), text_scale, ui_scale)
+    // Tokens are resolved first, then every px is scaled, so design.toml
+    // stays in unscaled logical pixels.
+    let base = match crate::style::css(matches!(look, ui_state::Look::TradingView)) {
+        Ok(css) => css,
+        Err(error) => {
+            tracing::error!(%error, "style tokens failed to resolve");
+            String::new()
         }
     };
     let css = format!(
-        "{}{}{}{}",
+        "{}{}{}",
         theme.css_defines(),
-        scaled_theme_with_ui(include_str!("theme.css"), text_scale, ui_scale),
-        look_css,
+        scaled_theme_with_ui(&base, text_scale, ui_scale),
         fonts::css(fonts::preset(), fonts::numeric(), fonts::apply_all())
     );
     THEME_PROVIDER.with(|slot| {
@@ -76,6 +81,40 @@ pub(crate) fn install(theme: &Theme, text_scale: u16, ui_scale: u16, look: ui_st
     });
     crate::gui::ui_scale::apply(ui_scale);
     refresh_listeners();
+    watch_sources();
+}
+
+/// Reinstall the active style, used when an asset changes on disk.
+pub(crate) fn reload() {
+    let look = LOOK.with(|slot| slot.get());
+    let text = TEXT_SCALE.with(|slot| slot.get());
+    let ui = UI_SCALE.with(|slot| slot.get());
+    install(&active(), text, ui, look);
+}
+
+/// Reload the CSS and tokens when they are saved, during development.
+///
+/// Started from the first `install`, so every entry point gets it without the
+/// shell having to remember.
+pub(crate) fn watch_sources() {
+    let Some((theme, look, design)) = crate::style::dev_paths() else {
+        return;
+    };
+    let already = WATCHING.with(|slot| slot.replace(true));
+    if already {
+        return;
+    }
+    let stamp = |path: &std::path::Path| std::fs::metadata(path).and_then(|m| m.modified()).ok();
+    let mut stamps = [stamp(&theme), stamp(&look), stamp(&design)];
+    glib::timeout_add_seconds_local(1, move || {
+        let now = [stamp(&theme), stamp(&look), stamp(&design)];
+        if now != stamps {
+            stamps = now;
+            reload();
+            tracing::info!("style assets reloaded");
+        }
+        glib::ControlFlow::Continue
+    });
 }
 
 /// Refresh a widget-owned value after a theme change without keeping a cached

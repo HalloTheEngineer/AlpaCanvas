@@ -16,6 +16,7 @@ mod login;
 mod render;
 mod research;
 mod screen_service;
+mod style;
 mod summary;
 mod tv_login;
 mod tv_session;
@@ -406,6 +407,13 @@ enum Command {
         no_llm: bool,
     },
 
+    /// Check or print the design-token CSS
+    Style {
+        /// Validate every placeholder and summarize the token table
+        #[arg(long)]
+        check: bool,
+    },
+
     /// Probe the unofficial TradingView guest market-data protocol
     Tv {
         #[command(subcommand)]
@@ -713,6 +721,7 @@ async fn run(cli: Cli) -> Result<(), Error> {
             )
             .await
         }
+        Command::Style { check } => commands::check_style(check),
         Command::Cache { action } => cache_cli::run(action, json),
         Command::Webull { command } => commands::webull_dispatch(command, json).await,
         Command::Tv { command } => match command {

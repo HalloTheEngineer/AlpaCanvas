@@ -1,0 +1,50 @@
+# AlpaCanvas design tokens.
+#
+# The one place spacing, radii, type and control sizes are decided. The CSS
+# templates (gui/theme.css, gui/look_tradingview.css) reference these with
+# {{group.key}} placeholders, and Rust builders can read the same values with
+# style::space(), style::radius(), style::control() and style::type_size().
+#
+# Every value is in logical pixels. UI and text scaling is applied afterwards,
+# so a token must never encode a scale factor.
+
+[space]
+hair = 1
+xxs = 2
+xs = 3
+sm = 4
+md = 6
+lg = 8
+xl = 10
+xxl = 12
+xxxl = 16
+huge = 20
+giant = 24
+max = 32
+
+[radius]
+xs = 4
+sm = 6
+md = 8
+lg = 10
+xl = 12
+pill = 999
+
+[type]
+micro = 9
+tiny = 10
+small = 11
+base = 12
+medium = 13
+large = 15
+title = 17
+heading = 20
+display = 24
+hero = 30
+
+[control]
+tiny = 22
+small = 26
+base = 28
+row = 30
+tall = 36

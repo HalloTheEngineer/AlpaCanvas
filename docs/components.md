@@ -143,6 +143,38 @@ only when Escape has a different meaning, as the theme editor does.
 the dialog open when saving failed, `true` to close after the action. Use it for
 every destructive action instead of hand-built delete dialogs.
 
+## Design tokens
+
+Measurements live in `apps/alpaca/src/style/design.toml`, not in the CSS. The
+four groups are `space`, `radius`, `type` and `control`; the CSS files
+reference them as `{{group.key}}` and the app resolves every placeholder before
+GTK sees the stylesheet.
+
+```css
+.watch-panel-header {
+    padding: {{space.lg}}px {{space.xl}}px;
+    font-size: {{type.small}}px;
+    border-radius: {{radius.sm}}px;
+}
+```
+
+- Tokens are **unscaled logical pixels**. Text and UI scale are applied to the
+  resolved CSS afterwards, so a token must never include a scale factor.
+- Add a step to `design.toml` when the scale is missing one; do not write a
+  literal px for `padding`, `margin`, `font-size`, `border-radius` or
+  `min-height`. A literal is how the scale drifts apart again.
+- Rust builders read the same table with `style::space(Space::Md)`,
+  `style::radius(Radius::Sm)`, `style::control(Control::Row)` and
+  `style::type_size(Type::Body)`.
+- `alpa style --check` resolves both stylesheets and prints tokens nothing
+  references; `alpa style` prints the resolved CSS.
+- Save the CSS or `design.toml` while running with `ALPA_DEV_ACTIONS=1` and
+  the style is reloaded within a second, without a rebuild. This needs
+  `cargo run` (the binary reads the files through `CARGO_MANIFEST_DIR`);
+  installed builds keep their embedded copy.
+- Layout stays in Rust. The token file styles widgets; it does not describe a
+  widget tree, and it is deliberately not user-editable at runtime.
+
 ## Rules
 
 - **Do not** hard-code colours in components; use theme CSS classes.
@@ -151,7 +183,8 @@ every destructive action instead of hand-built delete dialogs.
   panes can shrink instead of forcing horizontal scrolling.
 - Keep components stateless. Screen state stays in the owning panel.
 - New shared visual roles belong in `theme.css` under the shared component
-  block, not in screen sections.
+  block, not in screen sections, and their measurements come from
+  `design.toml` tokens.
 - Build data rows from `Cell` and `table_grid`; do not hand-format a grid in a
   screen. Column definitions stay with the screen that owns the data.
 - Money and ratings go through `gui::finance`; generic components stay
