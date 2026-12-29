@@ -4,20 +4,15 @@ use super::engine::{DEFAULT_SYMBOL, DEFAULT_TIMEFRAME};
 use super::keybinds::Keybinds;
 use super::motion::MotionPrefs;
 use super::news::NewsPrefs;
-use super::watch_sort::{WatchSort, WatchSortField};
-use alpa_client::{Paths, ResolveOptions};
-use alpa_domain::{
-    EquityRange, Feed, PortfolioRange, SavedScreen, ScreenProvider, Timeframe, MAX_SAVED_SCREENS,
-};
+use super::watch_sort::WatchSort;
+use alpa_domain::{EquityRange, Feed, SavedScreen, ScreenProvider, Timeframe, MAX_SAVED_SCREENS};
 use alpa_indicators::IndicatorConfig;
-use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
     io::{self, Write},
     path::Path,
 };
-use tracing::warn;
 
 mod file;
 

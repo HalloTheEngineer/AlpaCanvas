@@ -2,7 +2,6 @@
 #
 # New code imports the names it calls. This list only shrinks.
 apps/alpaca/src/gui/actions.rs
-apps/alpaca/src/gui/alerts/tests.rs
 apps/alpaca/src/gui/app.rs
 apps/alpaca/src/gui/calendar_dividends.rs
 apps/alpaca/src/gui/calendar_splits.rs
@@ -10,7 +9,6 @@ apps/alpaca/src/gui/calendar_ui.rs
 apps/alpaca/src/gui/calendar_us.rs
 apps/alpaca/src/gui/chart_controls.rs
 apps/alpaca/src/gui/chart_events.rs
-apps/alpaca/src/gui/chart_events/tests.rs
 apps/alpaca/src/gui/chart_series.rs
 apps/alpaca/src/gui/chart_settings.rs
 apps/alpaca/src/gui/chart_widget/auto_scale.rs
@@ -19,14 +17,12 @@ apps/alpaca/src/gui/chart_widget/feedback.rs
 apps/alpaca/src/gui/chart_widget/geometry.rs
 apps/alpaca/src/gui/chart_widget/indicator_cache.rs
 apps/alpaca/src/gui/chart_widget/indicator_render.rs
-apps/alpaca/src/gui/chart_widget/indicator_render/tests.rs
 apps/alpaca/src/gui/chart_widget/overlay_input.rs
 apps/alpaca/src/gui/chart_widget/overlays.rs
 apps/alpaca/src/gui/chart_widget/painter.rs
 apps/alpaca/src/gui/chart_widget/price_series.rs
 apps/alpaca/src/gui/chart_widget/render.rs
 apps/alpaca/src/gui/chart_widget/script_objects.rs
-apps/alpaca/src/gui/chart_widget/tests.rs
 apps/alpaca/src/gui/chart_widget/viewport.rs
 apps/alpaca/src/gui/chart_widget/volume_profile.rs
 apps/alpaca/src/gui/custom_range.rs
@@ -37,12 +33,10 @@ apps/alpaca/src/gui/draw_rail.rs
 apps/alpaca/src/gui/equity_widget/geometry.rs
 apps/alpaca/src/gui/equity_widget/overlay.rs
 apps/alpaca/src/gui/equity_widget/render.rs
-apps/alpaca/src/gui/equity_widget/tests.rs
 apps/alpaca/src/gui/font_settings.rs
 apps/alpaca/src/gui/heatmap/dev.rs
 apps/alpaca/src/gui/heatmap/editor.rs
 apps/alpaca/src/gui/heatmap.rs
-apps/alpaca/src/gui/heatmap/tests.rs
 apps/alpaca/src/gui/heatmap/ui.rs
 apps/alpaca/src/gui/heatmap/ui/sidebar.rs
 apps/alpaca/src/gui/heatmap/ui/wire.rs
@@ -51,7 +45,6 @@ apps/alpaca/src/gui/indicator_editor.rs
 apps/alpaca/src/gui/indicator_inputs.rs
 apps/alpaca/src/gui/indicators_ui.rs
 apps/alpaca/src/gui/keybind_editor.rs
-apps/alpaca/src/gui/keybinds/tests.rs
 apps/alpaca/src/gui/layout_actions.rs
 apps/alpaca/src/gui/layout_chart.rs
 apps/alpaca/src/gui/layout_chrome.rs
@@ -73,13 +66,10 @@ apps/alpaca/src/gui/screener_actions.rs
 apps/alpaca/src/gui/screener_provider.rs
 apps/alpaca/src/gui/screener_ui.rs
 apps/alpaca/src/gui/search.rs
-apps/alpaca/src/gui/search/tests.rs
 apps/alpaca/src/gui/search_ui.rs
 apps/alpaca/src/gui/settings/navigation.rs
 apps/alpaca/src/gui/shell.rs
 apps/alpaca/src/gui/shortcuts.rs
-apps/alpaca/src/gui/state/file.rs
-apps/alpaca/src/gui/state/tests.rs
 apps/alpaca/src/gui/summary_ui.rs
 apps/alpaca/src/gui/table_pane.rs
 apps/alpaca/src/gui/tables.rs
@@ -100,7 +90,6 @@ apps/alpaca/src/gui/updates.rs
 apps/alpaca/src/gui/volume_profile.rs
 apps/alpaca/src/gui/watch_columns_menu.rs
 apps/alpaca/src/gui/watch_columns.rs
-apps/alpaca/src/gui/watch_columns/tests.rs
 apps/alpaca/src/gui/watch_columns_values.rs
 apps/alpaca/src/gui/watch_dividends.rs
 apps/alpaca/src/gui/watch_earnings.rs

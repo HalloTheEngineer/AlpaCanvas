@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Ratchet on "use super::*;" in the GUI crate: no new ones, and the allowlist
-# must not go stale.
+# must not go stale. Test modules are exempt: importing the parent harness is
+# the point there.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -10,7 +11,7 @@ listed="$(mktemp)"
 trap 'rm -f "$current" "$listed"' EXIT
 
 grep -rl --include='*.rs' '^use super::\*;' "$root/apps/alpaca/src/gui" \
-    | grep -v '/tests/' \
+    | grep -v -e '/tests/' -e '/tests\.rs$' \
     | sed "s|^$root/||" | sort > "$current"
 grep -v '^#' "$allow" | grep -v '^$' | sort > "$listed"
 
@@ -20,4 +21,5 @@ if ! diff -q "$listed" "$current" > /dev/null; then
     echo 'Import the names the file uses, or update scripts/glob-import-allowlist.txt.' >&2
     exit 1
 fi
-echo "Glob-import check passed ($(wc -l < "$current" | tr -d ' ') files still to clean)."
+count="$(wc -l < "$current")"
+echo "Glob-import check passed ($count files still to clean)."

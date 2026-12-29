@@ -1,6 +1,25 @@
 //! Persisted desktop state file: schema, loading, and defaults.
 
-use super::*;
+use super::{
+    clean_symbol, default_watchlists, normalize, normalize_screens, normalize_watchlists,
+    write_atomic, ChartView, EquityViewPrefs, FontPreset, FundamentalsSource, LayoutPrefs,
+    LogoProvider, Look, MarketDataSource, NumericFont, UiState, WatchColumns, Watchlist,
+    ACCOUNT_REFRESH_OPTIONS, QUOTE_REFRESH_OPTIONS, REFRESH_OPTIONS, SUPPORTED_TIMEFRAMES,
+    TEXT_SCALES, UI_SCALES,
+};
+use crate::gui::engine::{DEFAULT_SYMBOL, DEFAULT_TIMEFRAME};
+use crate::gui::keybinds::Keybinds;
+use crate::gui::motion::MotionPrefs;
+use crate::gui::news::NewsPrefs;
+use crate::gui::watch_sort::{WatchSort, WatchSortField};
+use alpa_client::{Paths, ResolveOptions};
+use alpa_domain::{EquityRange, Feed, PortfolioRange, SavedScreen, ScreenProvider, Timeframe};
+use alpa_indicators::IndicatorConfig;
+use chrono::NaiveDate;
+use serde::{Deserialize, Serialize};
+use std::fs;
+use tracing::warn;
+
 use std::io;
 
 #[derive(Debug, Default, Serialize, Deserialize)]
