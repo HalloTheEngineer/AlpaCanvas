@@ -752,7 +752,7 @@ fn activation_symbol(window: &HeatmapWindow, index: usize) -> Option<String> {
         let tile = state.data.as_ref().and_then(|data| data.tiles.get(index))?;
         (
             tile_chart_symbol(tile),
-            window.ctx.state.borrow().market_data,
+            window.ctx.state.borrow().settings.market_data,
         )
     };
     if symbol.contains(':') && market_data != ui_state::MarketDataSource::TradingView {

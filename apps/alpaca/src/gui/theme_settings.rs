@@ -35,14 +35,14 @@ pub(crate) fn appearance(
     let selected = choices
         .borrow()
         .iter()
-        .position(|(id, _)| *id == state.borrow().theme)
+        .position(|(id, _)| *id == state.borrow().settings.theme)
         .unwrap_or(0);
     theme_dd.set_selected(selected as u32);
 
     let refreshing = Rc::new(StdCell::new(false));
     let edit_button = Button::with_label("Edit");
     edit_button.add_css_class("flat");
-    edit_button.set_sensitive(state.borrow().theme.starts_with("custom:"));
+    edit_button.set_sensitive(state.borrow().settings.theme.starts_with("custom:"));
     let new_button = Button::with_label("New custom…");
     new_button.add_css_class("flat");
     let import_button = Button::with_label("Import…");
@@ -74,7 +74,7 @@ pub(crate) fn appearance(
             for (_, name) in choices.borrow().iter() {
                 model.append(name);
             }
-            let current = state.borrow().theme.clone();
+            let current = state.borrow().settings.theme.clone();
             if let Some(index) = choices.borrow().iter().position(|(id, _)| *id == current) {
                 dropdown.set_selected(index as u32);
             }
@@ -99,7 +99,7 @@ pub(crate) fn appearance(
                 return;
             };
             let theme = theme::load(&options, &id);
-            st.borrow_mut().theme = id.clone();
+            st.borrow_mut().settings.theme = id.clone();
             theme::install_for(&theme, &st.borrow());
             theme::queue_redraw();
             persist(&options, &st);
@@ -122,7 +122,7 @@ pub(crate) fn appearance(
         let options = options.clone();
         let refresh = refresh_themes.clone();
         edit_button.connect_clicked(move |_| {
-            let id = st.borrow().theme.clone();
+            let id = st.borrow().settings.theme.clone();
             if id.starts_with("custom:") {
                 theme_editor::open(&parent, &st, &options, Some(&id), refresh.clone());
             }
@@ -158,7 +158,7 @@ pub(crate) fn appearance(
                         match theme::import_file(&options, &path) {
                             Ok(id) => {
                                 let theme = theme::load(&options, &id);
-                                st.borrow_mut().theme = id.clone();
+                                st.borrow_mut().settings.theme = id.clone();
                                 theme::install_for(&theme, &st.borrow());
                                 theme::queue_redraw();
                                 persist(&options, &st);
@@ -194,7 +194,7 @@ pub(crate) fn appearance(
         let options = options.clone();
         let status = theme_status.clone();
         export_button.connect_clicked(move |_| {
-            let id = st.borrow().theme.clone();
+            let id = st.borrow().settings.theme.clone();
             let chooser = gtk4::FileChooserNative::new(
                 Some("Export theme"),
                 Some(&dialog),

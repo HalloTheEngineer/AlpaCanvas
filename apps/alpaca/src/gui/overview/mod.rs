@@ -134,7 +134,7 @@ pub(crate) fn build_panel(
         on_symbol_new: on_symbol_new.clone(),
         is_current,
     };
-    let feed = state.borrow().feed;
+    let feed = state.borrow().settings.feed;
     let body = gtk4::Box::new(Orientation::Vertical, 12);
     body.add_css_class("overview-shell");
     body.set_margin_top(14);

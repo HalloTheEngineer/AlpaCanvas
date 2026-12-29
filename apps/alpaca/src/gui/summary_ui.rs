@@ -125,8 +125,8 @@ fn start(
         view.error = None;
     });
     let monitor = state.borrow().network.clone();
-    let feed = state.borrow().feed;
-    let bars_source = bars_source(state.borrow().market_data);
+    let feed = state.borrow().settings.feed;
+    let bars_source = bars_source(state.borrow().settings.market_data);
     let quotes = watch_quotes(&state);
     let (tx, rx) = async_channel::bounded(1);
     std::thread::spawn(move || {
@@ -376,9 +376,9 @@ pub(crate) fn dev_copy(state: &Rc<RefCell<AppState>>, list_name: &str) -> bool {
         (
             list.symbols.clone(),
             state.options.clone(),
-            state.feed,
+            state.settings.feed,
             state.network.clone(),
-            bars_source(state.market_data),
+            bars_source(state.settings.market_data),
         )
     };
     if symbols.is_empty() {

@@ -35,6 +35,7 @@ pub(crate) fn prefetch_bars(visible: usize) -> usize {
 /// Bars needed before the first visible bar to warm up visible indicators.
 pub(crate) fn indicator_warmup(state: &AppState) -> usize {
     state
+        .settings
         .indicators
         .iter()
         .filter(|config| config.visible)

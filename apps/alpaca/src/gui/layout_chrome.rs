@@ -30,7 +30,7 @@ pub(crate) fn build(
     {
         let clock_state = state.clone();
         glib::timeout_add_seconds_local(1, move || {
-            let feed = clock_state.borrow().feed;
+            let feed = clock_state.borrow().settings.feed;
             clock.set_text(&format!(
                 "{} ET · {}",
                 alpa_chart::et_now_hms(),

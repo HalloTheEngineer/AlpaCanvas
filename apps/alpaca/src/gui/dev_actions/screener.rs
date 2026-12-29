@@ -5,6 +5,7 @@
 //! through the same path a click takes.
 
 use super::*;
+use crate::gui::screener_actions;
 
 /// The screener's state for the status snapshot: the result shape, the
 /// histogram, and the first row's listing.
@@ -74,7 +75,7 @@ pub(super) fn install(app: &Application) {
         with_handles(|handles| {
             SCREENER.with(|slot| {
                 if let Some(activation) = slot.borrow().clone() {
-                    screener_ui::open(
+                    screener_actions::open(
                         &handles.window,
                         &handles.state,
                         &activation,

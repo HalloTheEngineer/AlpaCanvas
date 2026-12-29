@@ -7,7 +7,11 @@ pub(crate) fn build(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -> 
     let body = gtk4::Box::new(Orientation::Vertical, 8);
     let (feed, market_data, refresh_secs) = {
         let state = state.borrow();
-        (state.feed, state.market_data, state.refresh_secs)
+        (
+            state.settings.feed,
+            state.settings.market_data,
+            state.settings.refresh_secs,
+        )
     };
 
     body.append(&section_label("SOURCE"));
@@ -29,21 +33,21 @@ pub(crate) fn build(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -> 
                 ui_state::MarketDataSource::Alpaca
             };
             let mut state = st.borrow_mut();
-            if state.market_data == next {
+            if state.settings.market_data == next {
                 return;
             }
             crate::gui::replay::exit_context(&mut state);
-            state.market_data = next;
+            state.settings.market_data = next;
             state.loading = true;
             state.viewport.measure = None;
             state.series.bars.clear();
             state.chart_bars.clear();
             state.series.quotes.clear();
             state.series.dirty.clear();
-            let feed = state.feed;
-            let refresh_secs = state.refresh_secs;
-            let account_refresh_secs = state.account_refresh_secs;
-            let quote_refresh_secs = state.quote_refresh_secs;
+            let feed = state.settings.feed;
+            let refresh_secs = state.settings.refresh_secs;
+            let account_refresh_secs = state.settings.account_refresh_secs;
+            let quote_refresh_secs = state.settings.quote_refresh_secs;
             let _ = state.commands.try_send(Command::SetSettings {
                 feed,
                 market_data: next,
@@ -70,7 +74,7 @@ pub(crate) fn build(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -> 
     fundamentals_dd.set_selected(
         ui_state::FundamentalsSource::ALL
             .iter()
-            .position(|source| *source == state.borrow().local_fundamentals)
+            .position(|source| *source == state.borrow().settings.local_fundamentals)
             .unwrap_or(0) as u32,
     );
     let key_status = Label::new(Some(&crate::fundamentals::status(options)));
@@ -88,10 +92,10 @@ pub(crate) fn build(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -> 
                 return;
             };
             let mut state = st.borrow_mut();
-            if state.local_fundamentals == next {
+            if state.settings.local_fundamentals == next {
                 return;
             }
-            state.local_fundamentals = next;
+            state.settings.local_fundamentals = next;
             drop(state);
             persist(&options, &st);
             crate::gui::watch_sort_data::refresh_soon(true);
@@ -265,21 +269,21 @@ pub(crate) fn build(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -> 
                 Feed::Iex
             };
             let mut state = st.borrow_mut();
-            if state.feed == next {
+            if state.settings.feed == next {
                 return;
             }
             crate::gui::replay::exit_context(&mut state);
-            state.feed = next;
+            state.settings.feed = next;
             state.loading = true;
             state.viewport.measure = None;
             state.series.bars.clear();
             state.chart_bars.clear();
-            let refresh_secs = state.refresh_secs;
-            let account_refresh_secs = state.account_refresh_secs;
-            let quote_refresh_secs = state.quote_refresh_secs;
+            let refresh_secs = state.settings.refresh_secs;
+            let account_refresh_secs = state.settings.account_refresh_secs;
+            let quote_refresh_secs = state.settings.quote_refresh_secs;
             let _ = state.commands.try_send(Command::SetSettings {
                 feed: next,
-                market_data: state.market_data,
+                market_data: state.settings.market_data,
                 refresh_secs,
                 account_refresh_secs,
                 quote_refresh_secs,
@@ -320,16 +324,16 @@ pub(crate) fn build(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -> 
                 return;
             };
             let mut state = st.borrow_mut();
-            if state.refresh_secs == secs {
+            if state.settings.refresh_secs == secs {
                 return;
             }
-            state.refresh_secs = secs;
-            let feed = state.feed;
-            let account_refresh_secs = state.account_refresh_secs;
-            let quote_refresh_secs = state.quote_refresh_secs;
+            state.settings.refresh_secs = secs;
+            let feed = state.settings.feed;
+            let account_refresh_secs = state.settings.account_refresh_secs;
+            let quote_refresh_secs = state.settings.quote_refresh_secs;
             let _ = state.commands.try_send(Command::SetSettings {
                 feed,
-                market_data: state.market_data,
+                market_data: state.settings.market_data,
                 refresh_secs: secs,
                 account_refresh_secs,
                 quote_refresh_secs,
@@ -346,7 +350,10 @@ pub(crate) fn build(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -> 
 
     let (account_refresh_secs, quote_refresh_secs) = {
         let state = state.borrow();
-        (state.account_refresh_secs, state.quote_refresh_secs)
+        (
+            state.settings.account_refresh_secs,
+            state.settings.quote_refresh_secs,
+        )
     };
     let account_dd = crate::gui::widgets::custom_drop_down(&[
         "5 seconds",
@@ -373,16 +380,16 @@ pub(crate) fn build(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -> 
                 return;
             };
             let mut state = st.borrow_mut();
-            if state.account_refresh_secs == secs {
+            if state.settings.account_refresh_secs == secs {
                 return;
             }
-            state.account_refresh_secs = secs;
-            let feed = state.feed;
-            let refresh_secs = state.refresh_secs;
-            let quote_refresh_secs = state.quote_refresh_secs;
+            state.settings.account_refresh_secs = secs;
+            let feed = state.settings.feed;
+            let refresh_secs = state.settings.refresh_secs;
+            let quote_refresh_secs = state.settings.quote_refresh_secs;
             let _ = state.commands.try_send(Command::SetSettings {
                 feed,
-                market_data: state.market_data,
+                market_data: state.settings.market_data,
                 refresh_secs,
                 account_refresh_secs: secs,
                 quote_refresh_secs,
@@ -422,16 +429,16 @@ pub(crate) fn build(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -> 
                 return;
             };
             let mut state = st.borrow_mut();
-            if state.quote_refresh_secs == secs {
+            if state.settings.quote_refresh_secs == secs {
                 return;
             }
-            state.quote_refresh_secs = secs;
-            let feed = state.feed;
-            let refresh_secs = state.refresh_secs;
-            let account_refresh_secs = state.account_refresh_secs;
+            state.settings.quote_refresh_secs = secs;
+            let feed = state.settings.feed;
+            let refresh_secs = state.settings.refresh_secs;
+            let account_refresh_secs = state.settings.account_refresh_secs;
             let _ = state.commands.try_send(Command::SetSettings {
                 feed,
-                market_data: state.market_data,
+                market_data: state.settings.market_data,
                 refresh_secs,
                 account_refresh_secs,
                 quote_refresh_secs: secs,

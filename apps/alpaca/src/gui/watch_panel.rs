@@ -50,7 +50,7 @@ pub(crate) fn build_watch_panel(
     status.set_margin_top(6);
     status.set_margin_bottom(6);
 
-    let tradingview = state.borrow().look == ui_state::Look::TradingView;
+    let tradingview = state.borrow().settings.look == ui_state::Look::TradingView;
     let watch_header_dot = Label::new(None);
     watch_header_dot.add_css_class("watch-header-dot");
     watch_header_dot.set_xalign(0.0);
@@ -107,7 +107,7 @@ pub(crate) fn build_watch_panel(
     let sort_controls = watch_sort_ui::build(state);
     let selected_watch_id = {
         let state = state.borrow();
-        let saved = state.layout.watchlist_name(&state.watchlist.lists);
+        let saved = state.settings.layout.watchlist_name(&state.watchlist.lists);
         state
             .watchlist
             .lists
@@ -125,13 +125,13 @@ pub(crate) fn build_watch_panel(
     // selection taken at build time.
     watch_header.append(&super::summary_ui::button(state, &selected_watch_id));
     watch_header.append(&sort_controls.button);
-    let columns = state.borrow().watch_columns.clone();
+    let columns = state.borrow().settings.watch_columns.clone();
     let column_header = WatchColumnHeader::build(&columns);
 
     let rail_spacing = if tradingview { 2 } else { 6 };
     let watch_rail_entries = gtk4::Box::new(Orientation::Vertical, rail_spacing);
     watch_rail_entries.add_css_class("watch-rail-entries");
-    let right_open = Rc::new(StdCell::new(state.borrow().layout.watch_open));
+    let right_open = Rc::new(StdCell::new(state.borrow().settings.layout.watch_open));
     let open_right_slot: OpenRightSlot = Rc::new(RefCell::new(None));
     let open_right_for_ctx: Rc<dyn Fn()> = Rc::new({
         let slot = open_right_slot.clone();

@@ -18,18 +18,18 @@ pub(crate) fn install_persistence(
         }
         {
             let mut state = close_state.borrow_mut();
-            state.layout.window_maximized = window.is_maximized();
+            state.settings.layout.window_maximized = window.is_maximized();
             if !window.is_maximized() && !window.is_fullscreen() {
                 // The surface size matches what the window was restored with;
                 // GtkWindow::width() can differ by the frame.
                 match window.surface() {
                     Some(surface) => {
-                        state.layout.window_width = surface.width();
-                        state.layout.window_height = surface.height();
+                        state.settings.layout.window_width = surface.width();
+                        state.settings.layout.window_height = surface.height();
                     }
                     None => {
-                        state.layout.window_width = window.width();
-                        state.layout.window_height = window.height();
+                        state.settings.layout.window_width = window.width();
+                        state.settings.layout.window_height = window.height();
                     }
                 }
             }

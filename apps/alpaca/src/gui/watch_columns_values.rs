@@ -55,7 +55,7 @@ pub(crate) fn metrics_changed() {
 /// The developer status snapshot: what the saved preferences ask for and what
 /// the header and first row actually show.
 pub(crate) fn status_json(state: &AppState) -> serde_json::Value {
-    let columns = &state.watch_columns;
+    let columns = &state.settings.watch_columns;
     let keys = |list: &[WatchColumn]| list.iter().map(|column| column.key()).collect::<Vec<_>>();
     let (header, row, volume_rows) = PROBE.with(|slot| {
         let slot = slot.borrow();
@@ -171,7 +171,7 @@ pub(crate) fn install_apply(apply: ColumnApply) {
 /// One or more `;`-separated operations: `show=volume`, `hide=change`,
 /// `order=volume,last,change`, `move=volume:first`, `reset`.
 pub(crate) fn dev_apply(state: &Rc<RefCell<AppState>>, spec: &str) -> bool {
-    let mut columns = state.borrow().watch_columns.clone();
+    let mut columns = state.borrow().settings.watch_columns.clone();
     for part in spec.split(';') {
         let part = part.trim();
         if part.is_empty() {
@@ -230,7 +230,7 @@ pub(crate) fn dev_apply(state: &Rc<RefCell<AppState>>, spec: &str) -> bool {
             _ => return false,
         }
     }
-    if columns == state.borrow().watch_columns {
+    if columns == state.borrow().settings.watch_columns {
         return true;
     }
     let apply = APPLY.with(|slot| slot.borrow().clone());

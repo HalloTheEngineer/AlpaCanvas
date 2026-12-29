@@ -197,7 +197,7 @@ fn status_text(state: &AppState) -> (&'static str, String, String) {
             ),
         );
     }
-    let source = state.market_data.as_str();
+    let source = state.settings.market_data.as_str();
     if state.watchlist.metrics.loading {
         return (
             "…",
@@ -551,7 +551,7 @@ fn status_json(ctx: &WatchCtx) -> serde_json::Value {
         "selected_list": ctx.selected.get(),
         "dragging": ctx.dragging.get(),
         "animations_enabled": watchlist_motion::enabled(&state),
-        "watchlist_animations_pref": state.motion.watchlist_animations,
+        "watchlist_animations_pref": state.settings.motion.watchlist_animations,
         "gtk_animations_enabled": gtk4::Settings::default()
             .is_some_and(|settings| settings.is_gtk_enable_animations()),
         "watch_transition_running": ctx.watch_body.is_transition_running(),

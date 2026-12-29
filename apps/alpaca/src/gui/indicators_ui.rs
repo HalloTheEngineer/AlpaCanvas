@@ -56,7 +56,7 @@ pub(crate) fn open(
             let Some(refresh) = refresh_slot.borrow().clone() else {
                 return;
             };
-            let indicators = state.borrow().indicators.clone();
+            let indicators = state.borrow().settings.indicators.clone();
             if indicators.is_empty() {
                 let empty = Label::new(Some("No indicators yet."));
                 empty.add_css_class("settings-row-detail");
@@ -79,12 +79,14 @@ pub(crate) fn open(
                         if active
                             && state
                                 .borrow()
+                                .settings
                                 .indicators
                                 .get(index)
                                 .is_some_and(|config| config.pane() == Pane::Separate)
                         {
                             let used = state
                                 .borrow()
+                                .settings
                                 .indicators
                                 .iter()
                                 .enumerate()
@@ -99,7 +101,8 @@ pub(crate) fn open(
                                 return;
                             }
                         }
-                        if let Some(config) = state.borrow_mut().indicators.get_mut(index) {
+                        if let Some(config) = state.borrow_mut().settings.indicators.get_mut(index)
+                        {
                             if config.visible == active {
                                 return;
                             }
@@ -144,8 +147,8 @@ pub(crate) fn open(
                     up.connect_clicked(move |_| {
                         {
                             let mut state = state.borrow_mut();
-                            if index > 0 && index < state.indicators.len() {
-                                state.indicators.swap(index, index - 1);
+                            if index > 0 && index < state.settings.indicators.len() {
+                                state.settings.indicators.swap(index, index - 1);
                             }
                         }
                         persist(&options, &state);
@@ -164,8 +167,8 @@ pub(crate) fn open(
                     down.connect_clicked(move |_| {
                         {
                             let mut state = state.borrow_mut();
-                            if index + 1 < state.indicators.len() {
-                                state.indicators.swap(index, index + 1);
+                            if index + 1 < state.settings.indicators.len() {
+                                state.settings.indicators.swap(index, index + 1);
                             }
                         }
                         persist(&options, &state);
@@ -184,8 +187,8 @@ pub(crate) fn open(
                     remove.connect_clicked(move |_| {
                         {
                             let mut state = state.borrow_mut();
-                            if index < state.indicators.len() {
-                                state.indicators.remove(index);
+                            if index < state.settings.indicators.len() {
+                                state.settings.indicators.remove(index);
                             }
                         }
                         persist(&options, &state);

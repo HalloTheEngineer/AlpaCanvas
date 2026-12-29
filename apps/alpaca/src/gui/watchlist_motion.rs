@@ -155,7 +155,7 @@ impl AnimatedRow {
 }
 
 pub(crate) fn enabled(state: &AppState) -> bool {
-    state.motion.watchlist_animations
+    state.settings.motion.watchlist_animations
         && gtk4::Settings::default().is_some_and(|settings| settings.is_gtk_enable_animations())
 }
 

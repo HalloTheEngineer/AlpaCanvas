@@ -6,7 +6,7 @@ pub(super) fn apply_theme(options: &ResolveOptions, state: &Rc<RefCell<AppState>
     }
     let selected = theme::load(options, id);
     theme::install_for(&selected, &state.borrow());
-    state.borrow_mut().theme = id.to_string();
+    state.borrow_mut().settings.theme = id.to_string();
     persist(options, state);
     theme::queue_redraw();
     refresh_settings();

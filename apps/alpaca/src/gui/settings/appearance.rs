@@ -13,7 +13,7 @@ pub(crate) fn build(
     body.append(&section_label("TEXT & FONTS"));
     let scale_dd = crate::gui::widgets::custom_drop_down(&["100%", "110%", "125%", "150%"]);
     scale_dd.set_valign(gtk4::Align::Center);
-    let current_scale = state.borrow().text_scale;
+    let current_scale = state.borrow().settings.text_scale;
     let scale_index = ui_state::TEXT_SCALES
         .iter()
         .position(|value| *value == current_scale)
@@ -30,10 +30,10 @@ pub(crate) fn build(
                 return;
             };
             let mut state = st.borrow_mut();
-            if state.text_scale == scale {
+            if state.settings.text_scale == scale {
                 return;
             }
-            state.text_scale = scale;
+            state.settings.text_scale = scale;
             drop(state);
             theme::install_for(&theme::active(), &st.borrow());
             persist(&options, &st);
@@ -55,7 +55,7 @@ pub(crate) fn build(
     ui_scale_dd.set_selected(
         ui_state::UI_SCALES
             .iter()
-            .position(|scale| *scale == state.borrow().ui_scale)
+            .position(|scale| *scale == state.borrow().settings.ui_scale)
             .unwrap_or(0) as u32,
     );
     {
@@ -71,10 +71,10 @@ pub(crate) fn build(
             };
             {
                 let mut state = st.borrow_mut();
-                if state.ui_scale == scale {
+                if state.settings.ui_scale == scale {
                     return;
                 }
-                state.ui_scale = scale;
+                state.settings.ui_scale = scale;
             }
             theme::install_for(&theme::active(), &st.borrow());
             let (width, height) = chrome::scaled_size(
@@ -100,10 +100,10 @@ pub(crate) fn build(
     font_dd.set_selected(
         ui_state::FontPreset::ALL
             .iter()
-            .position(|preset| *preset == state.borrow().font)
+            .position(|preset| *preset == state.borrow().settings.font)
             .unwrap_or(0) as u32,
     );
-    let family = state.borrow().font.ui_family();
+    let family = state.borrow().settings.font.ui_family();
     let font_preview = font_settings::preview_label("Markets now · AlpaCanvas 123", family);
     let font_field = gtk4::Box::new(Orientation::Vertical, 4);
     font_field.append(&font_dd);
@@ -119,12 +119,12 @@ pub(crate) fn build(
             else {
                 return;
             };
-            if st.borrow().font == preset {
+            if st.borrow().settings.font == preset {
                 return;
             }
             {
                 let mut state = st.borrow_mut();
-                state.font = preset;
+                state.settings.font = preset;
             }
             font_settings::set_preview_family(&preview, preset.ui_family());
             theme::install_for(&theme::active(), &st.borrow());
@@ -139,7 +139,7 @@ pub(crate) fn build(
     ));
 
     let apply_all = crate::gui::widgets::switch();
-    apply_all.set_active(state.borrow().font_apply_all);
+    apply_all.set_active(state.borrow().settings.font_apply_all);
     {
         let st = state.clone();
         let options = options.clone();
@@ -147,10 +147,10 @@ pub(crate) fn build(
             let enabled = control.is_active();
             {
                 let mut state = st.borrow_mut();
-                if state.font_apply_all == enabled {
+                if state.settings.font_apply_all == enabled {
                     return;
                 }
-                state.font_apply_all = enabled;
+                state.settings.font_apply_all = enabled;
             }
             theme::install_for(&theme::active(), &st.borrow());
             theme::queue_redraw();
@@ -175,7 +175,7 @@ pub(crate) fn build(
     logo_dd.set_selected(
         ui_state::LogoProvider::ALL
             .iter()
-            .position(|provider| *provider == state.borrow().logo_provider)
+            .position(|provider| *provider == state.borrow().settings.logo_provider)
             .unwrap_or(0) as u32,
     );
     {
@@ -188,12 +188,12 @@ pub(crate) fn build(
             else {
                 return;
             };
-            if st.borrow().logo_provider == provider {
+            if st.borrow().settings.logo_provider == provider {
                 return;
             }
             {
                 let mut state = st.borrow_mut();
-                state.logo_provider = provider;
+                state.settings.logo_provider = provider;
             }
             logos::set_provider(provider);
             persist(&options, &st);

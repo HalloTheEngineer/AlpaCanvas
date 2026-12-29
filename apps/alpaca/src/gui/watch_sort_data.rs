@@ -85,10 +85,10 @@ pub(crate) fn request(
         (
             state.watchlist.sort.field,
             watchlist_union(&state.watchlist.lists),
-            state.market_data,
-            state.feed,
-            state.local_fundamentals,
-            state.watch_columns.needs_metrics(),
+            state.settings.market_data,
+            state.settings.feed,
+            state.settings.local_fundamentals,
+            state.settings.watch_columns.needs_metrics(),
         )
     };
     // A visible volume or market-cap column needs the same snapshot the

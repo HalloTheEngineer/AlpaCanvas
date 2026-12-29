@@ -43,7 +43,7 @@ impl EditorState {
         let state = self.state.borrow();
         let actions = self.actions.borrow();
         for row in actions.iter() {
-            let bindings = state.keybinds.get(row.action);
+            let bindings = state.settings.keybinds.get(row.action);
             for (index, slot) in row.slots.iter().enumerate() {
                 if let Some(binding) = bindings.get(index) {
                     slot.container.set_visible(true);
@@ -88,12 +88,15 @@ impl KeybindEditor {
         let result = {
             let mut state = self.inner.state.borrow_mut();
             match capture.slot {
-                CaptureSlot::Replace(index) => {
-                    state
-                        .keybinds
-                        .replace_binding_at(capture.action, index, binding.clone())
-                }
-                CaptureSlot::Append => state.keybinds.add_binding(capture.action, binding.clone()),
+                CaptureSlot::Replace(index) => state.settings.keybinds.replace_binding_at(
+                    capture.action,
+                    index,
+                    binding.clone(),
+                ),
+                CaptureSlot::Append => state
+                    .settings
+                    .keybinds
+                    .add_binding(capture.action, binding.clone()),
             }
         };
         match result {
@@ -162,7 +165,7 @@ pub(crate) fn build(
     {
         let inner = inner.clone();
         reset_all.connect_clicked(move |_| {
-            inner.state.borrow_mut().keybinds.reset_all();
+            inner.state.borrow_mut().settings.keybinds.reset_all();
             inner.persist();
             inner.capture.set(None);
             inner.render();
@@ -195,7 +198,7 @@ fn append_action(body: &gtk4::Box, inner: &Rc<EditorState>, action: Action) {
     {
         let inner = inner.clone();
         reset.connect_clicked(move |_| {
-            inner.state.borrow_mut().keybinds.reset(action);
+            inner.state.borrow_mut().settings.keybinds.reset(action);
             inner.persist();
             inner.capture.set(None);
             inner.render();
@@ -249,6 +252,7 @@ fn append_action(body: &gtk4::Box, inner: &Rc<EditorState>, action: Action) {
                 let removed = inner
                     .state
                     .borrow_mut()
+                    .settings
                     .keybinds
                     .remove_binding_at(action, index);
                 inner.persist();
@@ -273,7 +277,7 @@ fn append_action(body: &gtk4::Box, inner: &Rc<EditorState>, action: Action) {
         add.connect_clicked(move |_| {
             inner.capture.set(None);
             inner.render();
-            let next = inner.state.borrow().keybinds.get(action).len();
+            let next = inner.state.borrow().settings.keybinds.get(action).len();
             inner.capture.set(Some(Capture {
                 action,
                 slot: CaptureSlot::Append,

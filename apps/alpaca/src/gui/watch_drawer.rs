@@ -51,7 +51,7 @@ pub(super) fn install(
                 let Some(available) = pane_space(&paned) else {
                     return;
                 };
-                let preferred = state.borrow().layout.watch_width;
+                let preferred = state.borrow().settings.layout.watch_width;
                 let position =
                     (available - preferred).clamp(paned.min_position(), paned.max_position());
                 if paned.position() != position {
@@ -95,8 +95,8 @@ pub(super) fn install(
 fn persist_width(width: i32, state: &Rc<RefCell<AppState>>, options: &ResolveOptions) {
     let width = width.clamp(LayoutPrefs::WATCH_MIN, LayoutPrefs::WATCH_MAX);
     let mut prefs = state.borrow_mut();
-    if prefs.layout.watch_width != width {
-        prefs.layout.watch_width = width;
+    if prefs.settings.layout.watch_width != width {
+        prefs.settings.layout.watch_width = width;
         drop(prefs);
         persist::schedule(options, state);
     }
@@ -126,7 +126,7 @@ fn install_keyboard_resize(
             let paned = values[0].get::<Paned>().expect("paned handle action");
             if paned.has_focus() {
                 if original.get().is_none() {
-                    original.set(Some(state.borrow().layout.watch_width));
+                    original.set(Some(state.borrow().settings.layout.watch_width));
                 }
                 let before = paned.position();
                 let save = save.clone();

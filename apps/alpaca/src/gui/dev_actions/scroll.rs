@@ -9,10 +9,10 @@ pub(super) fn register(app: &gtk4::Application) {
         with_handles(|handles| {
             let changed = {
                 let mut state = handles.state.borrow_mut();
-                if state.motion.scroll == enabled {
+                if state.settings.motion.scroll == enabled {
                     false
                 } else {
-                    state.motion.scroll = enabled;
+                    state.settings.motion.scroll = enabled;
                     true
                 }
             };

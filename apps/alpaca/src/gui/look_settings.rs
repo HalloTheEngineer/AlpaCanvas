@@ -18,7 +18,7 @@ pub(crate) fn appearance(
     look_dd.set_selected(
         ui_state::Look::ALL
             .iter()
-            .position(|look| *look == state.borrow().look)
+            .position(|look| *look == state.borrow().settings.look)
             .unwrap_or(0) as u32,
     );
     let note = Label::new(Some(
@@ -39,17 +39,17 @@ pub(crate) fn appearance(
             else {
                 return;
             };
-            if st.borrow().look == next {
+            if st.borrow().settings.look == next {
                 return;
             }
             {
                 let mut state = st.borrow_mut();
-                state.look = next;
+                state.settings.look = next;
                 if next == ui_state::Look::TradingView {
-                    state.theme = "tradingview".to_string();
+                    state.settings.theme = "tradingview".to_string();
                 }
             }
-            let theme = theme::load(&options, &st.borrow().theme);
+            let theme = theme::load(&options, &st.borrow().settings.theme);
             theme::install_for(&theme, &st.borrow());
             theme::queue_redraw();
             persist(&options, &st);

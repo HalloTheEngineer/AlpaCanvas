@@ -79,7 +79,7 @@ pub(crate) fn draw(
             *last = Some(key.clone());
         }
         drop(last);
-        if changed && state.motion.series_fade {
+        if changed && state.settings.motion.series_fade {
             *state.chart_prefs.series_fade.borrow_mut() = Some(crate::gui::motion::SeriesFade {
                 started: std::time::Instant::now(),
             });

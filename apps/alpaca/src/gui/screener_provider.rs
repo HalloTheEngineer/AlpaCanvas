@@ -49,7 +49,7 @@ pub(super) fn apply(
     // Only the TradingView provider is unofficial in the sense the
     // warning describes; Webull has its own note.
     warning.set_visible(provider == ScreenProvider::TradingView);
-    let fundamentals_source = state.borrow().local_fundamentals;
+    let fundamentals_source = state.borrow().settings.local_fundamentals;
     let local_fundamentals = fundamentals_source.is_enabled();
     // TradingView supplies fundamentals itself; the local engine needs
     // the opt-in source, and Webull has none of these fields.

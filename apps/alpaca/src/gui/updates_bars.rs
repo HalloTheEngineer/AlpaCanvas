@@ -69,7 +69,7 @@ pub(crate) fn bars(
         // another provider's tail.
         let live_tail = if fallback
             || replaces_fallback
-            || state.market_data == ui_state::MarketDataSource::TradingView
+            || state.settings.market_data == ui_state::MarketDataSource::TradingView
         {
             None
         } else {

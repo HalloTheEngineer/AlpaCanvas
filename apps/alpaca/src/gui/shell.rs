@@ -116,6 +116,29 @@ pub(super) fn build(app: &Application, resolve: ResolveOptions, open_login: bool
         calendar: crate::gui::calendar_state::CalendarState::default(),
         chart_events: crate::gui::chart_events::ChartEvents::default(),
         series: crate::gui::chart_series_state::ChartSeriesState::default(),
+        settings: crate::gui::settings_state::SettingsState {
+            theme: ui_state.theme.clone(),
+            look: ui_state.look,
+            layout: ui_state.layout.clone(),
+            motion: ui_state.motion,
+            feed: ui_state.feed,
+            market_data: ui_state.market_data,
+            local_fundamentals: ui_state.local_fundamentals,
+            indicators: ui_state.indicators.clone(),
+            keybinds: ui_state.keybinds.clone(),
+            text_scale: ui_state.text_scale,
+            font_apply_all: ui_state.font_apply_all,
+            ui_scale: ui_state.ui_scale,
+            font: ui_state.font,
+            numeric_font: ui_state.numeric_font,
+            logo_provider: ui_state.logo_provider,
+            watch_columns: ui_state.watch_columns.clone(),
+            watch_flash: ui_state.watch_flash,
+            refresh_secs: ui_state.refresh_secs,
+            account_refresh_secs: ui_state.account_refresh_secs,
+            quote_refresh_secs: ui_state.quote_refresh_secs,
+            recent_tab_switching: ui_state.recent_tab_switching,
+        },
         account: crate::gui::account_state::AccountState {
             assets,
             tv_account: initial_tv_account,
@@ -136,12 +159,6 @@ pub(super) fn build(app: &Application, resolve: ResolveOptions, open_login: bool
         commands,
         status: "starting…".to_string(),
         loading: true,
-        feed: ui_state.feed,
-        market_data: ui_state.market_data,
-        local_fundamentals: ui_state.local_fundamentals,
-        refresh_secs: ui_state.refresh_secs,
-        account_refresh_secs: ui_state.account_refresh_secs,
-        quote_refresh_secs: ui_state.quote_refresh_secs,
         chart_prefs: crate::gui::chart_prefs::ChartPrefs {
             auto_scale: ui_state.chart_auto_scale,
             log_scale: ui_state.chart_log_scale,
@@ -150,7 +167,6 @@ pub(super) fn build(app: &Application, resolve: ResolveOptions, open_login: bool
             style: ui_state.chart_style,
             ..Default::default()
         },
-        motion: ui_state.motion,
         chart_bars: HashMap::new(),
         equity_view: crate::gui::equity_state::EquityState {
             range: initial_range,
@@ -161,20 +177,6 @@ pub(super) fn build(app: &Application, resolve: ResolveOptions, open_login: bool
             benchmark: ui_state.equity_benchmark,
             ..Default::default()
         },
-        text_scale: ui_state.text_scale,
-        font_apply_all: ui_state.font_apply_all,
-        ui_scale: ui_state.ui_scale,
-        keybinds: ui_state.keybinds.clone(),
-        recent_tab_switching: ui_state.recent_tab_switching,
-        theme: ui_state.theme.clone(),
-        look: ui_state.look,
-        font: ui_state.font,
-        numeric_font: ui_state.numeric_font,
-        logo_provider: ui_state.logo_provider,
-        watch_columns: ui_state.watch_columns.clone(),
-        watch_flash: ui_state.watch_flash,
-        layout: ui_state.layout.clone(),
-        indicators: ui_state.indicators.clone(),
     }));
 
     dev_actions::install(app, &window, &state, &dev_options);
@@ -519,7 +521,7 @@ pub(super) fn build(app: &Application, resolve: ResolveOptions, open_login: bool
         let st = state.clone();
         let opts = login_options.clone();
         window.connect_maximized_notify(move |window| {
-            st.borrow_mut().layout.window_maximized = window.is_maximized();
+            st.borrow_mut().settings.layout.window_maximized = window.is_maximized();
             persist::schedule(&opts, &st);
         });
     }
@@ -537,7 +539,7 @@ pub(super) fn build(app: &Application, resolve: ResolveOptions, open_login: bool
                 if width_window.is_maximized() || width_window.is_fullscreen() {
                     return;
                 }
-                width_state.borrow_mut().layout.window_width = surface.width();
+                width_state.borrow_mut().settings.layout.window_width = surface.width();
                 persist::schedule(&width_options, &width_state);
             });
             let height_window = window.clone();
@@ -547,7 +549,7 @@ pub(super) fn build(app: &Application, resolve: ResolveOptions, open_login: bool
                 if height_window.is_maximized() || height_window.is_fullscreen() {
                     return;
                 }
-                height_state.borrow_mut().layout.window_height = surface.height();
+                height_state.borrow_mut().settings.layout.window_height = surface.height();
                 persist::schedule(&height_options, &height_state);
             });
         });

@@ -103,7 +103,7 @@ impl WatchCtx {
             let ctx = self.clone();
             move |symbol| overview::open(&ctx.window, &ctx.state, &ctx.options, symbol)
         });
-        let columns = self.state.borrow().watch_columns.clone();
+        let columns = self.state.borrow().settings.watch_columns.clone();
         let entry = add_watch_row(
             &list_box,
             list_id,
@@ -126,7 +126,7 @@ impl WatchCtx {
                 let state = self.state.borrow();
                 let (daily, extended, phase) =
                     quote.percentages(symbol, chrono::Utc::now(), state.clock);
-                (daily, extended, phase, state.feed)
+                (daily, extended, phase, state.settings.feed)
             };
             set_watch_quote(
                 &self.rows,
@@ -333,7 +333,7 @@ impl WatchCtx {
     ) -> glib::Propagation {
         let text_focus = keybinds::text_focus(&self.window);
         let bound = !text_focus
-            && self.state.borrow().keybinds.matches(
+            && self.state.borrow().settings.keybinds.matches(
                 keybinds::Action::WatchlistDeleteSymbol,
                 key,
                 modifiers,
@@ -405,7 +405,7 @@ impl WatchCtx {
             gtk4::StackTransitionType::None
         };
         self.selected.set(id);
-        self.state.borrow_mut().layout.selected_list = name.clone();
+        self.state.borrow_mut().settings.layout.selected_list = name.clone();
         persist::schedule(&self.options, &self.state);
         let color = watchlist_color(id);
         self.header_dot.set_markup(&format!(

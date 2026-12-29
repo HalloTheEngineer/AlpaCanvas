@@ -54,7 +54,7 @@ impl TabHost {
     }
 
     pub(super) fn cycle(self: &Rc<Self>, delta: isize) {
-        if self.ctx.state.borrow().recent_tab_switching {
+        if self.ctx.state.borrow().settings.recent_tab_switching {
             self.cycle_recent(delta);
             return;
         }

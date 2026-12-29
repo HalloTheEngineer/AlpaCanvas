@@ -18,7 +18,7 @@ pub(crate) fn appearance(
 ) -> gtk4::Box {
     let body = gtk4::Box::new(Orientation::Vertical, 8);
     body.append(&settings::section_label("MOTION"));
-    let current = state.borrow().motion;
+    let current = state.borrow().settings.motion;
 
     let (zoom, _) = switch_row(
         state,
@@ -102,10 +102,10 @@ pub(crate) fn appearance(
         let root = root.clone();
         hover.connect_active_notify(move |control| {
             let enabled = control.is_active();
-            if state.borrow().motion.hover == enabled {
+            if state.borrow().settings.motion.hover == enabled {
                 return;
             }
-            state.borrow_mut().motion.hover = enabled;
+            state.borrow_mut().settings.motion.hover = enabled;
             apply_hover(&root, enabled);
             persist(&options, &state);
         });
@@ -147,12 +147,12 @@ fn switch_row(
             let enabled = control.is_active();
             let changed = {
                 let mut state = st.borrow_mut();
-                let mut prefs = state.motion;
+                let mut prefs = state.settings.motion;
                 update(&mut prefs, enabled);
-                if prefs == state.motion {
+                if prefs == state.settings.motion {
                     false
                 } else {
-                    state.motion = prefs;
+                    state.settings.motion = prefs;
                     true
                 }
             };

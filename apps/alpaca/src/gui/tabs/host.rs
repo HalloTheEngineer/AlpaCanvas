@@ -224,7 +224,7 @@ impl TabHost {
                 return;
             };
             (
-                state.motion.page_fade,
+                state.settings.motion.page_fade,
                 tab.kind,
                 tab.symbol.clone(),
                 tab.session.clone(),
@@ -644,7 +644,7 @@ pub(crate) fn tab_status() -> serde_json::Value {
             "active_id": set.active().map(|tab| tab.id),
             "tabs": set.tabs().iter().map(|tab| tab.title()).collect::<Vec<_>>(),
             "tab_ids": set.tabs().iter().map(|tab| tab.id).collect::<Vec<_>>(),
-            "recent_tab_switching": host.ctx.state.borrow().recent_tab_switching,
+            "recent_tab_switching": host.ctx.state.borrow().settings.recent_tab_switching,
             "recent_tabs": host.recent_tabs.borrow().status(),
             "tab_strip": host.strip.status(),
             "workspace_revision": host.workspace_revision.get(),

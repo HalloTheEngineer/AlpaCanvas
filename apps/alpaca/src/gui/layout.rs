@@ -84,7 +84,7 @@ pub(crate) fn build_layout(
     let settings_button = settings_button.clone();
     let devtools_button = devtools_button.clone();
     let tradingview = look == ui_state::Look::TradingView;
-    let layout = state.borrow().layout.clone();
+    let layout = state.borrow().settings.layout.clone();
 
     let chart_panel = layout_chart::build(
         state,
@@ -221,9 +221,9 @@ pub(crate) fn build_layout(
                 {
                     let mut state = st.borrow_mut();
                     if tradingview {
-                        state.layout.table_height = height.get();
+                        state.settings.layout.table_height = height.get();
                     } else {
-                        state.layout.table_width = width.get();
+                        state.settings.layout.table_width = width.get();
                     }
                 }
                 persist::schedule(&opts, &st);
@@ -261,7 +261,7 @@ pub(crate) fn build_layout(
         move |next| {
             tab.set(next);
             {
-                state.borrow_mut().layout.table_tab = next;
+                state.borrow_mut().settings.layout.table_tab = next;
             }
             persist::schedule(&options, &state);
             stack.set_visible_child_name(next.page());
@@ -294,7 +294,7 @@ pub(crate) fn build_layout(
                 return;
             }
             open.set(false);
-            st.borrow_mut().layout.table_open = false;
+            st.borrow_mut().settings.layout.table_open = false;
             persist::schedule(&opts, &st);
             positions.set_active(false);
             orders.set_active(false);
@@ -342,7 +342,7 @@ pub(crate) fn build_layout(
         move |tab| {
             if !open.get() {
                 open.set(true);
-                st.borrow_mut().layout.table_open = true;
+                st.borrow_mut().settings.layout.table_open = true;
                 persist::schedule(&opts, &st);
                 if tradingview {
                     pane.set_visible(true);
@@ -456,7 +456,7 @@ pub(crate) fn build_layout(
             }
             let actual = pane.allocated_width().max(0);
             open.set(false);
-            st.borrow_mut().layout.watch_open = false;
+            st.borrow_mut().settings.layout.watch_open = false;
             persist::schedule(&opts, &st);
             animating.set(true);
             paned.remove_css_class("right-collapsed");
@@ -490,14 +490,14 @@ pub(crate) fn build_layout(
                 return;
             }
             open.set(true);
-            st.borrow_mut().layout.watch_open = true;
+            st.borrow_mut().settings.layout.watch_open = true;
             persist::schedule(&opts, &st);
             animating.set(true);
             pane.set_visible(true);
             paned.remove_css_class("right-collapsed");
             paned.set_shrink_end_child(true);
             paned.set_position((paned.width() - PANED_HANDLE_WIDTH).max(0));
-            let target = st.borrow().layout.watch_width;
+            let target = st.borrow().settings.layout.watch_width;
             let paned_done = paned.clone();
             let animating = animating.clone();
             let restore_width = restore_width.clone();

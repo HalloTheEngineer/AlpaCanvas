@@ -234,10 +234,10 @@ pub(super) fn register(app: &gtk4::Application) {
             let (feed, market_data, account, quote) = {
                 let state = handles.state.borrow();
                 (
-                    state.feed,
-                    state.market_data,
-                    state.account_refresh_secs,
-                    state.quote_refresh_secs,
+                    state.settings.feed,
+                    state.settings.market_data,
+                    state.settings.account_refresh_secs,
+                    state.settings.quote_refresh_secs,
                 )
             };
             let commands = handles.state.borrow().commands.clone();
@@ -248,7 +248,7 @@ pub(super) fn register(app: &gtk4::Application) {
                 account_refresh_secs: account,
                 quote_refresh_secs: quote,
             });
-            handles.state.borrow_mut().refresh_secs = secs;
+            handles.state.borrow_mut().settings.refresh_secs = secs;
         });
     });
     string_action(app, "dev-chart-bars", |path| {

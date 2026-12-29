@@ -256,6 +256,8 @@ pub struct AppState {
     pub viewport: crate::gui::viewport_state::ViewportState,
     /// Broker data: assets, positions, orders, equity and benchmark.
     pub account: crate::gui::account_state::AccountState,
+    /// Appearance, keybinds, refresh cadence and data sources.
+    pub settings: crate::gui::settings_state::SettingsState,
     /// Chart scales, style, extended hours, offset, and view animation state.
     pub chart_prefs: crate::gui::chart_prefs::ChartPrefs,
     /// Per-series history backfill state (loading/exhausted).
@@ -265,14 +267,7 @@ pub struct AppState {
     pub commands: async_channel::Sender<Command>,
     pub status: String,
     pub loading: bool,
-    pub feed: Feed,
-    pub market_data: ui_state::MarketDataSource,
     /// Optional fundamentals source for local screener scans.
-    pub local_fundamentals: ui_state::FundamentalsSource,
-    pub refresh_secs: u64,
-    pub account_refresh_secs: u64,
-    pub quote_refresh_secs: u64,
-    pub motion: crate::gui::motion::MotionPrefs,
     /// Sampled viewport while a zoom or fit animation is running.
     /// Horizontal inertia after a chart drag.
     /// Automatic price range easing after a series or data change.
@@ -280,18 +275,4 @@ pub struct AppState {
     /// Last price range actually painted, used as the blend start.
     /// Series key of the last chart frame, used to detect a series change.
     pub chart_bars: std::collections::HashMap<(String, Timeframe), Vec<Bar>>,
-    pub text_scale: u16,
-    pub font_apply_all: bool,
-    pub ui_scale: u16,
-    pub keybinds: crate::gui::keybinds::Keybinds,
-    pub recent_tab_switching: bool,
-    pub theme: String,
-    pub look: crate::gui::state::Look,
-    pub font: ui_state::FontPreset,
-    pub numeric_font: ui_state::NumericFont,
-    pub logo_provider: ui_state::LogoProvider,
-    pub watch_columns: ui_state::WatchColumns,
-    pub watch_flash: bool,
-    pub layout: ui_state::LayoutPrefs,
-    pub indicators: Vec<alpa_indicators::IndicatorConfig>,
 }

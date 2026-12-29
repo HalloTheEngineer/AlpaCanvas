@@ -40,8 +40,8 @@ pub(crate) fn start_tick_timer(state: &Rc<RefCell<AppState>>, widgets: &TickWidg
             let state = state.borrow();
             (
                 connection_status(&state),
-                state.refresh_secs,
-                state.account_refresh_secs,
+                state.settings.refresh_secs,
+                state.settings.account_refresh_secs,
                 Market::from_symbol(&state.selection.symbol),
             )
         };

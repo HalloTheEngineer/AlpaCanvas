@@ -56,11 +56,18 @@ pub(crate) fn overlay_bounds(
     start: usize,
     visible: usize,
 ) -> Option<(f64, f64)> {
-    if visible == 0 || !state.indicators.iter().any(|config| config.visible) {
+    if visible == 0
+        || !state
+            .settings
+            .indicators
+            .iter()
+            .any(|config| config.visible)
+    {
         return None;
     }
     with_outputs(state, bars, |outputs| {
         state
+            .settings
             .indicators
             .iter()
             .zip(outputs)
@@ -108,7 +115,7 @@ impl Cache {
         };
         let fingerprint = fingerprint(bars);
         let same_key = self.key.as_ref() == Some(&key);
-        if !same_key || self.configs != state.indicators {
+        if !same_key || self.configs != state.settings.indicators {
             self.rebuild(state, bars, key, fingerprint);
             return;
         }
@@ -151,7 +158,7 @@ impl Cache {
 
     fn rebuild(&mut self, state: &AppState, bars: &[Bar], key: Key, fingerprint: Fingerprint) {
         self.key = Some(key);
-        self.configs = state.indicators.clone();
+        self.configs = state.settings.indicators.clone();
         self.runtimes = self
             .configs
             .iter()

@@ -75,13 +75,13 @@ pub(crate) fn draw_indicator_series(
     state: &AppState,
     hover: Option<usize>,
 ) {
-    if state.indicators.is_empty() {
+    if state.settings.indicators.is_empty() {
         return;
     }
     with_outputs(state, all, |outputs| {
         let mut pane_index = 0;
         let mut overlay_legend = Vec::new();
-        for (index, config) in state.indicators.iter().enumerate() {
+        for (index, config) in state.settings.indicators.iter().enumerate() {
             let Some(output) = outputs.get(index) else {
                 continue;
             };
@@ -706,6 +706,7 @@ fn draw_overlay_legend(
 
 pub(crate) fn overlay_legend_height(state: &AppState) -> f64 {
     let count = state
+        .settings
         .indicators
         .iter()
         .filter(|config| config.visible && config.pane() == Pane::Overlay)

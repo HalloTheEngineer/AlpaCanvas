@@ -196,6 +196,7 @@ pub(crate) fn pan_price_range(
 
 pub(crate) fn visible_pane_count(state: &AppState) -> usize {
     state
+        .settings
         .indicators
         .iter()
         .filter(|config| config.visible && config.pane() == alpa_indicators::Pane::Separate)

@@ -65,7 +65,7 @@ pub(crate) fn menu_body(ctx: &WatchCtx, clicked: Option<WatchColumn>) -> gtk4::B
     title.set_margin_bottom(4);
     body.append(&title);
 
-    let columns = ctx.state.borrow().watch_columns.clone();
+    let columns = ctx.state.borrow().settings.watch_columns.clone();
     for column in columns.order() {
         let check = gtk4::CheckButton::with_label(label(column));
         check.set_tooltip_text(Some(tooltip(column)));
@@ -81,7 +81,7 @@ pub(crate) fn menu_body(ctx: &WatchCtx, clicked: Option<WatchColumn>) -> gtk4::B
             let ctx = ctx.clone();
             let check_for_toggle = check.clone();
             check.connect_toggled(move |_| {
-                let mut columns = ctx.state.borrow().watch_columns.clone();
+                let mut columns = ctx.state.borrow().settings.watch_columns.clone();
                 let hidden = !check_for_toggle.is_active();
                 if columns.is_hidden(column) == hidden {
                     return;
@@ -118,7 +118,7 @@ pub(crate) fn menu_body(ctx: &WatchCtx, clicked: Option<WatchColumn>) -> gtk4::B
             .map(|index| order[index - 1]);
         left.connect_clicked(move |button| {
             if let (Some(column), Some(before)) = (column, before) {
-                let mut columns = ctx.state.borrow().watch_columns.clone();
+                let mut columns = ctx.state.borrow().settings.watch_columns.clone();
                 if columns.move_column(column, Some(before)) {
                     ctx.apply_columns(columns);
                 }
@@ -145,7 +145,7 @@ pub(crate) fn menu_body(ctx: &WatchCtx, clicked: Option<WatchColumn>) -> gtk4::B
             .map(|index| order[index]);
         right.connect_clicked(move |button| {
             if let Some(column) = column {
-                let mut columns = ctx.state.borrow().watch_columns.clone();
+                let mut columns = ctx.state.borrow().settings.watch_columns.clone();
                 if columns.move_column(column, before) {
                     ctx.apply_columns(columns);
                 }
@@ -174,7 +174,7 @@ pub(crate) fn menu_body(ctx: &WatchCtx, clicked: Option<WatchColumn>) -> gtk4::B
     {
         let ctx = ctx.clone();
         reset.connect_clicked(move |button| {
-            let mut columns = ctx.state.borrow().watch_columns.clone();
+            let mut columns = ctx.state.borrow().settings.watch_columns.clone();
             if columns.reset_columns() {
                 ctx.apply_columns(columns);
             }

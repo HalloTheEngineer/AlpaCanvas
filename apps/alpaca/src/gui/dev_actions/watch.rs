@@ -162,7 +162,7 @@ pub(super) fn status_entries(
 
 pub(super) fn drawer_status(handles: &Handles) -> serde_json::Value {
     let window = &handles.window;
-    let preferred_width = handles.state.borrow().layout.watch_width;
+    let preferred_width = handles.state.borrow().settings.layout.watch_width;
     let Some(paned) = DEV_PANED.with(glib::WeakRef::upgrade) else {
         return serde_json::Value::Null;
     };

@@ -173,7 +173,7 @@ pub(crate) fn open(
             match result {
                 Ok(id) => {
                     let theme = working.borrow().clone();
-                    state.borrow_mut().theme = id;
+                    state.borrow_mut().settings.theme = id;
                     theme::install_for(&theme, &state.borrow());
                     theme::queue_redraw();
                     persist(&options, &state);

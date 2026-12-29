@@ -33,10 +33,15 @@ thread_local! {
 /// Keeping this as the only high-level entry point prevents a theme preview or
 /// font change from accidentally resetting UI scale or the font override.
 pub(crate) fn install_for(theme: &Theme, state: &AppState) {
-    fonts::set(state.font);
-    fonts::set_numeric(state.numeric_font);
-    fonts::set_apply_all(state.font_apply_all);
-    install(theme, state.text_scale, state.ui_scale, state.look);
+    fonts::set(state.settings.font);
+    fonts::set_numeric(state.settings.numeric_font);
+    fonts::set_apply_all(state.settings.font_apply_all);
+    install(
+        theme,
+        state.settings.text_scale,
+        state.settings.ui_scale,
+        state.settings.look,
+    );
 }
 
 pub(crate) fn install(theme: &Theme, text_scale: u16, ui_scale: u16, look: ui_state::Look) {

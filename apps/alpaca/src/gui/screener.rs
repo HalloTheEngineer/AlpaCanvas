@@ -176,8 +176,8 @@ pub fn run(state: &Rc<RefCell<AppState>>, options: &ResolveOptions, query: Scree
         let state = state.borrow();
         (
             state.screener.provider,
-            state.feed,
-            state.local_fundamentals,
+            state.settings.feed,
+            state.settings.local_fundamentals,
             state.screener.distribution_filter,
         )
     };

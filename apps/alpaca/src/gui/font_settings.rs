@@ -28,7 +28,7 @@ pub(crate) fn numeric_row(state: &Rc<RefCell<AppState>>, options: &ResolveOption
     dropdown.set_selected(
         ui_state::NumericFont::ALL
             .iter()
-            .position(|font| *font == state.borrow().numeric_font)
+            .position(|font| *font == state.borrow().settings.numeric_font)
             .unwrap_or(1) as u32,
     );
     let preview = preview_label(
@@ -49,10 +49,10 @@ pub(crate) fn numeric_row(state: &Rc<RefCell<AppState>>, options: &ResolveOption
             else {
                 return;
             };
-            if st.borrow().numeric_font == numeric {
+            if st.borrow().settings.numeric_font == numeric {
                 return;
             }
-            st.borrow_mut().numeric_font = numeric;
+            st.borrow_mut().settings.numeric_font = numeric;
             set_preview_family(&preview, Some(fonts::numeric_family()));
             theme::install_for(&theme::active(), &st.borrow());
             theme::queue_redraw();

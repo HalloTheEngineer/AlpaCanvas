@@ -550,7 +550,7 @@ pub(crate) fn build_panel(
                 let state = state.borrow();
                 (
                     state.screener.provider,
-                    state.local_fundamentals.is_enabled(),
+                    state.settings.local_fundamentals.is_enabled(),
                 )
             };
             apply_provider(provider);
@@ -750,7 +750,9 @@ pub(crate) fn build_panel(
             let Some((field, _)) = SORT_FIELDS.get(dropdown.selected() as usize) else {
                 return;
             };
-            if is_fundamental_sort(*field) && !state.borrow().local_fundamentals.is_enabled() {
+            if is_fundamental_sort(*field)
+                && !state.borrow().settings.local_fundamentals.is_enabled()
+            {
                 if let Some(index) = SORT_FIELDS
                     .iter()
                     .position(|(candidate, _)| *candidate == ScreenField::Volume)
@@ -782,19 +784,4 @@ pub(crate) fn build_panel(
     page.set_vexpand(true);
     page.append(&page_scroll);
     page
-}
-
-pub(crate) fn close_panel(state: &Rc<RefCell<AppState>>) {
-    screener::set_refresh(None);
-    screener::invalidate(state);
-}
-
-/// Open the screener as a workspace tab.
-pub(crate) fn open(
-    _parent: &ApplicationWindow,
-    _state: &Rc<RefCell<AppState>>,
-    _activation: &SearchActivation,
-    _options: &ResolveOptions,
-) {
-    tabs::open_screener();
 }

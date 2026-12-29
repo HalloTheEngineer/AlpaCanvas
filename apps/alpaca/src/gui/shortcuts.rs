@@ -67,7 +67,7 @@ pub(crate) fn install(handles: Handles) {
         let action = {
             let state = state.borrow();
             keybinds::resolve(
-                &state.keybinds,
+                &state.settings.keybinds,
                 key,
                 modifiers,
                 text_focus,

@@ -290,7 +290,7 @@ impl Modal {
 
     fn sync_chips(&self) {
         let tradingview =
-            self.state.borrow().market_data == ui_state::MarketDataSource::TradingView;
+            self.state.borrow().settings.market_data == ui_state::MarketDataSource::TradingView;
         if self.category.get() == SearchCategory::Funds && !tradingview {
             self.category.set(SearchCategory::All);
         }
@@ -306,7 +306,7 @@ impl Modal {
 
     fn set_category(self: &Rc<Self>, category: SearchCategory) {
         let tradingview =
-            self.state.borrow().market_data == ui_state::MarketDataSource::TradingView;
+            self.state.borrow().settings.market_data == ui_state::MarketDataSource::TradingView;
         if category == SearchCategory::Funds && !tradingview {
             return;
         }
@@ -400,7 +400,7 @@ impl Modal {
         }
         let category = self.category.get();
         let tradingview =
-            self.state.borrow().market_data == ui_state::MarketDataSource::TradingView;
+            self.state.borrow().settings.market_data == ui_state::MarketDataSource::TradingView;
         if tradingview {
             self.loading.set(true);
             self.show_message("Searching…");

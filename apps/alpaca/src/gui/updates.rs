@@ -121,7 +121,7 @@ pub(crate) fn flush_watch_quotes(
                     .map(|quote| (symbol, quote))
             })
             .collect::<Vec<_>>();
-        (quotes, state.clock, state.feed)
+        (quotes, state.clock, state.settings.feed)
     };
     let now = Utc::now();
     for (symbol, quote) in quotes {
@@ -269,8 +269,8 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
         }
         Update::Settings { feed, market_data } => {
             let mut state = state.borrow_mut();
-            state.feed = feed;
-            state.market_data = market_data;
+            state.settings.feed = feed;
+            state.settings.market_data = market_data;
             state.viewport.measure = None;
             state.series.bars.clear();
             state.chart_bars.clear();
@@ -305,8 +305,8 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
                 (
                     state.viewport.view,
                     connection_status(&state),
-                    state.refresh_secs,
-                    state.account_refresh_secs,
+                    state.settings.refresh_secs,
+                    state.settings.account_refresh_secs,
                     Market::from_symbol(&state.selection.symbol),
                 )
             };
@@ -361,7 +361,7 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
             last_close_date,
             direct_change,
         } => {
-            if state.borrow().market_data != source {
+            if state.borrow().settings.market_data != source {
                 return;
             }
             apply_watch_quote(
@@ -398,7 +398,7 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
             price,
             trade_at,
         } => {
-            if state.borrow().market_data == ui_state::MarketDataSource::TradingView {
+            if state.borrow().settings.market_data == ui_state::MarketDataSource::TradingView {
                 return;
             }
             apply_watch_price(state, &symbol, price);
@@ -562,8 +562,8 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
                 }
                 (
                     connection_status(&state),
-                    state.refresh_secs,
-                    state.account_refresh_secs,
+                    state.settings.refresh_secs,
+                    state.settings.account_refresh_secs,
                     Market::from_symbol(&state.selection.symbol),
                 )
             };
@@ -592,7 +592,7 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
 }
 
 pub(crate) fn connection_status(state: &AppState) -> StreamState {
-    if state.market_data == ui_state::MarketDataSource::TradingView {
+    if state.settings.market_data == ui_state::MarketDataSource::TradingView {
         return StreamState::TradingView;
     }
     if Market::from_symbol(&state.selection.symbol).is_crypto() {

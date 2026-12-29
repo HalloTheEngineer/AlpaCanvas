@@ -8,6 +8,7 @@ use crate::gui::movers_ui;
 use crate::gui::news_ui;
 use crate::gui::overview;
 use crate::gui::research::ResearchPanel;
+use crate::gui::screener_actions;
 use crate::gui::screener_ui;
 use crate::gui::watchlist::WatchCtx;
 use gtk4::prelude::*;
@@ -223,7 +224,7 @@ impl TabPages {
             TabKind::Screener => {
                 if let Some(page) = self.screener.borrow_mut().take() {
                     self.stack.remove(&page);
-                    screener_ui::close_panel(&self.ctx.state);
+                    screener_actions::close_panel(&self.ctx.state);
                 }
             }
             TabKind::Movers => {

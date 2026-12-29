@@ -14,12 +14,12 @@ pub(crate) fn edit_indicator(
     index: Option<usize>,
     on_saved: Rc<dyn Fn()>,
 ) {
-    let existing = index.and_then(|index| state.borrow().indicators.get(index).cloned());
+    let existing = index.and_then(|index| state.borrow().settings.indicators.get(index).cloned());
     let base = existing
         .clone()
         .unwrap_or_else(|| IndicatorKind::Sma.default_config());
     let default_color = base.color.clone().unwrap_or_else(|| {
-        theme::series_hex(index.unwrap_or_else(|| state.borrow().indicators.len()))
+        theme::series_hex(index.unwrap_or_else(|| state.borrow().settings.indicators.len()))
     });
 
     let frame = chrome::dialog(parent, "Indicator", 560, 700, false, true, false);
@@ -170,7 +170,7 @@ pub(crate) fn edit_indicator(
     let plot_overrides: Rc<RefCell<Vec<PlotConfig>>> = Rc::new(RefCell::new(base.plots.clone()));
     let theme_swatches: Rc<RefCell<Vec<(gtk4::ColorButton, usize)>>> =
         Rc::new(RefCell::new(Vec::new()));
-    let series_index = index.unwrap_or_else(|| state.borrow().indicators.len());
+    let series_index = index.unwrap_or_else(|| state.borrow().settings.indicators.len());
     let populate_plots: Rc<dyn Fn(IndicatorKind, bool)> = {
         let plots_list = plots_list.clone();
         let plot_section = plot_section.clone();
@@ -559,6 +559,7 @@ pub(crate) fn edit_indicator(
             if config.pane() == Pane::Separate {
                 let used = state
                     .borrow()
+                    .settings
                     .indicators
                     .iter()
                     .enumerate()
@@ -579,13 +580,13 @@ pub(crate) fn edit_indicator(
             {
                 let mut state = state.borrow_mut();
                 match index {
-                    Some(index) if index < state.indicators.len() => {
-                        state.indicators[index] = config;
+                    Some(index) if index < state.settings.indicators.len() => {
+                        state.settings.indicators[index] = config;
                     }
-                    _ => state.indicators.push(config),
+                    _ => state.settings.indicators.push(config),
                 }
                 let mut used = BTreeSet::new();
-                for config in &mut state.indicators {
+                for config in &mut state.settings.indicators {
                     config.ensure_id(&mut used);
                 }
             }

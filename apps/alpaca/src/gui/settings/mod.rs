@@ -160,7 +160,7 @@ fn open_settings_page(
     let stack = Stack::new();
     stack.set_hexpand(true);
     stack.set_vexpand(true);
-    stack.set_transition_type(if state.borrow().motion.page_fade {
+    stack.set_transition_type(if state.borrow().settings.motion.page_fade {
         gtk4::StackTransitionType::Crossfade
     } else {
         gtk4::StackTransitionType::None

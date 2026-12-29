@@ -483,7 +483,7 @@ impl WatchCtx {
     fn apply_widths(&self, widths: WatchColumns) {
         {
             let mut state = self.state.borrow_mut();
-            state.watch_columns = widths.clone();
+            state.settings.watch_columns = widths.clone();
         }
         for entry in self.rows.borrow().values() {
             apply_widths(&entry.cells, &widths);
@@ -496,10 +496,10 @@ impl WatchCtx {
     pub(crate) fn apply_columns(&self, columns: WatchColumns) {
         {
             let mut state = self.state.borrow_mut();
-            if state.watch_columns == columns {
+            if state.settings.watch_columns == columns {
                 return;
             }
-            state.watch_columns = columns;
+            state.settings.watch_columns = columns;
         }
         self.relayout_columns();
         self.save();
@@ -510,7 +510,7 @@ impl WatchCtx {
     /// Re-attach every cell to the saved order. Rows keep their labels, so no
     /// quote, flash, or earnings state is lost.
     pub(crate) fn relayout_columns(&self) {
-        let columns = self.state.borrow().watch_columns.clone();
+        let columns = self.state.borrow().settings.watch_columns.clone();
         self.column_header.relayout(&columns);
         for entry in self.rows.borrow().values() {
             entry.relayout(&columns);
@@ -579,7 +579,7 @@ impl WatchCtx {
             gesture.connect_drag_begin(move |_, start_x, _| {
                 if let Some(boundary) = header.boundary_at(start_x) {
                     header.set_hover(true, Some(boundary));
-                    let columns = ctx.state.borrow().watch_columns.clone();
+                    let columns = ctx.state.borrow().settings.watch_columns.clone();
                     *active.borrow_mut() = Some(HeaderDrag::Resize {
                         boundary,
                         columns,
@@ -654,7 +654,7 @@ impl WatchCtx {
                     HeaderDrag::Reorder { column, start_x } => {
                         header.set_marker(None);
                         let (before, _) = header.drop_target(start_x + offset_x);
-                        let mut columns = ctx.state.borrow().watch_columns.clone();
+                        let mut columns = ctx.state.borrow().settings.watch_columns.clone();
                         if columns.move_column(column, before) {
                             ctx.apply_columns(columns);
                         }

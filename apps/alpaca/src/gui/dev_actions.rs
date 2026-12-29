@@ -206,7 +206,7 @@ pub(crate) fn install(
             }
         };
         with_handles(|handles| {
-            handles.state.borrow_mut().recent_tab_switching = enabled;
+            handles.state.borrow_mut().settings.recent_tab_switching = enabled;
             if !enabled {
                 tabs::cancel_recent();
             }
@@ -242,10 +242,10 @@ pub(crate) fn install(
         with_handles(|handles| {
             {
                 let mut state = handles.state.borrow_mut();
-                if state.font == preset {
+                if state.settings.font == preset {
                     return;
                 }
-                state.font = preset;
+                state.settings.font = preset;
             }
             theme::install_for(&theme::active(), &handles.state.borrow());
             theme::queue_redraw();
@@ -256,7 +256,7 @@ pub(crate) fn install(
     string_action(app, "dev-set-font-apply-all", |value| {
         let enabled = !matches!(value.trim(), "off" | "false" | "0");
         with_handles(|handles| {
-            handles.state.borrow_mut().font_apply_all = enabled;
+            handles.state.borrow_mut().settings.font_apply_all = enabled;
             theme::install_for(&theme::active(), &handles.state.borrow());
             theme::queue_redraw();
             persist(&handles.options, &handles.state);
@@ -272,7 +272,7 @@ pub(crate) fn install(
             return;
         }
         with_handles(|handles| {
-            handles.state.borrow_mut().ui_scale = scale;
+            handles.state.borrow_mut().settings.ui_scale = scale;
             theme::install_for(&theme::active(), &handles.state.borrow());
             let (width, height) = chrome::scaled_size(
                 handles.window.upcast_ref(),
@@ -292,10 +292,10 @@ pub(crate) fn install(
         with_handles(|handles| {
             {
                 let mut state = handles.state.borrow_mut();
-                if state.numeric_font == numeric {
+                if state.settings.numeric_font == numeric {
                     return;
                 }
-                state.numeric_font = numeric;
+                state.settings.numeric_font = numeric;
             }
             theme::install_for(&theme::active(), &handles.state.borrow());
             theme::queue_redraw();
@@ -308,11 +308,11 @@ pub(crate) fn install(
             let (font, numeric_font, scale, font_apply_all, ui_scale) = {
                 let state = handles.state.borrow();
                 (
-                    state.font.as_str(),
-                    state.numeric_font.as_str(),
-                    state.text_scale,
-                    state.font_apply_all,
-                    state.ui_scale,
+                    state.settings.font.as_str(),
+                    state.settings.numeric_font.as_str(),
+                    state.settings.text_scale,
+                    state.settings.font_apply_all,
+                    state.settings.ui_scale,
                 )
             };
             let settings_open = SETTINGS.with(|slot| slot.borrow().is_some());
@@ -632,7 +632,7 @@ pub(crate) fn install(
     });
     string_action(app, "dev-export-theme", |value| {
         with_handles(|handles| {
-            let id = handles.state.borrow().theme.clone();
+            let id = handles.state.borrow().settings.theme.clone();
             match theme::export_file(&handles.options, &id, Path::new(value)) {
                 Ok(()) => tracing::info!(path = %value, "theme exported"),
                 Err(error) => tracing::warn!(%error, path = %value, "theme export failed"),
@@ -660,6 +660,7 @@ pub(crate) fn install(
             let index = handles
                 .state
                 .borrow()
+                .settings
                 .indicators
                 .iter()
                 .position(|config| config.id == wanted)
@@ -667,6 +668,7 @@ pub(crate) fn install(
                     handles
                         .state
                         .borrow()
+                        .settings
                         .indicators
                         .iter()
                         .position(|config| config.params.kind().id() == wanted)
@@ -707,6 +709,7 @@ pub(crate) fn install(
                 let used = handles
                     .state
                     .borrow()
+                    .settings
                     .indicators
                     .iter()
                     .filter(|config| {
@@ -725,18 +728,18 @@ pub(crate) fn install(
             };
             config.color = None;
             let mut used = std::collections::BTreeSet::new();
-            for existing in &handles.state.borrow().indicators {
+            for existing in &handles.state.borrow().settings.indicators {
                 used.insert(existing.id.clone());
             }
             config.ensure_id(&mut used);
-            handles.state.borrow_mut().indicators.push(config);
+            handles.state.borrow_mut().settings.indicators.push(config);
             persist(&handles.options, &handles.state);
             theme::queue_redraw();
         });
     });
     simple_action(app, "dev-clear-indicators", || {
         with_handles(|handles| {
-            handles.state.borrow_mut().indicators.clear();
+            handles.state.borrow_mut().settings.indicators.clear();
             persist(&handles.options, &handles.state);
             theme::queue_redraw();
         });
@@ -749,21 +752,21 @@ pub(crate) fn install(
         with_handles(|handles| {
             {
                 let mut state = handles.state.borrow_mut();
-                if state.market_data == next {
+                if state.settings.market_data == next {
                     return;
                 }
                 replay::exit_context(&mut state);
-                state.market_data = next;
+                state.settings.market_data = next;
                 state.loading = true;
                 state.viewport.measure = None;
                 state.series.bars.clear();
                 state.chart_bars.clear();
                 state.series.quotes.clear();
                 state.series.dirty.clear();
-                let feed = state.feed;
-                let refresh_secs = state.refresh_secs;
-                let account_refresh_secs = state.account_refresh_secs;
-                let quote_refresh_secs = state.quote_refresh_secs;
+                let feed = state.settings.feed;
+                let refresh_secs = state.settings.refresh_secs;
+                let account_refresh_secs = state.settings.account_refresh_secs;
+                let quote_refresh_secs = state.settings.quote_refresh_secs;
                 let _ = state.commands.try_send(Command::SetSettings {
                     feed,
                     market_data: next,

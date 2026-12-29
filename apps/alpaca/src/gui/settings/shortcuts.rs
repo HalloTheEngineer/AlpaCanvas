@@ -14,7 +14,7 @@ pub(crate) fn build(
     body.append(&section_label("TAB NAVIGATION"));
     let recent = crate::gui::widgets::switch();
     recent.set_valign(gtk4::Align::Center);
-    recent.set_active(state.borrow().recent_tab_switching);
+    recent.set_active(state.borrow().settings.recent_tab_switching);
     {
         let state = state.clone();
         let options = options.clone();
@@ -22,10 +22,10 @@ pub(crate) fn build(
             let enabled = control.is_active();
             let changed = {
                 let mut state = state.borrow_mut();
-                if state.recent_tab_switching == enabled {
+                if state.settings.recent_tab_switching == enabled {
                     false
                 } else {
-                    state.recent_tab_switching = enabled;
+                    state.settings.recent_tab_switching = enabled;
                     true
                 }
             };

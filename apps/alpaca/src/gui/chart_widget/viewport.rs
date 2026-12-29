@@ -43,7 +43,7 @@ pub(crate) fn request_frames() {
 
 /// Fade the chart content in after a symbol or timeframe change.
 pub(crate) fn start_series_fade(state: &Rc<RefCell<AppState>>) {
-    let enabled = state.borrow().motion.series_fade;
+    let enabled = state.borrow().settings.motion.series_fade;
     if !enabled {
         return;
     }
@@ -58,7 +58,7 @@ pub(crate) fn blend_auto_range(state: &Rc<RefCell<AppState>>) {
     let (enabled, auto, from) = {
         let st = state.borrow();
         (
-            st.motion.auto_scale,
+            st.settings.motion.auto_scale,
             st.chart_prefs.auto_scale,
             st.chart_prefs.last_auto_range.get(),
         )
@@ -277,7 +277,7 @@ pub(crate) fn wheel(
     if len == 0 {
         return;
     }
-    let animated = st.motion.zoom;
+    let animated = st.settings.motion.zoom;
     let (sampled_visible, sampled_offset) = match st.viewport.view_anim {
         Some(anim) => (anim.visible, anim.offset),
         None => (st.viewport.visible as f64, st.viewport.offset as f64),
@@ -583,7 +583,7 @@ pub(crate) fn fit(state: &Rc<RefCell<AppState>>) {
         ensure_manual_range(&mut st);
         let target_range = st.viewport.price_range;
         (
-            st.motion.fit,
+            st.settings.motion.fit,
             sampled_visible,
             sampled_offset,
             sampled_range,
@@ -607,7 +607,7 @@ pub(crate) fn fit(state: &Rc<RefCell<AppState>>) {
 
 /// Continue a released horizontal drag.
 pub(crate) fn start_momentum(state: &Rc<RefCell<AppState>>, velocity: f64) {
-    let enabled = state.borrow().motion.momentum;
+    let enabled = state.borrow().settings.motion.momentum;
     if !enabled || !velocity.is_finite() || velocity.abs() < 0.08 {
         return;
     }

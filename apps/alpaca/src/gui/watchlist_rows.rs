@@ -57,7 +57,8 @@ pub(crate) fn apply_symbol(
         return;
     };
     if symbol.contains(':') {
-        let allowed = state.borrow().market_data == ui_state::MarketDataSource::TradingView;
+        let allowed =
+            state.borrow().settings.market_data == ui_state::MarketDataSource::TradingView;
         if !allowed {
             state.borrow_mut().status =
                 format!("{symbol} needs the TradingView market-data source");

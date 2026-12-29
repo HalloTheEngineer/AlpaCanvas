@@ -35,7 +35,7 @@ pub(crate) fn bars_older(
         }
         // Keep a live tail that is newer than the REST snapshot, the same way
         // a full snapshot update does.
-        let live_tail = if state.market_data == ui_state::MarketDataSource::TradingView {
+        let live_tail = if state.settings.market_data == ui_state::MarketDataSource::TradingView {
             None
         } else {
             state
