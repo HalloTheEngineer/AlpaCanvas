@@ -39,7 +39,7 @@ pub(super) fn value(inputs: &ForecastInputs) -> Result<f64, &'static str> {
     let payout = inputs
         .latest
         .dividends
-        .and_then(|dividends| (net_income > 0.0).then(|| dividends / net_income))
+        .and_then(|dividends| (net_income > 0.0).then_some(dividends / net_income))
         .unwrap_or(0.0)
         .clamp(0.0, 0.80);
     let mut book = book;

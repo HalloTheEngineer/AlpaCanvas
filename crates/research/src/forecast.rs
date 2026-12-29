@@ -120,7 +120,7 @@ impl BenchmarkOutcome {
             && self.end_price.is_finite()
             && self.start_price > 0.0
             && self.end_price > 0.0)
-            .then(|| self.end_price / self.start_price - 1.0)
+            .then_some(self.end_price / self.start_price - 1.0)
     }
 }
 
@@ -233,7 +233,7 @@ pub fn calibrate(observations: &[RealizedObservation]) -> CalibrationReport {
     }
     let count = usable.len() as f64;
     report.direction_hits = hits;
-    report.direction_accuracy = (directional > 0).then(|| hits as f64 / directional as f64);
+    report.direction_accuracy = (directional > 0).then_some(hits as f64 / directional as f64);
     report.brier_score = Some(brier / count);
     report.interval_coverage = Some(covered as f64 / count);
     report.mean_interval_score = Some(interval / count);
@@ -327,7 +327,7 @@ fn horizon_buckets(rows: &[&RealizedObservation]) -> Vec<HorizonCalibration> {
             Some(HorizonCalibration {
                 label: (*label).to_string(),
                 observations: subset.len(),
-                direction_accuracy: (directional > 0).then(|| hits as f64 / directional as f64),
+                direction_accuracy: (directional > 0).then_some(hits as f64 / directional as f64),
                 brier_score: Some(brier / count),
                 interval_coverage: Some(covered as f64 / count),
             })
@@ -354,7 +354,7 @@ fn spearman(left: &[f64], right: &[f64]) -> Option<f64> {
         variance_right += (b - mean_right).powi(2);
     }
     let denominator = (variance_left * variance_right).sqrt();
-    (denominator > 1e-12).then(|| covariance / denominator)
+    (denominator > 1e-12).then_some(covariance / denominator)
 }
 
 fn ranks(values: &[f64]) -> Vec<f64> {

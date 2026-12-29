@@ -380,7 +380,7 @@ fn fundamental_pillar(
 fn standardize(spec: &MetricSpec, market: &MarketSnapshot) -> Option<PillarMetric> {
     let (key, raw) = read_metric(&market.metrics, spec)?;
     let z = cross_sectional_z(spec, key, raw, &market.peers)
-        .unwrap_or_else(|| (raw - spec.center) / spec.scale);
+        .unwrap_or((raw - spec.center) / spec.scale);
     let z = if spec.higher_is_better { z } else { -z };
     Some(PillarMetric {
         key: key.to_string(),
@@ -434,7 +434,7 @@ fn cross_sectional_z(
         .sum::<f64>()
         / count;
     let standard_deviation = variance.sqrt();
-    (standard_deviation > 1e-9).then(|| (raw - mean) / standard_deviation)
+    (standard_deviation > 1e-9).then_some((raw - mean) / standard_deviation)
 }
 
 fn price_distance_metric(market: &MarketSnapshot) -> Option<PillarMetric> {

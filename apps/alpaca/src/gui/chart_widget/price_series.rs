@@ -15,8 +15,8 @@ pub(crate) fn close_points(bars: &[Bar], layout: &ChartLayout) -> Vec<ClosePoint
     bars.iter()
         .enumerate()
         .map(|(index, bar)| {
-            let x = layout.candles.get(index).map_or_else(
-                || {
+            let x = layout.candles.get(index).map_or(
+                {
                     layout.plot.x
                         + (layout.pad_start + index as f64) * layout.slot
                         + layout.slot / 2.0

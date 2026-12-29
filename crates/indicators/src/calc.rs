@@ -388,7 +388,7 @@ impl Calculator {
                         *sum -= value;
                     }
                 }
-                vec![(window.len() == *period).then(|| *sum / *period as f64)]
+                vec![(window.len() == *period).then_some(*sum / *period as f64)]
             }
             Self::Ema(state) => vec![state.apply(close)],
             Self::Wma { period, window } => {
@@ -425,7 +425,7 @@ impl Calculator {
                 let bar_volume = bar.volume as f64;
                 *price_volume += typical * bar_volume;
                 *volume += bar_volume;
-                vec![(*volume > 0.0).then(|| *price_volume / *volume)]
+                vec![(*volume > 0.0).then_some(*price_volume / *volume)]
             }
             Self::Rsi {
                 period,
@@ -560,7 +560,7 @@ impl Calculator {
                         *sum -= value;
                     }
                 }
-                vec![(window.len() == *period).then(|| *sum / *period as f64)]
+                vec![(window.len() == *period).then_some(*sum / *period as f64)]
             }
         }
     }

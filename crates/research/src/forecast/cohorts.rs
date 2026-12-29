@@ -110,7 +110,7 @@ pub(super) fn summarize(rows: &[&RealizedObservation]) -> Vec<PolicyCalibration>
                 rank_cohorts: absolute.len(),
                 benchmark_observations,
                 mean_excess_return: (benchmark_observations > 0)
-                    .then(|| excess / benchmark_observations as f64),
+                    .then_some(excess / benchmark_observations as f64),
                 benchmark_relative_rank_ic: mean(&relative),
                 benchmark_rank_cohorts: relative.len(),
             }

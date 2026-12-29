@@ -78,7 +78,7 @@ pub(super) fn sma(source: &[f64], period: usize) -> Vec<Option<f64>> {
             }
         }
         let ready = window.len() == period && window.iter().all(|value| value.is_finite());
-        out.push(ready.then(|| sum / period as f64));
+        out.push(ready.then_some(sum / period as f64));
     }
     out
 }
@@ -99,7 +99,7 @@ pub(super) fn sma_opt(source: &[Option<f64>], period: usize) -> Vec<Option<f64>>
             }
         }
         let ready = window.len() == period && window.iter().all(Option::is_some);
-        out.push(ready.then(|| sum / period as f64));
+        out.push(ready.then_some(sum / period as f64));
     }
     out
 }

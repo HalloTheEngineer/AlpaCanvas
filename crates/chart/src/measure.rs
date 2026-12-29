@@ -23,7 +23,7 @@ pub struct MeasureSummary {
 
 pub fn summarize(start: MeasurePoint, end: MeasurePoint, bars: usize) -> MeasureSummary {
     let delta = end.value - start.value;
-    let fraction = (start.value != 0.0).then(|| end.value / start.value - 1.0);
+    let fraction = (start.value != 0.0).then_some(end.value / start.value - 1.0);
     MeasureSummary {
         delta,
         fraction,

@@ -396,42 +396,6 @@ pub const SCRIPT_EXAMPLE: &str = "indicator(\"SMA\", overlay=true)\n\
 length = input.int(20, title=\"Length\", minval=2, maxval=500)\n\
 plot(sma(close, length), title=\"SMA\")";
 
-#[cfg(test)]
-mod warmup_tests {
-    use super::*;
-
-    #[test]
-    fn warmup_matches_each_family_lookback() {
-        assert_eq!(IndicatorParams::Sma { period: 200 }.warmup_bars(), 200);
-        assert_eq!(
-            IndicatorParams::Macd {
-                fast: 12,
-                slow: 26,
-                signal: 9
-            }
-            .warmup_bars(),
-            35
-        );
-        assert_eq!(IndicatorParams::Ichimoku.warmup_bars(), 78);
-        assert_eq!(IndicatorParams::Wvf.warmup_bars(), 22);
-        assert_eq!(
-            IndicatorParams::Ultimate { strict: false }.warmup_bars(),
-            28
-        );
-        assert_eq!(IndicatorParams::Vwap.warmup_bars(), 0);
-    }
-
-    #[test]
-    fn script_warmup_is_bounded() {
-        let params = IndicatorParams::Script {
-            source: String::new(),
-            overlay: false,
-            inputs: BTreeMap::new(),
-        };
-        assert_eq!(params.warmup_bars(), 500);
-    }
-}
-
 fn validate_period(period: usize) -> Result<(), String> {
     if !(2..=500).contains(&period) {
         return Err("period must be between 2 and 500".to_string());
@@ -581,4 +545,40 @@ fn trim_float(value: f64) -> String {
         .trim_end_matches('0')
         .trim_end_matches('.')
         .to_string()
+}
+
+#[cfg(test)]
+mod warmup_tests {
+    use super::*;
+
+    #[test]
+    fn warmup_matches_each_family_lookback() {
+        assert_eq!(IndicatorParams::Sma { period: 200 }.warmup_bars(), 200);
+        assert_eq!(
+            IndicatorParams::Macd {
+                fast: 12,
+                slow: 26,
+                signal: 9
+            }
+            .warmup_bars(),
+            35
+        );
+        assert_eq!(IndicatorParams::Ichimoku.warmup_bars(), 78);
+        assert_eq!(IndicatorParams::Wvf.warmup_bars(), 22);
+        assert_eq!(
+            IndicatorParams::Ultimate { strict: false }.warmup_bars(),
+            28
+        );
+        assert_eq!(IndicatorParams::Vwap.warmup_bars(), 0);
+    }
+
+    #[test]
+    fn script_warmup_is_bounded() {
+        let params = IndicatorParams::Script {
+            source: String::new(),
+            overlay: false,
+            inputs: BTreeMap::new(),
+        };
+        assert_eq!(params.warmup_bars(), 500);
+    }
 }

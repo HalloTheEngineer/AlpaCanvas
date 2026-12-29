@@ -166,7 +166,7 @@ impl FredClient {
                 .iter()
                 .filter(|row| row.date <= target)
                 .max_by_key(|row| row.date)?;
-            (prior.value > 0.0).then(|| latest.value / prior.value - 1.0)
+            (prior.value > 0.0).then_some(latest.value / prior.value - 1.0)
         });
         if data.cpi_yoy.is_none() {
             data.warnings

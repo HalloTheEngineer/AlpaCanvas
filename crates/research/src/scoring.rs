@@ -249,7 +249,7 @@ pub fn evaluate(
         weighted_z += effective * z;
     }
 
-    let composite_z = (effective_weight > 0.0).then(|| weighted_z / effective_weight);
+    let composite_z = (effective_weight > 0.0).then_some(weighted_z / effective_weight);
     let coverage = available_weight.clamp(0.0, 1.0);
     let confidence = effective_weight.clamp(0.0, 1.0);
     if composite_z.is_some() {
@@ -345,7 +345,7 @@ pub fn effective_ic(pillars: &[PillarScore], policy: &ScoringPolicy) -> Option<f
         weight += pillar.weight;
         weighted += pillar.weight * ic;
     }
-    (weight > 1e-9).then(|| weighted / weight)
+    (weight > 1e-9).then_some(weighted / weight)
 }
 
 #[cfg(test)]

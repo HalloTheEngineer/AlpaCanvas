@@ -118,7 +118,7 @@ pub(crate) fn trailing_eps(facts: &Value, as_of: NaiveDate) -> Option<(NaiveDate
     }
     let (end, net) = last_four(&trailing_net_income(facts, as_of))?;
     let shares = latest_diluted_shares(facts, as_of)?;
-    (shares > 0.0).then(|| (end, net / shares))
+    (shares > 0.0).then_some((end, net / shares))
 }
 
 /// The newest diluted share count, which is the denominator for an EPS built
