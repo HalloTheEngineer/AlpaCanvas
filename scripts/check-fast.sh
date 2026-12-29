@@ -33,4 +33,7 @@ fi
 echo "==> File sizes"
 scripts/check-file-size.sh 800
 
+echo "==> Imports"
+scripts/check-glob-imports.sh
+
 echo "Fast checks passed."

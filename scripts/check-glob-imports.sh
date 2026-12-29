@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Ratchet on "use super::*;" in the GUI crate: no new ones, and the allowlist
+# must not go stale.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+allow="$root/scripts/glob-import-allowlist.txt"
+current="$(mktemp)"
+listed="$(mktemp)"
+trap 'rm -f "$current" "$listed"' EXIT
+
+grep -rl --include='*.rs' '^use super::\*;' "$root/apps/alpaca/src/gui" \
+    | sed "s|^$root/||" | sort > "$current"
+grep -v '^#' "$allow" | grep -v '^$' | sort > "$listed"
+
+if ! diff -q "$listed" "$current" > /dev/null; then
+    echo 'Glob-import allowlist is out of date:' >&2
+    diff -u "$listed" "$current" | tail -n +3 >&2 || true
+    echo 'Import the names the file uses, or update scripts/glob-import-allowlist.txt.' >&2
+    exit 1
+fi
+echo "Glob-import check passed ($(wc -l < "$current" | tr -d ' ') files still to clean)."

@@ -31,4 +31,7 @@ appstreamcli validate --no-net packaging/markets.alphacanvas.AlpaCanvas.metainfo
 echo "==> File sizes"
 scripts/check-file-size.sh 800
 
+echo "==> Imports"
+scripts/check-glob-imports.sh
+
 echo "All checks passed."

@@ -9,8 +9,24 @@ cargo build -p alpa
 ```
 
 `check-fast` runs formatting, `cargo check` for the workspace and the headless
-feature set, the test suite, and the 800-line file-size gate. The full release
-gate is `scripts/check.sh` (Clippy, rustdoc, AppStream, desktop validation).
+feature set, the test suite, the 800-line file-size gate, and the glob-import
+ratchet. The full release gate is `scripts/check.sh` (Clippy, rustdoc,
+AppStream, desktop validation).
+
+### Glob imports
+
+`use super::*;` hides which names a file uses, so a rename in the parent keeps
+dead imports compiling. New code imports the names it calls.
+`scripts/glob-import-allowlist.txt` lists the files that still do it; the check
+fails both when a new file appears and when a listed file is cleaned but not
+removed from the list.
+
+### Build times
+
+Measured with the dependency graph warm: a clean `cargo check -p alpa` takes
+about 14 s, a clean build 27 s, an edit to a leaf module 3 s, and an edit to
+`gui/app.rs` 17 s. Central files are the expensive ones, which is why
+`AppState` is a composition of stores.
 
 Development builds use `lld` and line-only debug info (see `.cargo/config.toml`
 and the `[profile.dev]` table). If linking fails, install `lld`.
