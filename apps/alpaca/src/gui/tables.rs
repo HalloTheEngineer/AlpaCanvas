@@ -122,7 +122,7 @@ pub(crate) fn refresh_position_prices(state: &Rc<RefCell<AppState>>) -> bool {
     let mut state = state.borrow_mut();
     let quotes = state.series.quotes.clone();
     let mut changed = false;
-    for position in &mut state.positions {
+    for position in &mut state.account.positions {
         let Some(quote) = quotes.get(position.symbol.as_str()).copied() else {
             continue;
         };
@@ -448,10 +448,10 @@ pub(crate) fn open_table_reference(parent: &ApplicationWindow, state: &Rc<RefCel
 
     {
         let state = state.borrow();
-        fill_positions_full(&positions_list, &state.positions);
-        fill_orders_full(&orders_list, &state.orders);
-        positions_tab.set_label(&format!("Positions ({})", state.positions.len()));
-        orders_tab.set_label(&format!("Orders ({})", state.orders.len()));
+        fill_positions_full(&positions_list, &state.account.positions);
+        fill_orders_full(&orders_list, &state.account.orders);
+        positions_tab.set_label(&format!("Positions ({})", state.account.positions.len()));
+        orders_tab.set_label(&format!("Orders ({})", state.account.orders.len()));
     }
 
     {

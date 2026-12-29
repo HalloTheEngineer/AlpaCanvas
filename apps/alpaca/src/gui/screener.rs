@@ -200,6 +200,7 @@ pub fn run(state: &Rc<RefCell<AppState>>, options: &ResolveOptions, query: Scree
         }
         symbols.extend(
             state
+                .account
                 .positions
                 .iter()
                 .map(|position| position.symbol.as_str().to_string()),

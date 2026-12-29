@@ -159,6 +159,7 @@ pub(crate) fn build(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -> 
 
     let tv_account = state
         .borrow()
+        .account
         .tv_account
         .clone()
         .unwrap_or_else(|| "Guest".to_string());
@@ -195,7 +196,7 @@ pub(crate) fn build(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -> 
                             .unwrap_or_else(|| "Guest".to_string());
                         label.set_text(&text);
                         let mut state = st.borrow_mut();
-                        state.tv_account = session.as_ref().map(|session| session.label());
+                        state.account.tv_account = session.as_ref().map(|session| session.label());
                         let _ = state
                             .commands
                             .try_send(Command::ReloadTradingViewSession { session });
@@ -217,7 +218,7 @@ pub(crate) fn build(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -> 
                 .unwrap_or_else(|| "Guest".to_string());
             label.set_text(&text);
             let mut state = st.borrow_mut();
-            state.tv_account = session.as_ref().map(|session| session.label());
+            state.account.tv_account = session.as_ref().map(|session| session.label());
             let _ = state
                 .commands
                 .try_send(Command::ReloadTradingViewSession { session });
@@ -231,7 +232,7 @@ pub(crate) fn build(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -> 
             Ok(_) => {
                 label.set_text("Guest");
                 let mut state = st.borrow_mut();
-                state.tv_account = None;
+                state.account.tv_account = None;
                 let _ = state
                     .commands
                     .try_send(Command::ReloadTradingViewSession { session: None });

@@ -580,11 +580,12 @@ pub(crate) fn draw_position_levels(
     layout: &ChartLayout,
     state: &AppState,
 ) {
-    if !state.positions_visible || state.replay.session.is_some() {
+    if !state.account.positions_visible || state.replay.session.is_some() {
         return;
     }
     let symbol = state.selection.symbol.as_str();
     if let Some(position) = state
+        .account
         .positions
         .iter()
         .find(|position| position.symbol.as_str() == symbol)
@@ -606,6 +607,7 @@ pub(crate) fn draw_position_levels(
         }
     }
     for order in state
+        .account
         .orders
         .iter()
         .filter(|order| order.symbol.as_str() == symbol)

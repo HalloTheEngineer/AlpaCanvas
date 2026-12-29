@@ -21,7 +21,7 @@ pub(crate) fn draw(
     );
 
     let painter = Painter::new(area);
-    let Some(history) = state.equity.as_ref() else {
+    let Some(history) = state.account.equity.as_ref() else {
         draw_empty(cr, &painter, width, height, state);
         return;
     };
@@ -46,6 +46,7 @@ pub(crate) fn draw(
     let daily = history.timeframe == "1D";
     let benchmark_values = if state.equity_view.benchmark {
         state
+            .account
             .benchmark
             .as_ref()
             .map(|benchmark| benchmark.normalized_dollars(&points, daily))
@@ -277,13 +278,13 @@ pub(crate) fn draw_benchmark_status(
         return;
     }
     let has_values = values.iter().any(Option::is_some);
-    let (text, color) = if state.benchmark_error.is_some() {
+    let (text, color) = if state.account.benchmark_error.is_some() {
         if has_values {
             ("SPY stale", down())
         } else {
             ("SPY unavailable", down())
         }
-    } else if state.benchmark_loading && !has_values {
+    } else if state.account.benchmark_loading && !has_values {
         ("SPY loading…", benchmark())
     } else if has_values {
         ("— SPY", benchmark())

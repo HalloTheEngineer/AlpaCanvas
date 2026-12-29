@@ -240,11 +240,11 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
             ui.subtitle.set_text(&format!("{mode} · {source}"));
             let (view, range, reporting, benchmark) = {
                 let mut state = state.borrow_mut();
-                state.equity = None;
+                state.account.equity = None;
                 state.viewport.measure = None;
-                state.benchmark = None;
-                state.benchmark_loading = false;
-                state.benchmark_error = None;
+                state.account.benchmark = None;
+                state.account.benchmark_loading = false;
+                state.account.benchmark_error = None;
                 state.equity_view.error = None;
                 state.equity_view.loading = state.viewport.view == ui_state::ChartView::Equity;
                 (
@@ -295,7 +295,7 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
         }
         Update::Assets(assets) => {
             let count = assets.len();
-            state.borrow_mut().assets = assets;
+            state.borrow_mut().account.assets = assets;
             (ui.refresh_search)();
             tracing::debug!(count, "asset list updated");
         }
@@ -405,7 +405,7 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
             alerts_ui::observe_trade(ui, state, &symbol, Some(price), trade_at);
         }
         Update::TradingViewAccount { account } => {
-            state.borrow_mut().tv_account = account;
+            state.borrow_mut().account.tv_account = account;
         }
         Update::News {
             articles,
@@ -428,8 +428,8 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
         Update::Snapshot(snapshot) => {
             {
                 let mut state = state.borrow_mut();
-                state.positions = snapshot.positions.clone();
-                state.orders = snapshot.orders.clone();
+                state.account.positions = snapshot.positions.clone();
+                state.account.orders = snapshot.orders.clone();
                 state.clock = snapshot.clock;
             }
             update_snapshot(ui, &snapshot);
@@ -558,7 +558,7 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
                 let mut state = state.borrow_mut();
                 match market {
                     Market::Equity => state.equity_view.stream = status,
-                    Market::Crypto => state.crypto_stream = status,
+                    Market::Crypto => state.account.crypto_stream = status,
                 }
                 (
                     connection_status(&state),
@@ -596,7 +596,7 @@ pub(crate) fn connection_status(state: &AppState) -> StreamState {
         return StreamState::TradingView;
     }
     if Market::from_symbol(&state.selection.symbol).is_crypto() {
-        state.crypto_stream.clone()
+        state.account.crypto_stream.clone()
     } else {
         state.equity_view.stream.clone()
     }

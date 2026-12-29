@@ -144,11 +144,11 @@ pub(super) fn build_chart_controls(
                 return;
             }
             state.equity_view.range = next;
-            state.equity = None;
+            state.account.equity = None;
             state.viewport.measure = None;
-            state.benchmark = None;
-            state.benchmark_loading = false;
-            state.benchmark_error = None;
+            state.account.benchmark = None;
+            state.account.benchmark_loading = false;
+            state.account.benchmark_error = None;
             state.equity_view.error = None;
             state.equity_view.loading = true;
             let visible = state.viewport.view == ui_state::ChartView::Equity;
@@ -225,10 +225,10 @@ pub(super) fn build_chart_controls(
                 return;
             }
             state.equity_view.extended_hours = check.is_active();
-            state.equity = None;
-            state.benchmark = None;
-            state.benchmark_loading = false;
-            state.benchmark_error = None;
+            state.account.equity = None;
+            state.account.benchmark = None;
+            state.account.benchmark_loading = false;
+            state.account.benchmark_error = None;
             state.equity_view.error = None;
             let visible = state.viewport.view == ui_state::ChartView::Equity;
             state.equity_view.loading = visible;
@@ -262,11 +262,12 @@ pub(super) fn build_chart_controls(
             }
             state.equity_view.benchmark = check.is_active();
             if !state.equity_view.benchmark {
-                state.benchmark = None;
-                state.benchmark_loading = false;
-                state.benchmark_error = None;
+                state.account.benchmark = None;
+                state.account.benchmark_loading = false;
+                state.account.benchmark_error = None;
             } else {
-                state.benchmark_loading = state.viewport.view == ui_state::ChartView::Equity;
+                state.account.benchmark_loading =
+                    state.viewport.view == ui_state::ChartView::Equity;
             }
             let visible = state.viewport.view == ui_state::ChartView::Equity;
             let range = state.equity_view.range;
@@ -555,12 +556,12 @@ pub(super) fn build_chart_controls(
     positions_button.set_tooltip_text(Some(
         "Show the average entry and open-order price levels for this symbol",
     ));
-    positions_button.set_active(state.borrow().positions_visible);
+    positions_button.set_active(state.borrow().account.positions_visible);
     {
         let st = state.clone();
         let chart = chart.clone();
         positions_button.connect_toggled(move |button| {
-            st.borrow_mut().positions_visible = button.is_active();
+            st.borrow_mut().account.positions_visible = button.is_active();
             chart.queue_draw();
         });
     }
@@ -747,8 +748,9 @@ pub(super) fn build_chart_controls(
             state.viewport.measure = None;
             state.drawings.draft = None;
             state.drawings.selected = None;
-            state.equity_view.loading = state.equity.is_none();
-            state.benchmark_loading = state.equity_view.benchmark && state.benchmark.is_none();
+            state.equity_view.loading = state.account.equity.is_none();
+            state.account.benchmark_loading =
+                state.equity_view.benchmark && state.account.benchmark.is_none();
             let show_stats = state.equity_view.show_stats;
             let range = state.equity_view.range;
             let reporting = equity_reporting(state.equity_view.extended_hours);

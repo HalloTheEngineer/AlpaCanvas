@@ -20,11 +20,11 @@ pub(crate) fn apply_custom_range(
     {
         let mut state = state.borrow_mut();
         state.equity_view.range = range;
-        state.equity = None;
+        state.account.equity = None;
         state.viewport.measure = None;
-        state.benchmark = None;
-        state.benchmark_loading = false;
-        state.benchmark_error = None;
+        state.account.benchmark = None;
+        state.account.benchmark_loading = false;
+        state.account.benchmark_error = None;
         state.equity_view.error = None;
         let visible = state.viewport.view == ui_state::ChartView::Equity;
         state.equity_view.loading = visible;

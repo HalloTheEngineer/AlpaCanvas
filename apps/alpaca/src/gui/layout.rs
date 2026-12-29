@@ -118,8 +118,8 @@ pub(crate) fn build_layout(
     {
         let state = state.borrow();
         let count = match layout.table_tab {
-            TableTab::Positions => state.positions.len(),
-            TableTab::Orders => state.orders.len(),
+            TableTab::Positions => state.account.positions.len(),
+            TableTab::Orders => state.account.orders.len(),
         };
         table_title.set_text(&format!("{} ({count})", layout.table_tab.title()));
     }
@@ -268,8 +268,8 @@ pub(crate) fn build_layout(
             let count = {
                 let state = state.borrow();
                 match next {
-                    TableTab::Positions => state.positions.len(),
-                    TableTab::Orders => state.orders.len(),
+                    TableTab::Positions => state.account.positions.len(),
+                    TableTab::Orders => state.account.orders.len(),
                 }
             };
             title.set_text(&format!("{} ({count})", next.title()));

@@ -116,10 +116,11 @@ pub(super) fn build(app: &Application, resolve: ResolveOptions, open_login: bool
         calendar: crate::gui::calendar_state::CalendarState::default(),
         chart_events: crate::gui::chart_events::ChartEvents::default(),
         series: crate::gui::chart_series_state::ChartSeriesState::default(),
-        assets,
-        positions: Vec::new(),
-        orders: Vec::new(),
-        positions_visible: true,
+        account: crate::gui::account_state::AccountState {
+            assets,
+            tv_account: initial_tv_account,
+            ..Default::default()
+        },
         replay: crate::gui::replay_state::ReplayState::default(),
         viewport: crate::gui::viewport_state::ViewportState {
             visible: 140,
@@ -138,7 +139,6 @@ pub(super) fn build(app: &Application, resolve: ResolveOptions, open_login: bool
         feed: ui_state.feed,
         market_data: ui_state.market_data,
         local_fundamentals: ui_state.local_fundamentals,
-        tv_account: initial_tv_account,
         refresh_secs: ui_state.refresh_secs,
         account_refresh_secs: ui_state.account_refresh_secs,
         quote_refresh_secs: ui_state.quote_refresh_secs,
@@ -152,7 +152,6 @@ pub(super) fn build(app: &Application, resolve: ResolveOptions, open_login: bool
         },
         motion: ui_state.motion,
         chart_bars: HashMap::new(),
-        crypto_stream: StreamState::Connecting,
         equity_view: crate::gui::equity_state::EquityState {
             range: initial_range,
             adjust_cashflows: ui_state.equity_adjust_cashflows,
@@ -176,10 +175,6 @@ pub(super) fn build(app: &Application, resolve: ResolveOptions, open_login: bool
         watch_flash: ui_state.watch_flash,
         layout: ui_state.layout.clone(),
         indicators: ui_state.indicators.clone(),
-        equity: None,
-        benchmark: None,
-        benchmark_loading: false,
-        benchmark_error: None,
     }));
 
     dev_actions::install(app, &window, &state, &dev_options);

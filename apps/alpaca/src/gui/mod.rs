@@ -1,6 +1,7 @@
 //! GTK4 desktop shell: watchlist, account strip, and candlestick chart.
 
 mod about;
+mod account_state;
 mod actions;
 mod ai_selector;
 mod alerts;

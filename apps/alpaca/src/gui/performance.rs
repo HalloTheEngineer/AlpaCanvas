@@ -73,7 +73,7 @@ pub(crate) fn build_performance_panel() -> PerformanceWidgets {
 
 impl PerformanceWidgets {
     pub(crate) fn populate(&self, state: &AppState) {
-        let Some(history) = state.equity.as_ref() else {
+        let Some(history) = state.account.equity.as_ref() else {
             self.panel.set_visible(false);
             return;
         };
@@ -113,10 +113,10 @@ impl PerformanceWidgets {
         }
         let points = history.points_for(state.equity_view.adjust_cashflows);
         let daily = history.timeframe == "1D";
-        if let Some(benchmark) = state.benchmark.as_ref() {
+        if let Some(benchmark) = state.account.benchmark.as_ref() {
             if let Some(spy) = benchmark.period_return(&points, daily) {
                 let spy_pct = spy * 100.0;
-                let stale = if state.benchmark_error.is_some() {
+                let stale = if state.account.benchmark_error.is_some() {
                     format!(
                         "  <span foreground=\"{}\">· stale</span>",
                         theme::muted_hex()
@@ -149,7 +149,7 @@ impl PerformanceWidgets {
             } else {
                 self.benchmark.set_visible(false);
             }
-        } else if let Some(error) = state.benchmark_error.as_ref() {
+        } else if let Some(error) = state.account.benchmark_error.as_ref() {
             self.benchmark.set_markup(&format!(
                 "<span foreground=\"{}\">SPY unavailable</span>  <span foreground=\"{}\">· {}</span>",
                 theme::down_hex(),
@@ -157,7 +157,7 @@ impl PerformanceWidgets {
                 glib::markup_escape_text(error)
             ));
             self.benchmark.set_visible(true);
-        } else if state.benchmark_loading {
+        } else if state.account.benchmark_loading {
             self.benchmark.set_markup(&format!(
                 "<span foreground=\"{}\">SPY loading…</span>",
                 theme::muted_hex()

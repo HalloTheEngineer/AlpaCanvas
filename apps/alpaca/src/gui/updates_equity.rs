@@ -46,7 +46,7 @@ pub(crate) fn equity(
     let low = summary
         .low
         .map(|value| alpa_chart::money(alpa_chart::to_f64(value)));
-    state.equity = Some(history);
+    state.account.equity = Some(history);
     state.equity_view.loading = false;
     state.equity_view.error = None;
     let equity_view = state.viewport.view == ui_state::ChartView::Equity;
@@ -88,7 +88,7 @@ pub(crate) fn equity_error(
         return;
     }
     state.equity_view.loading = false;
-    state.benchmark_loading = false;
+    state.account.benchmark_loading = false;
     state.equity_view.error = Some(message.clone());
     let equity_view = state.viewport.view == ui_state::ChartView::Equity;
     if equity_view {
@@ -107,8 +107,8 @@ pub(crate) fn benchmark_loading(ui: &Ui, shared: &Rc<RefCell<AppState>>, range: 
     if state.equity_view.range != range || !state.equity_view.benchmark {
         return;
     }
-    state.benchmark_loading = true;
-    state.benchmark_error = None;
+    state.account.benchmark_loading = true;
+    state.account.benchmark_error = None;
     drop(state);
     ui.equity_chart.queue_draw();
     ui.performance.populate(&shared.borrow());
@@ -124,9 +124,9 @@ pub(crate) fn benchmark(
     if state.equity_view.range != range || !state.equity_view.benchmark {
         return;
     }
-    state.benchmark = Some(series);
-    state.benchmark_loading = false;
-    state.benchmark_error = None;
+    state.account.benchmark = Some(series);
+    state.account.benchmark_loading = false;
+    state.account.benchmark_error = None;
     drop(state);
     ui.equity_chart.queue_draw();
     ui.performance.populate(&shared.borrow());
@@ -142,8 +142,8 @@ pub(crate) fn benchmark_error(
     if state.equity_view.range != range || !state.equity_view.benchmark {
         return;
     }
-    state.benchmark_loading = false;
-    state.benchmark_error = Some(message);
+    state.account.benchmark_loading = false;
+    state.account.benchmark_error = Some(message);
     drop(state);
     ui.equity_chart.queue_draw();
     ui.performance.populate(&shared.borrow());

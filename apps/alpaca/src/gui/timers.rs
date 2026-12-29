@@ -32,7 +32,7 @@ pub(crate) fn start_tick_timer(state: &Rc<RefCell<AppState>>, widgets: &TickWidg
     let connection = widgets.connection.clone();
     glib::timeout_add_seconds_local(1, move || {
         if refresh_position_prices(&state) {
-            let positions = state.borrow().positions.clone();
+            let positions = state.borrow().account.positions.clone();
             update_positions_list(&list, &positions);
             chart.queue_draw();
         }

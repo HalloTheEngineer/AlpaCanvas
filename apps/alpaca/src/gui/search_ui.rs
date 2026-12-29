@@ -434,7 +434,7 @@ impl Modal {
                 let state = self.state.borrow();
                 search_hits_filtered(
                     &query,
-                    &state.assets,
+                    &state.account.assets,
                     &state.watchlist.lists,
                     category,
                     SEARCH_RESULT_LIMIT,

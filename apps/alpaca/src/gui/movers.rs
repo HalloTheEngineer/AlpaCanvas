@@ -190,6 +190,7 @@ pub(crate) fn run(
     let (monitor, names) = {
         let st = state.borrow();
         let names = st
+            .account
             .assets
             .iter()
             .map(|asset| {

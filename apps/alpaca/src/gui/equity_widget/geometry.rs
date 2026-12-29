@@ -9,7 +9,7 @@ pub(crate) fn measure_point_at(
     x: f64,
     y: f64,
 ) -> Option<MeasurePoint> {
-    let history = state.equity.as_ref()?;
+    let history = state.account.equity.as_ref()?;
     let expected_reporting = if state.equity_view.extended_hours {
         alpa_domain::IntradayReporting::ExtendedHours
     } else {
@@ -25,6 +25,7 @@ pub(crate) fn measure_point_at(
     let daily = history.timeframe == "1D";
     let benchmark_values = if state.equity_view.benchmark {
         state
+            .account
             .benchmark
             .as_ref()
             .map(|benchmark| benchmark.normalized_dollars(&points, daily))

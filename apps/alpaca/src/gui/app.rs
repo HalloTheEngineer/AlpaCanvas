@@ -247,10 +247,6 @@ pub struct AppState {
     pub chart_events: crate::gui::chart_events::ChartEvents,
     /// Series currently served by the Webull fallback, keyed by symbol and
     /// timeframe. Fallback bars never mix with live or primary-provider data.
-    pub assets: Vec<Asset>,
-    pub positions: Vec<Position>,
-    pub orders: Vec<Order>,
-    pub positions_visible: bool,
     pub(crate) replay: crate::gui::replay_state::ReplayState,
     /// The chart's symbol, listing, timeline and timeframe.
     pub selection: crate::gui::chart_selection::ChartSelectionState,
@@ -258,6 +254,8 @@ pub struct AppState {
     pub series: crate::gui::chart_series_state::ChartSeriesState,
     /// Visible window, offset, crosshair, price range and view animation.
     pub viewport: crate::gui::viewport_state::ViewportState,
+    /// Broker data: assets, positions, orders, equity and benchmark.
+    pub account: crate::gui::account_state::AccountState,
     /// Chart scales, style, extended hours, offset, and view animation state.
     pub chart_prefs: crate::gui::chart_prefs::ChartPrefs,
     /// Per-series history backfill state (loading/exhausted).
@@ -271,7 +269,6 @@ pub struct AppState {
     pub market_data: ui_state::MarketDataSource,
     /// Optional fundamentals source for local screener scans.
     pub local_fundamentals: ui_state::FundamentalsSource,
-    pub tv_account: Option<String>,
     pub refresh_secs: u64,
     pub account_refresh_secs: u64,
     pub quote_refresh_secs: u64,
@@ -283,7 +280,6 @@ pub struct AppState {
     /// Last price range actually painted, used as the blend start.
     /// Series key of the last chart frame, used to detect a series change.
     pub chart_bars: std::collections::HashMap<(String, Timeframe), Vec<Bar>>,
-    pub crypto_stream: StreamState,
     pub text_scale: u16,
     pub font_apply_all: bool,
     pub ui_scale: u16,
@@ -298,8 +294,4 @@ pub struct AppState {
     pub watch_flash: bool,
     pub layout: ui_state::LayoutPrefs,
     pub indicators: Vec<alpa_indicators::IndicatorConfig>,
-    pub equity: Option<PortfolioHistory>,
-    pub benchmark: Option<BenchmarkSeries>,
-    pub benchmark_loading: bool,
-    pub benchmark_error: Option<String>,
 }
