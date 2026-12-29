@@ -1,12 +1,12 @@
 use super::chrome::Chrome;
 use super::config::ResearchConfig;
-use super::helpers::{normalize_symbol, upsert_run};
+use super::helpers::normalize_symbol;
 use super::run_history::RunHistory;
 use super::state::{PanelState, Step};
 use super::steps::{ExecutionStep, RecentHandler, SymbolStep};
 use super::{ActivityHistory, Command, ReportView, ResearchController, StartRequest, WorkerEvent};
 use crate::gui::components::{self, Tone};
-use alpa_research::{ResearchEvent, RunRecord};
+use alpa_research::ResearchEvent;
 use gtk4::prelude::*;
 use gtk4::{glib, Box as GtkBox, Button, Orientation, Stack};
 use std::cell::{Cell, RefCell};

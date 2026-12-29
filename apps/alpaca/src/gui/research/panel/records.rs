@@ -1,6 +1,9 @@
 //! Record selection and result binding for the Research panel.
 
-use super::*;
+use crate::gui::research::helpers::upsert_run;
+use crate::gui::research::panel::{ResearchPanel, Step};
+use crate::gui::research::Command;
+use alpa_research::RunRecord;
 
 impl ResearchPanel {
     pub(super) fn finish_record(&self, record: RunRecord) {

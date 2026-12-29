@@ -1,6 +1,11 @@
 //! Watchlist create/rename/delete dialogs.
 
-use super::*;
+use crate::gui::app::{NameAccept, NameValidator};
+use crate::gui::{chrome, components};
+use gtk4::glib;
+use gtk4::prelude::*;
+use gtk4::ApplicationWindow;
+use std::rc::Rc;
 
 pub(crate) fn prompt_watchlist_name(
     parent: &ApplicationWindow,

@@ -1,7 +1,10 @@
 //! Live-preview scrolling for the TradingView watchlist picker.
 
+use crate::gui::watchlist::WatchCtx;
+use gtk4::prelude::*;
+use std::rc::Rc;
+
 use super::watchlist_row::watchlist_color;
-use super::*;
 
 fn show_preview(ctx: &WatchCtx, id: u64, name: &str) {
     let color = watchlist_color(id);

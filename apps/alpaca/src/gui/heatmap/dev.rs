@@ -1,6 +1,6 @@
 //! Developer-only heatmap actions for automated verification.
 
-use super::*;
+use crate::gui::heatmap::{activate_tile, editor, select_source, HeatmapSource};
 
 /// Developer action: switch the open heatmap window to a saved source id.
 pub(crate) fn dev_select(id: &str) {

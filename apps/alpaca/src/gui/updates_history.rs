@@ -3,9 +3,15 @@
 //! A viewport backfill merges bars into the chart without touching the loading
 //! state, the selected symbol, or the last-updated timestamp.
 
+use crate::gui::app::Ui;
+use crate::gui::state as ui_state;
+use crate::gui::AppState;
+use alpa_domain::{Bar, Timeframe};
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use super::chart_series::{refresh_key, series};
 use super::updates::merge_live_tail;
-use super::*;
 use chrono::Utc;
 
 pub(crate) fn bars_older(
