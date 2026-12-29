@@ -105,6 +105,10 @@ crates/
 | `chart_prefs`, `selection`, `series`, `viewport`, `replay`, `drawings` | chart state |
 | `equity_view` | Account tab range, display preferences and stream |
 
+`ui.toml` is written from a named `Snapshot` and fails with a typed
+`SaveError`, so the file writer and its caller share one shape instead of a
+forty-argument call.
+
 A new field belongs on the store that owns the behavior. Tests and helpers
 should take that store, not the whole app. The shell runtime (`commands`,
 `status`, `loading`) stays flat because those names are shared by several

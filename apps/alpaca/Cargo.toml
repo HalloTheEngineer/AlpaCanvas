@@ -14,6 +14,7 @@ default = ["gui"]
 gui = ["dep:gtk4", "dep:webkit6", "dep:pangocairo", "dep:url", "dep:dom_smoothie", "dep:alpa-theme", "dep:alpa-indicators", "dep:alpa-pine", "dep:async-channel", "dep:tempfile"]
 
 [dependencies]
+thiserror.workspace = true
 async-trait.workspace = true
 alpa-client = { path = "../../crates/alpaca" }
 alpa-llm.workspace = true

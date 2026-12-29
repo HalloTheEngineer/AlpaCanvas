@@ -298,57 +298,74 @@ pub fn load(options: &ResolveOptions) -> UiState {
     state
 }
 
-#[allow(clippy::too_many_arguments)]
-pub fn save(
-    options: &ResolveOptions,
-    watchlists: &[Watchlist],
-    selected: &str,
-    timeframe: Timeframe,
-    feed: Feed,
-    market_data: MarketDataSource,
-    refresh_secs: u64,
-    account_refresh_secs: u64,
-    quote_refresh_secs: u64,
-    chart_auto_scale: bool,
-    chart_log_scale: bool,
-    chart_extended_hours: bool,
-    motion: MotionPrefs,
-    view: ChartView,
-    equity_range: EquityRange,
-    equity_adjust_cashflows: bool,
-    equity_extended_hours: bool,
-    text_scale: u16,
-    font_apply_all: bool,
-    ui_scale: u16,
-    equity_view: EquityViewPrefs,
-    keybinds: &Keybinds,
-    recent_tab_switching: bool,
-    theme: &str,
-    look: Look,
-    font: FontPreset,
-    numeric_font: NumericFont,
-    logo_provider: LogoProvider,
-    watch_columns: WatchColumns,
-    watch_flash: bool,
-    watch_sort: WatchSort,
-    indicators: &[IndicatorConfig],
-    news: &NewsPrefs,
-    screens: &[SavedScreen],
-    screener_provider: ScreenProvider,
-    local_fundamentals: FundamentalsSource,
-    chart_style: crate::gui::chart_style::ChartStyle,
-    layout: LayoutPrefs,
-    chart_candle_offset: i64,
-) -> Result<(), String> {
-    let paths = Paths::discover(options.config_dir.clone(), options.env.config_dir.clone());
-    paths.ensure().map_err(|error| error.to_string())?;
+/// Everything `ui.toml` records, named.
+///
+/// `save` took forty positional arguments, so swapping two of the same type
+/// compiled silently. The caller fills this struct instead.
+pub struct Snapshot<'a> {
+    pub watchlists: &'a [Watchlist],
+    pub selected: &'a str,
+    pub timeframe: Timeframe,
+    pub feed: Feed,
+    pub market_data: MarketDataSource,
+    pub refresh_secs: u64,
+    pub account_refresh_secs: u64,
+    pub quote_refresh_secs: u64,
+    pub chart_auto_scale: bool,
+    pub chart_log_scale: bool,
+    pub chart_extended_hours: bool,
+    pub chart_candle_offset: i64,
+    pub motion: MotionPrefs,
+    pub chart_style: crate::gui::chart_style::ChartStyle,
+    pub view: ChartView,
+    pub equity_range: EquityRange,
+    pub equity_view: EquityViewPrefs,
+    pub equity_adjust_cashflows: bool,
+    pub equity_extended_hours: bool,
+    pub text_scale: u16,
+    pub font_apply_all: bool,
+    pub ui_scale: u16,
+    pub keybinds: &'a Keybinds,
+    pub recent_tab_switching: bool,
+    pub theme: &'a str,
+    pub look: Look,
+    pub font: FontPreset,
+    pub numeric_font: NumericFont,
+    pub logo_provider: LogoProvider,
+    pub watch_columns: WatchColumns,
+    pub watch_flash: bool,
+    pub watch_sort: WatchSort,
+    pub indicators: &'a [IndicatorConfig],
+    pub news: &'a NewsPrefs,
+    pub screens: &'a [SavedScreen],
+    pub screener_provider: ScreenProvider,
+    pub local_fundamentals: FundamentalsSource,
+    pub layout: LayoutPrefs,
+}
 
-    let mut watchlists = normalize_watchlists(watchlists.to_vec());
-    if watchlists.is_empty() {
-        watchlists = default_watchlists();
+/// Why `ui.toml` could not be written.
+#[derive(Debug, thiserror::Error)]
+pub enum SaveError {
+    #[error("could not prepare the settings directory: {0}")]
+    Paths(String),
+    #[error("could not encode the settings: {0}")]
+    Encode(String),
+    #[error("could not write {path}: {error}")]
+    Write { path: String, error: String },
+}
+
+pub fn save(options: &ResolveOptions, snapshot: &Snapshot<'_>) -> Result<(), SaveError> {
+    let paths = Paths::discover(options.config_dir.clone(), options.env.config_dir.clone());
+    paths
+        .ensure()
+        .map_err(|error| SaveError::Paths(error.to_string()))?;
+
+    let mut lists = normalize_watchlists(snapshot.watchlists.to_vec());
+    if lists.is_empty() {
+        lists = default_watchlists();
     }
-    let selected = clean_symbol(selected).unwrap_or_else(|| {
-        watchlists
+    let selected = clean_symbol(snapshot.selected).unwrap_or_else(|| {
+        lists
             .iter()
             .flat_map(|list| list.symbols.iter())
             .next()
@@ -356,32 +373,32 @@ pub fn save(
             .unwrap_or_else(|| DEFAULT_SYMBOL.to_string())
     });
 
-    let timeframe = if SUPPORTED_TIMEFRAMES.contains(&timeframe) {
-        timeframe
+    let timeframe = if SUPPORTED_TIMEFRAMES.contains(&snapshot.timeframe) {
+        snapshot.timeframe
     } else {
         DEFAULT_TIMEFRAME
     };
-    let feed = if matches!(feed, Feed::Iex | Feed::Sip) {
-        feed
+    let feed = if matches!(snapshot.feed, Feed::Iex | Feed::Sip) {
+        snapshot.feed
     } else {
         Feed::Iex
     };
-    let refresh_secs = if REFRESH_OPTIONS.contains(&refresh_secs) {
-        refresh_secs
+    let refresh_secs = if REFRESH_OPTIONS.contains(&snapshot.refresh_secs) {
+        snapshot.refresh_secs
     } else {
         30
     };
-    let account_refresh_secs = if ACCOUNT_REFRESH_OPTIONS.contains(&account_refresh_secs) {
-        account_refresh_secs
+    let account_refresh_secs = if ACCOUNT_REFRESH_OPTIONS.contains(&snapshot.account_refresh_secs) {
+        snapshot.account_refresh_secs
     } else {
         10
     };
-    let quote_refresh_secs = if QUOTE_REFRESH_OPTIONS.contains(&quote_refresh_secs) {
-        quote_refresh_secs
+    let quote_refresh_secs = if QUOTE_REFRESH_OPTIONS.contains(&snapshot.quote_refresh_secs) {
+        snapshot.quote_refresh_secs
     } else {
         60
     };
-    let (equity_range, equity_start, equity_end) = match equity_range {
+    let (equity_range, equity_start, equity_end) = match snapshot.equity_range {
         EquityRange::Preset { range } => (range.as_str().to_string(), None, None),
         EquityRange::Custom { start, end } if start <= end => (
             "custom".to_string(),
@@ -391,58 +408,61 @@ pub fn save(
         _ => ("1M".to_string(), None, None),
     };
     let file = UiFile {
-        watchlists,
+        watchlists: lists,
         watchlist: Vec::new(),
         selected: Some(selected),
         timeframe: Some(timeframe.as_api().to_string()),
         feed: Some(feed.as_api().to_string()),
-        market_data: Some(market_data.as_str().to_string()),
+        market_data: Some(snapshot.market_data.as_str().to_string()),
         refresh_secs: Some(refresh_secs),
         account_refresh_secs: Some(account_refresh_secs),
         quote_refresh_secs: Some(quote_refresh_secs),
-        chart_auto_scale: Some(chart_auto_scale),
-        chart_log_scale: Some(chart_log_scale),
-        chart_extended_hours: Some(chart_extended_hours),
-        chart_candle_offset: Some(chart_candle_offset.max(0)),
-        motion,
-        chart_style,
-        view: Some(view.as_str().to_string()),
+        chart_auto_scale: Some(snapshot.chart_auto_scale),
+        chart_log_scale: Some(snapshot.chart_log_scale),
+        chart_extended_hours: Some(snapshot.chart_extended_hours),
+        chart_candle_offset: Some(snapshot.chart_candle_offset.max(0)),
+        motion: snapshot.motion,
+        chart_style: snapshot.chart_style,
+        view: Some(snapshot.view.as_str().to_string()),
         equity_range: Some(equity_range),
         equity_start,
         equity_end,
-        equity_adjust_cashflows: Some(equity_adjust_cashflows),
-        equity_extended_hours: Some(equity_extended_hours),
-        text_scale: Some(text_scale),
-        font_apply_all: Some(font_apply_all),
-        ui_scale: Some(if UI_SCALES.contains(&ui_scale) {
-            ui_scale
+        equity_adjust_cashflows: Some(snapshot.equity_adjust_cashflows),
+        equity_extended_hours: Some(snapshot.equity_extended_hours),
+        text_scale: Some(snapshot.text_scale),
+        font_apply_all: Some(snapshot.font_apply_all),
+        ui_scale: Some(if UI_SCALES.contains(&snapshot.ui_scale) {
+            snapshot.ui_scale
         } else {
             100
         }),
-        equity_show_stats: Some(equity_view.show_stats),
-        equity_percent_view: Some(equity_view.percent),
-        equity_benchmark: Some(equity_view.benchmark),
-        keybinds: Some(keybinds.to_map()),
-        recent_tab_switching: Some(recent_tab_switching),
-        theme: Some(theme.to_string()),
-        look: Some(look.as_str().to_string()),
-        font: Some(font.as_str().to_string()),
-        numeric_font: Some(numeric_font.as_str().to_string()),
-        logo_provider: Some(logo_provider.as_str().to_string()),
-        watch_columns: watch_columns.sanitized(),
-        watch_flash: Some(watch_flash),
-        watch_sort: Some(watch_sort.field.as_str().to_string()),
-        watch_sort_descending: Some(watch_sort.descending),
-        layout: Some(layout.sanitized()),
-        indicators: alpa_indicators::normalize(indicators.to_vec()).indicators,
-        news: Some(news.clone().normalize()),
-        screens: normalize_screens(screens.to_vec()),
-        screener_provider: Some(screener_provider.as_str().to_string()),
-        local_fundamentals: Some(local_fundamentals.as_str().to_string()),
+        equity_show_stats: Some(snapshot.equity_view.show_stats),
+        equity_percent_view: Some(snapshot.equity_view.percent),
+        equity_benchmark: Some(snapshot.equity_view.benchmark),
+        keybinds: Some(snapshot.keybinds.to_map()),
+        recent_tab_switching: Some(snapshot.recent_tab_switching),
+        theme: Some(snapshot.theme.to_string()),
+        look: Some(snapshot.look.as_str().to_string()),
+        font: Some(snapshot.font.as_str().to_string()),
+        numeric_font: Some(snapshot.numeric_font.as_str().to_string()),
+        logo_provider: Some(snapshot.logo_provider.as_str().to_string()),
+        watch_columns: snapshot.watch_columns.clone().sanitized(),
+        watch_flash: Some(snapshot.watch_flash),
+        watch_sort: Some(snapshot.watch_sort.field.as_str().to_string()),
+        watch_sort_descending: Some(snapshot.watch_sort.descending),
+        layout: Some(snapshot.layout.clone().sanitized()),
+        indicators: alpa_indicators::normalize(snapshot.indicators.to_vec()).indicators,
+        news: Some(snapshot.news.clone().normalize()),
+        screens: normalize_screens(snapshot.screens.to_vec()),
+        screener_provider: Some(snapshot.screener_provider.as_str().to_string()),
+        local_fundamentals: Some(snapshot.local_fundamentals.as_str().to_string()),
     };
-    let body = toml::to_string(&file).map_err(|error| error.to_string())?;
+    let body = toml::to_string(&file).map_err(|error| SaveError::Encode(error.to_string()))?;
     let path = paths.root().join("ui.toml");
-    write_atomic(&path, body.as_bytes()).map_err(|error| error.to_string())
+    write_atomic(&path, body.as_bytes()).map_err(|error| SaveError::Write {
+        path: path.display().to_string(),
+        error: error.to_string(),
+    })
 }
 
 fn load_watchlists(file: &UiFile) -> Vec<Watchlist> {

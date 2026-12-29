@@ -21,7 +21,7 @@ use tracing::warn;
 
 mod file;
 
-pub use file::{load, save};
+pub use file::{load, save, Snapshot};
 
 pub const DEFAULT_SYMBOLS: &[&str] = &["SPY", "QQQ", "AAPL", "MSFT", "NVDA", "TSLA", "AMD", "META"];
 pub const MAX_SYMBOLS_PER_LIST: usize = 64;

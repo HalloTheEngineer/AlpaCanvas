@@ -694,12 +694,12 @@ fn portfolio_tiles(
             .and_then(|quote| {
                 let price = quote.price.to_f64()?;
                 let close = quote.last_close?.to_f64()?;
-                (close > 0.0).then(|| (price / close - 1.0) * 100.0)
+                (close > 0.0).then_some((price / close - 1.0) * 100.0)
             })
             .or_else(|| {
                 let price = position.current_price?.to_f64()?;
                 let close = position.lastday_price?.to_f64()?;
-                (close > 0.0).then(|| (price / close - 1.0) * 100.0)
+                (close > 0.0).then_some((price / close - 1.0) * 100.0)
             })
             .or_else(|| {
                 position
