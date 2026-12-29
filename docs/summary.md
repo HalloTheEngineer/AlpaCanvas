@@ -31,18 +31,20 @@ literal `N/A`. The block never fills a gap with an estimate.
 | mcap | Finnhub profile |
 | ev | market cap plus total debt minus cash, both from the dated balance sheet, so the figure belongs to the same period as the cash and debt beside it; it excludes minority interest and leases, which provider figures may include. When either part is missing, or the arithmetic lands at or below zero, Finnhub's own EV is shown |
 | cash, debt | the newest SEC balance sheet, 10-Q included, dated with its period; a provider metric is the fallback. A debt figure more than four months older than the cash beside it is left `N/A` rather than shown as current. When the machine-readable balance is more than six months old — a foreign issuer files its quarters as 6-K exhibits, which EDGAR does not publish as company facts — the newest 6-K financial statements are read instead, and only when their date is newer |
-| `pe_ttm` | price over trailing EPS from the filings, dated with the quarter it covers; Finnhub `peTTM` is the fallback and is labelled `provider` because it carries no date |
-| `ev_sales_ttm` | enterprise value over four reported quarters of revenue, the fourth taken as the annual total minus the three reported quarters. With fewer than four quarters it is the fiscal year, labelled `FY` with its period; a fiscal year more than nine months old is `N/A` rather than a stale base |
-| `prof_status` | the sign of trailing net margin |
+| `pe_ttm` | price over trailing EPS from the filings, dated with the quarter it covers; when a filer's quarters arrive as a 6-K without quarterly EPS, market cap over trailing net income, dated the same way. Finnhub `peTTM` is the fallback and is labelled `provider` because it carries no date |
+| `ev_sales_ttm` | enterprise value over four reported quarters of revenue, the fourth taken as the annual total minus the three reported quarters. A foreign filer's trailing total is the last fiscal year plus the change over the same nine months of the two years, from its 6-K. With fewer than four quarters it is the fiscal year, labelled `FY` with its period; a fiscal year more than nine months old is `N/A` rather than a stale base |
+| `prof_status` | the sign of trailing operating income, which a business is run on; trailing net income when operating income is not stated, and the provider's net margin only when neither is available |
 | B/H/S | Finnhub recommendation trends, B = strong buy + buy, S = sell + strong sell; the month the counts describe follows in brackets. When that call is unavailable, TradingView's buy/hold/sell counts fill it, without a month |
 | `median_pt`, `avg_pt` | Finnhub price-target consensus; when the plan gates that endpoint, TradingView's scanner consensus, which is unofficial guest data |
 | `recent` | Finnhub analyst actions: date, firm, action, old→new grade. When the plan gates that endpoint, actions stated verbatim in the symbol's own news: an upgrade or downgrade with both grades, or a price-target move with the new target and the old one when the sentence gives it. A sentence with no named firm is skipped, and each row is dated with its article |
-| `next_earnings` | Finnhub calendar for the estimates and the `bmo`/`amc` slot. The date is TradingView's calendar when it lies within two weeks of Finnhub's — it usually follows the company's own announcement — and Finnhub's otherwise. A date far from the calendar's is treated as a different event, not a correction |
+| `next_earnings` | Finnhub calendar for the estimates and the `bmo`/`amc` slot. The date is TradingView's calendar when it lies within one week of Finnhub's — it usually follows the company's own announcement — and Finnhub's otherwise. A date far from the calendar's is treated as a different event, not a correction |
 | `news_14d` | Alpaca company news, which is symbol-tagged; when that feed has nothing for a symbol, TradingView headlines that name the ticker or the company, still dated. Bullets are compressed by the configured model |
 
 `guide` and both forward multiples are always `N/A`: no source we read
 publishes company guidance or forward EV/Sales and P/E, and deriving them from
-estimates would be the invention the block itself forbids. The trailing
+estimates would be the invention the block itself forbids. TradingView's
+`revenue_forecast_next_fy` and `earnings_per_share_forecast_next_fy` are
+analyst consensus, not guidance, and are deliberately unused. The trailing
 multiples next to them are read values.
 
 ## Freshness

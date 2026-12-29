@@ -87,7 +87,8 @@ import json
 import sys
 
 state = json.load(open(sys.argv[1]))["watch_earnings"]
-today = dt.datetime.now(dt.timezone.utc).date()
+# The app runs on Eastern dates, so the check does too.
+today = dt.datetime.now(dt.timezone.utc).astimezone(dt.timezone(dt.timedelta(hours=-5))).date()
 next_by_symbol = state["next"]
 assert next_by_symbol, state
 for symbol, info in next_by_symbol.items():

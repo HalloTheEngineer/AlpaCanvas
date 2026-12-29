@@ -167,7 +167,7 @@ pub(super) async fn tradingview_news(symbol: &str, now: DateTime<Utc>) -> Vec<It
 
 /// How far a scanner date may sit from the provider's before it is treated as
 /// a different event rather than a correction.
-const DATE_TOLERANCE_DAYS: i64 = 14;
+const DATE_TOLERANCE_DAYS: i64 = 7;
 
 /// Fill what the provider left empty, and correct a date the provider has a
 /// day or two off. Returns whether a consensus field was filled.

@@ -109,10 +109,15 @@ fn section(symbol: &SymbolSummary) -> String {
         MISSING,
         MISSING,
         MISSING,
-        match symbol.net_margin {
-            Some(margin) if margin >= 0.0 => "profitable".to_string(),
-            Some(_) => "loss-making".to_string(),
-            None => MISSING.to_string(),
+        match symbol.profitable {
+            Some(true) => "profitable".to_string(),
+            Some(false) => "loss-making".to_string(),
+            // A provider margin is the fallback when the filings are silent.
+            None => match symbol.net_margin {
+                Some(margin) if margin >= 0.0 => "profitable".to_string(),
+                Some(_) => "loss-making".to_string(),
+                None => MISSING.to_string(),
+            },
         },
     ));
     out.push_str(&format!(
@@ -345,6 +350,7 @@ mod tests {
             ev_sales_basis: Some(Basis::Fy),
             ev_sales_period: Some("2025-09-27".parse().unwrap()),
             net_margin: Some(24.3),
+            profitable: Some(true),
             rating: Some(RatingCounts {
                 buy: 21,
                 hold: 13,
@@ -490,6 +496,7 @@ mod tests {
             symbols: vec![SymbolSummary {
                 symbol: "LOSS".to_string(),
                 net_margin: Some(-12.5),
+                profitable: None,
                 ..SymbolSummary::default()
             }],
             ..Summary::default()

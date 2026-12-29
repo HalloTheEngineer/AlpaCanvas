@@ -613,7 +613,8 @@ class Handler(BaseHTTPRequestHandler):
             qs = parse_qs(parsed.query)
             wanted = [s.upper() for s in qs.get("symbols", [""])[0].split(",") if s]
             types = set(t for t in qs.get("types", [""])[0].split(",") if t)
-            today = datetime.date.today()
+            # The app's calendar runs on Eastern dates, so the fixtures do too.
+            today = datetime.datetime.now(datetime.timezone.utc).astimezone(NY).date()
             known = [symbol for symbol in ("AAPL", "MSFT", "NVDA", "AMZN") if symbol in BARS_BY_SYMBOL]
             action_symbols = [s for s in known if not wanted or s in wanted]
             dividends = [

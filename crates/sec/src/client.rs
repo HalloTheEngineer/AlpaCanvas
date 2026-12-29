@@ -3,8 +3,8 @@
 use crate::{
     cache::Cache,
     error::{Error, Result},
-    facts::{self, AnnualFundamentals, Balance},
-    interim,
+    facts::{self, AnnualFundamentals},
+    interim::{self, Interim},
 };
 use chrono::{DateTime, Utc};
 use std::{
@@ -94,20 +94,30 @@ impl SecClient {
         });
         if stale {
             // A filing that cannot be read leaves the dated XBRL figure.
-            if let Ok(Some(balance)) = self.interim_balance(cik, as_of).await {
+            if let Ok(Some(report)) = self.interim_report(cik, as_of).await {
                 if parsed
                     .balance
-                    .is_none_or(|current| balance.period_end > current.period_end)
+                    .is_none_or(|current| report.balance.period_end > current.period_end)
                 {
-                    parsed.balance = Some(balance);
+                    parsed.balance = Some(report.balance);
+                }
+                // The 6-K also carries the nine-month figures, so a foreign
+                // filer gets a trailing total instead of only an annual one.
+                if let Some(ttm) = interim::trailing(&report, &parsed.years) {
+                    if parsed
+                        .ttm
+                        .is_none_or(|current| ttm.period_end > current.period_end)
+                    {
+                        parsed.ttm = Some(ttm);
+                    }
                 }
             }
         }
         Ok(parsed)
     }
 
-    /// The newest balance sheet filed in a 6-K, when one can be read.
-    async fn interim_balance(&self, cik: u64, as_of: DateTime<Utc>) -> Result<Option<Balance>> {
+    /// The newest interim statements filed in a 6-K, when they can be read.
+    async fn interim_report(&self, cik: u64, as_of: DateTime<Utc>) -> Result<Option<Interim>> {
         let name = format!("submissions-{cik:010}.json");
         let url = format!("{SUBMISSIONS}/CIK{cik:010}.json");
         let body = self.cached(&name, SUBMISSIONS_TTL, &url).await?;
@@ -149,8 +159,8 @@ impl SecClient {
             }
         }
         for accession in filings {
-            if let Some(balance) = self.interim_filing(cik, &accession, as_of).await? {
-                return Ok(Some(balance));
+            if let Some(report) = self.interim_filing(cik, &accession, as_of).await? {
+                return Ok(Some(report));
             }
         }
         Ok(None)
@@ -162,7 +172,7 @@ impl SecClient {
         cik: u64,
         accession: &str,
         as_of: DateTime<Utc>,
-    ) -> Result<Option<Balance>> {
+    ) -> Result<Option<Interim>> {
         let directory = accession.replace('-', "");
         let index_url = format!("{ARCHIVES}/{cik}/{directory}/index.json");
         let name = format!("filing-{directory}-index.json");
@@ -190,8 +200,8 @@ impl SecClient {
             let name = format!("filing-{directory}-{document}");
             let body = self.cached(&name, FILING_TTL, &url).await?;
             let html = String::from_utf8_lossy(&body);
-            if let Some(balance) = interim::parse(&interim::plain(&html), as_of.date_naive()) {
-                return Ok(Some(balance));
+            if let Some(report) = interim::parse(&interim::plain(&html), as_of.date_naive()) {
+                return Ok(Some(report));
             }
         }
         Ok(None)

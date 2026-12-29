@@ -29,6 +29,10 @@ pub struct Ttm {
     pub revenue: Option<f64>,
     #[serde(default)]
     pub eps: Option<f64>,
+    #[serde(default)]
+    pub net_income: Option<f64>,
+    #[serde(default)]
+    pub operating_income: Option<f64>,
     /// The end of the newest quarter in the sum.
     pub period_end: NaiveDate,
 }

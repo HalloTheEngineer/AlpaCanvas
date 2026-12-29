@@ -168,6 +168,9 @@ pub(crate) struct SymbolSummary {
     /// Net profit margin, trailing twelve months, as a percent. It is the only
     /// profitability figure we read, and it says profitable or not.
     pub(crate) net_margin: Option<f64>,
+    /// True when the trailing operating income is positive; net income only
+    /// when the filings do not state operating income.
+    pub(crate) profitable: Option<bool>,
     pub(crate) rating: Option<RatingCounts>,
     /// The month the coverage counts describe.
     pub(crate) rating_period: Option<NaiveDate>,

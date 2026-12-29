@@ -112,7 +112,9 @@ def payload(route, symbol, query=None):
         ]
     if route == "calendar/earnings":
         # Relative dates keep the window populated whatever day the smoke runs.
-        today = datetime.date.today()
+        today = datetime.datetime.now(datetime.timezone.utc).astimezone(
+            datetime.timezone(datetime.timedelta(hours=-5))
+        ).date()
         rows = []
         for index, symbol_name in enumerate(["AAPL", "MSFT", "NVDA", "AMZN"]):
             rows.append(

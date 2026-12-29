@@ -221,6 +221,27 @@ fn a_close_scanner_date_corrects_the_calendar() {
 }
 
 #[test]
+fn a_two_week_gap_is_a_different_event() {
+    let mut row = SymbolSummary {
+        next_earnings: Some(NextEarnings {
+            date: NaiveDate::from_ymd_opt(2027, 2, 3).unwrap(),
+            estimate_revenue: None,
+            estimate_eps: None,
+            slot: None,
+        }),
+        ..SymbolSummary::default()
+    };
+    apply_targets(
+        &mut row,
+        &target(Some(NaiveDate::from_ymd_opt(2027, 2, 17).unwrap())),
+    );
+    assert_eq!(
+        row.next_earnings.unwrap().date,
+        NaiveDate::from_ymd_opt(2027, 2, 3).unwrap()
+    );
+}
+
+#[test]
 fn a_far_scanner_date_is_a_different_event() {
     let mut row = SymbolSummary {
         next_earnings: Some(NextEarnings {

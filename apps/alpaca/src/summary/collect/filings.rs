@@ -24,6 +24,12 @@ pub(super) struct Filings {
     revenue_fy: Option<(f64, chrono::NaiveDate)>,
     /// Diluted EPS over four consecutive quarters.
     eps_ttm: Option<(f64, chrono::NaiveDate)>,
+    /// Trailing net income, for a multiple that needs no share count.
+    net_income_ttm: Option<f64>,
+    /// Trailing operating income, the figure profitability follows.
+    operating_income_ttm: Option<f64>,
+    /// The end of the trailing period.
+    ttm_period: Option<chrono::NaiveDate>,
 }
 
 /// The newest balance sheet and trailing totals, from one company-facts read.
@@ -45,6 +51,9 @@ pub(super) async fn read_filings(
             year.revenue.map(|value| (value, period))
         }),
         eps_ttm: ttm.and_then(|ttm| ttm.eps.map(|value| (value, ttm.period_end))),
+        net_income_ttm: ttm.and_then(|ttm| ttm.net_income),
+        operating_income_ttm: ttm.and_then(|ttm| ttm.operating_income),
+        ttm_period: ttm.map(|ttm| ttm.period_end),
     })
 }
 
@@ -103,14 +112,34 @@ pub(super) fn apply_filings(
             row.ev_sales_period = Some(period);
         }
     }
-    // Price over trailing EPS, when the filings give four quarters; the
-    // provider's undated multiple stays as the fallback.
+    // Price over trailing EPS, when the filings give four quarters; a market
+    // cap over trailing net income needs no share count and covers a filer
+    // whose quarters arrive only as a 6-K. The provider's undated multiple
+    // stays as the last fallback.
     if let (Some(price), Some((eps, period))) = (row.price, filings.eps_ttm) {
         if eps > 0.0 {
             row.pe_ttm = Some(price / eps);
             row.pe_ttm_basis = Some(Basis::Ttm);
             row.pe_ttm_period = Some(period);
         }
+    }
+    if row.pe_ttm_basis != Some(Basis::Ttm) {
+        if let (Some(market_cap), Some(net), Some(period)) =
+            (row.market_cap, filings.net_income_ttm, filings.ttm_period)
+        {
+            if net > 0.0 && market_cap > 0.0 {
+                row.pe_ttm = Some(market_cap / net);
+                row.pe_ttm_basis = Some(Basis::Ttm);
+                row.pe_ttm_period = Some(period);
+            }
+        }
+    }
+    // Profitability follows operating income: net income can be swung by a
+    // one-off gain that says nothing about the business.
+    if let Some(operating) = filings.operating_income_ttm {
+        row.profitable = Some(operating > 0.0);
+    } else if let Some(net) = filings.net_income_ttm {
+        row.profitable = Some(net > 0.0);
     }
 }
 
@@ -135,6 +164,9 @@ mod tests {
             revenue_ttm: Some((revenue, period)),
             revenue_fy: None,
             eps_ttm: None,
+            net_income_ttm: None,
+            operating_income_ttm: None,
+            ttm_period: None,
         }
     }
 
