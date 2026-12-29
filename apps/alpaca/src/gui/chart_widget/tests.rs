@@ -3,6 +3,7 @@ mod zoom;
 
 use super::viewport::{price_at_fraction, sample_window, zoom_to_anchor_f64};
 use super::*;
+use alpa_domain::Timeframe;
 use chrono::{TimeZone, Utc};
 use rust_decimal::Decimal;
 

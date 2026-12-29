@@ -10,11 +10,6 @@ apps/alpaca/src/gui/chart_controls.rs
 apps/alpaca/src/gui/chart_events.rs
 apps/alpaca/src/gui/chart_series.rs
 apps/alpaca/src/gui/chart_settings.rs
-apps/alpaca/src/gui/chart_widget/events.rs
-apps/alpaca/src/gui/chart_widget/geometry.rs
-apps/alpaca/src/gui/chart_widget/indicator_render.rs
-apps/alpaca/src/gui/chart_widget/overlays.rs
-apps/alpaca/src/gui/chart_widget/render.rs
 apps/alpaca/src/gui/custom_range.rs
 apps/alpaca/src/gui/dev_actions.rs
 apps/alpaca/src/gui/developer.rs

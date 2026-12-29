@@ -48,14 +48,9 @@ use super::drawings::{
 };
 use super::{ui_scale, AppState, MeasureState};
 use crate::gui::theme;
-use alpa_chart::{
-    format_measure_duration, format_price, format_volume, money, percent, signed_money,
-    summarize_measure, ChartLayout, MeasurePoint, MeasureSummary, Rect,
-};
+use alpa_chart::{money, percent, signed_money, ChartLayout, Rect};
 use alpa_client::ResolveOptions;
-use alpa_domain::{Bar, OrderType, Timeframe};
 use alpa_theme::Token;
-use gtk4::cairo;
 use gtk4::prelude::*;
 use gtk4::{glib, DrawingArea};
 use std::cell::RefCell;

@@ -5,7 +5,17 @@
 //! the event, or every event when a weekly candle or a narrow zoom groups more
 //! than one into the same badge.
 
-use super::*;
+use super::{area_height, area_width, line, text, Align, Painter};
+use crate::gui::chart_series::series;
+use crate::gui::{theme, AppState};
+use alpa_chart::ChartLayout;
+use alpa_theme::Token;
+use gtk4::cairo;
+use gtk4::glib;
+use gtk4::prelude::*;
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use crate::gui::chart_events::{labelled, marker_bar, ChartMarker, MarkerKind};
 use alpa_domain::Timeframe;
 use chrono::{DateTime, Utc};

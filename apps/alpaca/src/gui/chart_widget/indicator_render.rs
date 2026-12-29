@@ -1,8 +1,17 @@
 //! Indicator overlays, separate panes, and their legends.
 
+use super::{
+    dim, down, fill, fill_alpha, grid, indicator_color, line, named_color, panel, resolve_paint,
+    stroke, text, up, Align, ChartLayout, Painter, Rect,
+};
+use crate::gui::{theme, AppState};
+use alpa_chart::{format_price, format_volume};
+use alpa_domain::Bar;
+use alpa_theme::Token;
+use gtk4::cairo;
+
 use super::indicator_cache::with_outputs;
 use super::script_objects::{draw_objects, object_points};
-use super::*;
 use alpa_indicators::{
     FillValues, HLineStyle, IndicatorConfig, LineRole, LineStyle, MarkerLocation, Output, Pane,
     PlotStyle, ShapeStyle,
