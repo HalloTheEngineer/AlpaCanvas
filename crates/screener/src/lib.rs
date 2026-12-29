@@ -151,7 +151,7 @@ pub fn merge_scan_fundamentals(
 /// Scan a universe that was already built, optionally enriched with
 /// fundamentals for its symbols.
 pub async fn scan_universe(
-    client: &AlpacaClient,
+    client: &dyn alpa_client::MarketData,
     query: &ScreenQuery,
     universe: &LocalUniverse,
     feed: Feed,

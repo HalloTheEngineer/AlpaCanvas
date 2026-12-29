@@ -9,7 +9,8 @@ pub mod cache;
 pub mod config;
 pub mod equity_cache;
 pub mod error;
-pub mod network;
+pub mod market;
+mod network;
 pub mod oauth;
 pub mod rest;
 pub mod secrets;
@@ -21,6 +22,7 @@ pub use cache::{BarKey, BarsCache, CachedBars};
 pub use config::{AiConfig, CredentialKind, GlobalConfig, Paths, ProfileMeta, ResearchPrefs};
 pub use equity_cache::{CachedEquity, EquityCache, EquityScope};
 pub use error::{Error, Result};
+pub use market::MarketData;
 pub use network::{
     NetworkDirection, NetworkEvent, NetworkMonitor, NetworkSnapshot, NetworkSource, NetworkStats,
     NetworkTap,

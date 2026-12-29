@@ -116,7 +116,7 @@ impl FundamentalsSource for alpa_finnhub::Service {
 /// credentials and caches came from and left no way to substitute a source.
 /// The shell and the command line now build this bundle and pass it in.
 pub(crate) struct Services {
-    pub(crate) alpaca: AlpacaClient,
+    pub(crate) alpaca: Arc<dyn alpa_client::MarketData>,
     pub(crate) finnhub: Option<std::sync::Arc<dyn FundamentalsSource>>,
     pub(crate) sec: std::sync::Arc<dyn filings::FilingsSource>,
 }
@@ -142,7 +142,7 @@ impl Services {
             .and_then(|key| alpa_finnhub::Service::discover(key).ok())
             .map(|service| std::sync::Arc::new(service) as std::sync::Arc<dyn FundamentalsSource>);
         Ok(Self {
-            alpaca,
+            alpaca: std::sync::Arc::new(alpaca),
             finnhub,
             sec: std::sync::Arc::new(alpa_sec::SecClient::discover()),
         })
@@ -176,7 +176,7 @@ pub(crate) async fn build(request: &Request<'_>) -> Result<(Summary, Coverage), 
     let now = Utc::now();
     let session = Session::at(now);
     let today = alpa_chart::et_date(now);
-    let client = &request.services.alpaca;
+    let client = request.services.alpaca.as_ref();
     let cache = BarsCache::discover();
     let mut coverage = Coverage::default();
 
@@ -606,7 +606,7 @@ fn slot_code(hour: &str) -> Option<&'static str> {
 /// Recent articles for the whole list. A batch that fails or answers nothing is
 /// retried per symbol, and the error is kept for the status line.
 async fn fetch_news(
-    client: &AlpacaClient,
+    client: &dyn alpa_client::MarketData,
     symbols: &[String],
 ) -> (Vec<alpa_domain::NewsArticle>, Option<String>) {
     let all = symbols
@@ -689,7 +689,7 @@ struct MacroSnapshot {
 
 async fn macro_snapshot(
     request: &Request<'_>,
-    client: &AlpacaClient,
+    client: &dyn alpa_client::MarketData,
     bars: &HashMap<String, Vec<Bar>>,
 ) -> MacroSnapshot {
     let now = Utc::now();

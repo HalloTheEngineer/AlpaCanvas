@@ -101,6 +101,7 @@ name = "alpa-client"
 version = "0.83.0"
 dependencies = [
  "alpa-domain",
+ "async-trait",
  "chrono",
  "chrono-tz",
  "dirs",

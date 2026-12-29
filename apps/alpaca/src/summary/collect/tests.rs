@@ -420,3 +420,57 @@ async fn a_silent_fundamentals_source_fills_nothing() {
     let now = Utc.with_ymd_and_hms(2026, 12, 29, 15, 0, 0).unwrap();
     assert!(next_earnings(&NoFundamentals, "AAPL", now).await.is_none());
 }
+
+struct SilentMarket;
+
+#[async_trait::async_trait]
+impl alpa_client::MarketData for SilentMarket {
+    async fn snapshots(
+        &self,
+        _symbols: &[alpa_domain::Symbol],
+        _feed: alpa_domain::Feed,
+    ) -> alpa_client::Result<std::collections::HashMap<String, alpa_client::QuoteSnapshot>> {
+        Ok(std::collections::HashMap::new())
+    }
+
+    async fn bars(
+        &self,
+        _symbol: &alpa_domain::Symbol,
+        _query: &alpa_client::BarsQuery,
+    ) -> alpa_client::Result<Vec<alpa_domain::Bar>> {
+        Err(alpa_client::Error::Config("no market".into()))
+    }
+
+    async fn bars_multi(
+        &self,
+        _symbols: &[alpa_domain::Symbol],
+        _query: &alpa_client::BarsQuery,
+    ) -> alpa_client::Result<std::collections::HashMap<String, Vec<alpa_domain::Bar>>> {
+        Ok(std::collections::HashMap::new())
+    }
+
+    async fn news(
+        &self,
+        _symbols: &[alpa_domain::Symbol],
+        _limit: u32,
+    ) -> alpa_client::Result<Vec<alpa_domain::NewsArticle>> {
+        Err(alpa_client::Error::Config("no news".into()))
+    }
+
+    async fn corporate_actions_window(
+        &self,
+        _symbols: Option<&[String]>,
+        _kind: alpa_client::ActionKind,
+        _start: chrono::NaiveDate,
+        _end: chrono::NaiveDate,
+    ) -> alpa_client::Result<alpa_client::CorporateActionsPage> {
+        Err(alpa_client::Error::Config("no actions".into()))
+    }
+}
+
+#[tokio::test]
+async fn a_silent_market_reports_why_the_news_is_empty() {
+    let (articles, error) = fetch_news(&SilentMarket, &["AAPL".to_string()]).await;
+    assert!(articles.is_empty());
+    assert_eq!(error.as_deref(), Some("no news"));
+}

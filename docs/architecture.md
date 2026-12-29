@@ -114,7 +114,9 @@ On the data side, `summary::collect::Services` is built once by the caller.
 The SEC filings read sits behind `FilingsSource` and the keyed fundamentals
 (profile, ratings, price targets, earnings) behind `FundamentalsSource`, so a
 test can answer without a network and the provider clients stay a detail of
-the composition root.
+the composition root. Market reads use `alpa_client::MarketData`, which the
+client crate implements for `AlpacaClient` and which the summary and the local
+screener both take as `&dyn MarketData`.
 
 ## Developer harness
 

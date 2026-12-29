@@ -6,7 +6,7 @@
 
 use super::Pivots;
 use super::Session;
-use alpa_client::{AlpacaClient, BarKey, BarsCache, BarsQuery};
+use alpa_client::{BarKey, BarsCache, BarsQuery};
 use alpa_domain::{Adjustment, Bar, Feed, Symbol, Timeframe};
 use chrono::{DateTime, Datelike, Duration, Utc};
 use std::collections::HashMap;
@@ -26,7 +26,7 @@ pub(super) struct Tech {
 }
 
 pub(super) async fn technical_rows(
-    client: &AlpacaClient,
+    client: &dyn alpa_client::MarketData,
     symbols: &[String],
     feed: Feed,
     cache: &BarsCache,
@@ -134,7 +134,7 @@ pub(super) fn last_completed_session(
 /// session would report yesterday's change as today's. The window is the one
 /// the screener uses for the same data.
 pub(super) async fn load_bars(
-    client: &AlpacaClient,
+    client: &dyn alpa_client::MarketData,
     cache: &BarsCache,
     symbols: &[String],
     feed: Feed,

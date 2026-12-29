@@ -6,6 +6,7 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+async-trait.workspace = true
 alpa-domain = { path = "../domain" }
 chrono.workspace = true
 chrono-tz.workspace = true
