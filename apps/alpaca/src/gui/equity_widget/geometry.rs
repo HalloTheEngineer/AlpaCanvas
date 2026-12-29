@@ -1,6 +1,7 @@
 //! Equity chart hit testing.
 
-use super::*;
+use crate::gui::AppState;
+use alpa_chart::{equity_layout, MeasurePoint};
 
 pub(crate) fn measure_point_at(
     state: &AppState,

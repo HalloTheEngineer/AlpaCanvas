@@ -1,6 +1,14 @@
 //! Numeric font setting for prices and chart labels.
 
-use super::*;
+use crate::gui::persist::persist;
+use crate::gui::state as ui_state;
+use crate::gui::{fonts, settings, theme, AppState};
+use alpa_client::ResolveOptions;
+use gtk4::pango;
+use gtk4::prelude::*;
+use gtk4::{Label, Orientation};
+use std::cell::RefCell;
+use std::rc::Rc;
 
 /// A sample line rendered in a specific family for the settings dialogs.
 pub(crate) fn preview_label(text: &str, family: Option<&str>) -> Label {

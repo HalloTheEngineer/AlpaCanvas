@@ -1,6 +1,6 @@
 //! Positions/orders table tab state.
 
-use super::*;
+use alpa_domain::Timeframe;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum TableTab {

@@ -14,11 +14,8 @@ apps/alpaca/src/gui/custom_range.rs
 apps/alpaca/src/gui/dev_actions.rs
 apps/alpaca/src/gui/developer.rs
 apps/alpaca/src/gui/drawing_actions.rs
-apps/alpaca/src/gui/draw_rail.rs
-apps/alpaca/src/gui/equity_widget/geometry.rs
 apps/alpaca/src/gui/equity_widget/overlay.rs
 apps/alpaca/src/gui/equity_widget/render.rs
-apps/alpaca/src/gui/font_settings.rs
 apps/alpaca/src/gui/heatmap/dev.rs
 apps/alpaca/src/gui/heatmap/editor.rs
 apps/alpaca/src/gui/heatmap.rs
@@ -33,7 +30,6 @@ apps/alpaca/src/gui/keybind_editor.rs
 apps/alpaca/src/gui/layout_actions.rs
 apps/alpaca/src/gui/layout_chrome.rs
 apps/alpaca/src/gui/layout.rs
-apps/alpaca/src/gui/look_settings.rs
 apps/alpaca/src/gui/motion_settings.rs
 apps/alpaca/src/gui/movers_ui.rs
 apps/alpaca/src/gui/news_reader.rs
@@ -53,9 +49,7 @@ apps/alpaca/src/gui/settings/navigation.rs
 apps/alpaca/src/gui/shell.rs
 apps/alpaca/src/gui/shortcuts.rs
 apps/alpaca/src/gui/summary_ui.rs
-apps/alpaca/src/gui/table_pane.rs
 apps/alpaca/src/gui/tables.rs
-apps/alpaca/src/gui/table_tab.rs
 apps/alpaca/src/gui/tabs/host/navigation.rs
 apps/alpaca/src/gui/tabs/host/open.rs
 apps/alpaca/src/gui/tabs/host/persistence.rs

@@ -1,6 +1,14 @@
 //! Positions/orders table pane and its compact header.
 
-use super::*;
+use crate::gui::tables::{
+    open_table_reference, order_columns_compact, position_columns_compact, table_page,
+};
+use crate::gui::widgets::rail_button;
+use crate::gui::AppState;
+use gtk4::prelude::*;
+use gtk4::{ApplicationWindow, Button, Label, ListBox, Orientation, Stack, ToggleButton};
+use std::cell::RefCell;
+use std::rc::Rc;
 
 pub(crate) struct TablePane {
     pub(crate) panel: gtk4::Box,

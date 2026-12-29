@@ -1,6 +1,12 @@
 //! Vertical drawing-tool rail used by the TradingView-style shell.
 
-use super::*;
+use crate::gui::drawings::DrawingTool;
+use crate::gui::AppState;
+use gtk4::prelude::*;
+use gtk4::{DrawingArea, Orientation, ToggleButton};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
 
 pub(crate) fn build(
     state: &Rc<RefCell<AppState>>,

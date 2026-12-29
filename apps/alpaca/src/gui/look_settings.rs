@@ -1,6 +1,14 @@
 //! Look settings: the default shell or the compact TradingView-style shell.
 
-use super::*;
+use crate::gui::persist::persist;
+use crate::gui::state as ui_state;
+use crate::gui::AppState;
+use alpa_client::ResolveOptions;
+use gtk4::prelude::*;
+use gtk4::{Label, Orientation};
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use crate::gui::settings::{section_label, settings_row};
 use crate::gui::theme;
 
