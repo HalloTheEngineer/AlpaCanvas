@@ -2,16 +2,17 @@
 
 use super::button::{action_row, button, ButtonTone};
 use super::text::{label, wrapped_text};
+use crate::style::{space, Space};
 use gtk4::prelude::*;
 use gtk4::{Box as GtkBox, Label, Orientation};
 
 /// Padding and spacing used by short form dialogs.
 pub(crate) fn form_body() -> GtkBox {
     let body = GtkBox::new(Orientation::Vertical, 10);
-    body.set_margin_top(18);
-    body.set_margin_bottom(16);
-    body.set_margin_start(18);
-    body.set_margin_end(18);
+    body.set_margin_top(space(Space::Huge));
+    body.set_margin_bottom(space(Space::Xxxl));
+    body.set_margin_start(space(Space::Huge));
+    body.set_margin_end(space(Space::Huge));
     body
 }
 
@@ -20,10 +21,10 @@ pub(crate) fn settings_body() -> GtkBox {
     let body = GtkBox::new(Orientation::Vertical, 8);
     body.add_css_class("settings-body");
     body.set_vexpand(true);
-    body.set_margin_top(16);
-    body.set_margin_bottom(12);
-    body.set_margin_start(16);
-    body.set_margin_end(16);
+    body.set_margin_top(space(Space::Xxxl));
+    body.set_margin_bottom(space(Space::Xxl));
+    body.set_margin_start(space(Space::Xxxl));
+    body.set_margin_end(space(Space::Xxxl));
     body
 }
 

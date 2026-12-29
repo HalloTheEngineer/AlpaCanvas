@@ -15,43 +15,43 @@ window.app-window {
 
 .topbar {
     min-height: 42px;
-    padding: 4px 6px;
+    padding: {{space.sm}}px {{space.md}}px;
     background-color: @panel;
 }
 
 .app-title {
-    font-size: 13px;
+    font-size: {{type.medium}}px;
     font-weight: 600;
 }
 
 .app-subtitle,
 .connection-label,
 .chart-hint {
-    font-size: 10px;
+    font-size: {{type.tiny}}px;
 }
 
 .mode-badge {
-    padding: 1px 5px;
+    padding: {{space.hair}}px {{space.md}}px;
     border-radius: 2px;
-    font-size: 9px;
+    font-size: {{type.micro}}px;
     background-color: alpha(@accent, 0.12);
 }
 
 button.asset-search-trigger {
     min-width: 140px;
-    min-height: 26px;
-    padding: 2px 6px;
+    min-height: {{control.small}}px;
+    padding: {{space.xxs}}px {{space.md}}px;
     border-radius: 3px;
 }
 
 box.asset-search-panel {
-    border-radius: 4px;
+    border-radius: {{radius.xs}}px;
 }
 
 entry.asset-search-input {
-    min-height: 36px;
+    min-height: {{control.tall}}px;
     border-radius: 3px;
-    font-size: 13px;
+    font-size: {{type.medium}}px;
 }
 
 button.asset-search-category {
@@ -65,22 +65,22 @@ button.asset-search-category {
 entry,
 spinbutton {
     border-radius: 3px;
-    min-height: 24px;
-    padding: 2px 6px;
+    min-height: {{control.tiny}}px;
+    padding: {{space.xxs}}px {{space.md}}px;
 }
 
 spinbutton {
-    min-height: 24px;
+    min-height: {{control.tiny}}px;
 }
 
 spinbutton > text {
     min-width: 24px;
-    padding: 0 5px;
+    padding: 0 {{space.md}}px;
 }
 
 spinbutton > button {
     min-width: 20px;
-    padding: 0 4px;
+    padding: 0 {{space.sm}}px;
 }
 
 button,
@@ -88,14 +88,14 @@ menubutton > button,
 dropdown > button,
 dropdown button {
     border-radius: 3px;
-    padding: 3px 8px;
+    padding: {{space.xs}}px {{space.lg}}px;
     min-height: 20px;
 }
 
 .toolbar-button {
     min-width: 22px;
-    min-height: 26px;
-    padding: 2px;
+    min-height: {{control.small}}px;
+    padding: {{space.xxs}}px;
     border-radius: 3px;
 }
 
@@ -112,13 +112,13 @@ menubutton.toolbar-button > button:hover {
 
 .window-control {
     min-width: 24px;
-    min-height: 24px;
+    min-height: {{control.tiny}}px;
     border-radius: 2px;
 }
 
 button.tf {
-    min-height: 22px;
-    padding: 1px 5px;
+    min-height: {{control.tiny}}px;
+    padding: {{space.hair}}px {{space.md}}px;
     border-radius: 2px;
 }
 
@@ -131,45 +131,45 @@ button.drawing-swatch {
 }
 
 .stat-label {
-    font-size: 8px;
+    font-size: {{type.micro}}px;
     letter-spacing: 0.06em;
 }
 
 .stat-value {
     font-family: "Trebuchet MS", "Inter", "Cantarell", sans-serif;
-    font-size: 14px;
+    font-size: {{type.large}}px;
 }
 
 .side-rail {
-    padding: 4px 2px;
+    padding: {{space.sm}}px {{space.xxs}}px;
 }
 
 .rail-button,
 .tv-tool {
     min-width: 26px;
-    min-height: 28px;
+    min-height: {{control.base}}px;
     border-radius: 3px;
 }
 
 .panel-header,
 .watch-panel-header,
 .table-tabs {
-    min-height: 26px;
+    min-height: {{control.small}}px;
 }
 
 .panel-title {
-    font-size: 10px;
+    font-size: {{type.tiny}}px;
     letter-spacing: 0.04em;
 }
 
 .watch-panel-header {
-    margin-top: 4px;
-    margin-bottom: 2px;
+    margin-top: {{space.sm}}px;
+    margin-bottom: {{space.xxs}}px;
 }
 
 .chart-toolbar {
-    padding-top: 2px;
-    padding-bottom: 2px;
+    padding-top: {{space.xxs}}px;
+    padding-bottom: {{space.xxs}}px;
     background-color: @bg;
 }
 
@@ -187,42 +187,42 @@ button.drawing-swatch {
 
 .statusbar {
     min-height: 20px;
-    padding: 0 6px;
-    font-size: 10px;
+    padding: 0 {{space.md}}px;
+    font-size: {{type.tiny}}px;
 }
 
 .settings-title {
-    font-size: 15px;
+    font-size: {{type.large}}px;
 }
 
 .settings-sidebar {
-    padding: 4px;
+    padding: {{space.sm}}px;
     border-radius: 3px;
 }
 
 .settings-sidebar row {
-    padding: 7px 8px;
+    padding: {{space.lg}}px {{space.lg}}px;
     border-radius: 3px;
 }
 
 .settings-sidebar label {
-    font-size: 10px;
+    font-size: {{type.tiny}}px;
 }
 
 .settings-row {
-    padding: 8px 12px;
+    padding: {{space.lg}}px {{space.xxl}}px;
 }
 
 .settings-row-title {
-    font-size: 11px;
+    font-size: {{type.small}}px;
 }
 
 .settings-row-detail {
-    font-size: 10px;
+    font-size: {{type.tiny}}px;
 }
 
 .settings-section {
-    font-size: 9px;
+    font-size: {{type.micro}}px;
 }
 
 popover > contents,
@@ -231,7 +231,7 @@ popover.menu > contents,
     border-radius: 3px;
     background-color: @panel2;
     border: 1px solid @border_strong;
-    padding: 4px;
+    padding: {{space.sm}}px;
 }
 
 tooltip {
@@ -247,7 +247,7 @@ tooltip {
 .tv-draw-rail {
     background-color: @panel;
     border-right: 1px solid @border;
-    padding: 4px 3px;
+    padding: {{space.sm}}px {{space.xs}}px;
 }
 
 .tv-tool {
@@ -256,7 +256,7 @@ tooltip {
     border: 1px solid transparent;
     box-shadow: none;
     color: @muted;
-    font-size: 14px;
+    font-size: {{type.large}}px;
     padding: 0;
 }
 
@@ -277,19 +277,19 @@ tooltip {
 }
 
 .tv-account-popover {
-    padding: 8px;
+    padding: {{space.lg}}px;
     min-width: 250px;
 }
 
 .tv-account-popover .stat-value {
-    font-size: 14px;
+    font-size: {{type.large}}px;
 }
 
 menubutton.tv-watch-picker > button {
-    min-height: 24px;
-    padding: 1px 6px 1px 4px;
+    min-height: {{control.tiny}}px;
+    padding: {{space.hair}}px {{space.md}}px {{space.hair}}px {{space.sm}}px;
     border: none;
-    border-radius: 6px;
+    border-radius: {{radius.sm}}px;
     background-color: transparent;
     background-image: none;
     box-shadow: none;
@@ -307,7 +307,7 @@ menubutton.tv-watch-picker > button:checked:hover {
 }
 
 .watch-picker-name {
-    font-size: 13px;
+    font-size: {{type.medium}}px;
     font-weight: 500;
 }
 
@@ -325,8 +325,8 @@ menubutton.tv-watch-picker > button:checked:hover {
 popover.watch-selector > contents {
     background-color: @panel2;
     border: 1px solid @border;
-    border-radius: 10px;
-    padding: 6px;
+    border-radius: {{radius.lg}}px;
+    padding: {{space.md}}px;
 }
 
 popover.watch-selector > arrow {
@@ -339,7 +339,7 @@ popover.watch-selector > arrow {
 }
 
 .watch-selector-popover {
-    padding: 2px;
+    padding: {{space.xxs}}px;
     min-width: 200px;
 }
 
@@ -347,9 +347,9 @@ popover.watch-selector > arrow {
 .watch-selector-popover .tv-new-list {
     min-width: 180px;
     min-height: 20px;
-    padding: 6px 10px;
+    padding: {{space.md}}px {{space.xl}}px;
     border: none;
-    border-radius: 6px;
+    border-radius: {{radius.sm}}px;
     background-color: transparent;
     background-image: none;
     box-shadow: none;
@@ -366,7 +366,7 @@ popover.watch-selector > arrow {
 }
 
 .watch-selector-popover .watch-rail-name {
-    font-size: 13px;
+    font-size: {{type.medium}}px;
     font-weight: 500;
 }
 
@@ -376,13 +376,13 @@ popover.watch-selector > arrow {
 
 .watch-selector-sep {
     min-height: 1px;
-    margin: 4px 2px;
+    margin: {{space.sm}}px {{space.xxs}}px;
     background-color: @border;
 }
 
 .watch-selector-popover .tv-new-list {
     color: @muted;
-    font-size: 12px;
+    font-size: {{type.base}}px;
 }
 
 .watch-selector-popover .tv-new-list:hover {

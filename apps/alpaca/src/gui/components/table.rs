@@ -1,6 +1,7 @@
 //! Table primitives: cells, grids, and selectable table lists.
 
 use super::list::selectable_list;
+use crate::style::{space, Space};
 use gtk4::prelude::*;
 use gtk4::{glib, pango, Label, ListBox};
 
@@ -63,10 +64,18 @@ pub(crate) fn table_grid(cells: &[Cell], header: bool) -> gtk4::Grid {
     let grid = gtk4::Grid::new();
     grid.set_column_spacing(10);
     grid.set_hexpand(true);
-    grid.set_margin_start(12);
-    grid.set_margin_end(12);
-    grid.set_margin_top(if header { 6 } else { 2 });
-    grid.set_margin_bottom(if header { 4 } else { 2 });
+    grid.set_margin_start(space(Space::Xxl));
+    grid.set_margin_end(space(Space::Xxl));
+    grid.set_margin_top(if header {
+        space(Space::Md)
+    } else {
+        space(Space::Xxs)
+    });
+    grid.set_margin_bottom(if header {
+        space(Space::Sm)
+    } else {
+        space(Space::Xxs)
+    });
 
     let last = cells.len().saturating_sub(1);
     for (index, cell) in cells.iter().enumerate() {
@@ -100,7 +109,7 @@ pub(crate) fn table_grid(cells: &[Cell], header: bool) -> gtk4::Grid {
             grid.attach(&content, index as i32, 0, 1, 1);
         } else {
             if header && index == 0 {
-                label.set_margin_start(24);
+                label.set_margin_start(space(Space::Giant));
                 crate::gui::ui_scale::size_request(&label, (cell.width - 24).max(1), -1);
             } else {
                 crate::gui::ui_scale::size_request(&label, cell.width, -1);

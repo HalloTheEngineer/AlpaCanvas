@@ -18,8 +18,8 @@ window.app-window {
 entry {
     background-color: @panel2;
     border: 1px solid @border;
-    border-radius: 7px;
-    padding: 6px 9px;
+    border-radius: {{radius.md}}px;
+    padding: {{space.md}}px {{space.xl}}px;
     color: @text;
 }
 
@@ -33,9 +33,9 @@ entry:focus {
 spinbutton {
     background-color: @panel2;
     border: 1px solid @border;
-    border-radius: 7px;
+    border-radius: {{radius.md}}px;
     color: @text;
-    min-height: 30px;
+    min-height: {{control.row}}px;
     padding: 0;
 }
 
@@ -50,7 +50,7 @@ spinbutton > text {
     border-radius: 0;
     box-shadow: none;
     min-width: 28px;
-    padding: 0 8px;
+    padding: 0 {{space.lg}}px;
 }
 
 spinbutton > button {
@@ -62,7 +62,7 @@ spinbutton > button {
     color: @muted;
     min-height: 0;
     min-width: 24px;
-    padding: 0 6px;
+    padding: 0 {{space.md}}px;
 }
 
 spinbutton > button:hover {
@@ -86,11 +86,11 @@ dropdown button {
     background-color: @panel2;
     background-image: none;
     border: 1px solid @border;
-    border-radius: 8px;
+    border-radius: {{radius.md}}px;
     box-shadow: none;
     color: @text;
-    padding: 5px 11px;
-    min-height: 22px;
+    padding: {{space.md}}px 11px;
+    min-height: {{control.tiny}}px;
     transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 
@@ -140,14 +140,14 @@ button.drawing-swatch {
     background-image: none;
     border: none;
     box-shadow: none;
-    padding: 0 2px;
+    padding: 0 {{space.xxs}}px;
     min-width: 24px;
-    min-height: 24px;
+    min-height: {{control.tiny}}px;
 }
 
 button.drawing-swatch:hover {
     background-color: alpha(@text, 0.07);
-    border-radius: 6px;
+    border-radius: {{radius.sm}}px;
 }
 
 spinner {
@@ -155,22 +155,22 @@ spinner {
 }
 
 stackswitcher {
-    margin-top: 4px;
-    margin-bottom: 2px;
+    margin-top: {{space.sm}}px;
+    margin-bottom: {{space.xxs}}px;
 }
 
 stackswitcher button {
-    min-height: 28px;
-    padding: 4px 14px;
+    min-height: {{control.base}}px;
+    padding: {{space.sm}}px {{space.xxxl}}px;
 }
 
 .auth-actions {
-    margin-top: 8px;
+    margin-top: {{space.lg}}px;
 }
 
 .auth-switcher {
-    margin-top: 6px;
-    margin-bottom: 4px;
+    margin-top: {{space.md}}px;
+    margin-bottom: {{space.sm}}px;
 }
 
 /* Global asset search is a window-level modal, not a top-bar popup. */
@@ -195,21 +195,21 @@ button.asset-search-scrim:checked {
 }
 
 box.asset-search-panel {
-    padding: 18px;
+    padding: {{space.huge}}px;
     background-color: @panel;
     border: 1px solid @border_strong;
-    border-radius: 14px;
+    border-radius: {{radius.xl}}px;
     box-shadow: 0 24px 80px alpha(black, 0.48);
 }
 
 button.asset-search-trigger {
-    min-height: 30px;
-    padding: 4px 9px;
+    min-height: {{control.row}}px;
+    padding: {{space.sm}}px {{space.xl}}px;
     background-color: @panel2;
     border: 1px solid @border;
-    border-radius: 7px;
+    border-radius: {{radius.md}}px;
     color: @muted;
-    font-size: 11px;
+    font-size: {{type.small}}px;
     box-shadow: none;
 }
 
@@ -220,23 +220,23 @@ button.asset-search-trigger:hover {
 }
 
 .asset-search-trigger-key {
-    padding: 1px 5px;
+    padding: {{space.hair}}px {{space.md}}px;
     background-color: alpha(@text, 0.04);
     border: 1px solid @border;
-    border-radius: 4px;
+    border-radius: {{radius.xs}}px;
     color: @muted;
     font-family: "DejaVu Sans Mono", monospace;
-    font-size: 10px;
+    font-size: {{type.tiny}}px;
 }
 
 entry.asset-search-input {
     min-height: 42px;
-    padding: 7px 12px;
+    padding: {{space.lg}}px {{space.xxl}}px;
     background-color: @panel2;
     border: 1px solid @border_strong;
-    border-radius: 9px;
+    border-radius: {{radius.lg}}px;
     color: @text;
-    font-size: 15px;
+    font-size: {{type.large}}px;
     box-shadow: none;
 }
 
@@ -248,7 +248,7 @@ entry.asset-search-input:focus {
 .asset-search-clear,
 .asset-search-keyboard {
     color: @muted;
-    font-size: 11px;
+    font-size: {{type.small}}px;
     box-shadow: none;
 }
 
@@ -262,13 +262,13 @@ entry.asset-search-input:focus {
 }
 
 button.asset-search-category {
-    min-height: 28px;
-    padding: 3px 12px;
+    min-height: {{control.base}}px;
+    padding: {{space.xs}}px {{space.xxl}}px;
     background-color: transparent;
     border: 1px solid @border;
-    border-radius: 999px;
+    border-radius: {{radius.pill}}px;
     color: @muted;
-    font-size: 11px;
+    font-size: {{type.small}}px;
     font-weight: 600;
     box-shadow: none;
 }
@@ -288,7 +288,7 @@ button.asset-search-category:checked:hover {
 
 .asset-search-status {
     color: @muted;
-    font-size: 13px;
+    font-size: {{type.medium}}px;
 }
 
 .asset-search-scroll,
@@ -300,7 +300,7 @@ button.asset-search-category:checked:hover {
 .asset-search-results row.asset-search-row {
     padding: 0;
     border-bottom: 1px solid alpha(@border, 0.45);
-    border-radius: 8px;
+    border-radius: {{radius.md}}px;
     color: @text;
 }
 
@@ -315,21 +315,21 @@ button.asset-search-category:checked:hover {
 }
 
 .asset-search-row-content {
-    padding: 10px 12px;
+    padding: {{space.xl}}px {{space.xxl}}px;
 }
 
 .asset-search-symbol,
 .ui-asset-symbol {
     color: @text;
     font-family: "DejaVu Sans Mono", monospace;
-    font-size: 14px;
+    font-size: {{type.large}}px;
     font-weight: 700;
 }
 
 .asset-search-name,
 .ui-asset-name {
     color: @muted;
-    font-size: 12px;
+    font-size: {{type.base}}px;
 }
 
 .asset-search-results row:selected .asset-search-name,
@@ -339,58 +339,58 @@ button.asset-search-category:checked:hover {
 }
 
 .asset-search-kind {
-    padding: 2px 5px;
+    padding: {{space.xxs}}px {{space.md}}px;
     background-color: alpha(@accent, 0.12);
-    border-radius: 4px;
+    border-radius: {{radius.xs}}px;
     color: @accent;
-    font-size: 8px;
+    font-size: {{type.micro}}px;
     font-weight: 700;
     letter-spacing: 0.08em;
 }
 
 .asset-search-exchange {
     color: @text;
-    font-size: 11px;
+    font-size: {{type.small}}px;
     font-weight: 600;
 }
 
 .asset-search-provider {
     color: @muted;
-    font-size: 9px;
+    font-size: {{type.micro}}px;
 }
 
 .asset-search-row .ticker-logo-fallback {
-    font-size: 13px;
+    font-size: {{type.medium}}px;
     font-weight: 700;
 }
 
 .asset-search-footer {
-    padding-top: 10px;
+    padding-top: {{space.xl}}px;
     border-top: 1px solid alpha(@border, 0.55);
     color: @muted;
-    font-size: 10px;
+    font-size: {{type.tiny}}px;
 }
 
 popover.asset-search-shortcuts-popover > contents {
     padding: 0;
     background-color: @panel2;
     border: 1px solid @border_strong;
-    border-radius: 8px;
+    border-radius: {{radius.md}}px;
 }
 
 .asset-search-shortcuts {
-    padding: 12px 14px;
+    padding: {{space.xxl}}px {{space.xxxl}}px;
     color: @text;
-    font-size: 11px;
+    font-size: {{type.small}}px;
 }
 
 .asset-search-panel.compact {
-    padding: 12px;
-    border-radius: 10px;
+    padding: {{space.xxl}}px;
+    border-radius: {{radius.lg}}px;
 }
 
 .asset-search-panel.compact .asset-search-row-content {
-    padding: 8px;
+    padding: {{space.lg}}px;
 }
 
 .asset-search-panel.compact .asset-search-provider {
@@ -398,13 +398,13 @@ popover.asset-search-shortcuts-popover > contents {
 }
 
 .asset-search-panel.compact .asset-search-footer {
-    font-size: 9px;
+    font-size: {{type.micro}}px;
 }
 
 dropdown.custom-dropdown > button {
-    min-height: 26px;
-    padding: 3px 10px;
-    border-radius: 6px;
+    min-height: {{control.small}}px;
+    padding: {{space.xs}}px {{space.xl}}px;
+    border-radius: {{radius.sm}}px;
 }
 
 /* Keep both the closed button and its popup out of Adwaita's native
@@ -436,10 +436,10 @@ dropdown.custom-dropdown popover > contents {
     background-color: @panel2;
     background-image: none;
     border: 1px solid @border;
-    border-radius: 10px;
+    border-radius: {{radius.lg}}px;
     box-shadow: none;
     outline: none;
-    padding: 5px;
+    padding: {{space.md}}px;
 }
 
 dropdown.custom-dropdown popover > arrow {
@@ -468,10 +468,10 @@ dropdown.custom-dropdown popover listview {
 }
 
 dropdown.custom-dropdown popover listview > row {
-    min-height: 30px;
-    margin: 1px 0;
-    padding: 4px 8px;
-    border-radius: 6px;
+    min-height: {{control.row}}px;
+    margin: {{space.hair}}px 0;
+    padding: {{space.sm}}px {{space.lg}}px;
+    border-radius: {{radius.sm}}px;
 }
 
 dropdown.custom-dropdown popover listview > row:hover {
@@ -507,8 +507,8 @@ popover.context-menu button.flat {
     background-color: transparent;
     background-image: none;
     border: none;
-    border-radius: 6px;
-    padding: 6px 12px;
+    border-radius: {{radius.sm}}px;
+    padding: {{space.md}}px {{space.xxl}}px;
 }
 
 popover.context-menu button:hover {
@@ -523,24 +523,24 @@ popover.context-menu button:hover {
     background-color: alpha(@accent, 0.12);
     border-radius: 50%;
     color: @accent;
-    font-size: 10px;
+    font-size: {{type.tiny}}px;
     font-weight: 700;
 }
 
 .about-title {
-    font-size: 24px;
+    font-size: {{type.display}}px;
     font-weight: 700;
     color: @text;
 }
 
 .watch-row {
-    min-height: 30px;
+    min-height: {{control.row}}px;
 }
 
 .table-header {
     background-color: @panel;
     border-bottom: 1px solid @border;
-    padding: 4px 0;
+    padding: {{space.sm}}px 0;
 }
 
 .data-table {
@@ -593,7 +593,7 @@ popover.context-menu button:hover {
     background-color: @panel;
     border-bottom: 1px solid @border;
     min-height: 48px;
-    padding: 4px 8px;
+    padding: {{space.sm}}px {{space.lg}}px;
 }
 
 .app-icon {
@@ -601,31 +601,31 @@ popover.context-menu button:hover {
 }
 
 .app-title {
-    font-size: 15px;
+    font-size: {{type.large}}px;
     font-weight: 700;
     color: @text;
 }
 
 .app-subtitle {
-    font-size: 11px;
+    font-size: {{type.small}}px;
     color: @muted;
 }
 
 .connection-label {
-    font-size: 11px;
+    font-size: {{type.small}}px;
     font-weight: 600;
 }
 
 .mode-badge {
-    font-size: 10px;
+    font-size: {{type.tiny}}px;
     font-weight: 700;
-    padding: 2px 8px;
-    border-radius: 5px;
+    padding: {{space.xxs}}px {{space.lg}}px;
+    border-radius: {{radius.sm}}px;
     background-color: alpha(@accent, 0.10);
 }
 
 .warning-label {
-    font-size: 13px;
+    font-size: {{type.medium}}px;
 }
 
 .toolbar-button,
@@ -638,9 +638,9 @@ popover.context-menu button:hover {
 
 .toolbar-button {
     min-width: 24px;
-    min-height: 30px;
-    padding: 4px;
-    border-radius: 7px;
+    min-height: {{control.row}}px;
+    padding: {{space.sm}}px;
+    border-radius: {{radius.md}}px;
 }
 
 .toolbar-button:hover {
@@ -648,15 +648,15 @@ popover.context-menu button:hover {
 }
 
 .window-controls {
-    margin-left: 4px;
+    margin-left: {{space.sm}}px;
 }
 
 .window-control {
     min-width: 28px;
-    min-height: 28px;
-    padding: 0 6px;
-    border-radius: 6px;
-    font-size: 15px;
+    min-height: {{control.base}}px;
+    padding: 0 {{space.md}}px;
+    border-radius: {{radius.sm}}px;
+    font-size: {{type.large}}px;
     font-weight: 600;
     color: @muted;
 }
@@ -673,7 +673,7 @@ popover.context-menu button:hover {
 
 .symbol-search {
     min-width: 120px;
-    border-radius: 8px;
+    border-radius: {{radius.md}}px;
     background-color: @panel2;
     border: 1px solid @border;
 }
@@ -684,7 +684,7 @@ popover.context-menu button:hover {
 }
 
 .stat-label {
-    font-size: 9px;
+    font-size: {{type.micro}}px;
     font-weight: 700;
     letter-spacing: 0.08em;
     color: @muted;
@@ -692,7 +692,7 @@ popover.context-menu button:hover {
 
 .stat-value {
     font-family: "DejaVu Sans Mono", monospace;
-    font-size: 17px;
+    font-size: {{type.title}}px;
     font-weight: 600;
     color: @text;
 }
@@ -711,7 +711,7 @@ list.navigation-sidebar {
 
 .side-rail {
     background-color: @panel;
-    padding: 8px 4px;
+    padding: {{space.lg}}px {{space.sm}}px;
 }
 
 .side-rail-left {
@@ -725,9 +725,9 @@ list.navigation-sidebar {
 .rail-button {
     min-width: 28px;
     min-height: 32px;
-    padding: 4px;
+    padding: {{space.sm}}px;
     border: none;
-    border-radius: 8px;
+    border-radius: {{radius.md}}px;
     background-color: transparent;
     background-image: none;
     box-shadow: none;
@@ -746,11 +746,11 @@ list.navigation-sidebar {
 .panel-header {
     background-color: @panel;
     border-bottom: 1px solid @border;
-    padding: 6px 8px 6px 12px;
+    padding: {{space.md}}px {{space.lg}}px {{space.md}}px {{space.xxl}}px;
 }
 
 .panel-title {
-    font-size: 10px;
+    font-size: {{type.tiny}}px;
     font-weight: 700;
     letter-spacing: 0.08em;
     color: @muted;
@@ -780,11 +780,11 @@ paned.content-paned.right-collapsed > separator {
 .dialog-titlebar {
     background-color: @bg;
     border-bottom: 1px solid @border;
-    padding: 6px 8px 6px 10px;
+    padding: {{space.md}}px {{space.lg}}px {{space.md}}px {{space.xl}}px;
 }
 
 .dialog-title {
-    font-size: 13px;
+    font-size: {{type.medium}}px;
     font-weight: 600;
     color: @text;
 }
@@ -799,32 +799,32 @@ paned.content-paned.right-collapsed > separator {
 
 /* Optional Webull snapshot popover; hidden unless the quotes capability is on. */
 .watch-snapshots {
-    padding: 8px 10px;
+    padding: {{space.lg}}px {{space.xl}}px;
 }
 
 .watch-snapshot-title {
-    font-size: 12px;
+    font-size: {{type.base}}px;
     font-weight: 700;
 }
 
 .watch-snapshot-row {
-    padding: 1px 0;
+    padding: {{space.hair}}px 0;
 }
 
 .watch-snapshot-symbol {
-    font-size: 12px;
+    font-size: {{type.base}}px;
     font-weight: 600;
 }
 
 .watch-snapshot-price {
-    font-size: 12px;
+    font-size: {{type.base}}px;
 }
 
 .watch-snapshot-change,
 .watch-snapshot-age,
 .watch-snapshot-status {
     color: @muted;
-    font-size: 11px;
+    font-size: {{type.small}}px;
 }
 
 .watch-snapshot-error {
@@ -833,20 +833,20 @@ paned.content-paned.right-collapsed > separator {
 
 .watch-section {
     border-bottom: 1px solid alpha(@border, 0.7);
-    padding-top: 2px;
-    padding-bottom: 4px;
+    padding-top: {{space.xxs}}px;
+    padding-bottom: {{space.sm}}px;
 }
 
 .watch-columns {
     border-bottom: 1px solid alpha(@border, 0.55);
-    padding-bottom: 1px;
+    padding-bottom: {{space.hair}}px;
 }
 
 .watch-sort dropdown {
-    min-height: 26px;
+    min-height: {{control.small}}px;
     min-width: 0;
-    padding: 2px 6px;
-    font-size: 11px;
+    padding: {{space.xxs}}px {{space.md}}px;
+    font-size: {{type.small}}px;
 }
 
 .watch-sort .custom-direction-toggle {
@@ -854,33 +854,33 @@ paned.content-paned.right-collapsed > separator {
 }
 
 .watch-sort-title {
-    font-size: 12px;
+    font-size: {{type.base}}px;
     font-weight: 700;
     color: @text;
 }
 
 .watch-sort-label,
 .watch-sort-detail {
-    font-size: 10px;
+    font-size: {{type.tiny}}px;
     color: @muted;
 }
 
 .watch-sort-help {
-    font-size: 9px;
+    font-size: {{type.micro}}px;
     color: @muted;
 }
 
 .watch-sort-status {
     min-width: 14px;
-    font-size: 11px;
+    font-size: {{type.small}}px;
     font-weight: 700;
     color: @muted;
 }
 
 menubutton.watch-sort-button > button {
     min-width: 22px;
-    min-height: 22px;
-    padding: 2px;
+    min-height: {{control.tiny}}px;
+    padding: {{space.xxs}}px;
     color: @text;
     background-color: transparent;
     border-color: transparent;
@@ -899,22 +899,22 @@ menubutton.watch-sort-button.watch-sort-active > button image {
 
 menubutton.watch-sort-button.watch-sort-active > button {
     background-color: alpha(@accent, 0.12);
-    border-radius: 4px;
+    border-radius: {{radius.xs}}px;
 }
 
 .watch-column-heading {
-    font-size: 9px;
+    font-size: {{type.micro}}px;
     font-weight: 600;
     letter-spacing: 0.04em;
     color: @muted;
 }
 
 .watch-header-dot {
-    margin-right: 1px;
+    margin-right: {{space.hair}}px;
 }
 
 .watch-header-label {
-    font-size: 11px;
+    font-size: {{type.small}}px;
     font-weight: 700;
     letter-spacing: 0;
     color: @text;
@@ -925,7 +925,7 @@ menubutton.watch-sort-button.watch-sort-active > button {
 }
 
 .watch-rail-button {
-    min-height: 30px;
+    min-height: {{control.row}}px;
 }
 
 .watch-rail-button.watch-list-drop-before {
@@ -937,15 +937,15 @@ menubutton.watch-sort-button.watch-sort-active > button {
 }
 
 .watch-empty {
-    padding: 4px 12px 10px 12px;
-    font-size: 11px;
+    padding: {{space.sm}}px {{space.xxl}}px {{space.xl}}px {{space.xxl}}px;
+    font-size: {{type.small}}px;
     color: @muted;
 }
 
 .watch-header-button {
     min-width: 22px;
-    min-height: 22px;
-    padding: 2px;
+    min-height: {{control.tiny}}px;
+    padding: {{space.xxs}}px;
 }
 
 list.navigation-sidebar.watch-list {
@@ -953,10 +953,10 @@ list.navigation-sidebar.watch-list {
 }
 
 .table-detail-button {
-    min-height: 24px;
-    padding: 2px 8px;
-    margin: 2px 2px 2px 0;
-    font-size: 10px;
+    min-height: {{control.tiny}}px;
+    padding: {{space.xxs}}px {{space.lg}}px;
+    margin: {{space.xxs}}px {{space.xxs}}px {{space.xxs}}px 0;
+    font-size: {{type.tiny}}px;
     font-weight: 600;
 }
 
@@ -967,14 +967,14 @@ list.navigation-sidebar.watch-list {
 
 
 .sidebar-heading {
-    font-size: 9px;
+    font-size: {{type.micro}}px;
     font-weight: 700;
     letter-spacing: 0.12em;
     color: @muted;
 }
 
 list.navigation-sidebar row.watch-row {
-    min-height: 30px;
+    min-height: {{control.row}}px;
     padding: 0;
     margin: 0;
     background-color: transparent;
@@ -1034,34 +1034,34 @@ list.navigation-sidebar row.watch-row.flash-down:selected:hover {
 
 .chart-symbol {
     font-family: "DejaVu Sans Mono", monospace;
-    font-size: 20px;
+    font-size: {{type.heading}}px;
     font-weight: 700;
     color: @text;
 }
 
 .watch-symbol {
     font-family: "DejaVu Sans Mono", monospace;
-    font-size: 12px;
+    font-size: {{type.base}}px;
     font-weight: 700;
     color: @text;
 }
 
 .watch-price {
     font-family: "DejaVu Sans Mono", monospace;
-    font-size: 11px;
+    font-size: {{type.small}}px;
     color: @text;
 }
 
 .watch-change,
 .watch-ext {
     font-family: "DejaVu Sans Mono", monospace;
-    font-size: 10px;
+    font-size: {{type.tiny}}px;
 }
 
 .watch-earn,
 .watch-metric {
     font-family: "DejaVu Sans Mono", monospace;
-    font-size: 10px;
+    font-size: {{type.tiny}}px;
     color: @muted;
 }
 
@@ -1072,7 +1072,7 @@ list.navigation-sidebar row.watch-row.flash-down:selected:hover {
 .chart-toolbar {
     background-color: @bg;
     border-bottom: 1px solid @border;
-    padding-bottom: 8px;
+    padding-bottom: {{space.lg}}px;
 }
 
 .chart-canvas:focus {
@@ -1080,8 +1080,8 @@ list.navigation-sidebar row.watch-row.flash-down:selected:hover {
 }
 
 .chart-not-found {
-    padding: 32px;
-    font-size: 13px;
+    padding: {{space.max}}px;
+    font-size: {{type.medium}}px;
     color: @muted;
 }
 
@@ -1091,7 +1091,7 @@ list.navigation-sidebar row.watch-row.flash-down:selected:hover {
 }
 
 .developer-notebook > header tabs > tab {
-    padding: 6px 12px;
+    padding: {{space.md}}px {{space.xxl}}px;
     color: @muted;
     background-color: transparent;
 }
@@ -1103,14 +1103,14 @@ list.navigation-sidebar row.watch-row.flash-down:selected:hover {
 }
 
 .chart-hint {
-    font-size: 10px;
+    font-size: {{type.tiny}}px;
     color: @muted;
 }
 
 .table-tabs {
     background-color: @panel;
     border-bottom: 1px solid @border;
-    padding: 0 8px;
+    padding: 0 {{space.lg}}px;
 }
 
 .data-tab {
@@ -1119,8 +1119,8 @@ list.navigation-sidebar row.watch-row.flash-down:selected:hover {
     border: none;
     border-radius: 0;
     box-shadow: none;
-    padding: 8px 14px;
-    font-size: 11px;
+    padding: {{space.lg}}px {{space.xxxl}}px;
+    font-size: {{type.small}}px;
     font-weight: 600;
     color: @muted;
 }
@@ -1155,7 +1155,7 @@ list.navigation-sidebar row.watch-row.flash-down:selected:hover {
     background-color: @panel;
     border-top: 1px solid @border;
     color: @muted;
-    font-size: 11px;
+    font-size: {{type.small}}px;
 }
 
 .statusbar label {
@@ -1172,8 +1172,8 @@ button.tf {
     background-color: transparent;
     background-image: none;
     border: 1px solid transparent;
-    min-height: 26px;
-    padding: 2px 6px;
+    min-height: {{control.small}}px;
+    padding: {{space.xxs}}px {{space.md}}px;
 }
 
 button.tf:hover {
@@ -1188,7 +1188,7 @@ button.tf:checked {
 }
 
 .table-heading {
-    font-size: 9px;
+    font-size: {{type.micro}}px;
     font-weight: 700;
     letter-spacing: 0.08em;
     color: @muted;
@@ -1206,14 +1206,14 @@ button.tf:checked {
     border-bottom: 1px solid @border;
     border-radius: 0;
     box-shadow: none;
-    padding: 6px 8px;
+    padding: {{space.md}}px {{space.lg}}px;
     font-weight: 700;
     color: @muted;
 }
 
 /* Match the Symbol title to its ticker text after the 18px logo and 6px gap. */
 .screener-results > header > button:first-child {
-    padding-left: 32px;
+    padding-left: {{space.max}}px;
 }
 
 /* ColumnView rows and the Calendar's ListBox rows share one look. */
@@ -1240,16 +1240,16 @@ button.tf:checked {
 
 /* The watchlist header menu lists every column as a checkbox. */
 .watch-columns-menu checkbutton {
-    padding: 2px 8px;
+    padding: {{space.xxs}}px {{space.lg}}px;
 }
 
 .watch-columns-menu checkbutton label {
-    font-size: 12px;
+    font-size: {{type.base}}px;
 }
 
 /* A symbol filter belongs to the table it narrows. */
 .symbol-filter-row {
-    padding: 6px 8px;
+    padding: {{space.md}}px {{space.lg}}px;
     border-bottom: 1px solid @border;
     background-color: @bg;
 }
@@ -1275,11 +1275,11 @@ button.tf:checked {
 }
 
 .screener-results .screener-cell {
-    padding: 4px 8px;
+    padding: {{space.sm}}px {{space.lg}}px;
 }
 
 .screener-results .screener-symbol {
-    border-spacing: 6px;
+    border-spacing: {{space.md}}px;
     font-weight: 700;
 }
 
@@ -1300,12 +1300,12 @@ button.tf:checked {
 }
 
 .screener-table .screener-empty {
-    margin: 3.5em 8px 0;
+    margin: 3.5em {{space.lg}}px 0;
 }
 
 .empty-row {
     color: @muted;
-    font-size: 11px;
+    font-size: {{type.small}}px;
 }
 
 headerbar {
@@ -1324,8 +1324,8 @@ scrollbar trough {
     background-color: transparent;
     background-image: none;
     border: none;
-    border-radius: 999px;
-    margin: 2px;
+    border-radius: {{radius.pill}}px;
+    margin: {{space.xxs}}px;
 }
 
 scrollbar slider {
@@ -1333,10 +1333,10 @@ scrollbar slider {
     background-image: none;
     border: none;
     box-shadow: none;
-    border-radius: 999px;
+    border-radius: {{radius.pill}}px;
     min-width: 8px;
-    min-height: 36px;
-    margin: 3px;
+    min-height: {{control.tall}}px;
+    margin: {{space.xs}}px;
 }
 
 scrollbar.horizontal slider {
@@ -1378,11 +1378,11 @@ scrollbar.overlay-indicator.hovering slider {
 popover.context-menu > contents {
     background-color: @panel;
     border: 1px solid @border;
-    border-radius: 8px;
+    border-radius: {{radius.md}}px;
 }
 
 .context-menu button {
-    padding: 6px 12px;
+    padding: {{space.md}}px {{space.xxl}}px;
 }
 
 list.navigation-sidebar row.watch-row.drop-target {
@@ -1398,10 +1398,10 @@ window.settings-window {
 
 button.custom-direction-toggle {
     min-width: 76px;
-    min-height: 26px;
-    padding: 2px 8px;
-    border-radius: 6px;
-    font-size: 11px;
+    min-height: {{control.small}}px;
+    padding: {{space.xxs}}px {{space.lg}}px;
+    border-radius: {{radius.sm}}px;
+    font-size: {{type.small}}px;
     font-weight: 600;
 }
 
@@ -1421,12 +1421,12 @@ switch.custom-switch {
     background-color: alpha(@text, 0.10);
     background-image: none;
     border: 1px solid @border_strong;
-    border-radius: 999px;
+    border-radius: {{radius.pill}}px;
     box-shadow: none;
     color: transparent;
     min-width: 40px;
-    min-height: 22px;
-    padding: 2px;
+    min-height: {{control.tiny}}px;
+    padding: {{space.xxs}}px;
 }
 
 switch.custom-switch:hover {
@@ -1472,7 +1472,7 @@ checkbutton.custom-check check {
     background-color: @panel2;
     background-image: none;
     border: 1px solid @border_strong;
-    border-radius: 5px;
+    border-radius: {{radius.sm}}px;
     box-shadow: none;
     color: @muted;
     min-width: 18px;
@@ -1500,13 +1500,13 @@ checkbutton.custom-check:disabled {
 
 checkbutton.custom-check label {
     color: @text;
-    padding-left: 6px;
+    padding-left: {{space.md}}px;
 }
 
 /* News feed cards avoid native ListBox row chrome and keep the URL, state,
    and removal action in one app-owned container. */
 .feed-list {
-    padding: 2px 0;
+    padding: {{space.xxs}}px 0;
 }
 
 .feed-row {
@@ -1522,17 +1522,17 @@ checkbutton.custom-check label {
 .feed-badge {
     background-color: alpha(@accent, 0.14);
     border: 1px solid alpha(@accent, 0.35);
-    border-radius: 5px;
+    border-radius: {{radius.sm}}px;
     color: @accent;
-    font-size: 9px;
+    font-size: {{type.micro}}px;
     font-weight: 700;
     letter-spacing: 0.08em;
-    padding: 4px 6px;
+    padding: {{space.sm}}px {{space.md}}px;
 }
 
 .feed-remove {
     color: @muted;
-    font-size: 11px;
+    font-size: {{type.small}}px;
 }
 
 .feed-remove:hover {
@@ -1542,15 +1542,15 @@ checkbutton.custom-check label {
 .feed-empty {
     background-color: alpha(@panel2, 0.65);
     border: 1px dashed @border_strong;
-    border-radius: 8px;
-    padding: 18px 14px;
+    border-radius: {{radius.md}}px;
+    padding: {{space.huge}}px {{space.xxxl}}px;
 }
 
 .feed-add-row {
     background-color: @panel;
     border: 1px solid @border;
-    border-radius: 8px;
-    padding: 8px;
+    border-radius: {{radius.md}}px;
+    padding: {{space.lg}}px;
 }
 
 .feed-url {
@@ -1559,7 +1559,7 @@ checkbutton.custom-check label {
 
 .settings-title,
 .ui-dialog-title {
-    font-size: 20px;
+    font-size: {{type.heading}}px;
     font-weight: 700;
     color: @text;
 }
@@ -1567,10 +1567,10 @@ checkbutton.custom-check label {
 .settings-search {
     background-color: @panel2;
     border: 1px solid @border_strong;
-    border-radius: 999px;
+    border-radius: {{radius.pill}}px;
     min-width: 280px;
-    min-height: 28px;
-    padding: 2px 12px;
+    min-height: {{control.base}}px;
+    padding: {{space.xxs}}px {{space.xxl}}px;
 }
 
 .settings-search:focus {
@@ -1581,9 +1581,9 @@ checkbutton.custom-check label {
 .settings-search-popover > contents {
     background-color: @panel2;
     border: 1px solid @border_strong;
-    border-radius: 10px;
+    border-radius: {{radius.lg}}px;
     box-shadow: 0 8px 24px alpha(black, 0.28);
-    padding: 6px;
+    padding: {{space.md}}px;
 }
 
 .settings-search-results {
@@ -1593,8 +1593,8 @@ checkbutton.custom-check label {
 .settings-search-result {
     background-color: transparent;
     border-bottom: 1px solid alpha(@border, 0.65);
-    border-radius: 7px;
-    padding: 9px 10px;
+    border-radius: {{radius.md}}px;
+    padding: {{space.xl}}px {{space.xl}}px;
 }
 
 .settings-search-result:last-child {
@@ -1607,12 +1607,12 @@ checkbutton.custom-check label {
 
 .settings-search-category {
     color: @accent;
-    font-size: 10px;
+    font-size: {{type.tiny}}px;
     font-weight: 600;
 }
 
 .settings-search-empty {
-    padding: 16px 12px;
+    padding: {{space.xxxl}}px {{space.xxl}}px;
 }
 
 .settings-search-hit {
@@ -1623,8 +1623,8 @@ checkbutton.custom-check label {
 .settings-nav {
     background-color: @panel;
     border: 1px solid @border;
-    border-radius: 10px;
-    padding: 6px;
+    border-radius: {{radius.lg}}px;
+    padding: {{space.md}}px;
     min-width: 190px;
 }
 
@@ -1632,15 +1632,15 @@ checkbutton.custom-check label {
     background-color: transparent;
     background-image: none;
     border: none;
-    border-radius: 7px;
+    border-radius: {{radius.md}}px;
     box-shadow: none;
     color: @muted;
-    margin: 2px 0;
+    margin: {{space.xxs}}px 0;
     padding: 0;
 }
 
 .settings-nav row > box {
-    padding: 9px 10px;
+    padding: {{space.xl}}px {{space.xl}}px;
 }
 
 .settings-nav row:hover:not(:selected) {
@@ -1672,13 +1672,13 @@ checkbutton.custom-check label {
 
 .settings-nav-label {
     color: inherit;
-    font-size: 12px;
+    font-size: {{type.base}}px;
     font-weight: 600;
 }
 
 /* Legacy screens share the ui-* row vocabulary above. */
 .settings-child-row {
-    margin-left: 18px;
+    margin-left: {{space.huge}}px;
     border-left: 2px solid alpha(@accent, 0.55);
     border-top-left-radius: 2px;
     border-bottom-left-radius: 2px;
@@ -1686,20 +1686,20 @@ checkbutton.custom-check label {
 
 .settings-path {
     color: @muted;
-    font-size: 10px;
+    font-size: {{type.tiny}}px;
     font-family: monospace;
 }
 
 .shortcut-key {
     color: @accent;
     font-family: monospace;
-    font-size: 11px;
+    font-size: {{type.small}}px;
     font-weight: 600;
 }
 
 
 .equity-symbol {
-    font-size: 14px;
+    font-size: {{type.large}}px;
     font-weight: 700;
     letter-spacing: 1px;
     color: @text;
@@ -1709,37 +1709,37 @@ checkbutton.custom-check label {
 .performance-panel {
     background-color: @bg;
     border-top: 1px solid @border;
-    padding: 6px 12px 8px;
+    padding: {{space.md}}px {{space.xxl}}px {{space.lg}}px;
 }
 
 .performance-panel .stat-value {
-    font-size: 15px;
+    font-size: {{type.large}}px;
 }
 
 .benchmark-line {
     font-family: "DejaVu Sans Mono", monospace;
-    font-size: 11px;
-    padding-top: 2px;
+    font-size: {{type.small}}px;
+    padding-top: {{space.xxs}}px;
 }
 
 .month-card {
     background-color: @panel;
     border: 1px solid @border;
-    border-radius: 6px;
-    padding: 3px 8px;
+    border-radius: {{radius.sm}}px;
+    padding: {{space.xs}}px {{space.lg}}px;
     min-width: 62px;
 }
 
 .month-value {
     font-family: "DejaVu Sans Mono", monospace;
-    font-size: 12px;
+    font-size: {{type.base}}px;
     font-weight: 600;
 }
 
 .news-list {
     background-color: @panel;
     border: 1px solid @border;
-    border-radius: 10px;
+    border-radius: {{radius.lg}}px;
 }
 
 .news-row {
@@ -1752,23 +1752,23 @@ checkbutton.custom-check label {
 
 .news-headline {
     font-weight: 600;
-    font-size: 14px;
+    font-size: {{type.large}}px;
     color: @text;
 }
 
 .news-meta {
     color: @muted;
-    font-size: 11px;
+    font-size: {{type.small}}px;
 }
 
 .news-unread {
     color: @accent;
-    font-size: 9px;
+    font-size: {{type.micro}}px;
 }
 
 .news-read {
     color: transparent;
-    font-size: 9px;
+    font-size: {{type.micro}}px;
 }
 
 .news-row:selected {
@@ -1784,41 +1784,41 @@ checkbutton.custom-check label {
 .news-reader {
     background-color: @panel;
     border: 1px solid @border;
-    border-radius: 8px;
+    border-radius: {{radius.md}}px;
 }
 
 .news-reader-toolbar {
-    padding: 4px 6px;
+    padding: {{space.sm}}px {{space.md}}px;
     background-color: @panel2;
     border-top: 1px solid alpha(@border, 0.55);
     border-bottom: 1px solid alpha(@border, 0.55);
 }
 
 .news-reader-action {
-    min-height: 24px;
-    padding: 2px 8px;
+    min-height: {{control.tiny}}px;
+    padding: {{space.xxs}}px {{space.lg}}px;
 }
 
 .news-reader-headline {
-    font-size: 17px;
+    font-size: {{type.title}}px;
     font-weight: 700;
     color: @text;
 }
 
 .news-reader-summary-box {
-    padding: 6px 8px;
+    padding: {{space.md}}px {{space.lg}}px;
     background-color: alpha(@text, 0.04);
-    border-radius: 6px;
+    border-radius: {{radius.sm}}px;
 }
 
 .news-reader-summary {
-    font-size: 13px;
+    font-size: {{type.medium}}px;
     color: @muted;
 }
 
 .news-reader-placeholder {
     color: @muted;
-    font-size: 14px;
+    font-size: {{type.large}}px;
 }
 
 .news-reader-native {
@@ -1830,75 +1830,75 @@ checkbutton.custom-check label {
 }
 
 .news-reader-paragraph {
-    font-size: 13px;
+    font-size: {{type.medium}}px;
     color: @text;
 }
 
 .news-reader-heading {
-    font-size: 15px;
+    font-size: {{type.large}}px;
     color: @text;
-    margin-top: 6px;
+    margin-top: {{space.md}}px;
 }
 
 .news-reader-heading-small {
-    font-size: 13px;
+    font-size: {{type.medium}}px;
 }
 
 .news-reader-list-item {
-    font-size: 13px;
+    font-size: {{type.medium}}px;
     color: @text;
-    margin-left: 6px;
+    margin-left: {{space.md}}px;
 }
 
 .news-reader-quote {
-    font-size: 13px;
+    font-size: {{type.medium}}px;
     font-style: italic;
     color: @muted;
     border-left: 3px solid alpha(@accent, 0.65);
-    padding-left: 10px;
+    padding-left: {{space.xl}}px;
 }
 
 .news-reader-disclaimer {
-    font-size: 11px;
+    font-size: {{type.small}}px;
     font-style: italic;
     color: @muted;
 }
 
 .news-reader-table {
-    margin-top: 4px;
-    margin-bottom: 6px;
+    margin-top: {{space.sm}}px;
+    margin-bottom: {{space.md}}px;
 }
 
 .news-reader-table-header {
-    font-size: 11px;
+    font-size: {{type.small}}px;
     font-weight: 700;
     color: @text;
 }
 
 .news-reader-table-cell {
-    font-size: 11px;
+    font-size: {{type.small}}px;
     color: @muted;
 }
 
 .news-reader-image {
-    border-radius: 6px;
-    margin-bottom: 4px;
+    border-radius: {{radius.sm}}px;
+    margin-bottom: {{space.sm}}px;
 }
 
 .news-reader-image-caption {
-    font-size: 11px;
+    font-size: {{type.small}}px;
     color: @muted;
 }
 
 .settings-font-preview {
-    padding: 4px 8px;
-    border-radius: 5px;
+    padding: {{space.sm}}px {{space.lg}}px;
+    border-radius: {{radius.sm}}px;
     background-color: alpha(@text, 0.05);
     color: @muted;
 }
 
 .overview-symbol {
-    font-size: 22px;
+    font-size: {{type.display}}px;
     font-weight: 700;
     letter-spacing: 1px;
     color: @text;
@@ -1909,7 +1909,7 @@ menubutton.overview-picker {
     border: none;
     box-shadow: none;
     padding: 0;
-    border-radius: 8px;
+    border-radius: {{radius.md}}px;
 }
 
 menubutton.overview-picker > button {
@@ -1917,8 +1917,8 @@ menubutton.overview-picker > button {
     background-image: none;
     border: none;
     box-shadow: none;
-    padding: 1px 7px 1px 1px;
-    border-radius: 8px;
+    padding: {{space.hair}}px {{space.lg}}px {{space.hair}}px {{space.hair}}px;
+    border-radius: {{radius.md}}px;
 }
 
 menubutton.overview-picker > button:hover {
@@ -1933,12 +1933,12 @@ menubutton.overview-picker > button:hover {
 popover.overview-picker-popover > contents {
     background-color: @panel2;
     border: 1px solid @border;
-    border-radius: 10px;
-    padding: 6px;
+    border-radius: {{radius.lg}}px;
+    padding: {{space.md}}px;
 }
 
 .overview-picker-shell {
-    padding: 2px;
+    padding: {{space.xxs}}px;
 }
 
 list.overview-picker-list,
@@ -1949,9 +1949,9 @@ list.overview-picker-list row {
 }
 
 list.overview-picker-list row.overview-picker-row {
-    padding: 3px 6px;
-    border-radius: 6px;
-    min-height: 26px;
+    padding: {{space.xs}}px {{space.md}}px;
+    border-radius: {{radius.sm}}px;
+    min-height: {{control.small}}px;
 }
 
 list.overview-picker-list row.overview-picker-row:hover {
@@ -1960,27 +1960,27 @@ list.overview-picker-list row.overview-picker-row:hover {
 
 .overview-picker-group,
 .ui-list-header {
-    font-size: 10px;
+    font-size: {{type.tiny}}px;
     font-weight: 700;
     letter-spacing: 0.5px;
     color: @muted;
-    padding: 6px 6px 2px 6px;
+    padding: {{space.md}}px {{space.md}}px {{space.xxs}}px {{space.md}}px;
 }
 
 .ui-filter-bar {
-    margin: 2px 0;
+    margin: {{space.xxs}}px 0;
 }
 
 button.peer-chip {
     background-color: alpha(@text, 0.05);
     background-image: none;
     border: 1px solid alpha(@border, 0.7);
-    border-radius: 999px;
+    border-radius: {{radius.pill}}px;
     box-shadow: none;
-    padding: 3px 10px 3px 5px;
-    min-height: 22px;
+    padding: {{space.xs}}px {{space.xl}}px {{space.xs}}px {{space.md}}px;
+    min-height: {{control.tiny}}px;
     color: @text;
-    font-size: 12px;
+    font-size: {{type.base}}px;
     font-weight: 600;
 }
 
@@ -1995,14 +1995,14 @@ button.peer-chip:active {
 
 .overview-price {
     font-family: "DejaVu Sans Mono", monospace;
-    font-size: 26px;
+    font-size: {{type.display}}px;
     font-weight: 700;
     color: @text;
 }
 
 .overview-tabs {
     border-bottom: 1px solid @border;
-    margin-bottom: 2px;
+    margin-bottom: {{space.xxs}}px;
 }
 
 button.overview-tab {
@@ -2012,9 +2012,9 @@ button.overview-tab {
     border-bottom: 2px solid transparent;
     border-radius: 0;
     box-shadow: none;
-    padding: 6px 10px;
+    padding: {{space.md}}px {{space.xl}}px;
     color: @muted;
-    font-size: 12px;
+    font-size: {{type.base}}px;
     font-weight: 600;
 }
 
@@ -2030,25 +2030,25 @@ button.overview-tab:checked {
 .overview-news {
     background-color: @panel;
     border: 1px solid @border;
-    border-radius: 9px;
-    padding: 10px 12px;
+    border-radius: {{radius.lg}}px;
+    padding: {{space.xl}}px {{space.xxl}}px;
 }
 
 .overview-link {
     color: @accent;
     font-weight: 600;
-    font-size: 13px;
+    font-size: {{type.medium}}px;
     padding: 0;
 }
 
 .overview-news-meta {
     color: @muted;
-    font-size: 11px;
+    font-size: {{type.small}}px;
 }
 
 .overview-news-summary {
     color: @muted;
-    font-size: 12px;
+    font-size: {{type.base}}px;
 }
 
 .overview-shell,
@@ -2061,52 +2061,52 @@ button.overview-tab:checked {
     background-color: @panel;
     background-image: linear-gradient(135deg, alpha(@accent, 0.11), alpha(@panel, 0) 58%);
     border: 1px solid @border;
-    border-radius: 12px;
-    padding: 15px 18px;
+    border-radius: {{radius.xl}}px;
+    padding: {{space.xxxl}}px {{space.huge}}px;
 }
 
 .overview-logo {
-    margin-right: 2px;
+    margin-right: {{space.xxs}}px;
 }
 
 .overview-company-name {
     color: @text;
-    font-size: 14px;
+    font-size: {{type.large}}px;
     font-weight: 600;
 }
 
 .overview-company-meta,
 .overview-quote-label {
     color: @muted;
-    font-size: 10px;
+    font-size: {{type.tiny}}px;
 }
 
 .overview-quote-label {
-    font-size: 9px;
+    font-size: {{type.micro}}px;
     font-weight: 700;
     letter-spacing: 1px;
 }
 
 .overview-change {
-    font-size: 13px;
+    font-size: {{type.medium}}px;
     font-weight: 600;
 }
 
 .overview-footer {
     color: @muted;
-    font-size: 10px;
-    margin-top: 2px;
+    font-size: {{type.tiny}}px;
+    margin-top: {{space.xxs}}px;
 }
 
 .overview-page-intro {
     color: @muted;
-    font-size: 11px;
-    margin-bottom: 2px;
+    font-size: {{type.small}}px;
+    margin-bottom: {{space.xxs}}px;
 }
 
 .overview-chart-meta {
     color: @muted;
-    font-size: 11px;
+    font-size: {{type.small}}px;
 }
 
 /* Overview grids keep their diagnostic classes; shared resets come from ui-flow. */
@@ -2137,50 +2137,50 @@ button.overview-tab:checked {
 .overview-return-tile {
     background-color: alpha(@text, 0.025);
     border: 1px solid alpha(@border, 0.65);
-    border-radius: 7px;
-    padding: 9px 10px;
+    border-radius: {{radius.md}}px;
+    padding: {{space.xl}}px {{space.xl}}px;
 }
 
 .overview-return-value {
-    font-size: 16px;
+    font-size: {{type.large}}px;
     font-weight: 700;
 }
 
 .overview-consensus {
     color: @text;
-    font-size: 18px;
+    font-size: {{type.title}}px;
     font-weight: 700;
 }
 
 .overview-ratings-bar {
     background-color: @panel2;
-    border-radius: 6px;
+    border-radius: {{radius.sm}}px;
     min-height: 14px;
 }
 
 .overview-rating-legend {
     color: @muted;
-    font-size: 11px;
+    font-size: {{type.small}}px;
 }
 
 .overview-range-bar {
-    min-height: 34px;
+    min-height: {{control.tall}}px;
 }
 
 .overview-table {
-    margin-top: 3px;
+    margin-top: {{space.xs}}px;
 }
 
 .overview-table-header {
     color: @muted;
-    font-size: 10px;
+    font-size: {{type.tiny}}px;
     font-weight: 700;
     letter-spacing: 0.5px;
 }
 
 .overview-table-cell {
     color: @text;
-    font-size: 12px;
+    font-size: {{type.base}}px;
 }
 
 .overview-news-card {
@@ -2202,24 +2202,24 @@ button.overview-website:hover {
 }
 
 .overview-news-headline {
-    font-size: 14px;
+    font-size: {{type.large}}px;
     font-weight: 600;
 }
 
 .overview-earnings-entry {
     border-bottom: 1px solid alpha(@border, 0.65);
-    padding-bottom: 10px;
+    padding-bottom: {{space.xl}}px;
 }
 
 .overview-earnings-quarter {
     color: @text;
-    font-size: 14px;
+    font-size: {{type.large}}px;
     font-weight: 700;
 }
 
 .overview-skeleton {
     background-color: alpha(@text, 0.06);
-    border-radius: 4px;
+    border-radius: {{radius.xs}}px;
 }
 
 .error-text {
@@ -2231,16 +2231,16 @@ button.overview-website:hover {
 .heatmap-sidebar {
     background-color: @panel;
     border: 1px solid @border;
-    border-radius: 9px;
-    padding: 10px;
+    border-radius: {{radius.lg}}px;
+    padding: {{space.xl}}px;
 }
 
 entry.heatmap-filter {
     background-color: @panel2;
     background-image: none;
     border: 1px solid @border;
-    border-radius: 7px;
-    min-height: 26px;
+    border-radius: {{radius.md}}px;
+    min-height: {{control.small}}px;
     color: @text;
 }
 
@@ -2258,9 +2258,9 @@ list.heatmap-sources row {
 
 list.heatmap-sources row {
     color: @muted;
-    border-radius: 6px;
-    margin: 1px 0;
-    padding: 0 3px;
+    border-radius: {{radius.sm}}px;
+    margin: {{space.hair}}px 0;
+    padding: 0 {{space.xs}}px;
     min-height: 27px;
 }
 
@@ -2293,7 +2293,7 @@ list.heatmap-sources row:selected .heatmap-source-name {
 }
 
 list.heatmap-sources row.heatmap-source-header label {
-    font-size: 10px;
+    font-size: {{type.tiny}}px;
 }
 
 button.heatmap-new {
@@ -2304,13 +2304,13 @@ button.heatmap-new {
 button.heatmap-focus-back {
     color: @accent;
     font-weight: 600;
-    padding: 3px 9px;
+    padding: {{space.xs}}px {{space.xl}}px;
 }
 
 .heatmap-canvas {
     background-color: @bg;
     border: 1px solid @border;
-    border-radius: 8px;
+    border-radius: {{radius.md}}px;
 }
 
 /* --- Tab workspace ------------------------------------------------------- */
@@ -2318,7 +2318,7 @@ button.heatmap-focus-back {
 .tab-slot {
     background-color: @panel;
     border-bottom: 1px solid @border;
-    min-height: 36px;
+    min-height: {{control.tall}}px;
 }
 
 .tab-scroll {
@@ -2326,7 +2326,7 @@ button.heatmap-focus-back {
 }
 
 .tab-buttons {
-    padding: 3px 4px 0 4px;
+    padding: {{space.xs}}px {{space.sm}}px 0 {{space.sm}}px;
 }
 
 button.tab-button {
@@ -2334,11 +2334,11 @@ button.tab-button {
     background-image: none;
     border: 1px solid transparent;
     border-bottom: none;
-    border-radius: 7px 7px 0 0;
+    border-radius: {{radius.md}}px {{radius.md}}px 0 0;
     box-shadow: none;
     color: @muted;
-    min-height: 28px;
-    padding: 0 4px 0 0;
+    min-height: {{control.base}}px;
+    padding: 0 {{space.sm}}px 0 0;
 }
 
 .tab-button:hover {
@@ -2356,10 +2356,10 @@ button.tab-activate {
     background-color: transparent;
     background-image: none;
     border: none;
-    border-radius: 7px 0 0 0;
+    border-radius: {{radius.md}}px 0 0 0;
     box-shadow: none;
     color: @muted;
-    padding: 4px 4px 4px 9px;
+    padding: {{space.sm}}px {{space.sm}}px {{space.sm}}px {{space.xl}}px;
     min-height: 0;
 }
 
@@ -2382,7 +2382,7 @@ button.tab-activate:hover {
 }
 
 .tab-title {
-    font-size: 12px;
+    font-size: {{type.base}}px;
     font-weight: 600;
 }
 
@@ -2394,8 +2394,8 @@ button.tab-close {
     min-width: 18px;
     min-height: 18px;
     padding: 0;
-    margin-left: 2px;
-    border-radius: 4px;
+    margin-left: {{space.xxs}}px;
+    border-radius: {{radius.xs}}px;
     opacity: 0.45;
 }
 
@@ -2407,9 +2407,9 @@ button.tab-close:hover {
 
 button.tab-plus {
     min-width: 30px;
-    min-height: 30px;
-    margin: 3px 2px 0 0;
-    border-radius: 7px;
+    min-height: {{control.row}}px;
+    margin: {{space.xs}}px {{space.xxs}}px 0 0;
+    border-radius: {{radius.md}}px;
 }
 
 .tab-page {
@@ -2420,32 +2420,32 @@ button.tab-plus {
 
 .tab-launcher {
     background-color: @bg;
-    padding: 28px;
+    padding: {{space.giant}}px;
 }
 
 .launcher-content {
-    margin: 0 24px;
+    margin: 0 {{space.giant}}px;
 }
 
 .launcher-heading {
-    font-size: 26px;
+    font-size: {{type.display}}px;
     font-weight: 700;
     color: @text;
 }
 
 .launcher-subtitle {
-    font-size: 13px;
+    font-size: {{type.medium}}px;
     color: @muted;
-    margin-bottom: 4px;
+    margin-bottom: {{space.sm}}px;
 }
 
 entry.launcher-search {
     background-color: @panel2;
     border: 1px solid @border;
-    border-radius: 10px;
-    padding: 10px 12px;
-    font-size: 15px;
-    min-height: 34px;
+    border-radius: {{radius.lg}}px;
+    padding: {{space.xl}}px {{space.xxl}}px;
+    font-size: {{type.large}}px;
+    min-height: {{control.tall}}px;
 }
 
 entry.launcher-search:focus {
@@ -2456,9 +2456,9 @@ button.launcher-card {
     background-color: @panel;
     background-image: none;
     border: 1px solid @border;
-    border-radius: 12px;
+    border-radius: {{radius.xl}}px;
     box-shadow: none;
-    padding: 14px;
+    padding: {{space.xxxl}}px;
     min-height: 92px;
 }
 
@@ -2472,30 +2472,30 @@ button.launcher-card:hover {
 }
 
 .launcher-card-title {
-    font-size: 14px;
+    font-size: {{type.large}}px;
     font-weight: 700;
     color: @text;
 }
 
 .launcher-card-detail {
-    font-size: 12px;
+    font-size: {{type.base}}px;
     color: @muted;
 }
 
 .launcher-recents {
-    margin-top: 4px;
+    margin-top: {{space.sm}}px;
 }
 
 button.launcher-chip {
     background-color: @panel;
     background-image: none;
     border: 1px solid @border;
-    border-radius: 999px;
+    border-radius: {{radius.pill}}px;
     box-shadow: none;
     color: @text;
-    font-size: 12px;
+    font-size: {{type.base}}px;
     font-weight: 600;
-    padding: 5px 12px;
+    padding: {{space.md}}px {{space.xxl}}px;
 }
 
 button.launcher-chip:hover {
@@ -2544,14 +2544,14 @@ menubutton.overview-picker > button {
     background-color: @panel;
     background-image: none;
     border: 1px solid @border;
-    border-radius: 10px;
+    border-radius: {{radius.lg}}px;
     box-shadow: none;
-    padding: 16px;
+    padding: {{space.xxxl}}px;
 }
 
 .ui-card-title {
     color: @muted;
-    font-size: 10px;
+    font-size: {{type.tiny}}px;
     font-weight: 700;
     letter-spacing: 0.8px;
 }
@@ -2560,38 +2560,38 @@ menubutton.overview-picker > button {
 .ui-muted,
 .ui-detail {
     color: @muted;
-    font-size: 11px;
+    font-size: {{type.small}}px;
 }
 
 .ui-detail {
-    font-size: 12px;
+    font-size: {{type.base}}px;
 }
 
 .ui-body {
     color: @text;
-    font-size: 14px;
+    font-size: {{type.large}}px;
 }
 
 .ui-section {
     color: @text;
-    font-size: 12px;
+    font-size: {{type.base}}px;
     font-weight: 700;
     letter-spacing: 0.04em;
-    margin-top: 2px;
+    margin-top: {{space.xxs}}px;
     text-transform: uppercase;
 }
 
 .ui-field-label,
 .settings-section {
     color: @muted;
-    font-size: 10px;
+    font-size: {{type.tiny}}px;
     font-weight: 700;
     letter-spacing: 1px;
 }
 
 .ui-title {
     color: @text;
-    font-size: 20px;
+    font-size: {{type.heading}}px;
     font-weight: 700;
 }
 
@@ -2599,8 +2599,8 @@ menubutton.overview-picker > button {
 .settings-row {
     background-color: @panel;
     border: 1px solid @border;
-    border-radius: 8px;
-    padding: 12px;
+    border-radius: {{radius.md}}px;
+    padding: {{space.xxl}}px;
 }
 
 .ui-row-title,
@@ -2612,60 +2612,60 @@ menubutton.overview-picker > button {
 .ui-row-detail,
 .settings-row-detail {
     color: @muted;
-    font-size: 11px;
+    font-size: {{type.small}}px;
 }
 
 /* Tone colours come from suggested-action, destructive-action, and flat, so
    .ui-button itself owns only the shared shape. */
 .ui-button-text {
-    min-height: 30px;
-    padding: 5px 14px;
+    min-height: {{control.row}}px;
+    padding: {{space.md}}px {{space.xxxl}}px;
 }
 
 .ui-actions {
-    margin-top: 4px;
+    margin-top: {{space.sm}}px;
 }
 
 .ui-search,
 .ui-entry {
-    border-radius: 8px;
+    border-radius: {{radius.md}}px;
 }
 
 .ui-state {
-    padding: 24px;
+    padding: {{space.giant}}px;
 }
 
 .ui-state-title {
     color: @muted;
-    font-size: 13px;
+    font-size: {{type.medium}}px;
 }
 
 .ui-state-detail {
     color: @muted;
-    font-size: 11px;
+    font-size: {{type.small}}px;
 }
 
 .ui-item-title {
     color: @text;
-    font-size: 14px;
+    font-size: {{type.large}}px;
     font-weight: 700;
 }
 
 .ui-value-strong {
     color: @text;
-    font-size: 16px;
+    font-size: {{type.large}}px;
     font-weight: 700;
 }
 
 .ui-mini-strong {
     color: @muted;
-    font-size: 11px;
+    font-size: {{type.small}}px;
     font-weight: 700;
 }
 
 .ui-status {
     color: @muted;
-    font-size: 12px;
+    font-size: {{type.base}}px;
 }
 
 .ui-status-strong {
@@ -2676,18 +2676,18 @@ menubutton.overview-picker > button {
 .ui-metric-tile {
     background-color: alpha(@text, 0.025);
     border: 1px solid alpha(@border, 0.65);
-    border-radius: 7px;
-    padding: 9px 10px;
+    border-radius: {{radius.md}}px;
+    padding: {{space.xl}}px {{space.xl}}px;
 }
 
 .ui-metric-label {
     color: @muted;
-    font-size: 10px;
+    font-size: {{type.tiny}}px;
 }
 
 .ui-metric-value {
     color: @text;
-    font-size: 14px;
+    font-size: {{type.large}}px;
     font-weight: 600;
 }
 
@@ -2697,12 +2697,12 @@ menubutton.overview-picker > button {
 
 .ui-detail-label {
     color: @muted;
-    font-size: 12px;
+    font-size: {{type.base}}px;
 }
 
 .ui-detail-value {
     color: @text;
-    font-size: 12px;
+    font-size: {{type.base}}px;
     font-weight: 600;
 }
 
@@ -2725,12 +2725,12 @@ menubutton.overview-picker > button {
 
 .ui-notice {
     background-color: @panel;
-    padding: 10px 12px;
+    padding: {{space.xl}}px {{space.xxl}}px;
 }
 
 .ui-notice-text {
     color: @muted;
-    font-size: 12px;
+    font-size: {{type.base}}px;
 }
 
 .ui-notice-warning {
@@ -2756,30 +2756,30 @@ menubutton.overview-picker > button {
 
 .ui-empty {
     color: @muted;
-    font-size: 13px;
-    padding: 18px;
+    font-size: {{type.medium}}px;
+    padding: {{space.huge}}px;
 }
 
 .ui-code {
     background-color: @bg;
     color: @muted;
     font-family: monospace;
-    font-size: 11px;
-    padding: 8px;
+    font-size: {{type.small}}px;
+    padding: {{space.lg}}px;
 }
 
 .ui-expander-label {
     color: @text;
-    font-size: 12px;
+    font-size: {{type.base}}px;
     font-weight: 600;
 }
 
 .ui-badge {
     border: 1px solid @border;
-    border-radius: 999px;
-    font-size: 11px;
+    border-radius: {{radius.pill}}px;
+    font-size: {{type.small}}px;
     font-weight: 700;
-    padding: 4px 10px;
+    padding: {{space.sm}}px {{space.xl}}px;
 }
 
 .ui-badge-neutral {
@@ -2818,25 +2818,25 @@ menubutton.overview-picker > button {
 
 .research-heading {
     color: @text;
-    font-size: 24px;
+    font-size: {{type.display}}px;
     font-weight: 700;
 }
 
 .research-steps {
-    margin-top: 2px;
+    margin-top: {{space.xxs}}px;
 }
 
 .research-step {
     background: none;
     background-image: none;
     border: 1px solid transparent;
-    border-radius: 999px;
+    border-radius: {{radius.pill}}px;
     box-shadow: none;
     color: @muted;
-    font-size: 11px;
+    font-size: {{type.small}}px;
     font-weight: 600;
     min-height: 0;
-    padding: 4px 12px;
+    padding: {{space.sm}}px {{space.xxl}}px;
 }
 
 .research-step:hover {
@@ -2866,7 +2866,7 @@ menubutton.overview-picker > button {
 /* Connecting rules turn the step pills into one progress bar. */
 .research-step-link {
     background-color: @border;
-    margin: 0 2px;
+    margin: 0 {{space.xxs}}px;
     min-height: 2px;
     min-width: 10px;
 }
@@ -2876,27 +2876,27 @@ menubutton.overview-picker > button {
 }
 
 .research-chip {
-    border-radius: 999px;
+    border-radius: {{radius.pill}}px;
     min-height: 0;
-    padding: 4px 12px;
+    padding: {{space.sm}}px {{space.xxl}}px;
 }
 
 .research-chip-symbol {
     color: @text;
-    font-size: 12px;
+    font-size: {{type.base}}px;
     font-weight: 700;
 }
 
 .research-chip-count {
     color: @muted;
-    font-size: 10px;
+    font-size: {{type.tiny}}px;
 }
 
 .research-recent-run {
     background-color: @panel2;
     border: 1px solid @border;
-    border-radius: 8px;
-    padding: 6px 10px;
+    border-radius: {{radius.md}}px;
+    padding: {{space.md}}px {{space.xl}}px;
 }
 
 .research-recent-run:hover {
@@ -2906,32 +2906,32 @@ menubutton.overview-picker > button {
 .research-engine-bar {
     background-color: @panel2;
     border: 1px solid @border;
-    border-radius: 8px;
-    padding: 6px 10px;
+    border-radius: {{radius.md}}px;
+    padding: {{space.md}}px {{space.xl}}px;
 }
 
 .research-engine-edit {
-    font-size: 11px;
+    font-size: {{type.small}}px;
 }
 
 .research-engine-settings {
-    margin-top: 2px;
+    margin-top: {{space.xxs}}px;
 }
 
 .research-preset {
-    border-radius: 999px;
-    font-size: 11px;
+    border-radius: {{radius.pill}}px;
+    font-size: {{type.small}}px;
     min-height: 0;
-    padding: 3px 10px;
+    padding: {{space.xs}}px {{space.xl}}px;
 }
 
 .research-run-actions {
-    margin-top: 4px;
+    margin-top: {{space.sm}}px;
 }
 
 /* Live execution header: phase, timer, and indeterminate progress. */
 .research-execution-header {
-    margin-bottom: 2px;
+    margin-bottom: {{space.xxs}}px;
 }
 
 .research-progress {
@@ -2944,7 +2944,7 @@ menubutton.overview-picker > button {
 
 .research-event-glyph {
     color: @muted;
-    font-size: 13px;
+    font-size: {{type.medium}}px;
     font-weight: 700;
 }
 
@@ -2961,12 +2961,12 @@ menubutton.overview-picker > button {
     background: none;
     background-image: none;
     border: 1px solid transparent;
-    border-radius: 999px;
+    border-radius: {{radius.pill}}px;
     box-shadow: none;
     color: @muted;
-    font-size: 12px;
+    font-size: {{type.base}}px;
     min-height: 0;
-    padding: 5px 14px;
+    padding: {{space.md}}px {{space.xxxl}}px;
 }
 
 .research-tab:hover {
@@ -2985,12 +2985,12 @@ menubutton.overview-picker > button {
 
 .research-price-target {
     color: @text;
-    font-size: 26px;
+    font-size: {{type.display}}px;
     font-weight: 700;
 }
 
 .research-price-upside {
-    font-size: 18px;
+    font-size: {{type.title}}px;
     font-weight: 700;
 }
 
@@ -3009,9 +3009,9 @@ menubutton.overview-picker > button {
 .research-run-list row {
     background-color: transparent;
     border: 1px solid transparent;
-    border-radius: 10px;
+    border-radius: {{radius.lg}}px;
     color: @text;
-    margin: 3px 0;
+    margin: {{space.xs}}px 0;
     padding: 0;
 }
 
@@ -3026,7 +3026,7 @@ menubutton.overview-picker > button {
 
 .research-run-card {
     background-color: @panel2;
-    padding: 10px;
+    padding: {{space.xl}}px;
 }
 
 .research-run-list row.research-run-selected .research-run-card {
@@ -3034,49 +3034,49 @@ menubutton.overview-picker > button {
 }
 
 .research-run-symbol {
-    font-size: 15px;
+    font-size: {{type.large}}px;
     font-weight: 700;
 }
 
 .research-run-rating {
-    font-size: 11px;
+    font-size: {{type.small}}px;
 }
 
 .research-run-score {
-    font-size: 20px;
+    font-size: {{type.heading}}px;
     font-weight: 700;
 }
 
 .research-result-header {
-    padding: 14px;
+    padding: {{space.xxxl}}px;
 }
 
 .research-report-rating,
 .research-report-score {
-    font-size: 30px;
+    font-size: {{type.hero}}px;
     font-weight: 800;
 }
 
 .research-report {
-    padding: 2px 8px 16px 2px;
+    padding: {{space.xxs}}px {{space.lg}}px {{space.xxxl}}px {{space.xxs}}px;
 }
 
 .research-factor {
     background-color: @panel2;
-    padding: 10px;
+    padding: {{space.xl}}px;
 }
 
 .research-evidence-item {
     background-color: @panel2;
     border: 1px solid @border;
-    border-radius: 9px;
-    padding: 5px 8px;
+    border-radius: {{radius.lg}}px;
+    padding: {{space.md}}px {{space.lg}}px;
 }
 
 .research-evidence-card {
     background-color: transparent;
     border: none;
-    padding: 8px 4px 4px;
+    padding: {{space.lg}}px {{space.sm}}px {{space.sm}}px;
 }
 
 .research-citation-status {
@@ -3084,7 +3084,7 @@ menubutton.overview-picker > button {
 }
 
 .research-event {
-    padding: 10px 12px;
+    padding: {{space.xl}}px {{space.xxl}}px;
 }
 
 .research-event-tool {
@@ -3100,17 +3100,17 @@ menubutton.overview-picker > button {
 }
 
 .research-event-list {
-    padding: 2px 8px 8px 2px;
+    padding: {{space.xxs}}px {{space.lg}}px {{space.lg}}px {{space.xxs}}px;
 }
 
 
 button.research-new-events {
     background-color: @accent;
     background-image: none;
-    border-radius: 999px;
+    border-radius: {{radius.pill}}px;
     color: @on_accent;
-    font-size: 12px;
-    padding: 4px 12px;
+    font-size: {{type.base}}px;
+    padding: {{space.sm}}px {{space.xxl}}px;
 }
 
 /* Shared primitives added for the research redesign: capped width,
@@ -3118,12 +3118,12 @@ button.research-new-events {
 .ui-disclosure {
     background-color: @panel;
     border: 1px solid @border;
-    border-radius: 10px;
-    padding: 4px 10px 8px;
+    border-radius: {{radius.lg}}px;
+    padding: {{space.sm}}px {{space.xl}}px {{space.lg}}px;
 }
 
 .ui-disclosure-header {
-    margin: 2px 0;
+    margin: {{space.xxs}}px 0;
 }
 
 .ui-disclosure-toggle {
@@ -3131,75 +3131,75 @@ button.research-new-events {
     background-image: none;
     border: none;
     box-shadow: none;
-    padding: 4px 2px;
+    padding: {{space.sm}}px {{space.xxs}}px;
 }
 
 .ui-disclosure-toggle:hover {
     background-color: @surface_hover;
-    border-radius: 6px;
+    border-radius: {{radius.sm}}px;
 }
 
 .ui-disclosure-arrow {
     color: @muted;
-    font-size: 10px;
+    font-size: {{type.tiny}}px;
 }
 
 .ui-disclosure-title {
     color: @text;
-    font-size: 12px;
+    font-size: {{type.base}}px;
     font-weight: 600;
 }
 
 .ui-disclosure-hint {
     color: @muted;
-    font-size: 10px;
+    font-size: {{type.tiny}}px;
 }
 
 .ui-disclosure-body {
-    padding: 2px 2px 2px 18px;
+    padding: {{space.xxs}}px {{space.xxs}}px {{space.xxs}}px {{space.huge}}px;
 }
 
 .ui-gauge-scale,
 .ui-gauge-scale-label {
     color: @muted;
-    font-size: 10px;
+    font-size: {{type.tiny}}px;
 }
 
 .ui-range-value {
     color: @text;
-    font-size: 13px;
+    font-size: {{type.medium}}px;
     font-weight: 600;
 }
 
 .ui-range-legend {
-    margin-top: 2px;
+    margin-top: {{space.xxs}}px;
 }
 
 /* Citation popover and evidence focus. */
 .research-citation-popover {
     background-color: @panel;
     border: 1px solid @border_strong;
-    border-radius: 10px;
+    border-radius: {{radius.lg}}px;
 }
 
 .research-citation-body {
-    padding: 12px 14px;
+    padding: {{space.xxl}}px {{space.xxxl}}px;
 }
 
 .research-citation-title {
     color: @text;
-    font-size: 14px;
+    font-size: {{type.large}}px;
     font-weight: 700;
 }
 
 .research-citation-meta {
     color: @muted;
-    font-size: 11px;
+    font-size: {{type.small}}px;
 }
 
 .research-citation-summary {
     color: @text;
-    font-size: 13px;
+    font-size: {{type.medium}}px;
 }
 
 .research-evidence-focused {
@@ -3209,23 +3209,23 @@ button.research-new-events {
 .research-focus-row {
     background-color: alpha(@accent, 0.12);
     border: 1px solid @accent;
-    border-radius: 8px;
-    padding: 4px 8px;
+    border-radius: {{radius.md}}px;
+    padding: {{space.sm}}px {{space.lg}}px;
 }
 
 .research-focus-label {
     color: @accent_bright;
-    font-size: 12px;
+    font-size: {{type.base}}px;
     font-weight: 600;
 }
 
 /* Result Details execution log and its action overlay. */
 .research-execution-row {
-    padding: 12px 16px;
+    padding: {{space.xxl}}px {{space.xxxl}}px;
 }
 
 .research-action-list {
-    padding: 2px 8px 8px 2px;
+    padding: {{space.xxs}}px {{space.lg}}px {{space.lg}}px {{space.xxs}}px;
 }
 
 .research-action-group {
@@ -3234,18 +3234,18 @@ button.research-new-events {
 
 .research-action-step-title {
     color: @muted;
-    font-size: 10px;
+    font-size: {{type.tiny}}px;
     font-weight: 700;
     letter-spacing: 0.5px;
 }
 
 .research-action {
-    padding: 12px 14px;
+    padding: {{space.xxl}}px {{space.xxxl}}px;
 }
 
 .research-action-glyph {
     color: @muted;
-    font-size: 13px;
+    font-size: {{type.medium}}px;
     font-weight: 700;
 }
 
@@ -3283,20 +3283,20 @@ button.research-new-events {
 
 .research-action-section {
     color: @muted;
-    font-size: 10px;
+    font-size: {{type.tiny}}px;
     font-weight: 700;
     letter-spacing: 0.5px;
 }
 
 .research-action-result {
     background-color: @panel;
-    border-radius: 6px;
-    padding: 8px 10px;
+    border-radius: {{radius.sm}}px;
+    padding: {{space.lg}}px {{space.xl}}px;
 }
 
 .research-action-thinking {
     background-color: @bg;
     border-left: 2px solid @border_strong;
-    border-radius: 6px;
-    padding: 8px 10px;
+    border-radius: {{radius.sm}}px;
+    padding: {{space.lg}}px {{space.xl}}px;
 }

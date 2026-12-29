@@ -1,6 +1,7 @@
 //! List containers and rows.
 
 use super::text::label;
+use crate::style::{space, Space};
 use gtk4::prelude::*;
 use gtk4::{ListBox, ListBoxRow, SelectionMode};
 
@@ -49,10 +50,10 @@ pub(crate) fn message_row(text: &str) -> ListBoxRow {
     message.set_wrap(true);
     message.set_width_chars(1);
     message.set_max_width_chars(34);
-    message.set_margin_top(8);
-    message.set_margin_bottom(8);
-    message.set_margin_start(2);
-    message.set_margin_end(2);
+    message.set_margin_top(space(Space::Lg));
+    message.set_margin_bottom(space(Space::Lg));
+    message.set_margin_start(space(Space::Xxs));
+    message.set_margin_end(space(Space::Xxs));
     row.set_child(Some(&message));
     row
 }
