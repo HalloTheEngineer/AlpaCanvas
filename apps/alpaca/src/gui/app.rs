@@ -224,13 +224,10 @@ pub(crate) type OpenRightSlot = Rc<RefCell<Option<Rc<dyn Fn()>>>>;
 pub struct AppState {
     /// The resolved settings, for a background read that needs its own client.
     /// The Alpaca calendar and Finnhub fallbacks build one per request.
-    pub options: ResolveOptions,
     /// The Webull listing the selected series was built for. Two venues can
     /// share a symbol, so the symbol alone does not identify a series.
     /// Exact listings last used by the chart, including symbols it has left.
     /// Symbols without a selected listing have no entry.
-    pub network: std::sync::Arc<alpa_client::NetworkMonitor>,
-    pub clock: Option<alpa_domain::Clock>,
     /// The News tab: feed, request generation, read store and notifications.
     pub news: crate::gui::news_state::NewsState,
     /// Anonymous daily gainers and losers. Display-only.
@@ -257,15 +254,17 @@ pub struct AppState {
     pub settings: crate::gui::settings_state::SettingsState,
     /// Screener, movers and saved screens.
     pub markets: crate::gui::markets_state::MarketsState,
+    /// Settings handles shared by every feature.
+    pub core: crate::gui::core_state::CoreState,
+    pub commands: async_channel::Sender<Command>,
+    pub status: String,
+    pub loading: bool,
     /// Chart scales, style, extended hours, offset, and view animation state.
     pub chart_prefs: crate::gui::chart_prefs::ChartPrefs,
     /// Per-series history backfill state (loading/exhausted).
     /// Drawings, the active tool, the draft, and undo/redo.
     pub drawings: crate::gui::drawings_state::DrawingsState,
     pub alerts: AlertStore,
-    pub commands: async_channel::Sender<Command>,
-    pub status: String,
-    pub loading: bool,
     /// Optional fundamentals source for local screener scans.
     /// Sampled viewport while a zoom or fit animation is running.
     /// Horizontal inertia after a chart drag.

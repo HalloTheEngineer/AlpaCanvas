@@ -215,8 +215,8 @@ pub(crate) fn request(state: &Rc<RefCell<AppState>>, force: bool) {
     if !available(state) {
         return;
     }
-    let options = state.borrow().options.clone();
-    let monitor = state.borrow().network.clone();
+    let options = state.borrow().core.options.clone();
+    let monitor = state.borrow().core.network.clone();
     let symbols = {
         let state = state.borrow();
         let mut symbols = watchlist_rows::watchlist_union(&state.watchlist.lists)
@@ -300,7 +300,7 @@ fn available(state: &Rc<RefCell<AppState>>) -> bool {
     if crate::research::webull_capability("earnings") {
         return true;
     }
-    alpa_client::Auth::resolve(&state.borrow().options).is_ok()
+    alpa_client::Auth::resolve(&state.borrow().core.options).is_ok()
 }
 
 async fn fetch(

@@ -92,6 +92,7 @@ pub(crate) fn install(
             match handles
                 .state
                 .borrow()
+                .core
                 .network
                 .export_jsonl(Path::new(value))
             {

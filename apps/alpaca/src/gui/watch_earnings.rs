@@ -270,7 +270,7 @@ pub(crate) fn request(
     watches: &Rc<RefCell<HashMap<u64, WatchListUi>>>,
     force: bool,
 ) {
-    let options = state.borrow().options.clone();
+    let options = state.borrow().core.options.clone();
     let guest = crate::research::webull_capability("earnings");
     // Either provider can answer: the documented calendar works with the guest
     // capability off, so the dates are not a Webull-only feature.

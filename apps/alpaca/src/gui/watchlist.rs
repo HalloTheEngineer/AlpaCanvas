@@ -125,7 +125,7 @@ impl WatchCtx {
             let (daily, extended, phase, feed) = {
                 let state = self.state.borrow();
                 let (daily, extended, phase) =
-                    quote.percentages(symbol, chrono::Utc::now(), state.clock);
+                    quote.percentages(symbol, chrono::Utc::now(), state.core.clock);
                 (daily, extended, phase, state.settings.feed)
             };
             set_watch_quote(

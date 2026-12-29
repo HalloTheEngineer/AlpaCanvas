@@ -192,7 +192,7 @@ thread_local! {
 /// Read the window the panel is pointed at. Guest data is opt-in, so a build
 /// without the capability reports that instead of requesting.
 pub(crate) fn request(state: &Rc<RefCell<AppState>>, force: bool) {
-    let options = state.borrow().options.clone();
+    let options = state.borrow().core.options.clone();
     let guest = crate::research::webull_capability("earnings");
     if !guest && !crate::gui::alt_sources::finnhub_configured(&options) {
         let mut st = state.borrow_mut();

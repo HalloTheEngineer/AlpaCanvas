@@ -404,7 +404,7 @@ impl Modal {
         if tradingview {
             self.loading.set(true);
             self.show_message("Searching…");
-            let network = self.state.borrow().network.clone();
+            let network = self.state.borrow().core.network.clone();
             let weak = Rc::downgrade(self);
             glib::timeout_add_local_once(std::time::Duration::from_millis(180), move || {
                 let Some(modal) = weak.upgrade() else {

@@ -359,7 +359,7 @@ impl ChartEvents {
 pub(crate) fn ensure(state: &Rc<RefCell<AppState>>, symbol: &str) {
     let (options, monitor) = {
         let st = state.borrow();
-        (st.options.clone(), st.network.clone())
+        (st.core.options.clone(), st.core.network.clone())
     };
     let guest = crate::research::webull_capability("earnings");
     // Markers come from the documented calendars too: a chart with the guest

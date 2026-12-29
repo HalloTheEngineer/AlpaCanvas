@@ -120,8 +120,8 @@ pub(crate) fn date_for(offset: u32, now: DateTime<Utc>) -> NaiveDate {
 
 /// Read the ex-date the panel is pointed at.
 pub(crate) fn request(state: &Rc<RefCell<AppState>>, force: bool) {
-    let options = state.borrow().options.clone();
-    let monitor = state.borrow().network.clone();
+    let options = state.borrow().core.options.clone();
+    let monitor = state.borrow().core.network.clone();
     let guest = crate::research::webull_capability("earnings");
     if !guest && crate::gui::alt_sources::alpaca(&options, &monitor).is_err() {
         let mut st = state.borrow_mut();

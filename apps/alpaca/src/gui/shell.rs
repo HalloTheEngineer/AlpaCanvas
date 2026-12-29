@@ -84,7 +84,11 @@ pub(super) fn build(app: &Application, resolve: ResolveOptions, open_login: bool
         .max()
         .unwrap_or(0);
     let state = Rc::new(RefCell::new(AppState {
-        options: resolve.clone(),
+        core: crate::gui::core_state::CoreState {
+            options: resolve.clone(),
+            network: network.clone(),
+            clock: None,
+        },
         selection: crate::gui::chart_selection::ChartSelectionState {
             symbol: initial_symbol.clone(),
             listing: selected_listing,
@@ -95,8 +99,6 @@ pub(super) fn build(app: &Application, resolve: ResolveOptions, open_login: bool
             generation: chart_selection_generation,
             timeframe: initial_timeframe,
         },
-        network: network.clone(),
-        clock: None,
         news: crate::gui::news_state::NewsState {
             read: news::NewsStore::load(&login_options),
             prefs: ui_state.news.clone(),

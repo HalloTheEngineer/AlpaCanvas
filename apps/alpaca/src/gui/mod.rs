@@ -21,6 +21,7 @@ mod chart_style;
 mod chart_widget;
 mod chrome;
 mod components;
+mod core_state;
 mod custom_range;
 mod dev_actions;
 

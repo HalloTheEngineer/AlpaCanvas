@@ -200,7 +200,7 @@ pub(crate) fn run(
                 )
             })
             .collect::<HashMap<_, _>>();
-        (st.network.clone(), names)
+        (st.core.network.clone(), names)
     };
     let generation = {
         let mut st = state.borrow_mut();

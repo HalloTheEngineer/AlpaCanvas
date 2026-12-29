@@ -121,7 +121,7 @@ pub(crate) fn flush_watch_quotes(
                     .map(|quote| (symbol, quote))
             })
             .collect::<Vec<_>>();
-        (quotes, state.clock, state.settings.feed)
+        (quotes, state.core.clock, state.settings.feed)
     };
     let now = Utc::now();
     for (symbol, quote) in quotes {
@@ -378,7 +378,7 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
             );
             // Match the watchlist's session price, but only evaluate a trade
             // when this update supplies the timestamp for that price.
-            let phase = app::quote_phase(state.borrow().clock, Utc::now());
+            let phase = app::quote_phase(state.borrow().core.clock, Utc::now());
             let (price, at) = if phase != app::QuotePhase::Regular
                 && state
                     .borrow()
@@ -430,7 +430,7 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
                 let mut state = state.borrow_mut();
                 state.account.positions = snapshot.positions.clone();
                 state.account.orders = snapshot.orders.clone();
-                state.clock = snapshot.clock;
+                state.core.clock = snapshot.clock;
             }
             update_snapshot(ui, &snapshot);
             let selected = state.borrow().selection.symbol.clone();

@@ -164,7 +164,7 @@ pub(crate) fn request(
     controls.sync(&state.borrow());
     watch_sort_automatic::invalidate(state, watches);
 
-    let network = state.borrow().network.clone();
+    let network = state.borrow().core.network.clone();
     let options = options.clone();
     let completed_key = key.clone();
     let (tx, rx) = async_channel::bounded(1);

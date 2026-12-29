@@ -17,7 +17,7 @@ pub(crate) fn maybe_open_on_startup(parent: &ApplicationWindow, state: &Rc<RefCe
 }
 
 pub(crate) fn open(parent: &ApplicationWindow, state: &Rc<RefCell<AppState>>) {
-    let monitor = state.borrow().network.clone();
+    let monitor = state.borrow().core.network.clone();
     let frame = chrome::dialog(parent, "Developer", 1100, 720, true, true, false);
     let dialog = frame.window.clone();
 

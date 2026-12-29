@@ -507,7 +507,7 @@ fn candle_countdown(state: &AppState) -> String {
 }
 
 fn current_phase(state: &AppState) -> crate::gui::QuotePhase {
-    crate::gui::app::quote_phase(state.clock, chrono::Utc::now())
+    crate::gui::app::quote_phase(state.core.clock, chrono::Utc::now())
 }
 
 fn market_session(phase: crate::gui::QuotePhase) -> alpa_chart::MarketSession {

@@ -54,7 +54,7 @@ pub(crate) fn button(state: &Rc<RefCell<AppState>>, watch_id: &Rc<StdCell<u64>>)
             if symbols.is_empty() {
                 return;
             }
-            let options = state.borrow().options.clone();
+            let options = state.borrow().core.options.clone();
             start(button, state.clone(), symbols, options);
         }
     });
@@ -89,7 +89,7 @@ fn watch_quotes(state: &Rc<RefCell<AppState>>) -> HashMap<String, summary::colle
         .quotes
         .iter()
         .map(|(symbol, quote)| {
-            let (daily, extended, _) = quote.percentages(symbol, now, state.clock);
+            let (daily, extended, _) = quote.percentages(symbol, now, state.core.clock);
             (
                 symbol.clone(),
                 summary::collect::QuoteInput {
@@ -124,7 +124,7 @@ fn start(
         view.loading = true;
         view.error = None;
     });
-    let monitor = state.borrow().network.clone();
+    let monitor = state.borrow().core.network.clone();
     let feed = state.borrow().settings.feed;
     let bars_source = bars_source(state.borrow().settings.market_data);
     let quotes = watch_quotes(&state);
@@ -375,9 +375,9 @@ pub(crate) fn dev_copy(state: &Rc<RefCell<AppState>>, list_name: &str) -> bool {
         };
         (
             list.symbols.clone(),
-            state.options.clone(),
+            state.core.options.clone(),
             state.settings.feed,
-            state.network.clone(),
+            state.core.network.clone(),
             bars_source(state.settings.market_data),
         )
     };

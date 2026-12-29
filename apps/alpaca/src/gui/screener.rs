@@ -221,7 +221,7 @@ pub fn run(state: &Rc<RefCell<AppState>>, options: &ResolveOptions, query: Scree
         state.markets.screener.distribution = None;
     }
     refresh_open();
-    let tap = NetworkTap::new(&state.borrow().network);
+    let tap = NetworkTap::new(&state.borrow().core.network);
     let options = options.clone();
     let (tx, rx) = async_channel::bounded::<ScanMessage>(8);
     std::thread::spawn(move || {

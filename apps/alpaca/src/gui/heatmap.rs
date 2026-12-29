@@ -361,7 +361,7 @@ pub(crate) fn refresh(window: &Rc<HeatmapWindow>, force: bool) {
     }
 
     ui::sync(window);
-    let tap = NetworkTap::new(&window.ctx.state.borrow().network);
+    let tap = NetworkTap::new(&window.ctx.state.borrow().core.network);
     let (tx, rx) = async_channel::bounded(1);
     let worker_source = source.clone();
     std::thread::spawn(move || {

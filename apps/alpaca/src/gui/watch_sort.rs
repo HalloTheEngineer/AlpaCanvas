@@ -222,12 +222,12 @@ pub(crate) fn compare(
                 .series
                 .quotes
                 .get(left)
-                .and_then(|quote| quote_value(quote, left, field, now, state.clock));
+                .and_then(|quote| quote_value(quote, left, field, now, state.core.clock));
             let right_value = state
                 .series
                 .quotes
                 .get(right)
-                .and_then(|quote| quote_value(quote, right, field, now, state.clock));
+                .and_then(|quote| quote_value(quote, right, field, now, state.core.clock));
             compare_values(left_value, right_value, sort.descending).then_with(|| left.cmp(right))
         }
         field => {
@@ -260,7 +260,7 @@ pub(crate) fn value(
             .series
             .quotes
             .get(symbol)
-            .and_then(|quote| quote_value(quote, symbol, field, now, state.clock));
+            .and_then(|quote| quote_value(quote, symbol, field, now, state.core.clock));
     }
     if field == WatchSortField::NextEarnings {
         return state
