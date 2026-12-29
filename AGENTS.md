@@ -46,3 +46,6 @@ harness sets. See `docs/dev-actions.md` and `tools/ui/README.md`.
   `dom_smoothie` are optional under `gui`.
 - Use Conventional Commits. Releases follow the `alpacanvas-release` skill.
 - Add or update tests with behavior changes; UI copy changes belong in `docs/`.
+- New GUI modules import the names they use. `scripts/glob-import-allowlist.txt`
+  lists the remaining `use super::*` files and only shrinks; the check fails on
+  a new one or a stale entry.
