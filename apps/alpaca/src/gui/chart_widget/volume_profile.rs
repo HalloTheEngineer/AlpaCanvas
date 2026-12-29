@@ -21,7 +21,7 @@ fn draw_histogram(
     profile: &VolumeProfile,
     state: &AppState,
 ) {
-    let prefs = state.chart_style.volume_profile;
+    let prefs = state.chart_prefs.style.volume_profile;
     let alpha = f64::from(prefs.opacity) / 100.0;
     let width = (layout.plot.w * f64::from(prefs.width) / 100.0)
         .min(layout.plot.w * 0.45)
@@ -198,7 +198,7 @@ pub(crate) fn draw_volume_profile(
     all: &[Bar],
     state: &AppState,
 ) {
-    let prefs = state.chart_style.volume_profile;
+    let prefs = state.chart_prefs.style.volume_profile;
     if prefs.enabled && prefs.range == VolumeProfileRangeMode::Fixed && !replay_blocked(state) {
         if let Some(fixed) = state.volume_profile.fixed {
             draw_time_marker(
@@ -263,7 +263,7 @@ pub(crate) fn crosshair_line(
     let row = profile.row_at_price(price)?;
     let volume = alpa_chart::format_volume(row.volume.round() as u64);
     let percent = row.volume / profile.total_volume * 100.0;
-    if state.chart_style.volume_profile.split {
+    if state.chart_prefs.style.volume_profile.split {
         Some(format!(
             "VP {} · {percent:.1}% · U {} / D {}",
             volume,

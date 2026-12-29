@@ -34,7 +34,7 @@ pub(crate) fn select_timeframe(state: &Rc<RefCell<AppState>>, timeframe: Timefra
     let symbol = st.selected.clone();
     st.chart_events.cancel_pending(&symbol);
     st.timeframe = timeframe;
-    st.offset = chart_offset::latest(st.chart_candle_offset);
+    st.offset = chart_offset::latest(st.chart_prefs.candle_offset);
     chart_widget::cancel_motion(&mut st);
     st.price_range = None;
     st.measure = None;
@@ -571,14 +571,14 @@ pub(super) fn build_chart_controls(
     auto_scale.set_tooltip_text(Some(
         "Auto fits the Y axis to visible data. Auto off preserves an exact manual range during X zoom and pan. Ctrl/Cmd or Y gestures turn Auto off; F refits.",
     ));
-    auto_scale.set_active(state.borrow().auto_scale);
+    auto_scale.set_active(state.borrow().chart_prefs.auto_scale);
     {
         let st = state.clone();
         let chart = chart.clone();
         let options = options.clone();
         auto_scale.connect_toggled(move |button| {
             let mut state = st.borrow_mut();
-            if state.auto_scale == button.is_active() {
+            if state.chart_prefs.auto_scale == button.is_active() {
                 return;
             }
             let active = button.is_active();
@@ -589,9 +589,9 @@ pub(super) fn build_chart_controls(
             } else {
                 chart_widget::current_price_range(&state)
             };
-            state.auto_scale = active;
+            state.chart_prefs.auto_scale = active;
             state.price_range = price_range;
-            state.range_blend = None;
+            state.chart_prefs.range_blend = None;
             if !active {
                 if let (Some(anim), Some(range)) = (state.view_anim.as_mut(), price_range) {
                     anim.range = Some(range);
@@ -612,19 +612,19 @@ pub(super) fn build_chart_controls(
     extended_hours.set_tooltip_text(Some(
         "Show pre-market and after-hours bars for intraday timeframes",
     ));
-    extended_hours.set_active(state.borrow().chart_extended_hours);
+    extended_hours.set_active(state.borrow().chart_prefs.extended_hours);
     {
         let st = state.clone();
         let chart = chart.clone();
         let options = options.clone();
         extended_hours.connect_toggled(move |button| {
             let mut state = st.borrow_mut();
-            if state.chart_extended_hours == button.is_active() {
+            if state.chart_prefs.extended_hours == button.is_active() {
                 return;
             }
             super::replay::exit_context(&mut state);
-            state.chart_extended_hours = button.is_active();
-            state.offset = chart_offset::latest(state.chart_candle_offset);
+            state.chart_prefs.extended_hours = button.is_active();
+            state.offset = chart_offset::latest(state.chart_prefs.candle_offset);
             super::chart_series::rebuild(&mut state);
             let _ = state.commands.try_send(Command::SetChartExtended {
                 extended: button.is_active(),

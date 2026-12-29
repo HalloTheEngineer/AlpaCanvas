@@ -259,6 +259,8 @@ pub struct AppState {
     pub positions_visible: bool,
     pub bars: HashMap<(String, Timeframe), Vec<Bar>>,
     pub(crate) replay: crate::gui::replay_state::ReplayState,
+    /// Chart scales, style, extended hours, offset, and view animation state.
+    pub chart_prefs: crate::gui::chart_prefs::ChartPrefs,
     pub(crate) volume_profile: volume_profile::VolumeProfileSession,
     /// Per-series history backfill state (loading/exhausted).
     pub history: HashMap<(String, Timeframe), crate::gui::history::HistoryLoad>,
@@ -282,24 +284,14 @@ pub struct AppState {
     pub refresh_secs: u64,
     pub account_refresh_secs: u64,
     pub quote_refresh_secs: u64,
-    pub auto_scale: bool,
-    pub log_scale: bool,
     pub motion: crate::gui::motion::MotionPrefs,
     /// Sampled viewport while a zoom or fit animation is running.
     pub view_anim: Option<crate::gui::motion::ViewAnim>,
     /// Horizontal inertia after a chart drag.
-    pub momentum: Option<crate::gui::motion::PanMomentum>,
     /// Automatic price range easing after a series or data change.
-    pub range_blend: Option<crate::gui::motion::RangeBlend>,
     /// Fade-in state for freshly loaded chart content.
-    pub series_fade: std::cell::RefCell<Option<crate::gui::motion::SeriesFade>>,
     /// Last price range actually painted, used as the blend start.
-    pub last_auto_range: std::cell::Cell<Option<(f64, f64)>>,
     /// Series key of the last chart frame, used to detect a series change.
-    pub last_draw_key: std::cell::RefCell<Option<(String, Timeframe)>>,
-    pub chart_extended_hours: bool,
-    pub chart_candle_offset: i64,
-    pub chart_style: crate::gui::chart_style::ChartStyle,
     pub chart_bars: std::collections::HashMap<(String, Timeframe), Vec<Bar>>,
     pub price_range: Option<(f64, f64)>,
     pub crypto_stream: StreamState,

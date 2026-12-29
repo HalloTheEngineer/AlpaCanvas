@@ -345,7 +345,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                     // Capture the effective range even in Auto so a vertical
                     // drag can hand off to a manual range.
                     start_range = Some((layout.lo, layout.hi));
-                    if !state.auto_scale && price_axis_contains(&layout, x, y) {
+                    if !state.chart_prefs.auto_scale && price_axis_contains(&layout, x, y) {
                         axis_begin.set(Some(AxisDrag {
                             lo: layout.lo,
                             hi: layout.hi,
@@ -382,11 +382,14 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                         area_width(&area_update),
                         area_height(&area_update),
                     ) {
-                        if let Some(range) =
-                            axis_scale_range(active, dy, layout.plot.h.max(1.0), state.log_scale)
-                        {
+                        if let Some(range) = axis_scale_range(
+                            active,
+                            dy,
+                            layout.plot.h.max(1.0),
+                            state.chart_prefs.log_scale,
+                        ) {
                             state.price_range = Some(range);
-                            state.range_blend = None;
+                            state.chart_prefs.range_blend = None;
                         }
                     }
                 }
@@ -544,12 +547,14 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
             let mut auto_changed = false;
             if let Some(range) = start_range {
                 if dy.abs() > 0.5 {
-                    if let Some(next) = pan_price_range(range, dy, plot_height, state.log_scale) {
+                    if let Some(next) =
+                        pan_price_range(range, dy, plot_height, state.chart_prefs.log_scale)
+                    {
                         state.price_range = Some(next);
-                        state.range_blend = None;
-                        if state.auto_scale {
+                        state.chart_prefs.range_blend = None;
+                        if state.chart_prefs.auto_scale {
                             // Dragging vertically freezes the current range.
-                            state.auto_scale = false;
+                            state.chart_prefs.auto_scale = false;
                             auto_changed = true;
                         }
                     }

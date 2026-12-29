@@ -16,7 +16,7 @@ fn candle_offset_input(
     spin.set_alignment(0.5);
     spin.set_width_chars(12);
     spin.set_valign(gtk4::Align::Center);
-    spin.set_value(state.borrow().chart_candle_offset as f64);
+    spin.set_value(state.borrow().chart_prefs.candle_offset as f64);
 
     let state = state.clone();
     let options = options.clone();
@@ -41,7 +41,7 @@ pub(crate) fn appearance(state: &Rc<RefCell<AppState>>, options: &ResolveOptions
     let body = gtk4::Box::new(Orientation::Vertical, 8);
     body.append(&section_label("PRICE SERIES & GRID"));
 
-    let current = state.borrow().chart_style;
+    let current = state.borrow().chart_prefs.style;
 
     // Candle style
     let labels = CandleStyle::ALL
@@ -63,10 +63,10 @@ pub(crate) fn appearance(state: &Rc<RefCell<AppState>>, options: &ResolveOptions
             let Some(style) = CandleStyle::ALL.get(dropdown.selected() as usize).copied() else {
                 return;
             };
-            if state.borrow().chart_style.candle == style {
+            if state.borrow().chart_prefs.style.candle == style {
                 return;
             }
-            state.borrow_mut().chart_style.candle = style;
+            state.borrow_mut().chart_prefs.style.candle = style;
             persist(&options, &state);
             super::chart_widget::blend_auto_range(&state);
             super::chart_widget::queue_chart_redraw();
@@ -102,10 +102,10 @@ pub(crate) fn appearance(state: &Rc<RefCell<AppState>>, options: &ResolveOptions
             else {
                 return;
             };
-            if state.borrow().chart_style.wick_width == width {
+            if state.borrow().chart_prefs.style.wick_width == width {
                 return;
             }
-            state.borrow_mut().chart_style.wick_width = width;
+            state.borrow_mut().chart_prefs.style.wick_width = width;
             persist(&options, &state);
             theme::queue_redraw();
         });
@@ -136,10 +136,10 @@ pub(crate) fn appearance(state: &Rc<RefCell<AppState>>, options: &ResolveOptions
             let Some(style) = GridStyle::ALL.get(dropdown.selected() as usize).copied() else {
                 return;
             };
-            if state.borrow().chart_style.grid == style {
+            if state.borrow().chart_prefs.style.grid == style {
                 return;
             }
-            state.borrow_mut().chart_style.grid = style;
+            state.borrow_mut().chart_prefs.style.grid = style;
             persist(&options, &state);
             theme::queue_redraw();
         });
@@ -155,7 +155,7 @@ pub(crate) fn appearance(state: &Rc<RefCell<AppState>>, options: &ResolveOptions
     // Logarithmic price axis
     let log_scale = crate::gui::widgets::switch();
     log_scale.set_valign(gtk4::Align::Center);
-    log_scale.set_active(state.borrow().log_scale);
+    log_scale.set_active(state.borrow().chart_prefs.log_scale);
     {
         let state = state.clone();
         let options = options.clone();
@@ -163,10 +163,10 @@ pub(crate) fn appearance(state: &Rc<RefCell<AppState>>, options: &ResolveOptions
             let active = switch.is_active();
             {
                 let mut state = state.borrow_mut();
-                if state.log_scale == active {
+                if state.chart_prefs.log_scale == active {
                     return;
                 }
-                state.log_scale = active;
+                state.chart_prefs.log_scale = active;
             }
             persist(&options, &state);
             super::chart_widget::blend_auto_range(&state);
@@ -197,10 +197,10 @@ pub(crate) fn appearance(state: &Rc<RefCell<AppState>>, options: &ResolveOptions
         let options = options.clone();
         volume.connect_active_notify(move |switch| {
             let active = switch.is_active();
-            if state.borrow().chart_style.volume == active {
+            if state.borrow().chart_prefs.style.volume == active {
                 return;
             }
-            state.borrow_mut().chart_style.volume = active;
+            state.borrow_mut().chart_prefs.style.volume = active;
             persist(&options, &state);
             theme::queue_redraw();
         });
@@ -235,10 +235,10 @@ pub(crate) fn appearance(state: &Rc<RefCell<AppState>>, options: &ResolveOptions
             else {
                 return;
             };
-            if state.borrow().chart_style.volume_opacity == value {
+            if state.borrow().chart_prefs.style.volume_opacity == value {
                 return;
             }
-            state.borrow_mut().chart_style.volume_opacity = value;
+            state.borrow_mut().chart_prefs.style.volume_opacity = value;
             persist(&options, &state);
             theme::queue_redraw();
         });
@@ -273,10 +273,10 @@ pub(crate) fn appearance(state: &Rc<RefCell<AppState>>, options: &ResolveOptions
             else {
                 return;
             };
-            if state.borrow().chart_style.extended_opacity == value {
+            if state.borrow().chart_prefs.style.extended_opacity == value {
                 return;
             }
-            state.borrow_mut().chart_style.extended_opacity = value;
+            state.borrow_mut().chart_prefs.style.extended_opacity = value;
             persist(&options, &state);
             theme::queue_redraw();
         });

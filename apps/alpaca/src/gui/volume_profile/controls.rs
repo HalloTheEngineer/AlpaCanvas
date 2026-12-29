@@ -38,7 +38,7 @@ fn select<T: PartialEq>(dropdown: &DropDown, values: &[T], value: T) {
 }
 
 pub(crate) fn sync(state: &AppState) {
-    let prefs = state.chart_style.volume_profile;
+    let prefs = state.chart_prefs.style.volume_profile;
     CONTROLS.with(|slot| {
         let slot = slot.borrow();
         let Some(controls) = slot.as_ref() else {
@@ -143,7 +143,7 @@ pub(crate) fn build(
     options: &ResolveOptions,
     status: &Label,
 ) -> MenuButton {
-    let prefs = state.borrow().chart_style.volume_profile;
+    let prefs = state.borrow().chart_prefs.style.volume_profile;
     let menu = MenuButton::new();
     menu.add_css_class("flat");
     menu.add_css_class("tf");
@@ -212,7 +212,7 @@ pub(crate) fn build(
         let options = options.clone();
         let chart = chart.clone();
         enabled.connect_active_notify(move |switch| {
-            if state.borrow().chart_style.volume_profile.enabled == switch.is_active() {
+            if state.borrow().chart_prefs.style.volume_profile.enabled == switch.is_active() {
                 return;
             }
             run(
@@ -231,7 +231,7 @@ pub(crate) fn build(
             let Some(mode) = VolumeProfileRangeMode::ALL.get(dropdown.selected() as usize) else {
                 return;
             };
-            if state.borrow().chart_style.volume_profile.range == *mode {
+            if state.borrow().chart_prefs.style.volume_profile.range == *mode {
                 return;
             }
             run(&state, &options, &chart, mode.as_id());
@@ -255,7 +255,7 @@ pub(crate) fn build(
             let Some(rows) = VolumeProfileStyle::ROWS.get(dropdown.selected() as usize) else {
                 return;
             };
-            if state.borrow().chart_style.volume_profile.rows == *rows {
+            if state.borrow().chart_prefs.style.volume_profile.rows == *rows {
                 return;
             }
             run(&state, &options, &chart, &format!("rows:{rows}"));
@@ -270,7 +270,7 @@ pub(crate) fn build(
             else {
                 return;
             };
-            if state.borrow().chart_style.volume_profile.value_area == *value {
+            if state.borrow().chart_prefs.style.volume_profile.value_area == *value {
                 return;
             }
             run(&state, &options, &chart, &format!("value-area:{value}"));
@@ -281,7 +281,7 @@ pub(crate) fn build(
         let options = options.clone();
         let chart = chart.clone();
         split.connect_active_notify(move |switch| {
-            if state.borrow().chart_style.volume_profile.split == switch.is_active() {
+            if state.borrow().chart_prefs.style.volume_profile.split == switch.is_active() {
                 return;
             }
             run(
@@ -304,7 +304,7 @@ pub(crate) fn build(
             let Some(value) = ChartStyle::OPACITIES.get(dropdown.selected() as usize) else {
                 return;
             };
-            if state.borrow().chart_style.volume_profile.opacity == *value {
+            if state.borrow().chart_prefs.style.volume_profile.opacity == *value {
                 return;
             }
             run(&state, &options, &chart, &format!("opacity:{value}"));
@@ -318,7 +318,7 @@ pub(crate) fn build(
             let Some(value) = VolumeProfileStyle::WIDTHS.get(dropdown.selected() as usize) else {
                 return;
             };
-            if state.borrow().chart_style.volume_profile.width == *value {
+            if state.borrow().chart_prefs.style.volume_profile.width == *value {
                 return;
             }
             run(&state, &options, &chart, &format!("width:{value}"));

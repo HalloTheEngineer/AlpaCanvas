@@ -98,7 +98,7 @@ impl Cache {
         let key = Key {
             symbol: state.selected.clone(),
             timeframe: state.timeframe,
-            extended: state.chart_extended_hours,
+            extended: state.chart_prefs.extended_hours,
             replay: state
                 .replay
                 .session

@@ -25,7 +25,7 @@ fn reset_visible(
     view: &View,
     layout: &ChartLayout,
 ) -> bool {
-    if state.auto_scale || view.data_len == 0 {
+    if state.chart_prefs.auto_scale || view.data_len == 0 {
         return false;
     }
     let bars = &presentation[view.start..view.start + view.data_len];
@@ -44,7 +44,7 @@ pub(crate) fn reset_view_hit(state: &AppState, width: f64, height: f64, x: f64, 
     let Some(all) = series(state, &key) else {
         return false;
     };
-    let presentation = presentation(state.chart_style.candle, all);
+    let presentation = presentation(state.chart_prefs.style.candle, all);
     let Some((view, layout)) =
         chart_view_with_presentation(state, all, presentation.as_ref(), width, height)
     else {

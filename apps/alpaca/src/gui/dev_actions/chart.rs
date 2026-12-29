@@ -314,12 +314,12 @@ pub(super) fn register(app: &gtk4::Application) {
         with_handles(|handles| {
             {
                 let mut state = handles.state.borrow_mut();
-                if state.chart_extended_hours == on {
+                if state.chart_prefs.extended_hours == on {
                     return;
                 }
                 replay::exit_context(&mut state);
-                state.chart_extended_hours = on;
-                state.offset = chart_offset::latest(state.chart_candle_offset);
+                state.chart_prefs.extended_hours = on;
+                state.offset = chart_offset::latest(state.chart_prefs.candle_offset);
                 chart_series::rebuild(&mut state);
                 let _ = state
                     .commands

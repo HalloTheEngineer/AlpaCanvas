@@ -21,7 +21,7 @@ pub(crate) fn series<'a>(state: &'a AppState, key: &(String, Timeframe)) -> Opti
     if let Some(bars) = replay_series(state.replay.session.as_ref(), key) {
         return Some(bars);
     }
-    if !state.chart_extended_hours && !Market::from_symbol(&key.0).is_crypto() {
+    if !state.chart_prefs.extended_hours && !Market::from_symbol(&key.0).is_crypto() {
         if let Some(bars) = state.chart_bars.get(key) {
             return Some(bars);
         }
@@ -95,7 +95,9 @@ pub(crate) fn regular_only(bars: &[Bar]) -> Vec<Bar> {
 }
 
 pub(crate) fn refresh_key(state: &mut AppState, key: &(String, Timeframe)) {
-    if state.chart_extended_hours || !is_intraday(key.1) || Market::from_symbol(&key.0).is_crypto()
+    if state.chart_prefs.extended_hours
+        || !is_intraday(key.1)
+        || Market::from_symbol(&key.0).is_crypto()
     {
         state.chart_bars.remove(key);
         return;
@@ -113,7 +115,7 @@ pub(crate) fn refresh_key(state: &mut AppState, key: &(String, Timeframe)) {
 
 pub(crate) fn rebuild(state: &mut AppState) {
     state.chart_bars.clear();
-    if state.chart_extended_hours {
+    if state.chart_prefs.extended_hours {
         return;
     }
     let keys = state.bars.keys().cloned().collect::<Vec<_>>();

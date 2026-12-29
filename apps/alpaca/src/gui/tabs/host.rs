@@ -166,7 +166,7 @@ impl TabHost {
             symbol: state.selected.clone(),
             timeframe: state.timeframe,
             view: ChartView::Chart,
-            offset: chart_offset::relative(saved.offset, state.chart_candle_offset),
+            offset: chart_offset::relative(saved.offset, state.chart_prefs.candle_offset),
             visible: saved.visible,
             price_range: saved.price_range,
         }
@@ -375,7 +375,7 @@ impl TabHost {
         let _ = session.view;
         {
             let mut state = ctx.state.borrow_mut();
-            state.offset = chart_offset::actual(session.offset, state.chart_candle_offset);
+            state.offset = chart_offset::actual(session.offset, state.chart_prefs.candle_offset);
             state.visible = session.visible.max(1);
             state.price_range = session.price_range;
         }
@@ -478,7 +478,7 @@ impl TabHost {
                         state.selected.clone(),
                         state.timeframe,
                         state.view,
-                        chart_offset::relative(saved.offset, state.chart_candle_offset),
+                        chart_offset::relative(saved.offset, state.chart_prefs.candle_offset),
                         saved.visible,
                         saved.price_range,
                     )

@@ -47,7 +47,7 @@ pub(crate) fn start_series_fade(state: &Rc<RefCell<AppState>>) {
     if !enabled {
         return;
     }
-    *state.borrow().series_fade.borrow_mut() = Some(SeriesFade {
+    *state.borrow().chart_prefs.series_fade.borrow_mut() = Some(SeriesFade {
         started: Instant::now(),
     });
     request_frames();
@@ -59,8 +59,8 @@ pub(crate) fn blend_auto_range(state: &Rc<RefCell<AppState>>) {
         let st = state.borrow();
         (
             st.motion.auto_scale,
-            st.auto_scale,
-            st.last_auto_range.get(),
+            st.chart_prefs.auto_scale,
+            st.chart_prefs.last_auto_range.get(),
         )
     };
     if !enabled || !auto {
@@ -69,12 +69,12 @@ pub(crate) fn blend_auto_range(state: &Rc<RefCell<AppState>>) {
     let Some(from) = from else {
         return;
     };
-    let active_blend = state.borrow().range_blend;
+    let active_blend = state.borrow().chart_prefs.range_blend;
     if let Some(blend) = active_blend {
         if blend.progress(std::time::Instant::now()).is_some() {
             return;
         }
-        state.borrow_mut().range_blend = None;
+        state.borrow_mut().chart_prefs.range_blend = None;
     }
     let Some(target) = super::geometry::price_range_target(&state.borrow()) else {
         return;
@@ -83,7 +83,7 @@ pub(crate) fn blend_auto_range(state: &Rc<RefCell<AppState>>) {
     if ((target.0 - from.0).abs() + (target.1 - from.1).abs()) / span < 0.002 {
         return;
     }
-    state.borrow_mut().range_blend = Some(RangeBlend {
+    state.borrow_mut().chart_prefs.range_blend = Some(RangeBlend {
         from,
         started: Instant::now(),
     });
@@ -93,7 +93,7 @@ pub(crate) fn blend_auto_range(state: &Rc<RefCell<AppState>>) {
 /// Cancel a view animation or momentum without touching the target viewport.
 pub(crate) fn cancel_motion(state: &mut AppState) {
     state.view_anim = None;
-    state.momentum = None;
+    state.chart_prefs.momentum = None;
 }
 
 /// Change the global latest-bar offset without losing the relative view.
@@ -239,12 +239,12 @@ fn wheel_region(
 /// Y-axis intent. The caller synchronizes and persists after releasing the
 /// state borrow.
 fn handoff_manual(st: &mut AppState, range: (f64, f64)) -> bool {
-    if !st.auto_scale {
+    if !st.chart_prefs.auto_scale {
         return false;
     }
-    st.auto_scale = false;
+    st.chart_prefs.auto_scale = false;
     st.price_range = Some(range);
-    st.range_blend = None;
+    st.chart_prefs.range_blend = None;
     true
 }
 
@@ -268,7 +268,7 @@ pub(crate) fn wheel(
     let width = area_width(area);
     let height = area_height(area);
     let mut st = state.borrow_mut();
-    st.momentum = None;
+    st.chart_prefs.momentum = None;
     let key = (st.selected.clone(), st.timeframe);
     let Some(all) = series(&st, &key) else {
         return;
@@ -333,7 +333,7 @@ pub(crate) fn wheel(
             auto_changed = handoff_manual(&mut st, range);
         }
     }
-    let free_zoom = action == WheelAction::ZoomXy && !st.auto_scale;
+    let free_zoom = action == WheelAction::ZoomXy && !st.chart_prefs.auto_scale;
 
     if action == WheelAction::PanX {
         let target_offset = pan_offset(base_visible, base_offset, len, delta);
@@ -388,10 +388,10 @@ pub(crate) fn wheel(
                     .map(|layout| (y - layout.plot.y) / layout.plot.h.max(1.0))
                     .unwrap_or(0.5)
                     .clamp(0.0, 1.0);
-                price_at_fraction((lo, hi), t, st.log_scale)
+                price_at_fraction((lo, hi), t, st.chart_prefs.log_scale)
             })
             .unwrap_or((base.0 + base.1) / 2.0);
-        if let Some(next) = zoom_price_range(base, anchor, factor, st.log_scale) {
+        if let Some(next) = zoom_price_range(base, anchor, factor, st.chart_prefs.log_scale) {
             auto_changed = handoff_manual(&mut st, (lo, hi));
             st.price_range = Some(next);
             if animated {
@@ -405,7 +405,7 @@ pub(crate) fn wheel(
                     sampled_range,
                     Some(next),
                 );
-                anim.log_range = st.log_scale;
+                anim.log_range = st.chart_prefs.log_scale;
                 st.view_anim = Some(anim);
             } else if let Some(anim) = st.view_anim.as_mut() {
                 anim.range = Some(next);
@@ -437,16 +437,16 @@ pub(crate) fn wheel(
                     .map(|layout| (y - layout.plot.y) / layout.plot.h.max(1.0))
                     .unwrap_or(0.5)
                     .clamp(0.0, 1.0);
-                price_at_fraction((lo, hi), t, st.log_scale)
+                price_at_fraction((lo, hi), t, st.chart_prefs.log_scale)
             })
             .unwrap_or((base.0 + base.1) / 2.0);
-        let next = zoom_price_range(base, anchor, scale, st.log_scale);
+        let next = zoom_price_range(base, anchor, scale, st.chart_prefs.log_scale);
         if next.is_some() {
             range_zoom = Some(RangeZoom {
                 base,
                 anchor,
                 base_visible,
-                log: st.log_scale,
+                log: st.chart_prefs.log_scale,
             });
         }
         next
@@ -564,10 +564,13 @@ pub(crate) fn fit(state: &Rc<RefCell<AppState>>) {
             Some(anim) => (anim.visible, anim.offset),
             None => (st.visible as f64, st.offset as f64),
         };
-        let target_offset = chart_offset::latest(st.chart_candle_offset);
-        let target = fit_window(chart_offset::fit_len(all.len(), st.chart_candle_offset));
+        let target_offset = chart_offset::latest(st.chart_prefs.candle_offset);
+        let target = fit_window(chart_offset::fit_len(
+            all.len(),
+            st.chart_prefs.candle_offset,
+        ));
         st.view_anim = None;
-        st.momentum = None;
+        st.chart_prefs.momentum = None;
         st.visible = target;
         st.offset = target_offset;
         st.price_range = None;
@@ -605,7 +608,7 @@ pub(crate) fn start_momentum(state: &Rc<RefCell<AppState>>, velocity: f64) {
         return;
     }
     let offset = state.borrow().offset as f64;
-    state.borrow_mut().momentum = Some(PanMomentum {
+    state.borrow_mut().chart_prefs.momentum = Some(PanMomentum {
         offset,
         velocity,
         last: Instant::now(),
@@ -626,31 +629,32 @@ fn run_frames(state: Rc<RefCell<AppState>>, area: DrawingArea) {
                     active = true;
                 }
             }
-            if let Some(mut momentum) = st.momentum.take() {
+            if let Some(mut momentum) = st.chart_prefs.momentum.take() {
                 let moving = momentum.step(now);
                 let next = momentum.offset.round() as i64;
                 st.offset = next;
                 momentum.offset = next as f64;
                 history::request_older(&mut st);
                 if moving {
-                    st.momentum = Some(momentum);
+                    st.chart_prefs.momentum = Some(momentum);
                     active = true;
                 }
             }
-            if let Some(blend) = st.range_blend {
+            if let Some(blend) = st.chart_prefs.range_blend {
                 if blend.progress(now).is_some() {
                     active = true;
                 } else {
-                    st.range_blend = None;
+                    st.chart_prefs.range_blend = None;
                 }
             }
             let fade_done = st
+                .chart_prefs
                 .series_fade
                 .borrow()
                 .as_ref()
                 .is_none_or(|fade| fade.progress(now).is_none());
             if fade_done {
-                *st.series_fade.borrow_mut() = None;
+                *st.chart_prefs.series_fade.borrow_mut() = None;
             } else {
                 active = true;
             }

@@ -523,7 +523,8 @@ pub(crate) fn draw_crosshair(
     let ha_bar = hover
         .bar
         .and_then(|index| presentation_all.get(view.start + index));
-    let (line_two, raw_line) = super::crosshair::ohlc_lines(state.chart_style.candle, bar, ha_bar);
+    let (line_two, raw_line) =
+        super::crosshair::ohlc_lines(state.chart_prefs.style.candle, bar, ha_bar);
     let (w1, _) = painter.measure(&line_one, 10);
     let (w2, _) = painter.measure(&line_two, 10);
     let raw_width = raw_line

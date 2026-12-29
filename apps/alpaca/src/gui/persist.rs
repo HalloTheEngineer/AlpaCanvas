@@ -25,9 +25,9 @@ pub(crate) fn persist(options: &ResolveOptions, state: &Rc<RefCell<AppState>>) {
         state.refresh_secs,
         state.account_refresh_secs,
         state.quote_refresh_secs,
-        state.auto_scale,
-        state.log_scale,
-        state.chart_extended_hours,
+        state.chart_prefs.auto_scale,
+        state.chart_prefs.log_scale,
+        state.chart_prefs.extended_hours,
         state.motion,
         state.view,
         state.equity_view.range,
@@ -56,9 +56,9 @@ pub(crate) fn persist(options: &ResolveOptions, state: &Rc<RefCell<AppState>>) {
         &state.screens,
         state.screener.provider,
         state.local_fundamentals,
-        state.chart_style,
+        state.chart_prefs.style,
         state.layout.clone(),
-        state.chart_candle_offset,
+        state.chart_prefs.candle_offset,
     ) {
         tracing::warn!(%error, "saving desktop state failed");
     }

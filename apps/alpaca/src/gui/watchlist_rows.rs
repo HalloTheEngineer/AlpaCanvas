@@ -86,7 +86,7 @@ pub(crate) fn apply_symbol(
     super::replay::exit_context(&mut st);
     st.selected = symbol.clone();
     st.selected_listing = listing;
-    st.offset = chart_offset::latest(st.chart_candle_offset);
+    st.offset = chart_offset::latest(st.chart_prefs.candle_offset);
     crate::gui::chart_widget::cancel_motion(&mut st);
     st.price_range = None;
     st.measure = None;

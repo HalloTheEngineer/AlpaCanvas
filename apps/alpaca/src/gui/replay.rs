@@ -48,8 +48,8 @@ pub(crate) fn status_text(state: &AppState) -> String {
 
 fn finish_transition(state: &mut AppState) {
     chart_widget::cancel_motion(state);
-    state.range_blend = None;
-    state.last_auto_range.set(None);
+    state.chart_prefs.range_blend = None;
+    state.chart_prefs.last_auto_range.set(None);
     state.measure = None;
     state.drawings.draft = None;
     state.drawings.drag = None;
@@ -100,7 +100,7 @@ pub(crate) fn start(state: &mut AppState, index: usize) -> bool {
         index,
         state.visible,
         state.offset,
-        chart_offset::latest(state.chart_candle_offset),
+        chart_offset::latest(state.chart_prefs.candle_offset),
     );
     state.replay.session = Some(session);
     state.replay.armed = false;

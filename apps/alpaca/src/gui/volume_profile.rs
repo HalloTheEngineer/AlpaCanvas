@@ -38,7 +38,7 @@ pub(crate) struct VolumeProfileSession {
 
 /// Whether the active fixed range extends beyond the replay display prefix.
 pub(crate) fn replay_blocked(state: &AppState) -> bool {
-    state.chart_style.volume_profile.range == VolumeProfileRangeMode::Fixed
+    state.chart_prefs.style.volume_profile.range == VolumeProfileRangeMode::Fixed
         && state.volume_profile.fixed.is_some_and(|fixed| {
             state
                 .replay
@@ -57,7 +57,7 @@ pub(crate) fn calculate(
     low: f64,
     high: f64,
 ) -> Option<VolumeProfile> {
-    let prefs = state.chart_style.volume_profile;
+    let prefs = state.chart_prefs.style.volume_profile;
     if !prefs.enabled {
         return None;
     }
@@ -127,8 +127,8 @@ pub(crate) fn arm(state: &mut AppState) -> bool {
         return false;
     }
     state.replay.armed = false;
-    state.chart_style.volume_profile.enabled = true;
-    state.chart_style.volume_profile.range = VolumeProfileRangeMode::Fixed;
+    state.chart_prefs.style.volume_profile.enabled = true;
+    state.chart_prefs.style.volume_profile.range = VolumeProfileRangeMode::Fixed;
     state.volume_profile.armed = true;
     state.volume_profile.anchor = None;
     let status = selection_text(state);
@@ -195,8 +195,8 @@ fn set_fixed_indices(state: &mut AppState, first: usize, second: usize) -> bool 
     };
     state.volume_profile.fixed = Some(FixedRange::new(first.time, second.time));
     stop_selection(state);
-    state.chart_style.volume_profile.enabled = true;
-    state.chart_style.volume_profile.range = VolumeProfileRangeMode::Fixed;
+    state.chart_prefs.style.volume_profile.enabled = true;
+    state.chart_prefs.style.volume_profile.range = VolumeProfileRangeMode::Fixed;
     state.status = "VP · fixed range selected".to_string();
     true
 }
@@ -206,18 +206,18 @@ pub(crate) fn command(state: &mut AppState, raw: &str) -> bool {
     let raw = raw.trim();
     match raw {
         "on" => {
-            state.chart_style.volume_profile.enabled = true;
+            state.chart_prefs.style.volume_profile.enabled = true;
             state.status = "VP · enabled".to_string();
             return true;
         }
         "off" => {
-            state.chart_style.volume_profile.enabled = false;
+            state.chart_prefs.style.volume_profile.enabled = false;
             stop_selection(state);
             state.status = "VP · disabled".to_string();
             return true;
         }
         "visible" | "fixed" => {
-            state.chart_style.volume_profile.range = if raw == "visible" {
+            state.chart_prefs.style.volume_profile.range = if raw == "visible" {
                 VolumeProfileRangeMode::Visible
             } else {
                 VolumeProfileRangeMode::Fixed
@@ -241,7 +241,7 @@ pub(crate) fn command(state: &mut AppState, raw: &str) -> bool {
             return true;
         }
         "split:on" | "split:off" => {
-            state.chart_style.volume_profile.split = raw == "split:on";
+            state.chart_prefs.style.volume_profile.split = raw == "split:on";
             return true;
         }
         _ => {}
@@ -253,7 +253,7 @@ pub(crate) fn command(state: &mut AppState, raw: &str) -> bool {
         if !VolumeProfileStyle::ROWS.contains(&rows) {
             return false;
         }
-        state.chart_style.volume_profile.rows = rows;
+        state.chart_prefs.style.volume_profile.rows = rows;
         return true;
     }
     if let Some(value) = raw.strip_prefix("value-area:") {
@@ -263,7 +263,7 @@ pub(crate) fn command(state: &mut AppState, raw: &str) -> bool {
         if !VolumeProfileStyle::VALUE_AREAS.contains(&value_area) {
             return false;
         }
-        state.chart_style.volume_profile.value_area = value_area;
+        state.chart_prefs.style.volume_profile.value_area = value_area;
         return true;
     }
     if let Some(value) = raw.strip_prefix("opacity:") {
@@ -273,7 +273,7 @@ pub(crate) fn command(state: &mut AppState, raw: &str) -> bool {
         if !chart_style::ChartStyle::OPACITIES.contains(&opacity) {
             return false;
         }
-        state.chart_style.volume_profile.opacity = opacity;
+        state.chart_prefs.style.volume_profile.opacity = opacity;
         return true;
     }
     if let Some(value) = raw.strip_prefix("width:") {
@@ -283,7 +283,7 @@ pub(crate) fn command(state: &mut AppState, raw: &str) -> bool {
         if !VolumeProfileStyle::WIDTHS.contains(&width) {
             return false;
         }
-        state.chart_style.volume_profile.width = width;
+        state.chart_prefs.style.volume_profile.width = width;
         return true;
     }
     if let Some(value) = raw.strip_prefix("range:") {
@@ -299,7 +299,7 @@ pub(crate) fn command(state: &mut AppState, raw: &str) -> bool {
 }
 
 pub(crate) fn dev_status(state: &AppState) -> serde_json::Value {
-    let prefs = state.chart_style.volume_profile;
+    let prefs = state.chart_prefs.style.volume_profile;
     let key = (state.selected.clone(), state.timeframe);
     let profile = chart_series::series(state, &key).and_then(|all| {
         let (view, layout) = chart_widget::chart_view(state, all, 800.0, 600.0)?;

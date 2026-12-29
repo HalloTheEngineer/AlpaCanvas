@@ -35,14 +35,14 @@ pub(crate) fn current_price_range(state: &AppState) -> Option<(f64, f64)> {
 /// The target window is measured without the sampled animation, then the
 /// animation is restored with that same exact range on both ends.
 pub(crate) fn ensure_manual_range(state: &mut AppState) {
-    if state.auto_scale || state.price_range.is_some() {
+    if state.chart_prefs.auto_scale || state.price_range.is_some() {
         return;
     }
     let anim = state.view_anim.take();
     let range = current_price_range(state);
     state.price_range = range;
     if let Some(range) = range {
-        state.range_blend = None;
+        state.chart_prefs.range_blend = None;
         if let Some(mut anim) = anim {
             anim.range = Some(range);
             anim.target_range = Some(range);
@@ -90,7 +90,7 @@ pub(crate) fn chart_view(
     width: f64,
     height: f64,
 ) -> Option<(View, ChartLayout)> {
-    let presentation = presentation(state.chart_style.candle, all);
+    let presentation = presentation(state.chart_prefs.style.candle, all);
     chart_view_with_presentation(state, all, presentation.as_ref(), width, height)
 }
 
@@ -225,7 +225,7 @@ pub(crate) fn layout_for(
         pad_end,
         width,
         height,
-        if state.auto_scale {
+        if state.chart_prefs.auto_scale {
             None
         } else {
             state
@@ -235,14 +235,17 @@ pub(crate) fn layout_for(
         },
     );
     base.first_slot = first_slot;
-    if !state.auto_scale {
-        state.last_auto_range.set(Some((base.lo, base.hi)));
+    if !state.chart_prefs.auto_scale {
+        state
+            .chart_prefs
+            .last_auto_range
+            .set(Some((base.lo, base.hi)));
         return base;
     }
-    let mut final_layout = match state.range_blend {
+    let mut final_layout = match state.chart_prefs.range_blend {
         Some(blend) => {
             let now = std::time::Instant::now();
-            let mixed = if state.log_scale {
+            let mixed = if state.chart_prefs.log_scale {
                 blend.mix_log((base.lo, base.hi), now)
             } else {
                 blend.mix((base.lo, base.hi), now)
@@ -267,6 +270,7 @@ pub(crate) fn layout_for(
     };
     final_layout.first_slot = first_slot;
     state
+        .chart_prefs
         .last_auto_range
         .set(Some((final_layout.lo, final_layout.hi)));
     final_layout
@@ -274,7 +278,7 @@ pub(crate) fn layout_for(
 
 /// Price-range target used to decide whether a blend is worthwhile.
 pub(crate) fn price_range_target(state: &AppState) -> Option<(f64, f64)> {
-    if !state.auto_scale {
+    if !state.chart_prefs.auto_scale {
         return None;
     }
     let key = (state.selected.clone(), state.timeframe);
@@ -283,7 +287,7 @@ pub(crate) fn price_range_target(state: &AppState) -> Option<(f64, f64)> {
         return None;
     }
     let slice = super::viewport::window_slice(state, all.len());
-    let presentation = presentation(state.chart_style.candle, all);
+    let presentation = presentation(state.chart_prefs.style.candle, all);
     let end = slice.start + slice.data_len;
     let bars = &presentation.as_ref()[slice.start..end];
     let raw_bars = &all[slice.start..end];
@@ -315,7 +319,7 @@ fn build_layout(
     range: Option<(f64, f64)>,
 ) -> ChartLayout {
     let stack = pane_stack_for(state, width, height);
-    let mark = if state.auto_scale {
+    let mark = if state.chart_prefs.auto_scale {
         raw_bars
             .last()
             .and_then(|bar| extended_live_price(state, bar))
@@ -323,7 +327,7 @@ fn build_layout(
         None
     };
     let range = if bars.is_empty() && range.is_none() {
-        state.last_auto_range.get()
+        state.chart_prefs.last_auto_range.get()
     } else {
         range
     };
@@ -338,8 +342,8 @@ fn build_layout(
         extra,
         pad_start,
         pad_end,
-        state.chart_style.volume,
-        if state.log_scale {
+        state.chart_prefs.style.volume,
+        if state.chart_prefs.log_scale {
             alpa_chart::PriceScale::Log
         } else {
             alpa_chart::PriceScale::Linear

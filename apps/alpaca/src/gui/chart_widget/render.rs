@@ -69,21 +69,21 @@ pub(crate) fn draw(
     }
 
     {
-        let mut last = state.last_draw_key.borrow_mut();
+        let mut last = state.chart_prefs.last_draw_key.borrow_mut();
         let changed = last.as_ref() != Some(&key);
         if changed {
             *last = Some(key.clone());
         }
         drop(last);
         if changed && state.motion.series_fade {
-            *state.series_fade.borrow_mut() = Some(crate::gui::motion::SeriesFade {
+            *state.chart_prefs.series_fade.borrow_mut() = Some(crate::gui::motion::SeriesFade {
                 started: std::time::Instant::now(),
             });
             request_frames();
         }
     }
 
-    let presentation = presentation(state.chart_style.candle, all);
+    let presentation = presentation(state.chart_prefs.style.candle, all);
     let Some((view, layout)) =
         chart_view_with_presentation(state, all, presentation.as_ref(), width, height)
     else {
@@ -106,9 +106,10 @@ pub(crate) fn draw(
         } else {
             height - 8.0
         },
-        state.chart_style.grid,
+        state.chart_prefs.style.grid,
     );
     let fade = state
+        .chart_prefs
         .series_fade
         .borrow()
         .as_ref()
@@ -118,10 +119,10 @@ pub(crate) fn draw(
     if fading {
         cr.push_group();
     }
-    if state.chart_style.candle.is_close_series() {
-        draw_close_series(cr, &layout, bars, state.chart_style);
+    if state.chart_prefs.style.candle.is_close_series() {
+        draw_close_series(cr, &layout, bars, state.chart_prefs.style);
     } else {
-        draw_candles(cr, &layout, state.chart_style);
+        draw_candles(cr, &layout, state.chart_prefs.style);
     }
     if view.data_len > 0 {
         draw_indicator_series(
@@ -150,7 +151,7 @@ pub(crate) fn draw(
     super::events::draw_earnings_markers(cr, &painter, &layout, bars, view.start, state);
     // Volume bars sit above the full-height price layers without a backdrop.
     // Crosshair, measure, and feedback are painted afterwards for readability.
-    draw_volume(cr, &layout, state.chart_style);
+    draw_volume(cr, &layout, state.chart_prefs.style);
     super::volume_profile::draw_volume_profile(cr, &painter, &layout, &view, all, state);
     // Badges sit above the volume columns but below the crosshair.
     super::events::draw_event_badges(cr, &painter, &layout, bars, view.start, state);
@@ -533,7 +534,7 @@ pub(super) fn extended_live_price(state: &AppState, latest: &alpa_domain::Bar) -
     quote.extended?;
     let live = alpa_chart::to_f64(quote.display_price(phase));
     extended_price_line(
-        state.chart_extended_hours,
+        state.chart_prefs.extended_hours,
         state.timeframe,
         market_session(phase),
         Some(live),

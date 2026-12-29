@@ -11,6 +11,7 @@ mod calendar_rows;
 mod calendar_state;
 mod chart_controls;
 mod chart_offset;
+mod chart_prefs;
 mod chart_series;
 mod chart_settings;
 mod chart_style;

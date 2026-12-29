@@ -3,6 +3,7 @@
 //! Enabled with `ALPA_DEV_ACTIONS=1`; inert otherwise. They let screenshots and
 //! end-to-end checks exercise real handlers without synthetic pointer input.
 
+use self::helpers::{simple_action, string_action};
 use super::*;
 use crate::gui::chart_offset;
 use crate::gui::chart_style::CandleStyle;
@@ -107,10 +108,10 @@ pub(crate) fn install(
         with_handles(|handles| {
             {
                 let mut state = handles.state.borrow_mut();
-                if state.chart_style.candle == style {
+                if state.chart_prefs.style.candle == style {
                     return;
                 }
-                state.chart_style.candle = style;
+                state.chart_prefs.style.candle = style;
             }
             persist(&handles.options, &handles.state);
             chart_widget::blend_auto_range(&handles.state);
@@ -126,10 +127,10 @@ pub(crate) fn install(
             };
             {
                 let mut state = handles.state.borrow_mut();
-                if state.log_scale == active {
+                if state.chart_prefs.log_scale == active {
                     return;
                 }
-                state.log_scale = active;
+                state.chart_prefs.log_scale = active;
             }
             persist(&handles.options, &handles.state);
             chart_widget::blend_auto_range(&handles.state);
@@ -404,8 +405,10 @@ pub(crate) fn install(
                 });
                 let presentation_last =
                     crate::gui::chart_series::series(&state, &key).and_then(|bars| {
-                        let presentation =
-                            crate::gui::chart_series::presentation(state.chart_style.candle, bars);
+                        let presentation = crate::gui::chart_series::presentation(
+                            state.chart_prefs.style.candle,
+                            bars,
+                        );
                         presentation.as_ref().last().map(|bar| {
                             serde_json::json!({
                                 "time": bar.time.to_rfc3339(),
@@ -451,16 +454,16 @@ pub(crate) fn install(
                         // venues can share a symbol, so this is not implied.
                         "listing": state.selected_listing,
                         "timeframe": state.timeframe.as_api(),
-                        "style": state.chart_style.candle.as_id(),
+                        "style": state.chart_prefs.style.candle.as_id(),
                         "presentation_last": presentation_last,
                         "drawing_count": state.drawings.store.get(&state.selected, state.timeframe).len(),
                         "measuring": state.measure.is_some(),
                         "visible": state.visible,
                         "offset": state.offset,
-                        "candle_offset": state.chart_candle_offset,
+                        "candle_offset": state.chart_prefs.candle_offset,
                         "relative_offset": chart_offset::relative(
                             state.offset,
-                            state.chart_candle_offset,
+                            state.chart_prefs.candle_offset,
                         ),
                         "right_blank": right_blank,
                         "animated": state.view_anim.is_some(),
@@ -488,9 +491,9 @@ pub(crate) fn install(
                             .fallback_series
                             .contains(&(state.selected.clone(), state.timeframe)),
                         "status": state.status,
-                        "auto_scale": state.auto_scale,
-                        "log_scale": state.log_scale,
-                        "extended": state.chart_extended_hours,
+                        "auto_scale": state.chart_prefs.auto_scale,
+                        "log_scale": state.chart_prefs.log_scale,
+                        "extended": state.chart_prefs.extended_hours,
                         "auto_toggle_active": crate::gui::chart_widget::auto_scale_toggle_active(),
                         "price_range": state.price_range,
                         "range": crate::gui::chart_widget::current_price_range(&state),
@@ -780,20 +783,4 @@ pub(crate) fn install(
             window.close();
         }
     });
-}
-
-fn simple_action(app: &Application, name: &str, callback: impl Fn() + 'static) {
-    let action = gtk4::gio::SimpleAction::new(name, None);
-    action.connect_activate(move |_, _| callback());
-    app.add_action(&action);
-}
-
-fn string_action(app: &Application, name: &str, callback: impl Fn(&str) + 'static) {
-    let action = gtk4::gio::SimpleAction::new(name, Some(gtk4::glib::VariantTy::STRING));
-    action.connect_activate(move |_, parameter| {
-        if let Some(value) = parameter.and_then(|value| value.str()) {
-            callback(value);
-        }
-    });
-    app.add_action(&action);
 }

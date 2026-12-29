@@ -62,3 +62,19 @@ pub(super) fn editor() -> Option<EditorHandle> {
         })
     })
 }
+
+pub(super) fn simple_action(app: &Application, name: &str, callback: impl Fn() + 'static) {
+    let action = gtk4::gio::SimpleAction::new(name, None);
+    action.connect_activate(move |_, _| callback());
+    app.add_action(&action);
+}
+
+pub(super) fn string_action(app: &Application, name: &str, callback: impl Fn(&str) + 'static) {
+    let action = gtk4::gio::SimpleAction::new(name, Some(gtk4::glib::VariantTy::STRING));
+    action.connect_activate(move |_, parameter| {
+        if let Some(value) = parameter.and_then(|value| value.str()) {
+            callback(value);
+        }
+    });
+    app.add_action(&action);
+}
