@@ -151,7 +151,7 @@ pub(crate) async fn build(request: &Request<'_>) -> Result<(Summary, Coverage), 
         .cloned()
         .collect::<Vec<_>>();
     if !remaining.is_empty() {
-        technicals.extend(technical_rows(&client, &remaining, request.feed, &cache).await);
+        technicals.extend(technical_rows(client, &remaining, request.feed, &cache).await);
         bars.extend(load_bars(client, &cache, &remaining, request.feed, now).await);
     }
     let macro_snapshot = macro_snapshot(request, client, &bars).await;

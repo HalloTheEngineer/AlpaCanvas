@@ -128,9 +128,8 @@ fn start(
     let quotes = watch_quotes(&state);
     let (tx, rx) = async_channel::bounded(1);
     std::thread::spawn(move || {
-        let outcome = summary::collect::Services::discover(&options, &monitor)
-            .map_err(|error| error)
-            .and_then(|services| {
+        let outcome =
+            summary::collect::Services::discover(&options, &monitor).and_then(|services| {
                 let request = summary::collect::Request {
                     symbols: &symbols,
                     options: &options,

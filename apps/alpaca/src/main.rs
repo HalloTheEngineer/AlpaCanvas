@@ -17,6 +17,7 @@ mod login;
 mod render;
 mod research;
 mod run;
+#[cfg(feature = "gui")]
 mod runtime;
 mod screen_service;
 mod settings;
