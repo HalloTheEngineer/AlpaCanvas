@@ -464,3 +464,47 @@ fn load_watchlists(file: &UiFile) -> Vec<Watchlist> {
     }
     lists
 }
+
+#[cfg(test)]
+mod catalog_contract {
+    use super::*;
+    use crate::settings::Catalog;
+
+    #[test]
+    fn the_command_line_catalog_reads_what_the_shell_writes() {
+        let file = UiFile {
+            watchlists: vec![
+                Watchlist {
+                    id: 1,
+                    name: "Main".to_string(),
+                    symbols: vec!["SPY".to_string(), "AAPL".to_string()],
+                },
+                Watchlist {
+                    id: 2,
+                    name: "AI".to_string(),
+                    symbols: vec!["NVDA".to_string()],
+                },
+            ],
+            layout: Some(LayoutPrefs {
+                selected_list: "AI".to_string(),
+                ..LayoutPrefs::default()
+            }),
+            market_data: Some("tradingview".to_string()),
+            ..UiFile::default()
+        };
+        let raw = toml::to_string(&file).expect("the shell serializes its state");
+        let catalog = Catalog::parse(&raw).expect("the command line reads it");
+        assert_eq!(
+            catalog.select(None).expect("the open list"),
+            ("AI".to_string(), vec!["NVDA".to_string()])
+        );
+        assert_eq!(catalog.market_data(), "tradingview");
+        assert_eq!(
+            catalog.select(Some("Main")).expect("a named list"),
+            (
+                "Main".to_string(),
+                vec!["SPY".to_string(), "AAPL".to_string()]
+            )
+        );
+    }
+}

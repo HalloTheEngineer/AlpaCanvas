@@ -1,86 +1,12 @@
 //! The copyable watchlist summary on the command line.
 
-use alpa_client::{Error, Paths, ResolveOptions};
-use serde::Deserialize;
-
-#[derive(Debug, Deserialize)]
-struct UiFile {
-    #[serde(default)]
-    watchlists: Vec<UiList>,
-    #[serde(default)]
-    layout: UiLayout,
-    /// The chart's provider, so the block's technicals describe the candles
-    /// the desktop app is drawing.
-    #[serde(default)]
-    market_data: Option<String>,
-}
-
-#[derive(Debug, Deserialize)]
-struct UiList {
-    #[serde(default)]
-    name: String,
-    #[serde(default)]
-    symbols: Vec<String>,
-}
-
-#[derive(Debug, Default, Deserialize)]
-struct UiLayout {
-    #[serde(default)]
-    watchlist: String,
-}
-
+use alpa_client::{Error, ResolveOptions};
 /// What the command line passes in.
 pub struct SummaryArgs<'a> {
     pub watchlist: Option<&'a str>,
     pub json: bool,
     /// Print provider headlines instead of compressing them with the model.
     pub no_llm: bool,
-}
-
-/// The selected list and the bars source the desktop app uses.
-///
-/// `name` picks a list by name; empty means the list the desktop app last had
-/// open, and failing that the first one.
-fn saved_list(
-    options: &ResolveOptions,
-    name: Option<&str>,
-) -> Result<(Vec<String>, crate::summary::BarsSource), Error> {
-    let path = Paths::discover(options.config_dir.clone(), options.env.config_dir.clone())
-        .root()
-        .join("ui.toml");
-    let Ok(raw) = std::fs::read_to_string(&path) else {
-        return Err(Error::Config(format!(
-            "no saved watchlists at {}; open the desktop app once",
-            path.display()
-        )));
-    };
-    let file = toml::from_str::<UiFile>(&raw)
-        .map_err(|error| Error::Config(format!("ui.toml is invalid: {error}")))?;
-    let wanted = name.unwrap_or(file.layout.watchlist.as_str()).trim();
-    let list = if wanted.is_empty() {
-        file.watchlists.first()
-    } else {
-        file.watchlists
-            .iter()
-            .find(|list| list.name.eq_ignore_ascii_case(wanted))
-    };
-    let Some(list) = list else {
-        let names = file
-            .watchlists
-            .iter()
-            .map(|list| list.name.as_str())
-            .collect::<Vec<_>>()
-            .join(", ");
-        return Err(Error::Config(format!(
-            "no watchlist named \"{wanted}\"; saved lists: {names}"
-        )));
-    };
-    let source = file
-        .market_data
-        .as_deref()
-        .map(crate::summary::BarsSource::from_config)
-        .unwrap_or_default();
-    Ok((list.symbols.clone(), source))
 }
 
 pub async fn run(options: &ResolveOptions, pos: SummaryArgs<'_>) -> Result<(), Error> {
@@ -132,4 +58,16 @@ pub async fn run(options: &ResolveOptions, pos: SummaryArgs<'_>) -> Result<(), E
         println!("{text}");
     }
     Ok(())
+}
+/// The selected list and the bars source the desktop app uses.
+fn saved_list(
+    options: &ResolveOptions,
+    name: Option<&str>,
+) -> Result<(Vec<String>, crate::summary::BarsSource), Error> {
+    let catalog = crate::settings::Catalog::load(options)?;
+    let (_, symbols) = catalog.select(name)?;
+    Ok((
+        symbols,
+        crate::summary::BarsSource::from_config(catalog.market_data()),
+    ))
 }

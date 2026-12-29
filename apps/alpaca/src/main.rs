@@ -16,6 +16,7 @@ mod login;
 mod render;
 mod research;
 mod screen_service;
+mod settings;
 mod style;
 mod summary;
 mod tv_login;

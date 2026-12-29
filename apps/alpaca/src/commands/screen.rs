@@ -1,12 +1,11 @@
 //! Stock screener CLI probe.
 
-use alpa_client::{AlpacaClient, Auth, Error, NetworkTap, Paths, ResolveOptions};
+use alpa_client::{AlpacaClient, Auth, Error, NetworkTap, ResolveOptions};
 use alpa_domain::{
     build_query, format_amount, format_number, format_percent, format_price, parse_amount, Feed,
     FilterOp, FundamentalsSource, ScreenField, ScreenFilter, ScreenInput, ScreenProvider,
     ScreenResult, ScreenSort, ScreenValue,
 };
-use serde::Deserialize;
 
 pub struct ScreenRequest<'a> {
     pub min_cap: Option<&'a str>,
@@ -30,18 +29,6 @@ pub struct ScreenRequest<'a> {
     pub feed: &'a str,
     /// "none", "tradingview", or "finnhub"; only used by local scans.
     pub fundamentals: &'a str,
-}
-
-#[derive(Debug, Deserialize)]
-struct UiFile {
-    #[serde(default)]
-    watchlists: Vec<UiWatchlist>,
-}
-
-#[derive(Debug, Deserialize)]
-struct UiWatchlist {
-    #[serde(default)]
-    symbols: Vec<String>,
 }
 
 pub async fn screen(
@@ -320,19 +307,9 @@ fn parse_number(value: &str, raw: &str) -> Result<f64, Error> {
 }
 
 fn watchlist_symbols(options: &ResolveOptions) -> Vec<String> {
-    let path = Paths::discover(options.config_dir.clone(), options.env.config_dir.clone())
-        .root()
-        .join("ui.toml");
-    let Ok(raw) = std::fs::read_to_string(path) else {
-        return Vec::new();
-    };
-    let Ok(file) = toml::from_str::<UiFile>(&raw) else {
-        return Vec::new();
-    };
-    file.watchlists
-        .into_iter()
-        .flat_map(|watchlist| watchlist.symbols)
-        .collect()
+    crate::settings::Catalog::load(options)
+        .map(|catalog| catalog.all_symbols())
+        .unwrap_or_default()
 }
 
 fn truncate(value: &str, width: usize) -> String {
