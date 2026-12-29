@@ -58,8 +58,8 @@ pub(crate) fn set_refresh(refresh: Option<Rc<dyn Fn()>>) {
 
 pub(crate) fn invalidate(state: &Rc<RefCell<AppState>>) {
     let mut state = state.borrow_mut();
-    state.screener.begin_request();
-    state.screener.loading = false;
+    state.markets.screener.begin_request();
+    state.markets.screener.loading = false;
 }
 
 /// Save the current query under a name, replacing an existing screen with the
@@ -72,7 +72,7 @@ pub fn save_screen(
 ) -> Result<(), String> {
     let name = SavedScreen::clean_name(name).ok_or_else(|| "Enter a screen name.".to_string())?;
     let mut state = state.borrow_mut();
-    let screens = &mut state.screens;
+    let screens = &mut state.markets.screens;
     if let Some(existing) = screens
         .iter_mut()
         .find(|screen| screen.name.eq_ignore_ascii_case(&name))
@@ -95,11 +95,12 @@ pub fn save_screen(
 
 pub fn delete_screen(state: &Rc<RefCell<AppState>>, name: &str) -> bool {
     let mut state = state.borrow_mut();
-    let before = state.screens.len();
+    let before = state.markets.screens.len();
     state
+        .markets
         .screens
         .retain(|screen| !screen.name.eq_ignore_ascii_case(name));
-    state.screens.len() != before
+    state.markets.screens.len() != before
 }
 
 struct ScanOutcome {
@@ -170,24 +171,24 @@ fn local_message(error: alpa_screener::LocalError) -> String {
 /// Start a scan on a worker thread and apply the result on the main thread.
 pub fn run(state: &Rc<RefCell<AppState>>, options: &ResolveOptions, query: ScreenQuery) {
     let query = query.normalize();
-    let generation = state.borrow_mut().screener.begin_request();
-    let distribution_generation = state.borrow_mut().screener.begin_distribution();
+    let generation = state.borrow_mut().markets.screener.begin_request();
+    let distribution_generation = state.borrow_mut().markets.screener.begin_distribution();
     let (provider, feed, fundamentals_source, distribution_filter) = {
         let state = state.borrow();
         (
-            state.screener.provider,
+            state.markets.screener.provider,
             state.settings.feed,
             state.settings.local_fundamentals,
-            state.screener.distribution_filter,
+            state.markets.screener.distribution_filter,
         )
     };
     let fundamentals_enabled =
         provider == ScreenProvider::Local && fundamentals_source.is_enabled();
     if let Err(error) = query.validate_for_with(provider, fundamentals_enabled) {
         let mut state = state.borrow_mut();
-        state.screener.query = query;
-        state.screener.loading = false;
-        state.screener.error = Some(error);
+        state.markets.screener.query = query;
+        state.markets.screener.loading = false;
+        state.markets.screener.error = Some(error);
         drop(state);
         refresh_open();
         return;
@@ -210,14 +211,14 @@ pub fn run(state: &Rc<RefCell<AppState>>, options: &ResolveOptions, query: Scree
 
     {
         let mut state = state.borrow_mut();
-        state.screener.query = query.clone();
-        state.screener.provider = provider;
-        state.screener.loading = true;
-        state.screener.error = None;
-        state.screener.notice = None;
+        state.markets.screener.query = query.clone();
+        state.markets.screener.provider = provider;
+        state.markets.screener.loading = true;
+        state.markets.screener.error = None;
+        state.markets.screener.notice = None;
         // Buckets from another provider or query must never sit beside these
         // rows; they are refilled by this scan's own distribution message.
-        state.screener.distribution = None;
+        state.markets.screener.distribution = None;
     }
     refresh_open();
     let tap = NetworkTap::new(&state.borrow().network);
@@ -354,10 +355,14 @@ pub fn run(state: &Rc<RefCell<AppState>>, options: &ResolveOptions, query: Scree
                 let mut state = state.borrow_mut();
                 match message {
                     ScanMessage::Rows(outcome) => {
-                        complete_scan(&mut state.screener, generation, outcome)
+                        complete_scan(&mut state.markets.screener, generation, outcome)
                     }
                     ScanMessage::Distribution(distribution_generation, view) => {
-                        complete_distribution(&mut state.screener, distribution_generation, view)
+                        complete_distribution(
+                            &mut state.markets.screener,
+                            distribution_generation,
+                            view,
+                        )
                     }
                 }
             };
@@ -368,9 +373,10 @@ pub fn run(state: &Rc<RefCell<AppState>>, options: &ResolveOptions, query: Scree
         // The worker drops its sender when it finishes. A scan that stopped
         // without reporting must not leave the panel spinning forever.
         let mut state = state.borrow_mut();
-        if state.screener.loading && state.screener.generation == generation {
-            state.screener.loading = false;
-            state.screener.error = Some("scan worker stopped before returning data".to_string());
+        if state.markets.screener.loading && state.markets.screener.generation == generation {
+            state.markets.screener.loading = false;
+            state.markets.screener.error =
+                Some("scan worker stopped before returning data".to_string());
             drop(state);
             refresh_open();
         }
@@ -389,7 +395,7 @@ pub fn run_distribution(
         return;
     }
     let query = query.normalize();
-    let generation = state.borrow_mut().screener.begin_distribution();
+    let generation = state.borrow_mut().markets.screener.begin_distribution();
     let (tx, rx) = async_channel::bounded::<ScanMessage>(1);
     std::thread::spawn(move || {
         let view =
@@ -402,7 +408,7 @@ pub fn run_distribution(
         let Ok(ScanMessage::Distribution(generation, view)) = rx.recv().await else {
             return;
         };
-        if complete_distribution(&mut state.borrow_mut().screener, generation, view) {
+        if complete_distribution(&mut state.borrow_mut().markets.screener, generation, view) {
             refresh_open();
         }
     });

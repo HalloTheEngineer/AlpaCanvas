@@ -79,7 +79,7 @@ pub(crate) fn wire(
                 model.remove(0);
             }
             model.append("Saved screens");
-            for screen in &state.borrow().screens {
+            for screen in &state.borrow().markets.screens {
                 model.append(&screen.name);
             }
             dropdown.set_selected(0);
@@ -102,7 +102,7 @@ pub(crate) fn wire(
                 }
             };
             query.offset = 0;
-            let provider = state.borrow().screener.provider;
+            let provider = state.borrow().markets.screener.provider;
             match screener::save_screen(&state, &name.text(), provider, query) {
                 Ok(()) => {
                     persist(&options, &state);
@@ -128,6 +128,7 @@ pub(crate) fn wire(
             }
             let name = state
                 .borrow()
+                .markets
                 .screens
                 .get(index - 1)
                 .map(|screen| screen.name.clone());
@@ -154,6 +155,7 @@ pub(crate) fn wire(
             }
             let saved = state
                 .borrow()
+                .markets
                 .screens
                 .get(index - 1)
                 .map(|screen| (screen.provider, screen.query.clone()));
@@ -172,7 +174,7 @@ pub(crate) fn wire(
                     ));
                     return;
                 };
-                state.borrow_mut().screener.provider = provider;
+                state.borrow_mut().markets.screener.provider = provider;
                 provider_dd.set_selected(index as u32);
                 apply_provider(provider);
                 persist(&options, &state);

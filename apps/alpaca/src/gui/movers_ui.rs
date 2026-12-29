@@ -56,7 +56,7 @@ pub(crate) fn build_panel(
 
     let side_dd = crate::gui::widgets::custom_drop_down(&["Gainers", "Losers"]);
     side_dd.set_widget_name("movers-side");
-    side_dd.set_selected(side_index(state.borrow().movers.side));
+    side_dd.set_selected(side_index(state.borrow().markets.movers.side));
     let refresh = Button::with_label("Refresh");
     let controls = gtk4::Box::new(Orientation::Horizontal, 8);
     controls.append(&side_dd);
@@ -128,7 +128,7 @@ pub(crate) fn build_panel(
         let volume_column = volume_column.clone();
         move || {
             let (side, rows_side, source, rows, error, loading, updated, fetched) = {
-                let st = &state.borrow().movers;
+                let st = &state.borrow().markets.movers;
                 (
                     st.side,
                     st.rows_side,
@@ -180,14 +180,14 @@ pub(crate) fn build_panel(
         let state = state.clone();
         let options = options.clone();
         move |_| {
-            let side = state.borrow().movers.side;
+            let side = state.borrow().markets.movers.side;
             movers::run(&state, &options, side);
         }
     });
 
     // A ranking older than the refresh interval is fetched again on open.
     let stale = {
-        let st = &state.borrow().movers;
+        let st = &state.borrow().markets.movers;
         st.rows.is_empty()
             || st
                 .fetched_at
@@ -202,7 +202,7 @@ pub(crate) fn build_panel(
     render();
     if stale {
         // The borrow ends before the fetch starts, which takes its own.
-        let side = state.borrow().movers.side;
+        let side = state.borrow().markets.movers.side;
         movers::run(state, options, side);
     }
 

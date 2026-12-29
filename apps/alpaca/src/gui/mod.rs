@@ -62,6 +62,7 @@ mod layout_rows;
 mod login;
 mod logos;
 mod look_settings;
+mod markets_state;
 mod motion;
 mod motion_settings;
 mod movers;

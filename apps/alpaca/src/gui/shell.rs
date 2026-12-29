@@ -102,12 +102,14 @@ pub(super) fn build(app: &Application, resolve: ResolveOptions, open_login: bool
             prefs: ui_state.news.clone(),
             ..Default::default()
         },
-        screener: screener::ScreenerState {
-            provider: ui_state.screener_provider,
+        markets: crate::gui::markets_state::MarketsState {
+            screener: screener::ScreenerState {
+                provider: ui_state.screener_provider,
+                ..Default::default()
+            },
+            screens: ui_state.screens.clone(),
             ..Default::default()
         },
-        movers: movers::MoversState::default(),
-        screens: ui_state.screens.clone(),
         watchlist: crate::gui::watchlist_state::WatchlistState {
             lists: ui_state.watchlists.clone(),
             sort: ui_state.watch_sort,

@@ -63,10 +63,10 @@ pub(crate) fn build_panel(
     let providers = Rc::new(providers);
     // A provider whose capability is off cannot be active: fall back instead of
     // showing one picker entry while every scan runs against another.
-    let mut current_provider = state.borrow().screener.provider;
+    let mut current_provider = state.borrow().markets.screener.provider;
     if !providers.contains(&current_provider) {
         current_provider = providers[0];
-        state.borrow_mut().screener.provider = current_provider;
+        state.borrow_mut().markets.screener.provider = current_provider;
     }
     let provider_labels = providers
         .iter()
@@ -217,7 +217,7 @@ pub(crate) fn build_panel(
     // The histogram leaves its own filter out of its buckets, so the choice is
     // explicit.
     let (distribution_panel, distribution_dd, distribution) =
-        screener_view::distribution_controls(state.borrow().screener.distribution_filter);
+        screener_view::distribution_controls(state.borrow().markets.screener.distribution_filter);
     body.append(&distribution_panel);
 
     let page_offset = Rc::new(StdCell::new(0usize));
@@ -268,7 +268,7 @@ pub(crate) fn build_panel(
                     descending: order_toggle.is_active(),
                 },
                 limit: {
-                    let provider = state.borrow().screener.provider;
+                    let provider = state.borrow().markets.screener.provider;
                     let text = limit_entry.text();
                     let trimmed = text.trim();
                     if provider != ScreenProvider::Webull || trimmed.is_empty() {
@@ -288,7 +288,7 @@ pub(crate) fn build_panel(
                 offset: page_offset.get(),
             };
             let mut query = build_query(&input);
-            if state.borrow().screener.provider == ScreenProvider::Local {
+            if state.borrow().markets.screener.provider == ScreenProvider::Local {
                 match trend_dd.selected() {
                     1 => query
                         .filters
@@ -521,7 +521,7 @@ pub(crate) fn build_panel(
                 _ => alpa_webull::ScreenerFilter::MarketValue,
             };
             let query = {
-                let screener = &state.borrow().screener;
+                let screener = &state.borrow().markets.screener;
                 if screener.distribution_filter == filter
                     || screener.provider != ScreenProvider::Webull
                 {
@@ -529,7 +529,7 @@ pub(crate) fn build_panel(
                 }
                 screener.query.clone()
             };
-            state.borrow_mut().screener.distribution_filter = filter;
+            state.borrow_mut().markets.screener.distribution_filter = filter;
             // Only the buckets change, so the rows on screen stay and one small
             // request replaces the histogram.
             screener::run_distribution(&state, query, filter);
@@ -549,13 +549,13 @@ pub(crate) fn build_panel(
             let (provider, fundamentals_on) = {
                 let state = state.borrow();
                 (
-                    state.screener.provider,
+                    state.markets.screener.provider,
                     state.settings.local_fundamentals.is_enabled(),
                 )
             };
             apply_provider(provider);
             let (result, loading, error, updated, universe, notice, distribution_view) = {
-                let screener = &state.borrow().screener;
+                let screener = &state.borrow().markets.screener;
                 (
                     screener.result.clone(),
                     screener.loading,
@@ -677,7 +677,7 @@ pub(crate) fn build_panel(
             }
             sector_dd.set_selected(0);
             trend_dd.set_selected(0);
-            let sort_index = if state.borrow().screener.provider == ScreenProvider::Local {
+            let sort_index = if state.borrow().markets.screener.provider == ScreenProvider::Local {
                 SORT_FIELDS
                     .iter()
                     .position(|(field, _)| *field == ScreenField::Volume)
@@ -729,10 +729,10 @@ pub(crate) fn build_panel(
             let Some(provider) = providers.get(dropdown.selected() as usize).copied() else {
                 return;
             };
-            if state.borrow().screener.provider == provider {
+            if state.borrow().markets.screener.provider == provider {
                 return;
             }
-            state.borrow_mut().screener.provider = provider;
+            state.borrow_mut().markets.screener.provider = provider;
             apply_provider(provider);
             persist(&options, &state);
             status.set_text(&format!("Switched to {}.", provider.label()));
@@ -744,7 +744,7 @@ pub(crate) fn build_panel(
         let status = status.clone();
         let sort_for_reset = sort_dd.clone();
         sort_dd.connect_selected_notify(move |dropdown| {
-            if state.borrow().screener.provider != ScreenProvider::Local {
+            if state.borrow().markets.screener.provider != ScreenProvider::Local {
                 return;
             }
             let Some((field, _)) = SORT_FIELDS.get(dropdown.selected() as usize) else {
@@ -765,9 +765,9 @@ pub(crate) fn build_panel(
     }
 
     // The controls start in the state the current provider allows.
-    apply_provider(state.borrow().screener.provider);
+    apply_provider(state.borrow().markets.screener.provider);
     render();
-    let has_result = state.borrow().screener.result.is_some();
+    let has_result = state.borrow().markets.screener.result.is_some();
     if !has_result {
         run_screen();
     }

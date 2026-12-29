@@ -179,6 +179,7 @@ pub(crate) fn activate_index(
 ) {
     let row = state
         .borrow()
+        .markets
         .screener
         .result
         .as_ref()

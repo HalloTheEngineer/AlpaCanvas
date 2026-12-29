@@ -204,8 +204,8 @@ pub(crate) fn run(
     };
     let generation = {
         let mut st = state.borrow_mut();
-        st.movers.select(side);
-        st.movers.begin_request()
+        st.markets.movers.select(side);
+        st.markets.movers.begin_request()
     };
     refresh_open();
     let (tx, rx) = async_channel::bounded::<Result<RankingPage, String>>(1);
@@ -222,7 +222,7 @@ pub(crate) fn run(
             .unwrap_or_else(|_| Err("movers worker stopped before returning data".to_string()));
         let applied = {
             let mut st = state.borrow_mut();
-            let movers = &mut st.movers;
+            let movers = &mut st.markets.movers;
             match outcome {
                 Ok(page) => apply(movers, generation, page),
                 Err(error) => apply_error(movers, generation, error),

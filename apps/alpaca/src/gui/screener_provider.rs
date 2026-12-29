@@ -37,12 +37,13 @@ pub(super) fn apply(
 ) {
     if state
         .borrow()
+        .markets
         .screener
         .result
         .as_ref()
         .is_some_and(|result| result.provider != provider)
     {
-        state.borrow_mut().screener.result = None;
+        state.borrow_mut().markets.screener.result = None;
     }
     let local = provider == ScreenProvider::Local;
     let webull = provider == ScreenProvider::Webull;

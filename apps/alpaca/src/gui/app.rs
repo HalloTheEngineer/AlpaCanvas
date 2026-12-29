@@ -233,10 +233,7 @@ pub struct AppState {
     pub clock: Option<alpa_domain::Clock>,
     /// The News tab: feed, request generation, read store and notifications.
     pub news: crate::gui::news_state::NewsState,
-    pub screener: screener::ScreenerState,
     /// Anonymous daily gainers and losers. Display-only.
-    pub movers: movers::MoversState,
-    pub screens: Vec<alpa_domain::SavedScreen>,
     /// Saved lists, sort, column metrics, and the snapshot popover.
     pub watchlist: crate::gui::watchlist_state::WatchlistState,
     /// Account equity view: range, display preferences and stream state.
@@ -258,6 +255,8 @@ pub struct AppState {
     pub account: crate::gui::account_state::AccountState,
     /// Appearance, keybinds, refresh cadence and data sources.
     pub settings: crate::gui::settings_state::SettingsState,
+    /// Screener, movers and saved screens.
+    pub markets: crate::gui::markets_state::MarketsState,
     /// Chart scales, style, extended hours, offset, and view animation state.
     pub chart_prefs: crate::gui::chart_prefs::ChartPrefs,
     /// Per-series history backfill state (loading/exhausted).
