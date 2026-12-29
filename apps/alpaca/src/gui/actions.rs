@@ -3,7 +3,11 @@
 //! Keeping these connections out of `mod.rs` leaves the shell module room for
 //! layout assembly without crossing the file-size limit.
 
-use super::*;
+use crate::gui::watchlist::WatchCtx;
+use crate::gui::{alerts_ui, dev_actions, heatmap, tabs};
+use gtk4::prelude::*;
+use gtk4::Button;
+use std::rc::Rc;
 
 pub(crate) fn wire(alerts_button: &Button, add_ticker: &Button, ctx: &WatchCtx) {
     {

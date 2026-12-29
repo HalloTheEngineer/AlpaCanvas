@@ -1,6 +1,8 @@
 //! Mouse-wheel cycling for the workspace tab strip.
 
-use super::*;
+use super::TabHost;
+use std::rc::Rc;
+
 use crate::gui::widgets::cycle_index;
 
 impl TabHost {

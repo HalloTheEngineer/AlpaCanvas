@@ -1,6 +1,14 @@
 //! Table row activation wiring, kept out of the main layout module.
 
-use super::*;
+use crate::gui::watchlist::activate_symbol;
+use crate::gui::AppState;
+use crate::gui::{WatchListUi, WatchRows};
+use alpa_client::ResolveOptions;
+use gtk4::prelude::*;
+use gtk4::{DrawingArea, Label, ListBox};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn install(

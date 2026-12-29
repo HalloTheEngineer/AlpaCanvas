@@ -1,6 +1,11 @@
 //! Price-chart toolbar, replay row, and chart stack assembly.
 
-use super::*;
+use crate::gui::{replay, volume_profile, AppState, PerformanceWidgets};
+use alpa_client::ResolveOptions;
+use gtk4::prelude::*;
+use gtk4::{DrawingArea, Label, Orientation, Stack};
+use std::cell::RefCell;
+use std::rc::Rc;
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn build(

@@ -1,6 +1,11 @@
 //! Automatic watchlist re-sorts driven by quotes and metric snapshots.
 
-use super::*;
+use crate::gui::watch_sort_ui;
+use crate::gui::{watch_sort, watchlist_motion, AppState, WatchListUi};
+use gtk4::prelude::*;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
 
 /// Invalidate live sorting without disturbing an unchanged visible list.
 /// Actual order changes reuse the explicit-sort FLIP transition.

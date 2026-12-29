@@ -1,6 +1,11 @@
 //! Watchlist appearance settings.
 
-use super::*;
+use crate::gui::persist::persist;
+use crate::gui::{settings, watchlist_row, AppState};
+use alpa_client::ResolveOptions;
+use gtk4::prelude::*;
+use std::cell::RefCell;
+use std::rc::Rc;
 
 pub(crate) fn appearance(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -> gtk4::Box {
     let flash = crate::gui::widgets::switch();

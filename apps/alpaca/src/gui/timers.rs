@@ -1,6 +1,16 @@
 //! Background timers that keep the watchlist and account strip fresh.
 
-use super::*;
+use crate::gui::tables::{refresh_position_prices, update_positions_list};
+use crate::gui::updates::{connection_status, flush_watch_quotes, set_connection};
+use crate::gui::AppState;
+use crate::gui::{WatchListUi, WatchRows};
+use alpa_domain::Market;
+use gtk4::glib;
+use gtk4::prelude::*;
+use gtk4::{DrawingArea, Label, ListBox};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
 
 /// Flushes coalesced watchlist quotes collected by `apply_watch_quote`.
 pub(crate) fn start_watch_flush(

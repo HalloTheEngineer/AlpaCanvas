@@ -1,6 +1,10 @@
 //! Opening and closing the screener tab.
 
-use super::*;
+use crate::gui::{screener, tabs, AppState, SearchActivation};
+use alpa_client::ResolveOptions;
+use gtk4::ApplicationWindow;
+use std::cell::RefCell;
+use std::rc::Rc;
 
 pub(crate) fn close_panel(state: &Rc<RefCell<AppState>>) {
     screener::set_refresh(None);

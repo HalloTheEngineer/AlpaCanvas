@@ -1,6 +1,10 @@
 //! Modal chart-overlay click routing.
 
-use super::*;
+use super::{area_height, area_width};
+use crate::gui::AppState;
+use gtk4::DrawingArea;
+use std::cell::RefCell;
+use std::rc::Rc;
 
 pub(crate) fn click(state: &Rc<RefCell<AppState>>, area: &DrawingArea, x: f64, y: f64) -> bool {
     let width = area_width(area);

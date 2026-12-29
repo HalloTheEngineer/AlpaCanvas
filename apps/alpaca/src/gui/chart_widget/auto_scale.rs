@@ -1,6 +1,7 @@
 //! Toolbar synchronization for automatic price scaling.
 
-use super::*;
+use gtk4::prelude::*;
+use std::cell::RefCell;
 
 thread_local! {
     static AUTO_SCALE_TOGGLE: RefCell<Option<gtk4::ToggleButton>> = const { RefCell::new(None) };
