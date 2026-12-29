@@ -413,8 +413,8 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
             let current = {
                 let state = state.borrow();
                 news::update_generation_is_current(
-                    state.news_generation,
-                    state.news_loading,
+                    state.news.generation,
+                    state.news.loading,
                     generation,
                 )
             };

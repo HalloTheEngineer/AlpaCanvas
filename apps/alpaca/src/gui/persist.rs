@@ -52,7 +52,7 @@ pub(crate) fn persist(options: &ResolveOptions, state: &Rc<RefCell<AppState>>) {
         state.watch_flash,
         state.watch_sort,
         &state.indicators,
-        &state.news_prefs,
+        &state.news.prefs,
         &state.screens,
         state.screener.provider,
         state.local_fundamentals,

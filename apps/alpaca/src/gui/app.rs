@@ -235,14 +235,8 @@ pub struct AppState {
     pub chart_selection_generation: tokio::sync::watch::Sender<u64>,
     pub network: std::sync::Arc<alpa_client::NetworkMonitor>,
     pub clock: Option<alpa_domain::Clock>,
-    pub news: Vec<alpa_domain::NewsArticle>,
-    pub news_errors: Vec<String>,
-    pub news_loading: bool,
-    pub news_generation: u64,
-    pub news_updated: Option<chrono::DateTime<chrono::Utc>>,
-    pub news_read: news::NewsStore,
-    pub news_prefs: news::NewsPrefs,
-    pub news_notifier: news_notify::Notifier,
+    /// The News tab: feed, request generation, read store and notifications.
+    pub news: crate::gui::news_state::NewsState,
     pub screener: screener::ScreenerState,
     /// Anonymous daily gainers and losers. Display-only.
     pub movers: movers::MoversState,

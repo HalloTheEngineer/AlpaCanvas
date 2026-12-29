@@ -124,11 +124,12 @@ pub(crate) fn install_timer(state: &std::rc::Rc<std::cell::RefCell<AppState>>) {
         let Some(state) = weak.upgrade() else {
             return glib::ControlFlow::Break;
         };
-        let prefs = state.borrow().news_prefs.clone();
+        let prefs = state.borrow().news.prefs.clone();
         let payload = {
             let mut state = state.borrow_mut();
             state
-                .news_notifier
+                .news
+                .notifier
                 .take(&prefs, chrono::Local::now().time(), Instant::now())
         };
         if let Some((id, title, body)) = payload {

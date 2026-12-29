@@ -150,8 +150,8 @@ pub(crate) fn build_panel(ctx: &WatchCtx) -> gtk4::Box {
             selected_id.replace(Some(id.clone()));
             {
                 let mut state = state.borrow_mut();
-                state.news_read.mark(&article.id);
-                state.news_read.save(&options);
+                state.news.read.mark(&article.id);
+                state.news.read.save(&options);
             }
             if let Some(dot) = dots.borrow().get(&id) {
                 dot.set_text(" ");
@@ -197,15 +197,16 @@ pub(crate) fn build_panel(ctx: &WatchCtx) -> gtk4::Box {
                 let state = state.borrow();
                 let rows = state
                     .news
+                    .items
                     .iter()
                     .filter(|article| news::matches_filter(article, provider_value, &needle))
-                    .map(|article| (article.clone(), state.news_read.is_read(&article.id)))
+                    .map(|article| (article.clone(), state.news.read.is_read(&article.id)))
                     .collect::<Vec<_>>();
                 (
                     rows,
-                    state.news_loading,
-                    state.news_updated,
-                    state.news_errors.clone(),
+                    state.news.loading,
+                    state.news.updated,
+                    state.news.errors.clone(),
                 )
             };
             let unread = rows.iter().filter(|(_, read)| !read).count();
@@ -358,9 +359,9 @@ pub(crate) fn build_panel(ctx: &WatchCtx) -> gtk4::Box {
             let symbols = news::scope_symbols(&state.borrow(), scope_value);
             let generation = {
                 let mut state = state.borrow_mut();
-                state.news_generation = state.news_generation.wrapping_add(1);
-                state.news_loading = true;
-                state.news_generation
+                state.news.generation = state.news.generation.wrapping_add(1);
+                state.news.loading = true;
+                state.news.generation
             };
             status.set_text("Loading headlines…");
             let sent = state.borrow().commands.try_send(Command::RefreshNews {
@@ -368,7 +369,7 @@ pub(crate) fn build_panel(ctx: &WatchCtx) -> gtk4::Box {
                 generation,
             });
             if sent.is_err() {
-                state.borrow_mut().news_loading = false;
+                state.borrow_mut().news.loading = false;
             }
             refresh_open();
         }
@@ -407,12 +408,13 @@ pub(crate) fn build_panel(ctx: &WatchCtx) -> gtk4::Box {
                 let mut state = state.borrow_mut();
                 let ids = state
                     .news
+                    .items
                     .iter()
                     .filter(|article| news::matches_filter(article, filter, &needle))
                     .map(|article| article.id.clone())
                     .collect::<Vec<_>>();
-                state.news_read.mark_all(ids.iter().map(String::as_str));
-                state.news_read.save(&options);
+                state.news.read.mark_all(ids.iter().map(String::as_str));
+                state.news.read.save(&options);
             }
             refresh_open();
         });
@@ -567,8 +569,8 @@ fn install_dev(
                 "scope": scope_label,
                 "provider": provider_label,
                 "filter": keyword.text().to_string(),
-                "loading": state.borrow().news_loading,
-                "generation": state.borrow().news_generation,
+                "loading": state.borrow().news.loading,
+                "generation": state.borrow().news.generation,
                 "count": rows.len(),
                 "rows": rows,
                 "selected": selected,
@@ -642,8 +644,8 @@ pub(crate) fn close_panel(state: &Rc<RefCell<AppState>>) {
     REFRESH.with(|slot| *slot.borrow_mut() = None);
     DEV.with(|slot| *slot.borrow_mut() = None);
     let mut state = state.borrow_mut();
-    state.news_generation = state.news_generation.wrapping_add(1);
-    state.news_loading = false;
+    state.news.generation = state.news.generation.wrapping_add(1);
+    state.news.loading = false;
 }
 
 /// Open news as a workspace tab.

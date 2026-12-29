@@ -307,9 +307,9 @@ pub(crate) fn apply_update(
     {
         let mut state = state.borrow_mut();
         let fresh = new_stories(
-            &state.news_read,
+            &state.news.read,
             &articles,
-            &state.news_prefs,
+            &state.news.prefs,
             &state.selected,
             &state
                 .watchlists
@@ -319,14 +319,15 @@ pub(crate) fn apply_update(
                 .collect::<Vec<_>>(),
         );
         state
-            .news_read
+            .news
+            .read
             .mark_seen_all(articles.iter().map(|article| article.id.as_str()));
-        state.news_read.save(options);
-        state.news_notifier.enqueue(fresh);
-        state.news = articles;
-        state.news_errors = errors;
-        state.news_loading = false;
-        state.news_updated = Some(at);
+        state.news.read.save(options);
+        state.news.notifier.enqueue(fresh);
+        state.news.items = articles;
+        state.news.errors = errors;
+        state.news.loading = false;
+        state.news.updated = Some(at);
     }
     super::news_ui::refresh_open();
 }

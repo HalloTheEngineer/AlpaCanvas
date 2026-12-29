@@ -94,14 +94,11 @@ pub(super) fn build(app: &Application, resolve: ResolveOptions, open_login: bool
         chart_selection_generation,
         network: network.clone(),
         clock: None,
-        news: Vec::new(),
-        news_errors: Vec::new(),
-        news_loading: false,
-        news_generation: 0,
-        news_updated: None,
-        news_read: news::NewsStore::load(&login_options),
-        news_prefs: ui_state.news.clone(),
-        news_notifier: news_notify::Notifier::default(),
+        news: crate::gui::news_state::NewsState {
+            read: news::NewsStore::load(&login_options),
+            prefs: ui_state.news.clone(),
+            ..Default::default()
+        },
         screener: screener::ScreenerState {
             provider: ui_state.screener_provider,
             ..Default::default()

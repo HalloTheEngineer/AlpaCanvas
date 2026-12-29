@@ -65,6 +65,7 @@ mod news_extract;
 mod news_notify;
 mod news_reader;
 mod news_settings;
+mod news_state;
 mod news_ui;
 mod overview;
 mod performance;

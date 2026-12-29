@@ -27,7 +27,7 @@ fn commit(state: &Rc<RefCell<AppState>>, options: &ResolveOptions, prefs: &NewsP
     let prefs = prefs.clone().normalize();
     {
         let mut state = state.borrow_mut();
-        state.news_prefs = prefs.clone();
+        state.news.prefs = prefs.clone();
         let _ = state.commands.try_send(Command::SetNews { prefs });
     }
     persist(options, state);
@@ -124,7 +124,7 @@ pub(crate) fn content(state: &Rc<RefCell<AppState>>, options: &ResolveOptions) -
     ));
 
     let prefs: Rc<RefCell<NewsPrefs>> =
-        Rc::new(RefCell::new(state.borrow().news_prefs.clone().normalize()));
+        Rc::new(RefCell::new(state.borrow().news.prefs.clone().normalize()));
 
     body.append(&section_label("NOTIFICATIONS"));
 
