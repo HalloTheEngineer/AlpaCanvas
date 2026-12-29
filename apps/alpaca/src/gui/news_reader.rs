@@ -558,13 +558,7 @@ fn load_article(article: &NewsArticle) -> Result<LoadedArticle, String> {
 }
 
 fn tradingview_story(url: &str) -> Result<alpa_tradingview::NewsStory, String> {
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .map_err(|error| format!("article runtime: {error}"))?;
-    runtime
-        .block_on(alpa_tradingview::story(url))
-        .map_err(|error| error.to_string())
+    crate::runtime::block_on(alpa_tradingview::story(url)).map_err(|error| error.to_string())
 }
 
 fn fetch_image(url: &str) -> Option<Vec<u8>> {

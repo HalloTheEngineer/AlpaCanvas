@@ -24,15 +24,8 @@ pub(crate) fn schedule(
             alpa_tradingview::SEARCH_URL,
             1,
         );
-        let search = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .map_err(|error| error.to_string())
-            .and_then(|runtime| {
-                runtime
-                    .block_on(alpa_tradingview::search(&query, CANDIDATE_LIMIT))
-                    .map_err(|error| error.to_string())
-            });
+        let search = crate::runtime::block_on(alpa_tradingview::search(&query, CANDIDATE_LIMIT))
+            .map_err(|error| error.to_string());
         let duration = started.elapsed().as_millis() as u64;
         let hits = match search {
             Ok(hits) => {

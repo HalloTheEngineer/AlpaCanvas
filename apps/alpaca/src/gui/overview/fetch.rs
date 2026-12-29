@@ -41,16 +41,6 @@ pub(super) struct EarningsData {
 
 pub(super) fn load_core(options: &ResolveOptions, symbol: &str, feed: Feed) -> Core {
     let mut core = Core::default();
-    let runtime = match tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-    {
-        Ok(runtime) => runtime,
-        Err(error) => {
-            core.notices.push(format!("worker unavailable: {error}"));
-            return core;
-        }
-    };
     let service = match keyed_service(options) {
         Ok(service) => Some(service),
         Err(error) => {
@@ -59,7 +49,7 @@ pub(super) fn load_core(options: &ResolveOptions, symbol: &str, feed: Feed) -> C
         }
     };
 
-    runtime.block_on(async {
+    crate::runtime::block_on(async {
         match Auth::resolve(options).and_then(AlpacaClient::new) {
             Ok(client) => {
                 let target = Symbol::new(symbol);
@@ -119,8 +109,7 @@ pub(super) fn load_core(options: &ResolveOptions, symbol: &str, feed: Feed) -> C
 
 pub(super) fn load_company(options: &ResolveOptions, symbol: &str) -> Result<CompanyData, String> {
     let service = keyed_service(options)?;
-    let runtime = current()?;
-    runtime.block_on(async {
+    crate::runtime::block_on(async {
         let mut data = CompanyData {
             peers: Vec::new(),
             insiders: Vec::new(),
@@ -143,8 +132,7 @@ pub(super) fn load_company(options: &ResolveOptions, symbol: &str) -> Result<Com
 
 pub(super) fn load_news(options: &ResolveOptions, symbol: &str) -> Result<Vec<NewsItem>, String> {
     let service = keyed_service(options)?;
-    let runtime = current()?;
-    runtime.block_on(async {
+    crate::runtime::block_on(async {
         let today = Utc::now().date_naive();
         let from = today - Duration::days(14);
         let mut rows = service
@@ -162,8 +150,7 @@ pub(super) fn load_earnings(
     symbol: &str,
 ) -> Result<EarningsData, String> {
     let service = keyed_service(options)?;
-    let runtime = current()?;
-    runtime.block_on(async {
+    crate::runtime::block_on(async {
         let mut data = EarningsData {
             surprises: Vec::new(),
             upcoming: Vec::new(),
@@ -209,13 +196,6 @@ fn keyed_service(options: &ResolveOptions) -> Result<Service, String> {
         client,
         alpa_finnhub::Cache::discover(),
     ))
-}
-
-fn current() -> Result<tokio::runtime::Runtime, String> {
-    tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .map_err(|error| format!("worker unavailable: {error}"))
 }
 
 fn day(date: chrono::NaiveDate) -> String {

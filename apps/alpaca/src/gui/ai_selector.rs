@@ -441,15 +441,8 @@ impl AiSelector {
         let options = self.options.clone();
         let settings = self.settings();
         std::thread::spawn(move || {
-            let result = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .map_err(|error| error.to_string())
-                .and_then(|runtime| {
-                    runtime
-                        .block_on(crate::ai::fetch_models(&options, &settings))
-                        .map_err(|error| error.to_string())
-                });
+            let result = crate::runtime::block_on(crate::ai::fetch_models(&options, &settings))
+                .map_err(|error| error.to_string());
             let _ = sender.send_blocking(result);
         });
         let weak = Rc::downgrade(self);

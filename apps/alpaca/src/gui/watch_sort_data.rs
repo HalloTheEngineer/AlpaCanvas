@@ -171,13 +171,8 @@ pub(crate) fn request(
     let worker = std::thread::Builder::new()
         .name("alpa-watch-metrics".into())
         .spawn(move || {
-            let outcome = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .map_err(|error| error.to_string())
-                .and_then(|runtime| {
-                    runtime.block_on(fetch_metrics(key, options, NetworkTap::new(&network)))
-                });
+            let outcome =
+                crate::runtime::block_on(fetch_metrics(key, options, NetworkTap::new(&network)));
             let _ = tx.send_blocking(outcome);
         });
     if let Err(error) = worker {

@@ -391,20 +391,8 @@ pub fn run_distribution(
     let generation = state.borrow_mut().screener.begin_distribution();
     let (tx, rx) = async_channel::bounded::<ScanMessage>(1);
     std::thread::spawn(move || {
-        let view = match tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-        {
-            Ok(runtime) => {
-                runtime.block_on(crate::screen_service::webull_distribution(&query, filter))
-            }
-            Err(error) => crate::screen_service::DistributionView {
-                filter,
-                total: 0,
-                buckets: Vec::new(),
-                error: Some(error.to_string()),
-            },
-        };
+        let view =
+            crate::runtime::block_on(crate::screen_service::webull_distribution(&query, filter));
         tx.send_blocking(ScanMessage::Distribution(generation, view))
             .ok();
     });
