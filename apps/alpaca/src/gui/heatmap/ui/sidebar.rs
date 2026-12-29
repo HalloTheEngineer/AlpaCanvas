@@ -1,7 +1,6 @@
 //! Sidebar rows for sources, regions, and saved custom heatmaps.
 
 use super::super::editor;
-use super::super::*;
 use super::*;
 
 fn clear_list(list: &gtk4::ListBox) {

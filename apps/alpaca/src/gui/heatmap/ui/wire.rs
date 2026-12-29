@@ -1,6 +1,5 @@
 //! Signals and gestures for the heatmap page.
 
-use super::super::*;
 use super::*;
 
 pub(super) fn wire(window: &Rc<HeatmapWindow>) {
