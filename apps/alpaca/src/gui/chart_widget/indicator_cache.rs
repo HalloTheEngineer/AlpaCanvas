@@ -5,7 +5,10 @@
 //! rebuild. Script indicators are compiled once per configuration and
 //! re-evaluated against the displayed bars when the last bar changes.
 
-use super::*;
+use crate::gui::AppState;
+use alpa_domain::{Bar, Timeframe};
+use std::cell::RefCell;
+
 use alpa_indicators::{Incremental, IndicatorConfig, IndicatorParams, Output};
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};

@@ -1,6 +1,12 @@
 //! Volume Profile histogram, levels, and selection feedback.
 
-use super::*;
+use super::{fill, fill_alpha, line, stroke, x_at_time, Align, Canvas, Painter, SeriesClock, View};
+use crate::gui::theme;
+use crate::gui::AppState;
+use alpa_chart::{ChartLayout, Rect};
+use alpa_domain::Bar;
+use gtk4::cairo;
+
 use crate::gui::chart_style::VolumeProfileRangeMode;
 use crate::gui::volume_profile::{calculate, replay_blocked};
 use alpa_chart::VolumeProfile;
