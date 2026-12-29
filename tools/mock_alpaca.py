@@ -16,7 +16,7 @@ EXPECTED_SECRET = os.environ.get("MOCK_SECRET", "SKMOCK")
 MOCK_OAUTH_TOKEN = os.environ.get("MOCK_OAUTH_TOKEN", "MOCKOAUTH")
 
 random.seed(7)
-BAR_END = datetime.datetime.now(datetime.timezone.utc).replace(hour=4, minute=0, second=0, microsecond=0)
+NY = ZoneInfo("America/New_York")
 BASE_PRICES = {
     "SPY": 420.0,
     "QQQ": 355.0,
@@ -69,6 +69,25 @@ def trading_day(day):
     return date.weekday() < 5 and date not in HOLIDAYS
 
 
+def bar_end():
+    """The last session the fixture carries bars for, in Eastern dates.
+
+    Before the open the newest completed session is the previous trading day;
+    during and after it, today's bar is the one on screen. Using the UTC date
+    here would add a bar dated a day early once the Eastern evening starts.
+    """
+    now = datetime.datetime.now(NY)
+    day = now.date()
+    if now.hour * 60 + now.minute < 9 * 60 + 30:
+        day -= datetime.timedelta(days=1)
+    while not trading_day(day):
+        day -= datetime.timedelta(days=1)
+    return day
+
+
+BAR_END = bar_end()
+
+
 def make_bars(seed, start_price):
     rng = random.Random(seed)
     series = []
@@ -81,7 +100,9 @@ def make_bars(seed, start_price):
             h = max(o, c) * (1 + abs(rng.gauss(0, 0.004)))
             l = min(o, c) * (1 - abs(rng.gauss(0, 0.004)))
             v = int(abs(rng.gauss(48_000_000, 14_000_000)))
-            series.append({"t": day.strftime("%Y-%m-%dT%H:%M:%SZ"), "o": round(o, 2),
+            # A session opens at 09:30 ET, so the timestamp stays on its own
+            # Eastern date instead of falling back to the previous one.
+            series.append({"t": f"{day.isoformat()}T14:30:00Z", "o": round(o, 2),
                            "h": round(h, 2), "l": round(l, 2), "c": round(c, 2),
                            "v": v, "n": v // 500, "vw": round((o + c) / 2, 2)})
             price = c
@@ -98,7 +119,6 @@ BARS_BY_SYMBOL = {
 BARS_BY_SYMBOL["DUAL"] = []
 DEFAULT_BARS = BARS_BY_SYMBOL["SPY"]
 
-NY = ZoneInfo("America/New_York")
 INTRADAY_STEPS = {"1Min": 1, "5Min": 5, "15Min": 15, "30Min": 30, "1Hour": 60, "4Hour": 240}
 
 
@@ -113,7 +133,7 @@ def make_intraday(seed, start_price, step_minutes, targets=()):
     rng = random.Random(seed)
     series = []
     price = start_price
-    end_day = BAR_END.date()
+    end_day = BAR_END
     days = []
     day = end_day
     while len(days) < 8:
