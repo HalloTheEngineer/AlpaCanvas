@@ -1,7 +1,7 @@
 //! Developer actions for the overview popover.
 
-use super::*;
-
+use super::{simple_action, string_action, with_handles};
+use crate::gui::overview;
 pub(super) fn register(app: &gtk4::Application) {
     string_action(app, "dev-open-overview", |value| {
         with_handles(|handles| {

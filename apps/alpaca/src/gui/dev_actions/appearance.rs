@@ -1,8 +1,17 @@
 //! Developer actions and status for the Settings window and the appearance
 //! settings that apply straight to the shell.
 
+use super::helpers::{apply_theme, editor, refresh_settings};
 use super::registry::{StatusContext, StatusEntry};
-use super::*;
+use super::{
+    simple_action, string_action, with_handles, SETTINGS, SETTINGS_REFRESH, SETTINGS_STACK,
+};
+use crate::gui::persist::persist;
+use crate::gui::{chrome, settings, theme, theme_editor, ui_state};
+use alpa_theme::{Color, Token};
+use gtk4::prelude::*;
+use std::path::Path;
+use std::rc::Rc;
 
 /// The Settings window and the appearance scales a screenshot check reads.
 pub(super) fn status(ctx: &StatusContext) -> Vec<StatusEntry> {

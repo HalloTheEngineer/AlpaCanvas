@@ -1,7 +1,7 @@
 //! Developer action and status for the watchlist summary.
 
-use super::*;
-
+use super::{string_action, with_handles};
+use gtk4::Application;
 pub(super) fn status() -> serde_json::Value {
     crate::gui::summary_ui::status_json()
 }

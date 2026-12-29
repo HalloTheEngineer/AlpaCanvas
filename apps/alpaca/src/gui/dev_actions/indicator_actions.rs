@@ -1,7 +1,10 @@
 //! Developer actions for the indicator set.
 
-use super::*;
-
+use super::{simple_action, string_action, with_handles};
+use crate::gui::persist::persist;
+use crate::gui::{indicator_editor, indicators_ui, theme};
+use alpa_indicators::{IndicatorConfig, IndicatorKind};
+use std::rc::Rc;
 pub(super) fn register(app: &gtk4::Application) {
     simple_action(app, "dev-open-indicators", || {
         with_handles(|handles| {

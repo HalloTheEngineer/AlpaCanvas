@@ -1,5 +1,11 @@
-use super::*;
-
+use super::{enabled, EditorHandle, EDITOR, SETTINGS, SETTINGS_REFRESH, SETTINGS_STACK};
+use crate::gui::persist::persist;
+use crate::gui::{theme, AppState};
+use alpa_client::ResolveOptions;
+use gtk4::prelude::*;
+use gtk4::Application;
+use std::cell::RefCell;
+use std::rc::Rc;
 pub(super) fn apply_theme(options: &ResolveOptions, state: &Rc<RefCell<AppState>>, id: &str) {
     if id.is_empty() {
         return;

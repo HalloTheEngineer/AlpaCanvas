@@ -1,7 +1,12 @@
 //! Developer handles shared by the action modules.
 
-use super::*;
-
+use super::enabled;
+use crate::gui::app::Ui;
+use crate::gui::AppState;
+use alpa_client::ResolveOptions;
+use gtk4::ApplicationWindow;
+use std::cell::RefCell;
+use std::rc::Rc;
 thread_local! {
     static HANDLES: RefCell<Option<Handles>> = const { RefCell::new(None) };
     /// The update-loop handle, so developer actions can feed the same code path

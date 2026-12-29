@@ -5,8 +5,15 @@
 //! adding a module and one line here rather than another arm in each central
 //! function.
 
-use super::*;
-
+use super::{
+    ai, appearance, calendar, chart, heatmap_dev, indicator_actions, movers, news_actions,
+    overview_actions, research_actions, screener, scroll, search, settings_ui, summary,
+    tab_actions, tabs, watch,
+};
+use crate::gui::{news_ui, overview, research, scroll_motion, widgets, AppState};
+use gtk4::{Application, ApplicationWindow};
+use std::cell::RefCell;
+use std::rc::Rc;
 /// What a status contributor may read: the app state, the window it is drawn
 /// in, and the resolved options the feature was built with.
 pub(super) struct StatusContext<'a> {

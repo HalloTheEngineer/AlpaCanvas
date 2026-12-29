@@ -1,7 +1,9 @@
 //! Developer actions for tabs and the account toggle.
 
-use super::*;
-
+use super::helpers::refresh_settings;
+use super::{simple_action, string_action, with_handles};
+use crate::gui::persist::persist;
+use crate::gui::tabs;
 pub(super) fn register(app: &gtk4::Application) {
     simple_action(app, "dev-new-tab", tabs::new_tab);
     simple_action(app, "dev-close-tab", tabs::close_active);

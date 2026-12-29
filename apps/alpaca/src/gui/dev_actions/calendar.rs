@@ -1,7 +1,9 @@
 //! Calendar actions and status for offline checks.
 
-use super::*;
+use super::{simple_action, string_action, with_handles};
 use crate::gui::{calendar_dividends, calendar_splits};
+use crate::gui::{calendar_us, tabs, watch_dividends, watch_earnings, AppState};
+use gtk4::Application;
 
 /// Both views as a viewer would read them: watchlist events derived from the
 /// watchlist feeds, and the opt-in U.S. window with its coverage.

@@ -3,8 +3,9 @@
 //! They let an offline check choose the ranking side and refresh without
 //! clicking a popover, so a fixture server drives the whole panel.
 
-use super::*;
-
+use super::{simple_action, string_action, with_handles};
+use crate::gui::{tabs, AppState};
+use gtk4::Application;
 /// The movers view's state for the status snapshot.
 pub(super) fn status(state: &AppState) -> serde_json::Value {
     serde_json::json!({

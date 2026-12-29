@@ -4,8 +4,10 @@
 //! built, re-run the scan against a different fixture, and activate a result
 //! through the same path a click takes.
 
-use super::*;
+use super::{simple_action, string_action, with_handles, SCREENER};
 use crate::gui::screener_actions;
+use crate::gui::{screener_table, AppState};
+use gtk4::Application;
 
 /// The screener's state for the status snapshot: the result shape, the
 /// histogram, and the first row's listing.

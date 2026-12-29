@@ -1,7 +1,7 @@
 //! The \`dev-status\` document: the tab set, then each feature's slice.
 
-use super::*;
-
+use super::registry::{self, StatusContext};
+use crate::gui::tabs;
 pub(super) fn build(context: &StatusContext) -> serde_json::Value {
     let features = registry::features();
     let mut status = tabs::tab_status();

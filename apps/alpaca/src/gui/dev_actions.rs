@@ -5,7 +5,6 @@
 
 use self::helpers::{simple_action, string_action};
 use super::*;
-use alpa_indicators::{IndicatorConfig, IndicatorKind};
 use alpa_theme::{Color, Token};
 use std::path::Path;
 
@@ -30,7 +29,6 @@ mod summary;
 mod tab_actions;
 mod ui;
 pub(crate) mod watch;
-use helpers::{apply_theme, editor, refresh_settings};
 pub(crate) use helpers::{
     clear_editor, clear_settings, register_editor, register_settings, set_settings_refresh,
 };

@@ -1,7 +1,7 @@
 //! Developer actions for the heatmap tab.
 
-use super::*;
-
+use super::{simple_action, string_action, HEATMAP};
+use crate::gui::heatmap;
 pub(super) fn register(app: &gtk4::Application) {
     simple_action(app, "dev-open-heatmap", || {
         HEATMAP.with(|slot| {

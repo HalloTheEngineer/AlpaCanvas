@@ -1,7 +1,9 @@
 //! Developer actions for the Settings window itself.
 
-use super::*;
-
+use super::helpers::clear_settings;
+use super::{simple_action, string_action, with_handles, SETTINGS, SETTINGS_STACK};
+use crate::gui::settings;
+use gtk4::prelude::*;
 pub(super) fn register(app: &gtk4::Application) {
     simple_action(app, "dev-open-settings", || {
         with_handles(|handles| {

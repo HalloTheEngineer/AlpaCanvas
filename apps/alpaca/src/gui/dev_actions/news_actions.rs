@@ -1,7 +1,7 @@
 //! Developer actions for the news feed and its reader.
 
-use super::*;
-
+use super::{simple_action, string_action, with_handles};
+use crate::gui::{news_settings, news_ui};
 pub(super) fn register(app: &gtk4::Application) {
     simple_action(app, "dev-open-news", || {
         with_handles(|handles| news_ui::open(&handles.window, &handles.state, &handles.options));
