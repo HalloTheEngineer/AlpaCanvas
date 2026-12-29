@@ -83,8 +83,8 @@ pub(crate) fn request(
     let (field, symbols, source, feed, fundamentals, metric_columns) = {
         let state = state.borrow();
         (
-            state.watch_sort.field,
-            watchlist_union(&state.watchlists),
+            state.watchlist.sort.field,
+            watchlist_union(&state.watchlist.lists),
             state.market_data,
             state.feed,
             state.local_fundamentals,
@@ -96,8 +96,8 @@ pub(crate) fn request(
     if !field.requires_metrics() && !metric_columns {
         let cancelled = {
             let mut state = state.borrow_mut();
-            if state.watch_metrics.loading {
-                state.watch_metrics.cancel_request();
+            if state.watchlist.metrics.loading {
+                state.watchlist.metrics.cancel_request();
                 true
             } else {
                 false
@@ -118,10 +118,10 @@ pub(crate) fn request(
     };
     if key.symbols.is_empty() {
         let mut st = state.borrow_mut();
-        st.watch_metrics.cancel_request();
-        st.watch_metrics.rows.clear();
-        st.watch_metrics.updated = None;
-        st.watch_metrics.error = None;
+        st.watchlist.metrics.cancel_request();
+        st.watchlist.metrics.rows.clear();
+        st.watchlist.metrics.updated = None;
+        st.watchlist.metrics.error = None;
         drop(st);
         ACTIVE.with(|slot| *slot.borrow_mut() = None);
         controls.sync(&state.borrow());
@@ -149,10 +149,10 @@ pub(crate) fn request(
     let generation = {
         let mut state = state.borrow_mut();
         if previous_key.as_ref() != Some(&key) {
-            state.watch_metrics.rows.clear();
-            state.watch_metrics.updated = None;
+            state.watchlist.metrics.rows.clear();
+            state.watchlist.metrics.updated = None;
         }
-        state.watch_metrics.begin_request()
+        state.watchlist.metrics.begin_request()
     };
     ACTIVE.with(|slot| {
         *slot.borrow_mut() = Some(RequestRecord {
@@ -177,7 +177,7 @@ pub(crate) fn request(
         });
     if let Err(error) = worker {
         let mut st = state.borrow_mut();
-        st.watch_metrics.complete_request(
+        st.watchlist.metrics.complete_request(
             generation,
             Err(format!("metric worker unavailable: {error}")),
             None,
@@ -201,12 +201,16 @@ pub(crate) fn request(
             match outcome {
                 Ok((rows, notice)) => {
                     state
-                        .watch_metrics
+                        .watchlist
+                        .metrics
                         .complete_request(generation, Ok(rows), notice)
                 }
-                Err(error) => state
-                    .watch_metrics
-                    .complete_request(generation, Err(error), None),
+                Err(error) => {
+                    state
+                        .watchlist
+                        .metrics
+                        .complete_request(generation, Err(error), None)
+                }
             }
         };
         if !applied {

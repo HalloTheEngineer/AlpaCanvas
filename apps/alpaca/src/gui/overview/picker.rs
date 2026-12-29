@@ -56,7 +56,8 @@ pub(super) fn build(
             }
             let lists = state
                 .borrow()
-                .watchlists
+                .watchlist
+                .lists
                 .iter()
                 .map(|watchlist| (watchlist.name.clone(), watchlist.symbols.clone()))
                 .collect::<Vec<_>>();
@@ -150,7 +151,7 @@ pub(super) fn build(
     let scroll_current = current.to_string();
     let choice = Rc::new(move |delta: f64| {
         let symbols =
-            crate::gui::watchlist_rows::watchlist_union(&scroll_state.borrow().watchlists);
+            crate::gui::watchlist_rows::watchlist_union(&scroll_state.borrow().watchlist.lists);
         if symbols.is_empty() {
             return None;
         }

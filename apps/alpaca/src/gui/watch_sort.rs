@@ -203,9 +203,9 @@ pub(crate) fn compare(
     if left == right {
         return Ordering::Equal;
     }
-    let sort = state.watch_sort;
+    let sort = state.watchlist.sort;
     match sort.field {
-        WatchSortField::Manual => manual_compare(&state.watchlists, list_id, left, right),
+        WatchSortField::Manual => manual_compare(&state.watchlist.lists, list_id, left, right),
         WatchSortField::Symbol => directed(left.cmp(right), sort.descending),
         WatchSortField::NextEarnings => {
             let value = |symbol: &str| {
@@ -230,12 +230,14 @@ pub(crate) fn compare(
         }
         field => {
             let left_value = state
-                .watch_metrics
+                .watchlist
+                .metrics
                 .rows
                 .get(left)
                 .and_then(|row| metric_value(row, field));
             let right_value = state
-                .watch_metrics
+                .watchlist
+                .metrics
                 .rows
                 .get(right)
                 .and_then(|row| metric_value(row, field));
@@ -265,7 +267,8 @@ pub(crate) fn value(
             .map(|info| -(info.release_date - now.date_naive()).num_days() as f64);
     }
     state
-        .watch_metrics
+        .watchlist
+        .metrics
         .rows
         .get(symbol)
         .and_then(|row| metric_value(row, field))

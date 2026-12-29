@@ -105,12 +105,13 @@ pub(super) fn build(app: &Application, resolve: ResolveOptions, open_login: bool
         },
         movers: movers::MoversState::default(),
         screens: ui_state.screens.clone(),
-        watchlists: ui_state.watchlists.clone(),
-        watch_sort: ui_state.watch_sort,
-        watch_metrics: crate::gui::watch_sort::WatchMetricState::default(),
+        watchlist: crate::gui::watchlist_state::WatchlistState {
+            lists: ui_state.watchlists.clone(),
+            sort: ui_state.watch_sort,
+            ..Default::default()
+        },
         calendar: crate::gui::calendar_state::CalendarState::default(),
         chart_events: crate::gui::chart_events::ChartEvents::default(),
-        watch_snapshots: crate::gui::watch_snapshots::SnapshotsState::default(),
         fallback_series: HashSet::new(),
         timeframe: initial_timeframe,
         assets,
@@ -373,7 +374,7 @@ pub(super) fn build(app: &Application, resolve: ResolveOptions, open_login: bool
 
     actions::wire(&alerts_button, &add_ticker, &watch_ctx);
     watch_sort_ui::wire(&watch_ctx);
-    for list in state.borrow().watchlists.clone() {
+    for list in state.borrow().watchlist.lists.clone() {
         watch_ctx.add_section(&list);
     }
     let initial_watch_id = selected_watch_id.get();

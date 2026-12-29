@@ -606,7 +606,8 @@ pub fn open(parent: &ApplicationWindow, state: &Rc<RefCell<AppState>>, options: 
             };
             let in_watchlist = st
                 .borrow()
-                .watchlists
+                .watchlist
+                .lists
                 .iter()
                 .any(|list| list.symbols.iter().any(|value| value == &symbol));
             if !in_watchlist {

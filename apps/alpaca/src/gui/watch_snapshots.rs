@@ -141,7 +141,7 @@ impl SnapshotsUi {
     fn render(&self, state: &Rc<RefCell<AppState>>) {
         let (rows, fetched_at, source, error, loading) = {
             let state = state.borrow();
-            let snapshots = &state.watch_snapshots;
+            let snapshots = &state.watchlist.snapshots;
             (
                 snapshots.rows.clone(),
                 snapshots.fetched_at,
@@ -316,13 +316,14 @@ fn reset_for_list(snapshots: &mut SnapshotsState, list_id: u64) -> bool {
 }
 
 fn request(state: &Rc<RefCell<AppState>>, list_id: u64, ui: &Rc<SnapshotsUi>) {
-    if state.borrow().watch_snapshots.fixture {
+    if state.borrow().watchlist.snapshots.fixture {
         return;
     }
     let symbols = {
         let state = state.borrow();
         state
-            .watchlists
+            .watchlist
+            .lists
             .iter()
             .find(|list| list.id == list_id)
             .map(|list| list.symbols.clone())
@@ -331,7 +332,7 @@ fn request(state: &Rc<RefCell<AppState>>, list_id: u64, ui: &Rc<SnapshotsUi>) {
     if symbols.is_empty() {
         {
             let mut state = state.borrow_mut();
-            let snapshots = &mut state.watch_snapshots;
+            let snapshots = &mut state.watchlist.snapshots;
             snapshots.rows.clear();
             snapshots.error = None;
             snapshots.fetched_at = None;
@@ -343,15 +344,15 @@ fn request(state: &Rc<RefCell<AppState>>, list_id: u64, ui: &Rc<SnapshotsUi>) {
     }
     let generation = {
         let mut state = state.borrow_mut();
-        if reset_for_list(&mut state.watch_snapshots, list_id) {
+        if reset_for_list(&mut state.watchlist.snapshots, list_id) {
             // Rows from another list are history, not this list's data.
-            let snapshots = &mut state.watch_snapshots;
+            let snapshots = &mut state.watchlist.snapshots;
             snapshots.rows.clear();
             snapshots.fetched_at = None;
             snapshots.source.clear();
             snapshots.error = None;
         }
-        state.watch_snapshots.begin_request()
+        state.watchlist.snapshots.begin_request()
     };
     ui.render(state);
     let (tx, rx) = async_channel::bounded(1);
@@ -362,7 +363,7 @@ fn request(state: &Rc<RefCell<AppState>>, list_id: u64, ui: &Rc<SnapshotsUi>) {
             let _ = tx.send_blocking(outcome);
         });
     if let Err(error) = worker {
-        state.borrow_mut().watch_snapshots.apply(
+        state.borrow_mut().watchlist.snapshots.apply(
             generation,
             Err(format!("snapshot worker unavailable: {error}")),
         );
@@ -378,20 +379,21 @@ fn request(state: &Rc<RefCell<AppState>>, list_id: u64, ui: &Rc<SnapshotsUi>) {
             .unwrap_or_else(|_| Err("snapshot worker stopped before returning data".to_string()));
         {
             let mut state = state.borrow_mut();
-            if !state.watch_snapshots.apply(generation, outcome) {
+            if !state.watchlist.snapshots.apply(generation, outcome) {
                 return;
             }
             // The list or a listing may have changed while the request ran.
             // Keeping those rows would put a removed symbol, or the other
             // venue's price, in the popover that is showing now.
-            let list_id = state.watch_snapshots.list_id;
+            let list_id = state.watchlist.snapshots.list_id;
             let symbols = state
-                .watchlists
+                .watchlist
+                .lists
                 .iter()
                 .find(|list| list.id == list_id)
                 .map(|list| list.symbols.clone())
                 .unwrap_or_default();
-            state.watch_snapshots.rows.retain(|row| {
+            state.watchlist.snapshots.rows.retain(|row| {
                 let listing = crate::gui::search_webull::listing_for(&row.symbol)
                     .map(|listing| listing.ticker_id);
                 still_current(row, &symbols, listing)
@@ -508,7 +510,7 @@ pub(crate) fn dev_inject() -> bool {
     let closed = now - chrono::Duration::days(2);
     {
         let mut state = state.borrow_mut();
-        let snapshots = &mut state.watch_snapshots;
+        let snapshots = &mut state.watchlist.snapshots;
         snapshots.rows = vec![
             SnapshotRow {
                 symbol: "AAPL".to_string(),
@@ -556,7 +558,8 @@ pub(crate) fn dev_error() -> bool {
     let Some((ui, state, _)) = DEV.with(|slot| slot.borrow().clone()) else {
         return false;
     };
-    state.borrow_mut().watch_snapshots.error = Some("provider unavailable (fixture)".to_string());
+    state.borrow_mut().watchlist.snapshots.error =
+        Some("provider unavailable (fixture)".to_string());
     ui.render(&state);
     true
 }
@@ -585,7 +588,7 @@ pub(crate) fn dev_open() -> bool {
 
 pub(crate) fn status_json(state: &Rc<RefCell<AppState>>) -> serde_json::Value {
     let state = state.borrow();
-    let snapshots = &state.watch_snapshots;
+    let snapshots = &state.watchlist.snapshots;
     let now = Utc::now();
     let rows = snapshots
         .rows

@@ -241,14 +241,12 @@ pub struct AppState {
     /// Anonymous daily gainers and losers. Display-only.
     pub movers: movers::MoversState,
     pub screens: Vec<alpa_domain::SavedScreen>,
-    pub watchlists: Vec<ui_state::Watchlist>,
-    pub watch_sort: crate::gui::watch_sort::WatchSort,
-    pub watch_metrics: crate::gui::watch_sort::WatchMetricState,
+    /// Saved lists, sort, column metrics, and the snapshot popover.
+    pub watchlist: crate::gui::watchlist_state::WatchlistState,
     /// The Calendar tab's five views.
     pub calendar: crate::gui::calendar_state::CalendarState,
     /// Reported and scheduled earnings markers for the open chart.
     pub chart_events: crate::gui::chart_events::ChartEvents,
-    pub watch_snapshots: crate::gui::watch_snapshots::SnapshotsState,
     /// Series currently served by the Webull fallback, keyed by symbol and
     /// timeframe. Fallback bars never mix with live or primary-provider data.
     pub fallback_series: HashSet<(String, Timeframe)>,

@@ -1,6 +1,5 @@
 //! watchlist.
 
-use super::watchlist_dialogs::{confirm_delete_watchlist, prompt_watchlist_name};
 use super::watchlist_row::{add_watch_row, watchlist_color};
 use super::watchlist_rows::install_new_tab_middle_click;
 use super::*;
@@ -58,10 +57,11 @@ impl WatchCtx {
         let id = {
             let state = self.state.borrow();
             state
-                .watchlists
+                .watchlist
+                .lists
                 .iter()
                 .find(|list| list.id == selected)
-                .or_else(|| state.watchlists.first())
+                .or_else(|| state.watchlist.lists.first())
                 .map(|list| list.id)
         };
         if let Some(id) = id {
@@ -378,10 +378,11 @@ impl WatchCtx {
         let found = {
             let state = self.state.borrow();
             state
-                .watchlists
+                .watchlist
+                .lists
                 .iter()
                 .find(|list| list.id == id)
-                .or_else(|| state.watchlists.first())
+                .or_else(|| state.watchlist.lists.first())
                 .map(|list| (list.id, list.name.clone()))
         };
         let Some((id, name)) = found else {
@@ -449,7 +450,12 @@ Scroll to cycle lists"
         }
         let (name, already) = {
             let mut state = self.state.borrow_mut();
-            let Some(list) = state.watchlists.iter_mut().find(|list| list.id == list_id) else {
+            let Some(list) = state
+                .watchlist
+                .lists
+                .iter_mut()
+                .find(|list| list.id == list_id)
+            else {
                 return;
             };
             let already = list.symbols.iter().any(|value| value == &symbol);
@@ -492,7 +498,12 @@ Scroll to cycle lists"
         self.sync_symbol_group();
         let (name, empty) = {
             let mut state = self.state.borrow_mut();
-            let Some(list) = state.watchlists.iter_mut().find(|list| list.id == list_id) else {
+            let Some(list) = state
+                .watchlist
+                .lists
+                .iter_mut()
+                .find(|list| list.id == list_id)
+            else {
                 return;
             };
             list.symbols.retain(|value| value != symbol);
@@ -510,7 +521,7 @@ Scroll to cycle lists"
     fn restore_manual(&self) {
         let manual = watch_sort::WatchSort {
             field: watch_sort::WatchSortField::Manual,
-            descending: self.state.borrow().watch_sort.descending,
+            descending: self.state.borrow().watchlist.sort.descending,
         };
         watch_sort_ui::set_sort_immediate(self, manual);
     }
@@ -522,7 +533,12 @@ Scroll to cycle lists"
         }
         let position = {
             let mut state = self.state.borrow_mut();
-            let Some(list) = state.watchlists.iter_mut().find(|list| list.id == list_id) else {
+            let Some(list) = state
+                .watchlist
+                .lists
+                .iter_mut()
+                .find(|list| list.id == list_id)
+            else {
                 return;
             };
             if !reorder_symbols(&mut list.symbols, from, to) {
@@ -556,7 +572,8 @@ Scroll to cycle lists"
     pub(crate) fn name_taken(&self, name: &str, except: Option<u64>) -> bool {
         self.state
             .borrow()
-            .watchlists
+            .watchlist
+            .lists
             .iter()
             .any(|list| Some(list.id) != except && list.name.eq_ignore_ascii_case(name))
     }
@@ -591,129 +608,12 @@ Scroll to cycle lists"
         button
     }
 
-    pub(crate) fn create_list(&self) {
-        let existing = self
-            .state
-            .borrow()
-            .watchlists
-            .iter()
-            .map(|list| list.name.clone())
-            .collect::<Vec<_>>();
-        if existing.len() >= ui_state::MAX_WATCHLISTS {
-            self.status.set_text(&format!(
-                "At most {} watchlists are supported.",
-                ui_state::MAX_WATCHLISTS
-            ));
-            return;
-        }
-        let mut number = existing.len() + 1;
-        let mut suggested = format!("List {number}");
-        while existing
-            .iter()
-            .any(|name| name.eq_ignore_ascii_case(&suggested))
-        {
-            number += 1;
-            suggested = format!("List {number}");
-        }
-        let ctx = self.clone();
-        let validate: NameValidator = Rc::new(move |name| {
-            let name = name.trim();
-            if name.is_empty() {
-                return Err("Enter a list name.".to_string());
-            }
-            if name.chars().count() > 40 {
-                return Err("Keep the name to 40 characters.".to_string());
-            }
-            if ctx.name_taken(name, None) {
-                return Err("That name is already in use.".to_string());
-            }
-            Ok(name.to_string())
-        });
-        let ctx = self.clone();
-        let accept: NameAccept = Rc::new(move |name| {
-            if ctx.name_taken(&name, None) {
-                return;
-            }
-            let id = ctx.next_id.get();
-            ctx.next_id.set(id + 1);
-            let list = ui_state::Watchlist::new(id, name.clone(), Vec::new());
-            ctx.state.borrow_mut().watchlists.push(list.clone());
-            ctx.add_section(&list);
-            ctx.select_list(id, true);
-            ctx.save();
-            ctx.status.set_text(&format!("Created {name}"));
-        });
-        prompt_watchlist_name(&self.window, "New watchlist", &suggested, validate, accept);
-    }
-
-    pub(crate) fn rename_dialog(&self, id: u64) {
-        let Some(current) = self
-            .state
-            .borrow()
-            .watchlists
-            .iter()
-            .find(|list| list.id == id)
-            .map(|list| list.name.clone())
-        else {
-            return;
-        };
-        let ctx = self.clone();
-        let validate: NameValidator = Rc::new(move |name| {
-            let name = name.trim();
-            if name.is_empty() {
-                return Err("Enter a list name.".to_string());
-            }
-            if name.chars().count() > 40 {
-                return Err("Keep the name to 40 characters.".to_string());
-            }
-            if ctx.name_taken(name, Some(id)) {
-                return Err("That name is already in use.".to_string());
-            }
-            Ok(name.to_string())
-        });
-        let ctx = self.clone();
-        let accept: NameAccept = Rc::new(move |name| {
-            if ctx.name_taken(&name, Some(id)) {
-                return;
-            }
-            {
-                let mut state = ctx.state.borrow_mut();
-                if let Some(list) = state.watchlists.iter_mut().find(|list| list.id == id) {
-                    list.name = name.clone();
-                }
-            }
-            if let Some(ui) = ctx.watches.borrow().get(&id) {
-                ui.rail_button.set_tooltip_text(Some(&name));
-            }
-            if ctx.selected.get() == id {
-                ctx.select_list(id, false);
-            }
-            ctx.save();
-            ctx.status.set_text(&format!("Renamed watchlist to {name}"));
-        });
-        prompt_watchlist_name(&self.window, "Rename watchlist", &current, validate, accept);
-    }
-
-    pub(crate) fn delete_dialog(&self, id: u64) {
-        let Some(name) = self
-            .state
-            .borrow()
-            .watchlists
-            .iter()
-            .find(|list| list.id == id)
-            .map(|list| list.name.clone())
-        else {
-            return;
-        };
-        let ctx = self.clone();
-        confirm_delete_watchlist(&self.window, &name, Rc::new(move || ctx.delete(id)));
-    }
-
     pub(crate) fn delete(&self, id: u64) {
         let name = self
             .state
             .borrow()
-            .watchlists
+            .watchlist
+            .lists
             .iter()
             .find(|list| list.id == id)
             .map(|list| list.name.clone())
@@ -745,12 +645,12 @@ Scroll to cycle lists"
         let mut fresh = None;
         {
             let mut state = self.state.borrow_mut();
-            state.watchlists.retain(|list| list.id != id);
-            if state.watchlists.is_empty() {
+            state.watchlist.lists.retain(|list| list.id != id);
+            if state.watchlist.lists.is_empty() {
                 let fresh_id = self.next_id.get();
                 self.next_id.set(fresh_id + 1);
                 let list = ui_state::Watchlist::new(fresh_id, "Main", Vec::new());
-                state.watchlists.push(list.clone());
+                state.watchlist.lists.push(list.clone());
                 fresh = Some(list);
             }
         }
@@ -761,10 +661,11 @@ Scroll to cycle lists"
             let selected = self.selected.get();
             let state = self.state.borrow();
             state
-                .watchlists
+                .watchlist
+                .lists
                 .iter()
                 .find(|list| list.id == selected)
-                .or_else(|| state.watchlists.first())
+                .or_else(|| state.watchlist.lists.first())
                 .map(|list| list.id)
         };
         if let Some(next) = next {
@@ -780,7 +681,7 @@ pub(crate) fn sync_watchlist(state: &Rc<RefCell<AppState>>) {
     let (mut symbols, selected, commands) = {
         let state = state.borrow();
         (
-            watchlist_union(&state.watchlists),
+            watchlist_union(&state.watchlist.lists),
             state.selected.clone(),
             state.commands.clone(),
         )

@@ -17,7 +17,7 @@ pub(crate) fn persist(options: &ResolveOptions, state: &Rc<RefCell<AppState>>) {
     let state = state.borrow();
     if let Err(error) = ui_state::save(
         options,
-        &state.watchlists,
+        &state.watchlist.lists,
         &state.selected,
         state.timeframe,
         state.feed,
@@ -50,7 +50,7 @@ pub(crate) fn persist(options: &ResolveOptions, state: &Rc<RefCell<AppState>>) {
         state.logo_provider,
         state.watch_columns.clone(),
         state.watch_flash,
-        state.watch_sort,
+        state.watchlist.sort,
         &state.indicators,
         &state.news.prefs,
         &state.screens,

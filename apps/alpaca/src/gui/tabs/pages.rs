@@ -159,7 +159,8 @@ impl TabPages {
             Rc::new(move || {
                 state
                     .borrow()
-                    .watchlists
+                    .watchlist
+                    .lists
                     .iter()
                     .flat_map(|list| list.symbols.iter().cloned())
                     .collect()

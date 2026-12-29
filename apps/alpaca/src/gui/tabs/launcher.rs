@@ -196,7 +196,7 @@ fn recent_symbols(ctx: &WatchCtx, recents: &[String]) -> Vec<String> {
     let mut symbols = recents.to_vec();
     if symbols.len() < 6 {
         let state = ctx.state.borrow();
-        for list in &state.watchlists {
+        for list in &state.watchlist.lists {
             for symbol in list.symbols.iter().take(8) {
                 if !symbols
                     .iter()

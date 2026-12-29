@@ -279,7 +279,7 @@ pub(crate) fn request(
     }
     let symbols = {
         let state = state.borrow();
-        let mut symbols = watchlist_union(&state.watchlists)
+        let mut symbols = watchlist_union(&state.watchlist.lists)
             .into_iter()
             .map(|symbol| symbol.trim().to_ascii_uppercase())
             .filter(|symbol| !symbol.is_empty())
@@ -629,7 +629,7 @@ fn inject(
     let today = Utc::now().date_naive();
     let symbols = {
         let state = state.borrow();
-        watchlist_union(&state.watchlists)
+        watchlist_union(&state.watchlist.lists)
     };
     let mut entries = HashMap::new();
     for (index, symbol) in symbols.into_iter().enumerate() {

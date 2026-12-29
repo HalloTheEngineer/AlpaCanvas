@@ -107,12 +107,13 @@ pub(crate) fn build_watch_panel(
     let sort_controls = watch_sort_ui::build(state);
     let selected_watch_id = {
         let state = state.borrow();
-        let saved = state.layout.watchlist_name(&state.watchlists);
+        let saved = state.layout.watchlist_name(&state.watchlist.lists);
         state
-            .watchlists
+            .watchlist
+            .lists
             .iter()
             .find(|list| saved.as_deref() == Some(list.name.as_str()))
-            .or_else(|| state.watchlists.first())
+            .or_else(|| state.watchlist.lists.first())
             .map(|list| list.id)
             .unwrap_or(0)
     };

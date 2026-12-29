@@ -219,7 +219,7 @@ pub(crate) fn request(state: &Rc<RefCell<AppState>>, force: bool) {
     let monitor = state.borrow().network.clone();
     let symbols = {
         let state = state.borrow();
-        let mut symbols = watchlist_rows::watchlist_union(&state.watchlists)
+        let mut symbols = watchlist_rows::watchlist_union(&state.watchlist.lists)
             .into_iter()
             .map(|symbol| symbol.trim().to_ascii_uppercase())
             .filter(|symbol| !symbol.is_empty())
@@ -287,7 +287,7 @@ pub(crate) fn request(state: &Rc<RefCell<AppState>>, force: bool) {
 /// The watchlist symbols as they stand now, uppercased.
 fn watched_symbols(state: &Rc<RefCell<AppState>>) -> HashSet<String> {
     let state = state.borrow();
-    watchlist_rows::watchlist_union(&state.watchlists)
+    watchlist_rows::watchlist_union(&state.watchlist.lists)
         .into_iter()
         .map(|symbol| symbol.trim().to_ascii_uppercase())
         .filter(|symbol| !symbol.is_empty())
@@ -514,7 +514,7 @@ async fn webull(symbols: &[String]) -> Result<CalendarFetch, String> {
 /// Inject one near-term dividend for the developer smoke checks.
 pub(crate) fn dev_inject(state: &Rc<RefCell<AppState>>) -> bool {
     let mut st = state.borrow_mut();
-    let Some(symbol) = watchlist_rows::watchlist_union(&st.watchlists)
+    let Some(symbol) = watchlist_rows::watchlist_union(&st.watchlist.lists)
         .first()
         .map(|symbol| symbol.trim().to_ascii_uppercase())
         .filter(|symbol| !symbol.is_empty())

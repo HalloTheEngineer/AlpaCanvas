@@ -13,7 +13,7 @@ pub(crate) fn paint_metrics(rows: &WatchRows, state: &AppState) {
 }
 
 fn paint_row(entry: &watchlist_row::WatchRow, state: &AppState) {
-    let metric = state.watch_metrics.rows.get(&entry.symbol);
+    let metric = state.watchlist.metrics.rows.get(&entry.symbol);
     entry.set_metric(
         WatchColumn::Volume,
         &alpa_domain::format_amount(metric.and_then(|row| row.volume)),

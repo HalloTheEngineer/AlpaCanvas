@@ -200,7 +200,7 @@ pub fn quiet_hours(prefs: &NewsPrefs, now: chrono::NaiveTime) -> bool {
 pub fn scope_symbols(state: &AppState, scope: NewsScope) -> Vec<String> {
     let mut symbols = vec![state.selected.clone()];
     if scope == NewsScope::Watchlist {
-        for list in &state.watchlists {
+        for list in &state.watchlist.lists {
             symbols.extend(list.symbols.iter().cloned());
         }
     }
@@ -312,7 +312,8 @@ pub(crate) fn apply_update(
             &state.news.prefs,
             &state.selected,
             &state
-                .watchlists
+                .watchlist
+                .lists
                 .iter()
                 .flat_map(|list| list.symbols.iter())
                 .cloned()

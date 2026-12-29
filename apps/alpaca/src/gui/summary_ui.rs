@@ -65,7 +65,8 @@ pub(crate) fn button(state: &Rc<RefCell<AppState>>, watch_id: &Rc<StdCell<u64>>)
 fn symbols_of(state: &Rc<RefCell<AppState>>, list_id: u64) -> Vec<String> {
     let state = state.borrow();
     state
-        .watchlists
+        .watchlist
+        .lists
         .iter()
         .find(|list| list.id == list_id)
         .map(|list| list.symbols.clone())
@@ -363,10 +364,11 @@ pub(crate) fn dev_copy(state: &Rc<RefCell<AppState>>, list_name: &str) -> bool {
     let (symbols, options, feed, monitor, bars_source) = {
         let state = state.borrow();
         let Some(list) = state
-            .watchlists
+            .watchlist
+            .lists
             .iter()
             .find(|list| list.name.eq_ignore_ascii_case(list_name.trim()))
-            .or_else(|| state.watchlists.first())
+            .or_else(|| state.watchlist.lists.first())
         else {
             return false;
         };

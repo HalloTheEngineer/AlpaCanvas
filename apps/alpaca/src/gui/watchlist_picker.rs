@@ -25,13 +25,15 @@ pub(crate) fn install(ctx: &Rc<WatchCtx>) {
         let ctx = weak.upgrade()?;
         let state = ctx.state.borrow();
         let current = state
-            .watchlists
+            .watchlist
+            .lists
             .iter()
             .position(|list| list.id == ctx.selected.get())?;
-        let next = crate::gui::widgets::cycle_index(current, state.watchlists.len(), delta)
+        let next = crate::gui::widgets::cycle_index(current, state.watchlist.lists.len(), delta)
             .unwrap_or(current);
         state
-            .watchlists
+            .watchlist
+            .lists
             .get(next)
             .map(|list| (list.id, list.name.clone()))
     });

@@ -435,7 +435,7 @@ impl Modal {
                 search_hits_filtered(
                     &query,
                     &state.assets,
-                    &state.watchlists,
+                    &state.watchlist.lists,
                     category,
                     SEARCH_RESULT_LIMIT,
                 )

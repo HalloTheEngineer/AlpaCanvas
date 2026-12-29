@@ -32,7 +32,7 @@ thread_local! {
 }
 
 pub(crate) fn build(state: &Rc<RefCell<AppState>>) -> WatchSortControls {
-    let sort = state.borrow().watch_sort;
+    let sort = state.borrow().watchlist.sort;
     let button = MenuButton::new();
     button.set_icon_name("emblem-system-symbolic");
     button.set_always_show_arrow(false);
@@ -135,7 +135,7 @@ impl WatchSortControls {
         if self.syncing.replace(true) {
             return;
         }
-        let sort = state.watch_sort;
+        let sort = state.watchlist.sort;
         self.field.set_selected(
             WatchSortField::ALL
                 .iter()
@@ -172,7 +172,7 @@ impl WatchSortControls {
 }
 
 fn status_text(state: &AppState) -> (&'static str, String, String) {
-    let field = state.watch_sort.field;
+    let field = state.watchlist.sort.field;
     let label = field.label();
     if field == WatchSortField::Manual {
         return (
@@ -198,25 +198,25 @@ fn status_text(state: &AppState) -> (&'static str, String, String) {
         );
     }
     let source = state.market_data.as_str();
-    if state.watch_metrics.loading {
+    if state.watchlist.metrics.loading {
         return (
             "…",
             format!("Loading {source} metrics…"),
             format!(
                 "Loading {label} for {} watchlist symbols from {source}…",
-                watchlist_union(&state.watchlists).len()
+                watchlist_union(&state.watchlist.lists).len()
             ),
         );
     }
-    if let Some(error) = state.watch_metrics.error.as_deref() {
+    if let Some(error) = state.watchlist.metrics.error.as_deref() {
         return (
             "!",
             "Provider warning; available values are kept".into(),
             format!("{label}: {error}. Available values remain sorted; missing values stay last."),
         );
     }
-    if let Some(updated) = state.watch_metrics.updated {
-        let symbols = watchlist_union(&state.watchlists);
+    if let Some(updated) = state.watchlist.metrics.updated {
+        let symbols = watchlist_union(&state.watchlist.lists);
         let available = symbols
             .iter()
             .filter(|symbol| {
@@ -268,7 +268,8 @@ pub(crate) fn wire(ctx: &WatchCtx) {
             let id = {
                 let state = ctx.state.borrow();
                 state
-                    .watchlists
+                    .watchlist
+                    .lists
                     .iter()
                     .find(|list| list.name == value)
                     .map(|list| list.id)
@@ -276,7 +277,7 @@ pub(crate) fn wire(ctx: &WatchCtx) {
                         value
                             .parse::<usize>()
                             .ok()
-                            .and_then(|index| state.watchlists.get(index))
+                            .and_then(|index| state.watchlist.lists.get(index))
                             .map(|list| list.id)
                     })
             };
@@ -352,12 +353,12 @@ pub(crate) fn set_sort_immediate(ctx: &WatchCtx, sort: WatchSort) {
 }
 
 fn set_sort_inner(ctx: &WatchCtx, sort: WatchSort, animate: bool) {
-    if ctx.state.borrow().watch_sort == sort {
+    if ctx.state.borrow().watchlist.sort == sort {
         return;
     }
     let before = (animate && !ctx.dragging.get() && watchlist_motion::enabled(&ctx.state.borrow()))
         .then(|| watchlist_motion::capture(&ctx.watches));
-    ctx.state.borrow_mut().watch_sort = sort;
+    ctx.state.borrow_mut().watchlist.sort = sort;
     ctx.sort_controls.sync(&ctx.state.borrow());
     invalidate(&ctx.watches);
     persist(&ctx.options, &ctx.state);
@@ -493,19 +494,19 @@ pub(crate) fn dev_status() -> serde_json::Value {
 fn status_json(ctx: &WatchCtx) -> serde_json::Value {
     let state = ctx.state.borrow();
     let now = Utc::now();
-    let symbols = watchlist_union(&state.watchlists);
+    let symbols = watchlist_union(&state.watchlist.lists);
     let values = symbols
         .iter()
         .map(|symbol| {
             (
                 symbol.clone(),
-                super::watch_sort::value(&state, symbol, state.watch_sort.field, now),
+                super::watch_sort::value(&state, symbol, state.watchlist.sort.field, now),
             )
         })
         .collect::<HashMap<_, _>>();
     let mut lists = serde_json::Map::new();
     let watches = ctx.watches.borrow();
-    for list in &state.watchlists {
+    for list in &state.watchlist.lists {
         let Some(ui) = watches.get(&list.id) else {
             continue;
         };
@@ -529,8 +530,8 @@ fn status_json(ctx: &WatchCtx) -> serde_json::Value {
         );
     }
     serde_json::json!({
-        "field": state.watch_sort.field.as_str(),
-        "descending": state.watch_sort.descending,
+        "field": state.watchlist.sort.field.as_str(),
+        "descending": state.watchlist.sort.descending,
         "popover_open": ctx
             .sort_controls
             .button
@@ -540,12 +541,12 @@ fn status_json(ctx: &WatchCtx) -> serde_json::Value {
             .picker
             .popover()
             .is_some_and(|popover| popover.is_visible()),
-        "loading": state.watch_metrics.loading,
-        "error": state.watch_metrics.error,
-        "updated": state.watch_metrics.updated,
-        "metric_count": state.watch_metrics.rows.len(),
-        "metric_generation": state.watch_metrics.generation,
-        "metric_rows": state.watch_metrics.rows,
+        "loading": state.watchlist.metrics.loading,
+        "error": state.watchlist.metrics.error,
+        "updated": state.watchlist.metrics.updated,
+        "metric_count": state.watchlist.metrics.rows.len(),
+        "metric_generation": state.watchlist.metrics.generation,
+        "metric_rows": state.watchlist.metrics.rows,
         "values": values,
         "selected_list": ctx.selected.get(),
         "dragging": ctx.dragging.get(),

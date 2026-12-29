@@ -65,7 +65,8 @@ fn sync_buttons(ctx: &WatchCtx) {
         let state = ctx.state.borrow();
         let watches = ctx.watches.borrow();
         state
-            .watchlists
+            .watchlist
+            .lists
             .iter()
             .filter_map(|list| watches.get(&list.id).map(|ui| ui.rail_button.clone()))
             .collect::<Vec<_>>()
@@ -81,9 +82,10 @@ fn sync_buttons(ctx: &WatchCtx) {
 pub(crate) fn reorder(ctx: &WatchCtx, source: u64, target: u64, after: bool) -> bool {
     let (changed, name) = {
         let mut state = ctx.state.borrow_mut();
-        let changed = reorder_lists(&mut state.watchlists, source, target, after);
+        let changed = reorder_lists(&mut state.watchlist.lists, source, target, after);
         let name = state
-            .watchlists
+            .watchlist
+            .lists
             .iter()
             .find(|list| list.id == source)
             .map(|list| list.name.clone())
@@ -249,12 +251,14 @@ pub(crate) fn status_json(ctx: &WatchCtx) -> serde_json::Value {
         let state = ctx.state.borrow();
         (
             state
-                .watchlists
+                .watchlist
+                .lists
                 .iter()
                 .map(|list| list.id)
                 .collect::<Vec<_>>(),
             state
-                .watchlists
+                .watchlist
+                .lists
                 .iter()
                 .map(|list| list.name.clone())
                 .collect::<Vec<_>>(),

@@ -140,7 +140,7 @@ fn open_editor_with(
     );
     body.append(&hint);
 
-    let watchlists = window.ctx.state.borrow().watchlists.clone();
+    let watchlists = window.ctx.state.borrow().watchlist.lists.clone();
     let mut watch_labels = vec!["Load from watchlist…".to_string()];
     watch_labels.extend(watchlists.iter().map(|list| list.name.clone()));
     let watch_refs = watch_labels.iter().map(String::as_str).collect::<Vec<_>>();

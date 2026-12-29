@@ -427,10 +427,11 @@ pub(crate) fn build_layout(
                 let state = state.borrow();
                 let wanted = selected.get();
                 state
-                    .watchlists
+                    .watchlist
+                    .lists
                     .iter()
                     .find(|list| list.id == wanted)
-                    .or_else(|| state.watchlists.first())
+                    .or_else(|| state.watchlist.lists.first())
                     .map(|list| list.id)
             };
             if let Some(id) = id {

@@ -11,7 +11,7 @@ pub(crate) fn invalidate(
     let dragging = watches.borrow().values().any(|ui| ui.dragging.get());
     let immediate = {
         let state = state.borrow();
-        state.watch_sort.field == watch_sort::WatchSortField::Manual
+        state.watchlist.sort.field == watch_sort::WatchSortField::Manual
             || !watchlist_motion::enabled(&state)
     } || dragging;
     if immediate {
