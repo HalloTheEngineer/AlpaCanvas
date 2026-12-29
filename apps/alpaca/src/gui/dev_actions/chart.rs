@@ -1,11 +1,14 @@
+use super::registry::{StatusContext, StatusEntry};
 use super::{simple_action, string_action, with_handles, with_ui};
 use crate::gui::chart_offset;
 use crate::gui::chart_series;
+use crate::gui::chart_style::CandleStyle;
 use crate::gui::chart_widget;
 use crate::gui::persist::persist;
 use crate::gui::replay;
 use crate::gui::theme;
 use crate::gui::updates::handle_update;
+use crate::gui::volume_profile;
 use crate::gui::{engine::Update, Command};
 
 /// Deterministic bars for the selected symbol. The newest fallback bar is two
@@ -347,4 +350,236 @@ pub(super) fn register(app: &gtk4::Application) {
             theme::queue_redraw();
         });
     });
+    string_action(app, "dev-set-chart-style", |value| {
+        let Some(style) = CandleStyle::from_id(value.trim()) else {
+            tracing::warn!(%value, "unknown chart style");
+            return;
+        };
+        with_handles(|handles| {
+            {
+                let mut state = handles.state.borrow_mut();
+                if state.chart_prefs.style.candle == style {
+                    return;
+                }
+                state.chart_prefs.style.candle = style;
+            }
+            persist(&handles.options, &handles.state);
+            chart_widget::blend_auto_range(&handles.state);
+            chart_widget::queue_chart_redraw();
+        });
+    });
+    string_action(app, "dev-set-log", |value| {
+        with_handles(|handles| {
+            let active = match value {
+                "on" => true,
+                "off" => false,
+                _ => return,
+            };
+            {
+                let mut state = handles.state.borrow_mut();
+                if state.chart_prefs.log_scale == active {
+                    return;
+                }
+                state.chart_prefs.log_scale = active;
+            }
+            persist(&handles.options, &handles.state);
+            chart_widget::blend_auto_range(&handles.state);
+            chart_widget::queue_chart_redraw();
+        });
+    });
+    string_action(app, "dev-replay", |value| {
+        with_handles(|handles| {
+            let changed = {
+                let mut state = handles.state.borrow_mut();
+                replay::command(&mut state, value)
+            };
+            replay::controls::sync(&handles.state.borrow());
+            volume_profile::controls::sync(&handles.state.borrow());
+            if changed {
+                chart_widget::queue_chart_redraw();
+            }
+        });
+    });
+    string_action(app, "dev-volume-profile", |value| {
+        with_handles(|handles| {
+            let changed = {
+                let mut state = handles.state.borrow_mut();
+                volume_profile::command(&mut state, value)
+            };
+            if changed {
+                persist(&handles.options, &handles.state);
+            }
+            volume_profile::controls::sync(&handles.state.borrow());
+            replay::controls::sync(&handles.state.borrow());
+            chart_widget::queue_chart_redraw();
+        });
+    });
+    string_action(app, "dev-set-market-data", |value| {
+        let Some(next) = crate::gui::state::MarketDataSource::parse(value) else {
+            tracing::warn!(%value, "unknown market-data source");
+            return;
+        };
+        with_handles(|handles| {
+            {
+                let mut state = handles.state.borrow_mut();
+                if state.settings.market_data == next {
+                    return;
+                }
+                replay::exit_context(&mut state);
+                state.settings.market_data = next;
+                state.loading = true;
+                state.viewport.measure = None;
+                state.series.bars.clear();
+                state.chart_bars.clear();
+                state.series.quotes.clear();
+                state.series.dirty.clear();
+                let feed = state.settings.feed;
+                let refresh_secs = state.settings.refresh_secs;
+                let account_refresh_secs = state.settings.account_refresh_secs;
+                let quote_refresh_secs = state.settings.quote_refresh_secs;
+                let _ = state.commands.try_send(Command::SetSettings {
+                    feed,
+                    market_data: next,
+                    refresh_secs,
+                    account_refresh_secs,
+                    quote_refresh_secs,
+                });
+            }
+            persist(&handles.options, &handles.state);
+            crate::gui::watch_sort_data::refresh_soon(true);
+            theme::queue_redraw();
+        });
+    });
+}
+
+/// The visible series, its viewport, the replay cursor, the volume profile and
+/// the indicator outputs, as a screenshot check reads them.
+pub(super) fn status(ctx: &StatusContext) -> Vec<StatusEntry> {
+    let mut entries = Vec::new();
+    let state = ctx.state.borrow();
+    let key = (state.selection.symbol.clone(), state.selection.timeframe);
+    let (bars, last_volume, max_volume, last_time, last_close) =
+        crate::gui::chart_series::series(&state, &key)
+            .map(|bars| {
+                (
+                    bars.len(),
+                    bars.last().map(|bar| bar.volume),
+                    bars.iter().map(|bar| bar.volume).max(),
+                    bars.last().map(|bar| bar.time.to_rfc3339()),
+                    bars.last().map(|bar| alpa_chart::to_f64(bar.close)),
+                )
+            })
+            .unwrap_or((0, None, None, None, None));
+    let raw = state
+        .series
+        .bars
+        .get(&key)
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+    let raw_bars = raw.len();
+    let raw_last_time = raw.last().map(|bar| bar.time.to_rfc3339());
+    let raw_last_close = raw.last().map(|bar| alpa_chart::to_f64(bar.close));
+    let replay_status = replay::dev_status(&state);
+    let right_blank = crate::gui::chart_series::series(&state, &key).map(|all| {
+        let (visible, offset) = chart_widget::viewport(&state, all.len());
+        chart_widget::view_slice(all.len(), visible, offset).pad_end
+    });
+    let presentation_last = crate::gui::chart_series::series(&state, &key).and_then(|bars| {
+        let presentation =
+            crate::gui::chart_series::presentation(state.chart_prefs.style.candle, bars);
+        presentation.as_ref().last().map(|bar| {
+            serde_json::json!({
+                "time": bar.time.to_rfc3339(),
+                "open": alpa_chart::to_f64(bar.open),
+                "high": alpa_chart::to_f64(bar.high),
+                "low": alpa_chart::to_f64(bar.low),
+                "close": alpa_chart::to_f64(bar.close),
+                "volume": bar.volume,
+            })
+        })
+    });
+    let (indicator_last_values, indicator_points) = crate::gui::chart_series::series(&state, &key)
+        .map(|bars| {
+            chart_widget::with_outputs(&state, bars, |outputs| {
+                let last = outputs
+                    .iter()
+                    .map(|output| {
+                        output
+                            .lines
+                            .iter()
+                            .map(|line| line.values.last().copied().flatten())
+                            .collect::<Vec<_>>()
+                    })
+                    .collect::<Vec<_>>();
+                let points = outputs
+                    .iter()
+                    .map(|output| output.lines.first().map(|line| line.values.len()))
+                    .collect::<Vec<_>>();
+                (last, points)
+            })
+        })
+        .unwrap_or_default();
+    let badges = crate::gui::chart_widget::events::badge_count();
+    let badge_popover = crate::gui::chart_widget::events::popover_open();
+    entries.push((
+                    "chart",
+                    serde_json::json!({
+                        "symbol": state.selection.symbol,
+                        // The listing the visible series was built for. Two
+                        // venues can share a symbol, so this is not implied.
+                        "listing": state.selection.listing,
+                        "timeframe": state.selection.timeframe.as_api(),
+                        "style": state.chart_prefs.style.candle.as_id(),
+                        "presentation_last": presentation_last,
+                        "drawing_count": state.drawings.store.get(&state.selection.symbol, state.selection.timeframe).len(),
+                        "measuring": state.viewport.measure.is_some(),
+                        "visible": state.viewport.visible,
+                        "offset": state.viewport.offset,
+                        "candle_offset": state.chart_prefs.candle_offset,
+                        "relative_offset": chart_offset::relative(
+                            state.viewport.offset,
+                            state.chart_prefs.candle_offset,
+                        ),
+                        "right_blank": right_blank,
+                        "animated": state.viewport.view_anim.is_some(),
+                        "target_visible": state.viewport.view_anim.map(|anim| anim.target_visible),
+                        "target_offset": state.viewport.view_anim.map(|anim| anim.target_offset),
+                        "view": state.viewport.view_anim.map(|anim| serde_json::json!({
+                            "visible": anim.visible,
+                            "offset": anim.offset,
+                            "lo": anim.range.map(|range| range.0),
+                            "hi": anim.range.map(|range| range.1),
+                        })),
+                        "bars": bars,
+                        "last_volume": last_volume,
+                        "max_volume": max_volume,
+                        "last_time": last_time,
+                        "last_close": last_close,
+                        "raw_bars": raw_bars,
+                        "raw_last_time": raw_last_time,
+                        "raw_last_close": raw_last_close,
+                        "replay": replay_status,
+                        "volume_profile": volume_profile::dev_status(&state),
+                        "indicator_last_values": indicator_last_values,
+                        "indicator_points": indicator_points,
+                        "fallback": state
+                            .series.fallback
+                            .contains(&(state.selection.symbol.clone(), state.selection.timeframe)),
+                        "status": state.status,
+                        "auto_scale": state.chart_prefs.auto_scale,
+                        "log_scale": state.chart_prefs.log_scale,
+                        "extended": state.chart_prefs.extended_hours,
+                        "auto_toggle_active": crate::gui::chart_widget::auto_scale_toggle_active(),
+                        "price_range": state.viewport.price_range,
+                        "range": crate::gui::chart_widget::current_price_range(&state),
+                        "history_loading": state.series.history.get(&key).is_some_and(|load| load.loading),
+                        "indicator_warmup": crate::gui::history::indicator_warmup(&state),
+                        "events": state.chart_events.status_json(&state.selection.symbol),
+                        "event_error": state.chart_events.error(&state.selection.symbol),
+                        "badges": badges,
+                        "badge_centers": crate::gui::chart_widget::events::badge_centers(&state),
+                        "badge_popover": badge_popover,
+                    }),
+                ));
+    entries
 }

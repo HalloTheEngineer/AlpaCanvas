@@ -1,5 +1,7 @@
-use super::{simple_action, string_action, with_handles, Handles};
-use crate::gui::{watch_drawer::divider_center, watch_sort_ui, watchlist_order, AppState};
+use super::registry::StatusContext;
+use super::WATCH_PICKER;
+use super::{simple_action, string_action, with_handles};
+use crate::gui::{watch_drawer::divider_center, watch_sort_ui, watchlist_order};
 use gtk4::{glib, graphene, prelude::*, Paned};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -120,6 +122,20 @@ pub(super) fn register(app: &gtk4::Application) {
         };
         settings.set_gtk_enable_animations(enabled);
     });
+    simple_action(app, "dev-open-watch-picker", || {
+        WATCH_PICKER.with(|slot| {
+            if let Some(picker) = slot.borrow().as_ref() {
+                picker.popup();
+            }
+        });
+    });
+    simple_action(app, "dev-close-watch-picker", || {
+        WATCH_PICKER.with(|slot| {
+            if let Some(picker) = slot.borrow().as_ref() {
+                picker.popdown();
+            }
+        });
+    });
 }
 
 thread_local! {
@@ -132,37 +148,9 @@ pub(crate) fn register_drawer(paned: &Paned) {
     }
 }
 
-/// Watchlist sorting and earnings status, kept here to keep the shared status
-/// action small.
-pub(super) fn status_entries(
-    map: &mut serde_json::Map<String, serde_json::Value>,
-    state: &Rc<RefCell<AppState>>,
-) {
-    map.insert(
-        "watch_sort".to_string(),
-        crate::gui::watch_sort_ui::dev_status(),
-    );
-    map.insert(
-        "watch_earnings".to_string(),
-        crate::gui::watch_earnings::status_json(state),
-    );
-    map.insert(
-        "watch_snapshots".to_string(),
-        crate::gui::watch_snapshots::status_json(state),
-    );
-    map.insert(
-        "watch_columns".to_string(),
-        crate::gui::watch_columns_values::status_json(&state.borrow()),
-    );
-    map.insert(
-        "watch_dividends".to_string(),
-        crate::gui::watch_dividends::status_json(state),
-    );
-}
-
-pub(super) fn drawer_status(handles: &Handles) -> serde_json::Value {
-    let window = &handles.window;
-    let preferred_width = handles.state.borrow().settings.layout.watch_width;
+pub(super) fn drawer_status(ctx: &StatusContext) -> serde_json::Value {
+    let window = ctx.window;
+    let preferred_width = ctx.state.borrow().settings.layout.watch_width;
     let Some(paned) = DEV_PANED.with(glib::WeakRef::upgrade) else {
         return serde_json::Value::Null;
     };

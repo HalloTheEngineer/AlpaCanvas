@@ -187,6 +187,15 @@ call dev-open-settings "[]"
 exports the saved selection. That difference makes it useful for checking that
 Cancel and window close restore the previous palette.
 
+## Adding an action
+
+Each feature owns a module under `apps/alpaca/src/gui/dev_actions/` that
+exposes `register(app)`. `registry.rs` lists the features with the actions
+they register and the `dev-status` keys they contribute; the installer and the
+status writer both walk that table, so a new feature is one module plus one
+entry rather than another block in each central function. The `dev-status`
+document also names the registered features under `features`.
+
 ## Notes
 
 - The actions only exist when `ALPA_DEV_ACTIONS=1` is set before startup.
