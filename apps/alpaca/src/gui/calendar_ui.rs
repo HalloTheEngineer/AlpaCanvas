@@ -133,7 +133,7 @@ pub(crate) fn build_panel(
     let refresh = Button::with_label("Refresh");
     let range =
         crate::gui::widgets::custom_drop_down(&["Next 7 days", "Next 14 days", "Next 30 days"]);
-    range.set_selected(range_index(state.borrow().calendar_us.range_days));
+    range.set_selected(range_index(state.borrow().calendar.us.range_days));
     range.set_visible(false);
     // Dividends are read one ex-date at a time, so this view has its own picker.
     let day_labels = calendar_dividends::DAY_CHOICES
@@ -154,7 +154,7 @@ pub(crate) fn build_panel(
         let state = state.clone();
         let render = filter_render.clone();
         Rc::new(move |text: String| {
-            state.borrow_mut().calendar_us.filter = text;
+            state.borrow_mut().calendar.us.filter = text;
             if let Some(render) = render.borrow().clone() {
                 render();
             }
@@ -317,14 +317,14 @@ pub(crate) fn build_panel(
         let day_drop = day.clone();
         let filter_bar = filter.widget.clone();
         move || {
-            let view = state.borrow().calendar_us.view;
+            let view = state.borrow().calendar.us.view;
             let days = window_range_days(&state, view);
             stack.set_visible_child_name(view.key());
             range.set_visible(view.is_window());
             range.set_selected(range_index(days));
             day_drop.set_visible(view == CalendarView::Dividends);
             filter_bar.set_visible(view == CalendarView::UnitedStates);
-            day_drop.set_selected(day_index(state.borrow().calendar_dividends.offset));
+            day_drop.set_selected(day_index(state.borrow().calendar.dividends.offset));
             // The buttons follow the view, so the pressed one is always the one
             // on screen. The sync is not a click and must not be read as one.
             SYNCING.with(|flag| flag.set(true));
@@ -353,7 +353,7 @@ pub(crate) fn build_panel(
 
     refresh.connect_clicked({
         let state = state.clone();
-        move |_| match state.borrow().calendar_us.view {
+        move |_| match state.borrow().calendar.us.view {
             CalendarView::Watchlist => {
                 crate::gui::watch_earnings::refresh_soon();
                 crate::gui::watch_dividends::request(&state, true);
@@ -372,7 +372,7 @@ pub(crate) fn build_panel(
                 .get(range.selected() as usize)
                 .copied()
                 .unwrap_or(calendar_us::RANGE_CHOICES[0]);
-            let view = state.borrow().calendar_us.view;
+            let view = state.borrow().calendar.us.view;
             // The picker is synced from the view, so an unchanged value is a
             // repaint rather than a new request.
             if days == window_range_days(&state, view) {
@@ -380,12 +380,12 @@ pub(crate) fn build_panel(
             }
             match view {
                 CalendarView::Splits => {
-                    state.borrow_mut().calendar_splits.set_range(days);
+                    state.borrow_mut().calendar.splits.set_range(days);
                     render();
                     calendar_splits::request(&state, true);
                 }
                 _ => {
-                    state.borrow_mut().calendar_us.set_range(days);
+                    state.borrow_mut().calendar.us.set_range(days);
                     render();
                     calendar_us::request(&state, true);
                 }
@@ -401,14 +401,14 @@ pub(crate) fn build_panel(
                 .get(day.selected() as usize)
                 .copied()
                 .unwrap_or(calendar_dividends::DAY_CHOICES[0]);
-            let view = state.borrow().calendar_us.view;
+            let view = state.borrow().calendar.us.view;
             // The picker is synced from the view, so an unchanged day is a
             // repaint rather than a new request.
-            if view != CalendarView::Dividends || offset == state.borrow().calendar_dividends.offset
+            if view != CalendarView::Dividends || offset == state.borrow().calendar.dividends.offset
             {
                 return;
             }
-            state.borrow_mut().calendar_dividends.set_offset(offset);
+            state.borrow_mut().calendar.dividends.set_offset(offset);
             render();
             calendar_dividends::request(&state, true);
         }
@@ -427,22 +427,22 @@ pub(crate) fn build_panel(
                 if SYNCING.with(std::cell::Cell::get) || !toggle.is_active() {
                     return;
                 }
-                if state.borrow().calendar_us.view == view {
+                if state.borrow().calendar.us.view == view {
                     return;
                 }
-                state.borrow_mut().calendar_us.select(view);
+                state.borrow_mut().calendar.us.select(view);
                 render();
                 // A U.S. window is read on first use, so a watchlist viewer
                 // never asks about listings they do not follow.
                 match view {
-                    CalendarView::UnitedStates if state.borrow().calendar_us.events.is_empty() => {
+                    CalendarView::UnitedStates if state.borrow().calendar.us.events.is_empty() => {
                         calendar_us::request(&state, false);
                     }
-                    CalendarView::Splits if state.borrow().calendar_splits.rows.is_empty() => {
+                    CalendarView::Splits if state.borrow().calendar.splits.rows.is_empty() => {
                         calendar_splits::request(&state, false);
                     }
                     CalendarView::Dividends
-                        if state.borrow().calendar_dividends.rows.is_empty() =>
+                        if state.borrow().calendar.dividends.rows.is_empty() =>
                     {
                         calendar_dividends::request(&state, false);
                     }
@@ -456,7 +456,7 @@ pub(crate) fn build_panel(
     // Watchlist dates arrive from the feeds the rest of the app already uses.
     crate::gui::watch_earnings::refresh_soon();
     crate::gui::watch_dividends::request(state, false);
-    match state.borrow().calendar_us.view {
+    match state.borrow().calendar.us.view {
         CalendarView::UnitedStates => calendar_us::request(state, false),
         CalendarView::Splits => calendar_splits::request(state, false),
         CalendarView::Dividends => calendar_dividends::request(state, false),
@@ -479,8 +479,8 @@ pub(crate) fn build_panel(
 fn window_range_days(state: &Rc<RefCell<AppState>>, view: CalendarView) -> u32 {
     let st = state.borrow();
     match view {
-        CalendarView::Splits => st.calendar_splits.range_days,
-        _ => st.calendar_us.range_days,
+        CalendarView::Splits => st.calendar.splits.range_days,
+        _ => st.calendar.us.range_days,
     }
 }
 
@@ -502,8 +502,8 @@ fn render_watchlist(state: &Rc<RefCell<AppState>>, list: &ListBox, status: &Labe
         calendar::entries(
             alpa_chart::et_date(now),
             now,
-            &st.watch_earnings,
-            &st.watch_dividends,
+            &st.calendar.watch_earnings,
+            &st.calendar.watch_dividends,
         )
     };
     for entry in &rows {
@@ -516,10 +516,10 @@ fn render_watchlist(state: &Rc<RefCell<AppState>>, list: &ListBox, status: &Labe
     let (earnings_error, dividends_error, split_error, loading) = {
         let st = state.borrow();
         (
-            st.watch_earnings.error.clone(),
-            st.watch_dividends.error.clone(),
-            st.watch_dividends.split_error.clone(),
-            st.watch_earnings.loading || st.watch_dividends.loading,
+            st.calendar.watch_earnings.error.clone(),
+            st.calendar.watch_dividends.error.clone(),
+            st.calendar.watch_dividends.split_error.clone(),
+            st.calendar.watch_earnings.loading || st.calendar.watch_dividends.loading,
         )
     };
     if rows.is_empty() && !loading {
@@ -547,7 +547,7 @@ fn render_watchlist(state: &Rc<RefCell<AppState>>, list: &ListBox, status: &Labe
 fn render_us(state: &Rc<RefCell<AppState>>, model: &gio::ListStore, status: &Label) {
     model.remove_all();
     let st = state.borrow();
-    let us = &st.calendar_us;
+    let us = &st.calendar.us;
     let query = symbol_filter::SymbolQuery::parse(&us.filter);
     let mut shown = 0;
     for event in &us.events {
@@ -609,7 +609,7 @@ fn render_us(state: &Rc<RefCell<AppState>>, model: &gio::ListStore, status: &Lab
 fn render_splits(state: &Rc<RefCell<AppState>>, model: &gio::ListStore, status: &Label) {
     model.remove_all();
     let st = state.borrow();
-    let splits = &st.calendar_splits;
+    let splits = &st.calendar.splits;
     for split in &splits.rows {
         model.append(&BoxedAnyObject::new(split.clone()));
     }
@@ -655,7 +655,7 @@ fn render_splits(state: &Rc<RefCell<AppState>>, model: &gio::ListStore, status: 
 fn render_dividends(state: &Rc<RefCell<AppState>>, model: &gio::ListStore, status: &Label) {
     model.remove_all();
     let st = state.borrow();
-    let dividends = &st.calendar_dividends;
+    let dividends = &st.calendar.dividends;
     for row in &dividends.rows {
         model.append(&BoxedAnyObject::new(row.clone()));
     }

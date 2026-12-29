@@ -125,8 +125,8 @@ pub(crate) fn request(state: &Rc<RefCell<AppState>>, force: bool) {
     let guest = crate::research::webull_capability("earnings");
     if !guest && crate::gui::alt_sources::alpaca(&options, &monitor).is_err() {
         let mut st = state.borrow_mut();
-        st.calendar_dividends.loading = false;
-        st.calendar_dividends.error = Some(
+        st.calendar.dividends.loading = false;
+        st.calendar.dividends.error = Some(
             "The U.S. dividend calendar needs Alpaca credentials or ALPA_WEBULL=earnings"
                 .to_string(),
         );
@@ -137,7 +137,7 @@ pub(crate) fn request(state: &Rc<RefCell<AppState>>, force: bool) {
     let now = Utc::now();
     let (generation, date) = {
         let mut st = state.borrow_mut();
-        let dividends = &mut st.calendar_dividends;
+        let dividends = &mut st.calendar.dividends;
         let date = date_for(dividends.offset, now);
         // A forced read supersedes one still in flight.
         if !force && (dividends.loading || dividends.fresh(date, now)) {
@@ -159,7 +159,8 @@ pub(crate) fn request(state: &Rc<RefCell<AppState>>, force: bool) {
             .unwrap_or_else(|_| Err("dividend worker stopped before returning data".to_string()));
         let applied = state
             .borrow_mut()
-            .calendar_dividends
+            .calendar
+            .dividends
             .apply(generation, outcome);
         if applied {
             super::calendar_us::notify();

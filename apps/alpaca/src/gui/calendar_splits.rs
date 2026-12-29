@@ -103,8 +103,8 @@ pub(crate) fn request(state: &Rc<RefCell<AppState>>, force: bool) {
     let guest = crate::research::webull_capability("earnings");
     if !guest && crate::gui::alt_sources::alpaca(&options, &monitor).is_err() {
         let mut st = state.borrow_mut();
-        st.calendar_splits.loading = false;
-        st.calendar_splits.error = Some(
+        st.calendar.splits.loading = false;
+        st.calendar.splits.error = Some(
             "The U.S. split calendar needs Alpaca credentials or ALPA_WEBULL=earnings".to_string(),
         );
         drop(st);
@@ -114,7 +114,7 @@ pub(crate) fn request(state: &Rc<RefCell<AppState>>, force: bool) {
     let now = Utc::now();
     let (generation, days) = {
         let mut st = state.borrow_mut();
-        let splits = &mut st.calendar_splits;
+        let splits = &mut st.calendar.splits;
         // A forced read supersedes one still in flight.
         if !force && (splits.loading || splits.fresh(now)) {
             return;
@@ -140,7 +140,8 @@ pub(crate) fn request(state: &Rc<RefCell<AppState>>, force: bool) {
             .unwrap_or_else(|_| Err("split worker stopped before returning data".to_string()));
         let applied = state
             .borrow_mut()
-            .calendar_splits
+            .calendar
+            .splits
             .apply(generation, outcome);
         if applied {
             super::calendar_us::notify();

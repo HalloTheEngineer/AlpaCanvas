@@ -231,23 +231,23 @@ pub(crate) fn request(state: &Rc<RefCell<AppState>>, force: bool) {
     };
     if symbols.is_empty() {
         let mut st = state.borrow_mut();
-        st.watch_dividends.next.clear();
-        st.watch_dividends.error = None;
+        st.calendar.watch_dividends.next.clear();
+        st.calendar.watch_dividends.error = None;
         return;
     }
     let unchanged = LAST.with(|slot| slot.borrow().as_deref() == Some(symbols.as_slice()));
     let (fresh, loading) = {
         let st = state.borrow();
         (
-            st.watch_dividends.is_fresh(REFRESH_INTERVAL),
-            st.watch_dividends.loading,
+            st.calendar.watch_dividends.is_fresh(REFRESH_INTERVAL),
+            st.calendar.watch_dividends.loading,
         )
     };
     if !force && unchanged && (fresh || loading) {
         return;
     }
     LAST.with(|slot| *slot.borrow_mut() = Some(symbols.clone()));
-    let generation = state.borrow_mut().watch_dividends.begin_request();
+    let generation = state.borrow_mut().calendar.watch_dividends.begin_request();
     notify();
     let (tx, rx) = async_channel::bounded(1);
     let worker = std::thread::Builder::new()
@@ -258,7 +258,7 @@ pub(crate) fn request(state: &Rc<RefCell<AppState>>, force: bool) {
         });
     if worker.is_err() {
         let watched = watched_symbols(state);
-        state.borrow_mut().watch_dividends.apply(
+        state.borrow_mut().calendar.watch_dividends.apply(
             generation,
             Err("dividend worker unavailable".to_string()),
             &watched,
@@ -277,6 +277,7 @@ pub(crate) fn request(state: &Rc<RefCell<AppState>>, force: bool) {
         let watched = watched_symbols(&state);
         state
             .borrow_mut()
+            .calendar
             .watch_dividends
             .apply(generation, outcome, &watched);
         notify();
@@ -521,7 +522,7 @@ pub(crate) fn dev_inject(state: &Rc<RefCell<AppState>>) -> bool {
         return false;
     };
     let ex_date = alpa_chart::et_date(Utc::now()) + chrono::Duration::days(2);
-    st.watch_dividends.next.insert(
+    st.calendar.watch_dividends.next.insert(
         symbol.clone(),
         DividendInfo {
             symbol,
@@ -541,7 +542,7 @@ pub(crate) fn dev_inject(state: &Rc<RefCell<AppState>>) -> bool {
 pub(crate) fn status_json(state: &Rc<RefCell<AppState>>) -> serde_json::Value {
     let state = state.borrow();
     let mut next = serde_json::Map::new();
-    for (symbol, info) in &state.watch_dividends.next {
+    for (symbol, info) in &state.calendar.watch_dividends.next {
         next.insert(
             symbol.clone(),
             serde_json::json!({
@@ -559,8 +560,8 @@ pub(crate) fn status_json(state: &Rc<RefCell<AppState>>) -> serde_json::Value {
         "lead_days": state.alerts.dividend_reminders.lead.days(),
         "total": state.alerts.reminders.len(),
         "next": next,
-        "error": state.watch_dividends.error,
-        "loading": state.watch_dividends.loading,
+        "error": state.calendar.watch_dividends.error,
+        "loading": state.calendar.watch_dividends.loading,
     })
 }
 

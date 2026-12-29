@@ -292,8 +292,8 @@ pub(crate) fn request(
     if symbols.is_empty() {
         {
             let mut st = state.borrow_mut();
-            st.watch_earnings.next.clear();
-            st.watch_earnings.error = None;
+            st.calendar.watch_earnings.next.clear();
+            st.calendar.watch_earnings.error = None;
         }
         apply_rows(rows, state);
         return;
@@ -303,8 +303,12 @@ pub(crate) fn request(
             .as_ref()
             .is_some_and(|pending| pending.symbols == symbols)
     });
-    let fresh = state.borrow().watch_earnings.is_fresh(REFRESH_INTERVAL);
-    if !force && unchanged && (fresh || state.borrow().watch_earnings.loading) {
+    let fresh = state
+        .borrow()
+        .calendar
+        .watch_earnings
+        .is_fresh(REFRESH_INTERVAL);
+    if !force && unchanged && (fresh || state.borrow().calendar.watch_earnings.loading) {
         // Newly added rows still need the dates already in memory.
         apply_rows(rows, state);
         return;
@@ -315,7 +319,7 @@ pub(crate) fn request(
         })
     });
 
-    let generation = state.borrow_mut().watch_earnings.begin_request();
+    let generation = state.borrow_mut().calendar.watch_earnings.begin_request();
     apply_rows(rows, state);
     notify();
     let (tx, rx) = async_channel::bounded(1);
@@ -326,7 +330,7 @@ pub(crate) fn request(
             let _ = tx.send_blocking(outcome);
         });
     if let Err(error) = worker {
-        state.borrow_mut().watch_earnings.apply(
+        state.borrow_mut().calendar.watch_earnings.apply(
             generation,
             Err(format!("earnings worker unavailable: {error}")),
         );
@@ -344,7 +348,7 @@ pub(crate) fn request(
             .unwrap_or_else(|_| Err("earnings worker stopped before returning data".to_string()));
         {
             let mut state = state.borrow_mut();
-            if !state.watch_earnings.apply(generation, outcome) {
+            if !state.calendar.watch_earnings.apply(generation, outcome) {
                 return;
             }
         }
@@ -359,9 +363,9 @@ pub(crate) fn apply_rows(rows: &WatchRows, state: &Rc<RefCell<AppState>>) {
     let (next, error, loading) = {
         let state = state.borrow();
         (
-            state.watch_earnings.next.clone(),
-            state.watch_earnings.error.clone(),
-            state.watch_earnings.loading,
+            state.calendar.watch_earnings.next.clone(),
+            state.calendar.watch_earnings.error.clone(),
+            state.calendar.watch_earnings.loading,
         )
     };
     for entry in rows.borrow().values() {
@@ -536,7 +540,7 @@ pub(crate) fn status_json(state: &Rc<RefCell<AppState>>) -> serde_json::Value {
     let state = state.borrow();
     let now = Utc::now();
     let mut next = serde_json::Map::new();
-    for (symbol, info) in &state.watch_earnings.next {
+    for (symbol, info) in &state.calendar.watch_earnings.next {
         next.insert(
             symbol.clone(),
             serde_json::json!({
@@ -578,10 +582,10 @@ pub(crate) fn status_json(state: &Rc<RefCell<AppState>>) -> serde_json::Value {
     serde_json::json!({
         "enabled": crate::research::webull_enabled(),
         "visible": crate::research::webull_earnings_visible(),
-        "loading": state.watch_earnings.loading,
-        "updated": state.watch_earnings.updated,
-        "stale": !state.watch_earnings.is_fresh(REFRESH_INTERVAL),
-        "error": state.watch_earnings.error,
+        "loading": state.calendar.watch_earnings.loading,
+        "updated": state.calendar.watch_earnings.updated,
+        "stale": !state.calendar.watch_earnings.is_fresh(REFRESH_INTERVAL),
+        "error": state.calendar.watch_earnings.error,
         "next": next,
         "labels": labels,
         "reminders": {
@@ -650,10 +654,10 @@ fn inject(
     }
     {
         let mut st = state.borrow_mut();
-        st.watch_earnings.next = entries;
-        st.watch_earnings.loading = false;
-        st.watch_earnings.error = None;
-        st.watch_earnings.updated = Some(Utc::now());
+        st.calendar.watch_earnings.next = entries;
+        st.calendar.watch_earnings.loading = false;
+        st.calendar.watch_earnings.error = None;
+        st.calendar.watch_earnings.updated = Some(Utc::now());
     }
     apply_rows(rows, state);
     watch_sort_automatic::invalidate(state, watches);

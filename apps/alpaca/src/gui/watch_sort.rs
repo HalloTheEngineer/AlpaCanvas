@@ -209,7 +209,7 @@ pub(crate) fn compare(
         WatchSortField::Symbol => directed(left.cmp(right), sort.descending),
         WatchSortField::NextEarnings => {
             let value = |symbol: &str| {
-                state.watch_earnings.info(symbol).map(|info| {
+                state.calendar.watch_earnings.info(symbol).map(|info| {
                     // Negative days keep the nearest report first in the
                     // default descending direction.
                     -(info.release_date - now.date_naive()).num_days() as f64
@@ -259,6 +259,7 @@ pub(crate) fn value(
     }
     if field == WatchSortField::NextEarnings {
         return state
+            .calendar
             .watch_earnings
             .info(symbol)
             .map(|info| -(info.release_date - now.date_naive()).num_days() as f64);

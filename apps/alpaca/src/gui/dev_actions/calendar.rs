@@ -10,10 +10,10 @@ pub(super) fn status(state: &AppState) -> serde_json::Value {
     let rows = crate::gui::calendar::entries(
         alpa_chart::et_date(now),
         now,
-        &state.watch_earnings,
-        &state.watch_dividends,
+        &state.calendar.watch_earnings,
+        &state.calendar.watch_dividends,
     );
-    let us = &state.calendar_us;
+    let us = &state.calendar.us;
     let (watchlist_painted, us_painted, splits_painted, dividends_painted) =
         crate::gui::calendar_ui::painted();
     serde_json::json!({
@@ -46,25 +46,25 @@ pub(super) fn status(state: &AppState) -> serde_json::Value {
         // The watchlist feeds as they stand, so a failure is visible without
         // reading the panel's status text.
         "watchlist": {
-            "loading": state.watch_earnings.loading || state.watch_dividends.loading,
-            "earnings_error": state.watch_earnings.error,
-            "dividends_error": state.watch_dividends.error,
-            "split_error": state.watch_dividends.split_error,
-            "splits": state.watch_dividends.splits.len(),
-            "dividends": state.watch_dividends.next.len(),
+            "loading": state.calendar.watch_earnings.loading || state.calendar.watch_dividends.loading,
+            "earnings_error": state.calendar.watch_earnings.error,
+            "dividends_error": state.calendar.watch_dividends.error,
+            "split_error": state.calendar.watch_dividends.split_error,
+            "splits": state.calendar.watch_dividends.splits.len(),
+            "dividends": state.calendar.watch_dividends.next.len(),
         },
         "dividends": {
-            "offset": state.calendar_dividends.offset,
-            "date": state.calendar_dividends.date,
-            "rows": state.calendar_dividends.rows.len(),
-            "pages": state.calendar_dividends.pages,
-            "complete": state.calendar_dividends.complete,
-            "stop": state.calendar_dividends.stop,
-            "skipped": state.calendar_dividends.skipped,
-            "loading": state.calendar_dividends.loading,
-            "error": state.calendar_dividends.error,
-            "fetched_at": state.calendar_dividends.fetched_at,
-            "first": state.calendar_dividends.rows.first().map(|row| serde_json::json!({
+            "offset": state.calendar.dividends.offset,
+            "date": state.calendar.dividends.date,
+            "rows": state.calendar.dividends.rows.len(),
+            "pages": state.calendar.dividends.pages,
+            "complete": state.calendar.dividends.complete,
+            "stop": state.calendar.dividends.stop,
+            "skipped": state.calendar.dividends.skipped,
+            "loading": state.calendar.dividends.loading,
+            "error": state.calendar.dividends.error,
+            "fetched_at": state.calendar.dividends.fetched_at,
+            "first": state.calendar.dividends.rows.first().map(|row| serde_json::json!({
                 "symbol": row.symbol,
                 "listing": row.listing,
                 "source": row.source,
@@ -76,16 +76,16 @@ pub(super) fn status(state: &AppState) -> serde_json::Value {
             })),
         },
         "splits": {
-            "range_days": state.calendar_splits.range_days,
-            "rows": state.calendar_splits.rows.len(),
-            "pages": state.calendar_splits.pages,
-            "complete": state.calendar_splits.complete,
-            "stop": state.calendar_splits.stop,
-            "skipped": state.calendar_splits.skipped,
-            "loading": state.calendar_splits.loading,
-            "error": state.calendar_splits.error,
-            "fetched_at": state.calendar_splits.fetched_at,
-            "first": state.calendar_splits.rows.first().map(|row| serde_json::json!({
+            "range_days": state.calendar.splits.range_days,
+            "rows": state.calendar.splits.rows.len(),
+            "pages": state.calendar.splits.pages,
+            "complete": state.calendar.splits.complete,
+            "stop": state.calendar.splits.stop,
+            "skipped": state.calendar.splits.skipped,
+            "loading": state.calendar.splits.loading,
+            "error": state.calendar.splits.error,
+            "fetched_at": state.calendar.splits.fetched_at,
+            "first": state.calendar.splits.rows.first().map(|row| serde_json::json!({
                 "symbol": row.symbol,
                 "listing": row.listing,
                 "source": row.source,
@@ -130,7 +130,7 @@ pub(super) fn install(app: &Application) {
         with_handles(|handles| {
             // Copied out first: a borrow held across the request would panic
             // when the request takes its own.
-            let view = handles.state.borrow().calendar_us.view;
+            let view = handles.state.borrow().calendar.us.view;
             match view {
                 crate::gui::calendar_us::CalendarView::Watchlist => {
                     watch_earnings::refresh_soon();
@@ -154,10 +154,10 @@ pub(super) fn install(app: &Application) {
         with_handles(|handles| {
             {
                 let mut st = handles.state.borrow_mut();
-                st.watch_earnings.next.clear();
-                st.watch_dividends.next.clear();
-                st.watch_dividends.splits.clear();
-                st.watch_dividends.split_error = None;
+                st.calendar.watch_earnings.next.clear();
+                st.calendar.watch_dividends.next.clear();
+                st.calendar.watch_dividends.splits.clear();
+                st.calendar.watch_dividends.split_error = None;
             }
             watch_earnings::notify();
             watch_dividends::notify();
@@ -168,7 +168,7 @@ pub(super) fn install(app: &Application) {
             return;
         };
         with_handles(move |handles| {
-            handles.state.borrow_mut().calendar_us.select(view);
+            handles.state.borrow_mut().calendar.us.select(view);
             // The tab repaints from the listener, so the switch is visible even
             // when this action does not open the tab itself.
             calendar_us::notify();
@@ -198,7 +198,8 @@ pub(super) fn install(app: &Application) {
             handles
                 .state
                 .borrow_mut()
-                .calendar_dividends
+                .calendar
+                .dividends
                 .set_offset(offset);
             calendar_us::notify();
             calendar_dividends::request(&handles.state, true);
@@ -206,7 +207,7 @@ pub(super) fn install(app: &Application) {
     });
     string_action(app, "dev-calendar-filter", |value| {
         with_handles(move |handles| {
-            handles.state.borrow_mut().calendar_us.filter = value.trim().to_string();
+            handles.state.borrow_mut().calendar.us.filter = value.trim().to_string();
             calendar_us::notify();
         });
     });
@@ -218,13 +219,13 @@ pub(super) fn install(app: &Application) {
             return;
         }
         with_handles(move |handles| {
-            let view = handles.state.borrow().calendar_us.view;
+            let view = handles.state.borrow().calendar.us.view;
             if view == crate::gui::calendar_us::CalendarView::Splits {
-                handles.state.borrow_mut().calendar_splits.set_range(days);
+                handles.state.borrow_mut().calendar.splits.set_range(days);
                 calendar_us::notify();
                 calendar_splits::request(&handles.state, true);
             } else {
-                handles.state.borrow_mut().calendar_us.set_range(days);
+                handles.state.borrow_mut().calendar.us.set_range(days);
                 calendar_us::notify();
                 calendar_us::request(&handles.state, true);
             }

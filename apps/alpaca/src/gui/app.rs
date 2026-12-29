@@ -250,16 +250,8 @@ pub struct AppState {
     pub watchlists: Vec<ui_state::Watchlist>,
     pub watch_sort: crate::gui::watch_sort::WatchSort,
     pub watch_metrics: crate::gui::watch_sort::WatchMetricState,
-    /// Next scheduled earnings per watchlist symbol (Webull guest calendar).
-    pub watch_earnings: crate::gui::watch_earnings::EarningsState,
-    /// Next dividend ex-date per watchlist symbol (Webull guest calendar).
-    pub watch_dividends: crate::gui::watch_dividends::DividendState,
-    /// Opt-in U.S.-wide earnings window. Display-only, never scored.
-    pub calendar_us: crate::gui::calendar_us::CalendarUsState,
-    /// Opt-in U.S.-wide split window. Display-only, never reminded.
-    pub calendar_splits: crate::gui::calendar_splits::SplitsState,
-    /// Opt-in U.S.-wide dividend ex-date. Display-only, never reminded.
-    pub calendar_dividends: crate::gui::calendar_dividends::DividendsState,
+    /// The Calendar tab's five views.
+    pub calendar: crate::gui::calendar_state::CalendarState,
     /// Reported and scheduled earnings markers for the open chart.
     pub chart_events: crate::gui::chart_events::ChartEvents,
     pub watch_snapshots: crate::gui::watch_snapshots::SnapshotsState,

@@ -121,14 +121,15 @@ fn check_dividend_reminders(
         }
         let now = Utc::now();
         // A date fetched too long ago may have moved, so it is never announced.
-        let known = st.watch_dividends.reminder_candidates(now);
+        let known = st.calendar.watch_dividends.reminder_candidates(now);
         if known.is_empty() {
             return;
         }
         let infos = known
             .iter()
             .filter_map(|(symbol, _, _, _)| {
-                st.watch_dividends
+                st.calendar
+                    .watch_dividends
                     .next
                     .get(symbol)
                     .map(|info| (symbol.clone(), info.clone()))
@@ -242,6 +243,7 @@ fn check_earnings_reminders(
         // is trustworthy enough to announce: the report may have moved.
         let now = Utc::now();
         let known = st
+            .calendar
             .watch_earnings
             .next
             .iter()
@@ -254,7 +256,8 @@ fn check_earnings_reminders(
         let infos = known
             .iter()
             .filter_map(|(symbol, _)| {
-                st.watch_earnings
+                st.calendar
+                    .watch_earnings
                     .info(symbol)
                     .map(|info| (symbol.clone(), info.clone()))
             })

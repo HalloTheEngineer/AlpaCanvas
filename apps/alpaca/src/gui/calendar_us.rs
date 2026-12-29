@@ -196,8 +196,8 @@ pub(crate) fn request(state: &Rc<RefCell<AppState>>, force: bool) {
     let guest = crate::research::webull_capability("earnings");
     if !guest && !crate::gui::alt_sources::finnhub_configured(&options) {
         let mut st = state.borrow_mut();
-        st.calendar_us.loading = false;
-        st.calendar_us.error = Some(
+        st.calendar.us.loading = false;
+        st.calendar.us.error = Some(
             "The U.S. earnings calendar needs a Finnhub API key (Settings → Screener fundamentals) or ALPA_WEBULL=earnings"
                 .to_string(),
         );
@@ -208,7 +208,7 @@ pub(crate) fn request(state: &Rc<RefCell<AppState>>, force: bool) {
     let now = Utc::now();
     let (generation, days) = {
         let mut st = state.borrow_mut();
-        let us = &mut st.calendar_us;
+        let us = &mut st.calendar.us;
         // A forced read supersedes one still in flight: the generation bump
         // drops the older answer instead of letting it replace this window.
         if !force && (us.loading || us.fresh(now)) {
@@ -233,7 +233,7 @@ pub(crate) fn request(state: &Rc<RefCell<AppState>>, force: bool) {
             .recv()
             .await
             .unwrap_or_else(|_| Err("calendar worker stopped before returning data".to_string()));
-        let applied = state.borrow_mut().calendar_us.apply(generation, outcome);
+        let applied = state.borrow_mut().calendar.us.apply(generation, outcome);
         if applied {
             notify();
         }

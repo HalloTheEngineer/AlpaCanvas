@@ -8,6 +8,7 @@ mod alerts_ui;
 mod alt_sources;
 mod app;
 mod calendar_rows;
+mod calendar_state;
 mod chart_controls;
 mod chart_offset;
 mod chart_series;
@@ -314,11 +315,7 @@ fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
         watchlists: ui_state.watchlists.clone(),
         watch_sort: ui_state.watch_sort,
         watch_metrics: crate::gui::watch_sort::WatchMetricState::default(),
-        watch_earnings: crate::gui::watch_earnings::EarningsState::default(),
-        watch_dividends: crate::gui::watch_dividends::DividendState::default(),
-        calendar_us: crate::gui::calendar_us::CalendarUsState::default(),
-        calendar_splits: crate::gui::calendar_splits::SplitsState::default(),
-        calendar_dividends: crate::gui::calendar_dividends::DividendsState::default(),
+        calendar: crate::gui::calendar_state::CalendarState::default(),
         chart_events: crate::gui::chart_events::ChartEvents::default(),
         watch_snapshots: crate::gui::watch_snapshots::SnapshotsState::default(),
         fallback_series: HashSet::new(),
