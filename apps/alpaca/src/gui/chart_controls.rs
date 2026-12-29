@@ -140,20 +140,20 @@ pub(super) fn build_chart_controls(
             }
             let mut state = st.borrow_mut();
             let next = EquityRange::preset(range);
-            if state.equity_range == next {
+            if state.equity_view.range == next {
                 return;
             }
-            state.equity_range = next;
+            state.equity_view.range = next;
             state.equity = None;
             state.measure = None;
             state.benchmark = None;
             state.benchmark_loading = false;
             state.benchmark_error = None;
-            state.equity_error = None;
-            state.equity_loading = true;
+            state.equity_view.error = None;
+            state.equity_view.loading = true;
             let visible = state.view == ui_state::ChartView::Equity;
-            let reporting = equity_reporting(state.equity_extended_hours);
-            let benchmark = state.equity_benchmark;
+            let reporting = equity_reporting(state.equity_view.extended_hours);
+            let benchmark = state.equity_view.benchmark;
             let _ = state.commands.try_send(Command::SetEquityView {
                 visible,
                 range: next,
@@ -193,7 +193,7 @@ pub(super) fn build_chart_controls(
     menu_box.set_margin_end(8);
 
     let adjust_check = gtk4::CheckButton::with_label("Exclude cashflows");
-    adjust_check.set_active(state.borrow().equity_adjust_cashflows);
+    adjust_check.set_active(state.borrow().equity_view.adjust_cashflows);
     {
         let st = state.clone();
         let options = options.clone();
@@ -201,10 +201,10 @@ pub(super) fn build_chart_controls(
         let widgets = performance.clone();
         adjust_check.connect_toggled(move |check| {
             let mut state = st.borrow_mut();
-            if state.equity_adjust_cashflows == check.is_active() {
+            if state.equity_view.adjust_cashflows == check.is_active() {
                 return;
             }
-            state.equity_adjust_cashflows = check.is_active();
+            state.equity_view.adjust_cashflows = check.is_active();
             drop(state);
             chart.queue_draw();
             widgets.populate(&st.borrow());
@@ -213,7 +213,7 @@ pub(super) fn build_chart_controls(
     }
 
     let extended_check = gtk4::CheckButton::with_label("Extended hours");
-    extended_check.set_active(state.borrow().equity_extended_hours);
+    extended_check.set_active(state.borrow().equity_view.extended_hours);
     {
         let st = state.clone();
         let options = options.clone();
@@ -221,20 +221,20 @@ pub(super) fn build_chart_controls(
         let widgets = performance.clone();
         extended_check.connect_toggled(move |check| {
             let mut state = st.borrow_mut();
-            if state.equity_extended_hours == check.is_active() {
+            if state.equity_view.extended_hours == check.is_active() {
                 return;
             }
-            state.equity_extended_hours = check.is_active();
+            state.equity_view.extended_hours = check.is_active();
             state.equity = None;
             state.benchmark = None;
             state.benchmark_loading = false;
             state.benchmark_error = None;
-            state.equity_error = None;
+            state.equity_view.error = None;
             let visible = state.view == ui_state::ChartView::Equity;
-            state.equity_loading = visible;
-            let range = state.equity_range;
-            let reporting = equity_reporting(state.equity_extended_hours);
-            let benchmark = state.equity_benchmark;
+            state.equity_view.loading = visible;
+            let range = state.equity_view.range;
+            let reporting = equity_reporting(state.equity_view.extended_hours);
+            let benchmark = state.equity_view.benchmark;
             let _ = state.commands.try_send(Command::SetEquityView {
                 visible,
                 range,
@@ -249,7 +249,7 @@ pub(super) fn build_chart_controls(
     }
 
     let benchmark_check = gtk4::CheckButton::with_label("Compare to SPY");
-    benchmark_check.set_active(state.borrow().equity_benchmark);
+    benchmark_check.set_active(state.borrow().equity_view.benchmark);
     {
         let st = state.clone();
         let options = options.clone();
@@ -257,11 +257,11 @@ pub(super) fn build_chart_controls(
         let widgets = performance.clone();
         benchmark_check.connect_toggled(move |check| {
             let mut state = st.borrow_mut();
-            if state.equity_benchmark == check.is_active() {
+            if state.equity_view.benchmark == check.is_active() {
                 return;
             }
-            state.equity_benchmark = check.is_active();
-            if !state.equity_benchmark {
+            state.equity_view.benchmark = check.is_active();
+            if !state.equity_view.benchmark {
                 state.benchmark = None;
                 state.benchmark_loading = false;
                 state.benchmark_error = None;
@@ -269,9 +269,9 @@ pub(super) fn build_chart_controls(
                 state.benchmark_loading = state.view == ui_state::ChartView::Equity;
             }
             let visible = state.view == ui_state::ChartView::Equity;
-            let range = state.equity_range;
-            let reporting = equity_reporting(state.equity_extended_hours);
-            let benchmark = state.equity_benchmark;
+            let range = state.equity_view.range;
+            let reporting = equity_reporting(state.equity_view.extended_hours);
+            let benchmark = state.equity_view.benchmark;
             let _ = state.commands.try_send(Command::SetEquityView {
                 visible,
                 range,
@@ -286,17 +286,17 @@ pub(super) fn build_chart_controls(
     }
 
     let percent_check = gtk4::CheckButton::with_label("Percent return");
-    percent_check.set_active(state.borrow().equity_percent_view);
+    percent_check.set_active(state.borrow().equity_view.percent_view);
     {
         let st = state.clone();
         let options = options.clone();
         let chart = equity_chart.clone();
         percent_check.connect_toggled(move |check| {
             let mut state = st.borrow_mut();
-            if state.equity_percent_view == check.is_active() {
+            if state.equity_view.percent_view == check.is_active() {
                 return;
             }
-            state.equity_percent_view = check.is_active();
+            state.equity_view.percent_view = check.is_active();
             drop(state);
             chart.queue_draw();
             persist(&options, &st);
@@ -332,18 +332,18 @@ pub(super) fn build_chart_controls(
     stats_button.add_css_class("flat");
     stats_button.add_css_class("tf");
     stats_button.set_tooltip_text(Some("Show performance details"));
-    stats_button.set_active(state.borrow().equity_show_stats);
+    stats_button.set_active(state.borrow().equity_view.show_stats);
     {
         let st = state.clone();
         let options = options.clone();
         let widgets = performance.clone();
         stats_button.connect_toggled(move |button| {
             let mut state = st.borrow_mut();
-            if state.equity_show_stats == button.is_active() {
+            if state.equity_view.show_stats == button.is_active() {
                 return;
             }
-            state.equity_show_stats = button.is_active();
-            let show = state.equity_show_stats && state.view == ui_state::ChartView::Equity;
+            state.equity_view.show_stats = button.is_active();
+            let show = state.equity_view.show_stats && state.view == ui_state::ChartView::Equity;
             drop(state);
             widgets.panel.set_visible(show);
             if show {
@@ -703,9 +703,9 @@ pub(super) fn build_chart_controls(
             state.measure = None;
             state.drawings.draft = None;
             state.drawings.selected = None;
-            let range = state.equity_range;
-            let reporting = equity_reporting(state.equity_extended_hours);
-            let benchmark = state.equity_benchmark;
+            let range = state.equity_view.range;
+            let reporting = equity_reporting(state.equity_view.extended_hours);
+            let benchmark = state.equity_view.benchmark;
             let _ = state.commands.try_send(Command::SetEquityView {
                 visible: false,
                 range,
@@ -745,12 +745,12 @@ pub(super) fn build_chart_controls(
             state.measure = None;
             state.drawings.draft = None;
             state.drawings.selected = None;
-            state.equity_loading = state.equity.is_none();
-            state.benchmark_loading = state.equity_benchmark && state.benchmark.is_none();
-            let show_stats = state.equity_show_stats;
-            let range = state.equity_range;
-            let reporting = equity_reporting(state.equity_extended_hours);
-            let benchmark = state.equity_benchmark;
+            state.equity_view.loading = state.equity.is_none();
+            state.benchmark_loading = state.equity_view.benchmark && state.benchmark.is_none();
+            let show_stats = state.equity_view.show_stats;
+            let range = state.equity_view.range;
+            let reporting = equity_reporting(state.equity_view.extended_hours);
+            let benchmark = state.equity_view.benchmark;
             let _ = state.commands.try_send(Command::SetEquityView {
                 visible: true,
                 range,

@@ -19,17 +19,17 @@ pub(crate) fn apply_custom_range(
 ) {
     {
         let mut state = state.borrow_mut();
-        state.equity_range = range;
+        state.equity_view.range = range;
         state.equity = None;
         state.measure = None;
         state.benchmark = None;
         state.benchmark_loading = false;
         state.benchmark_error = None;
-        state.equity_error = None;
+        state.equity_view.error = None;
         let visible = state.view == ui_state::ChartView::Equity;
-        state.equity_loading = visible;
-        let reporting = equity_reporting(state.equity_extended_hours);
-        let benchmark = state.equity_benchmark;
+        state.equity_view.loading = visible;
+        let reporting = equity_reporting(state.equity_view.extended_hours);
+        let benchmark = state.equity_view.benchmark;
         let _ = state.commands.try_send(Command::SetEquityView {
             visible,
             range,
@@ -73,7 +73,7 @@ pub(crate) fn open_custom_range(
     custom_label: &Label,
 ) {
     let today = chrono::Utc::now().date_naive();
-    let (start, end) = match state.borrow().equity_range {
+    let (start, end) = match state.borrow().equity_view.range {
         EquityRange::Custom { start, end } => (start, end),
         _ => (today - chrono::Duration::days(30), today),
     };

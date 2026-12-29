@@ -10,20 +10,20 @@ pub(crate) fn measure_point_at(
     y: f64,
 ) -> Option<MeasurePoint> {
     let history = state.equity.as_ref()?;
-    let expected_reporting = if state.equity_extended_hours {
+    let expected_reporting = if state.equity_view.extended_hours {
         alpa_domain::IntradayReporting::ExtendedHours
     } else {
         alpa_domain::IntradayReporting::MarketHours
     };
-    if history.range != state.equity_range || history.reporting != expected_reporting {
+    if history.range != state.equity_view.range || history.reporting != expected_reporting {
         return None;
     }
-    let adjust = state.equity_adjust_cashflows;
+    let adjust = state.equity_view.adjust_cashflows;
     let points = history.points_for(adjust);
     let summary = history.summary(adjust);
     let base = summary.base.map(alpa_chart::to_f64);
     let daily = history.timeframe == "1D";
-    let benchmark_values = if state.equity_benchmark {
+    let benchmark_values = if state.equity_view.benchmark {
         state
             .benchmark
             .as_ref()
@@ -43,7 +43,7 @@ pub(crate) fn measure_point_at(
         &extra_values,
         width,
         height,
-        state.equity_range,
+        state.equity_view.range,
         daily,
     );
     if !layout.plot.contains(x, y) {

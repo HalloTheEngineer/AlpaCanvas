@@ -25,26 +25,26 @@ pub(crate) fn draw(
         draw_empty(cr, &painter, width, height, state);
         return;
     };
-    let expected_reporting = if state.equity_extended_hours {
+    let expected_reporting = if state.equity_view.extended_hours {
         alpa_domain::IntradayReporting::ExtendedHours
     } else {
         alpa_domain::IntradayReporting::MarketHours
     };
-    if history.range != state.equity_range || history.reporting != expected_reporting {
+    if history.range != state.equity_view.range || history.reporting != expected_reporting {
         draw_empty(cr, &painter, width, height, state);
         return;
     }
 
-    let adjust = state.equity_adjust_cashflows;
+    let adjust = state.equity_view.adjust_cashflows;
     let points = history.points_for(adjust);
     let summary = history.summary(adjust);
     let base = summary.base.map(alpa_chart::to_f64);
     let mode = ChartMode {
-        percent: state.equity_percent_view,
+        percent: state.equity_view.percent_view,
         base,
     };
     let daily = history.timeframe == "1D";
-    let benchmark_values = if state.equity_benchmark {
+    let benchmark_values = if state.equity_view.benchmark {
         state
             .benchmark
             .as_ref()
@@ -64,7 +64,7 @@ pub(crate) fn draw(
         &extra_values,
         width,
         height,
-        state.equity_range,
+        state.equity_view.range,
         daily,
     );
 
@@ -110,7 +110,7 @@ pub(crate) fn draw(
     draw_baseline(cr, &painter, &layout, mode);
     draw_last(cr, &painter, &layout, line_color, mode);
 
-    if let Some((mouse_x, mouse_y)) = state.equity_hover {
+    if let Some((mouse_x, mouse_y)) = state.equity_view.hover {
         if let Some(index) = layout.index_at(mouse_x, mouse_y) {
             draw_crosshair(cr, &painter, &layout, mode, daily, index, line_color);
         }
@@ -118,7 +118,7 @@ pub(crate) fn draw(
 
     draw_measure(cr, &painter, &layout, &points, state);
 
-    if let Some(error) = &state.equity_error {
+    if let Some(error) = &state.equity_view.error {
         painter.text(
             cr,
             layout.plot.right() - 8.0,
@@ -138,7 +138,7 @@ pub(crate) fn draw_empty(
     height: f64,
     state: &AppState,
 ) {
-    if let Some(error) = &state.equity_error {
+    if let Some(error) = &state.equity_view.error {
         draw_message(
             cr,
             painter,
@@ -147,14 +147,14 @@ pub(crate) fn draw_empty(
             "Equity history unavailable",
             error,
         );
-    } else if state.equity_loading {
+    } else if state.equity_view.loading {
         draw_message(
             cr,
             painter,
             width,
             height,
             "Loading equity history…",
-            &state.equity_range.description(),
+            &state.equity_view.range.description(),
         );
     } else {
         draw_message(
@@ -223,7 +223,7 @@ pub(crate) fn draw_summary(
     );
 
     let change_text = match (change, change_pct) {
-        (Some(change), Some(pct)) if state.equity_percent_view => {
+        (Some(change), Some(pct)) if state.equity_view.percent_view => {
             format!("{}  ({})", percent(pct), signed_money(change))
         }
         (Some(change), Some(pct)) => format!("{}  {}", signed_money(change), percent(pct)),
@@ -241,7 +241,7 @@ pub(crate) fn draw_summary(
     );
 
     let (width, _) = painter.measure(&change_text, 11);
-    let basis = if state.equity_adjust_cashflows {
+    let basis = if state.equity_view.adjust_cashflows {
         "cashflow adj."
     } else {
         "account value"
@@ -249,11 +249,11 @@ pub(crate) fn draw_summary(
     let base_text = match base {
         Some(base) => format!(
             "{}  ·  {}  ·  vs {}",
-            state.equity_range.description(),
+            state.equity_view.range.description(),
             basis,
             money(base)
         ),
-        None => format!("{}  ·  {}", state.equity_range.description(), basis),
+        None => format!("{}  ·  {}", state.equity_view.range.description(), basis),
     };
     painter.text(
         cr,
@@ -273,7 +273,7 @@ pub(crate) fn draw_benchmark_status(
     state: &AppState,
     values: &[Option<f64>],
 ) {
-    if !state.equity_benchmark {
+    if !state.equity_view.benchmark {
         return;
     }
     let has_values = values.iter().any(Option::is_some);

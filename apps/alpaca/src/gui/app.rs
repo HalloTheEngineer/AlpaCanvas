@@ -243,6 +243,8 @@ pub struct AppState {
     pub screens: Vec<alpa_domain::SavedScreen>,
     /// Saved lists, sort, column metrics, and the snapshot popover.
     pub watchlist: crate::gui::watchlist_state::WatchlistState,
+    /// Account equity view: range, display preferences and stream state.
+    pub equity_view: crate::gui::equity_state::EquityState,
     /// The Calendar tab's five views.
     pub calendar: crate::gui::calendar_state::CalendarState,
     /// Reported and scheduled earnings markers for the open chart.
@@ -302,18 +304,11 @@ pub struct AppState {
     pub chart_style: crate::gui::chart_style::ChartStyle,
     pub chart_bars: std::collections::HashMap<(String, Timeframe), Vec<Bar>>,
     pub price_range: Option<(f64, f64)>,
-    pub equity_stream: StreamState,
     pub crypto_stream: StreamState,
     pub view: ui_state::ChartView,
-    pub equity_range: EquityRange,
-    pub equity_adjust_cashflows: bool,
-    pub equity_extended_hours: bool,
     pub text_scale: u16,
     pub font_apply_all: bool,
     pub ui_scale: u16,
-    pub equity_show_stats: bool,
-    pub equity_percent_view: bool,
-    pub equity_benchmark: bool,
     pub keybinds: crate::gui::keybinds::Keybinds,
     pub recent_tab_switching: bool,
     pub theme: String,
@@ -329,7 +324,4 @@ pub struct AppState {
     pub benchmark: Option<BenchmarkSeries>,
     pub benchmark_loading: bool,
     pub benchmark_error: Option<String>,
-    pub equity_loading: bool,
-    pub equity_error: Option<String>,
-    pub equity_hover: Option<(f64, f64)>,
 }

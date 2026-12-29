@@ -243,13 +243,13 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
                 state.benchmark = None;
                 state.benchmark_loading = false;
                 state.benchmark_error = None;
-                state.equity_error = None;
-                state.equity_loading = state.view == ui_state::ChartView::Equity;
+                state.equity_view.error = None;
+                state.equity_view.loading = state.view == ui_state::ChartView::Equity;
                 (
                     state.view,
-                    state.equity_range,
-                    equity_reporting(state.equity_extended_hours),
-                    state.equity_benchmark,
+                    state.equity_view.range,
+                    equity_reporting(state.equity_view.extended_hours),
+                    state.equity_view.benchmark,
                 )
             };
             sync_watchlist(state);
@@ -546,7 +546,7 @@ pub(crate) fn handle_update(ui: &Ui, state: &Rc<RefCell<AppState>>, update: Upda
             let (selected_status, refresh_secs, account_secs, selected_market) = {
                 let mut state = state.borrow_mut();
                 match market {
-                    Market::Equity => state.equity_stream = status,
+                    Market::Equity => state.equity_view.stream = status,
                     Market::Crypto => state.crypto_stream = status,
                 }
                 (
@@ -587,7 +587,7 @@ pub(crate) fn connection_status(state: &AppState) -> StreamState {
     if Market::from_symbol(&state.selected).is_crypto() {
         state.crypto_stream.clone()
     } else {
-        state.equity_stream.clone()
+        state.equity_view.stream.clone()
     }
 }
 

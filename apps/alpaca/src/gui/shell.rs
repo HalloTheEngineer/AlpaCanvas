@@ -160,18 +160,20 @@ pub(super) fn build(app: &Application, resolve: ResolveOptions, open_login: bool
         chart_style: ui_state.chart_style,
         chart_bars: HashMap::new(),
         price_range: None,
-        equity_stream: StreamState::Connecting,
         crypto_stream: StreamState::Connecting,
         view: initial_view,
-        equity_range: initial_range,
-        equity_adjust_cashflows: ui_state.equity_adjust_cashflows,
-        equity_extended_hours: ui_state.equity_extended_hours,
+        equity_view: crate::gui::equity_state::EquityState {
+            range: initial_range,
+            adjust_cashflows: ui_state.equity_adjust_cashflows,
+            extended_hours: ui_state.equity_extended_hours,
+            show_stats: ui_state.equity_show_stats,
+            percent_view: ui_state.equity_percent_view,
+            benchmark: ui_state.equity_benchmark,
+            ..Default::default()
+        },
         text_scale: ui_state.text_scale,
         font_apply_all: ui_state.font_apply_all,
         ui_scale: ui_state.ui_scale,
-        equity_show_stats: ui_state.equity_show_stats,
-        equity_percent_view: ui_state.equity_percent_view,
-        equity_benchmark: ui_state.equity_benchmark,
         keybinds: ui_state.keybinds.clone(),
         recent_tab_switching: ui_state.recent_tab_switching,
         theme: ui_state.theme.clone(),
@@ -187,9 +189,6 @@ pub(super) fn build(app: &Application, resolve: ResolveOptions, open_login: bool
         benchmark: None,
         benchmark_loading: false,
         benchmark_error: None,
-        equity_loading: false,
-        equity_error: None,
-        equity_hover: None,
     }));
 
     dev_actions::install(app, &window, &state, &dev_options);

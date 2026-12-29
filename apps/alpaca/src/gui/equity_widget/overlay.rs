@@ -24,7 +24,7 @@ pub(crate) fn draw_measure(
         };
         (index, end.value, false)
     } else {
-        let Some((mouse_x, mouse_y)) = state.equity_hover else {
+        let Some((mouse_x, mouse_y)) = state.equity_view.hover else {
             return;
         };
         if !layout.plot.contains(mouse_x, mouse_y) {

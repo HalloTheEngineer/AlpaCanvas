@@ -167,13 +167,13 @@ pub fn build(state: Rc<RefCell<AppState>>) -> DrawingArea {
         let area_motion = area.clone();
         motion.connect_motion(move |_, x, y| {
             let point = ui_scale::logical_point(x, y, theme::ui_factor());
-            state_motion.borrow_mut().equity_hover = Some(point);
+            state_motion.borrow_mut().equity_view.hover = Some(point);
             area_motion.queue_draw();
         });
         let state_leave = state.clone();
         let area_leave = area.clone();
         motion.connect_leave(move |_| {
-            state_leave.borrow_mut().equity_hover = None;
+            state_leave.borrow_mut().equity_view.hover = None;
             area_leave.queue_draw();
         });
         area.add_controller(motion);

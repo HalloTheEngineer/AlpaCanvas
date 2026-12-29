@@ -38,6 +38,7 @@ mod drawing_actions;
 mod drawings;
 mod drawings_state;
 pub mod engine;
+mod equity_state;
 mod equity_widget;
 mod finance;
 mod font_settings;

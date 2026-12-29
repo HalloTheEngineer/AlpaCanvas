@@ -4,11 +4,11 @@ use super::*;
 
 pub(crate) fn equity_loading(ui: &Ui, shared: &Rc<RefCell<AppState>>, range: EquityRange) {
     let mut state = shared.borrow_mut();
-    if state.equity_range != range {
+    if state.equity_view.range != range {
         return;
     }
-    state.equity_loading = true;
-    state.equity_error = None;
+    state.equity_view.loading = true;
+    state.equity_view.error = None;
     let equity_view = state.view == ui_state::ChartView::Equity;
     let status = format!("Loading equity {}…", range.description());
     if equity_view {
@@ -30,13 +30,13 @@ pub(crate) fn equity(
     cached: bool,
 ) {
     let mut state = shared.borrow_mut();
-    if state.equity_range != range
-        || history.reporting != equity_reporting(state.equity_extended_hours)
+    if state.equity_view.range != range
+        || history.reporting != equity_reporting(state.equity_view.extended_hours)
     {
         return;
     }
     let count = history.points.len();
-    let adjust = state.equity_adjust_cashflows;
+    let adjust = state.equity_view.adjust_cashflows;
     let extended_hours = history.reporting == IntradayReporting::ExtendedHours;
     let summary = history.summary(adjust);
     let updated = summary.latest_time;
@@ -47,8 +47,8 @@ pub(crate) fn equity(
         .low
         .map(|value| alpa_chart::money(alpa_chart::to_f64(value)));
     state.equity = Some(history);
-    state.equity_loading = false;
-    state.equity_error = None;
+    state.equity_view.loading = false;
+    state.equity_view.error = None;
     let equity_view = state.view == ui_state::ChartView::Equity;
     let status = match updated {
         Some(time) => {
@@ -84,12 +84,12 @@ pub(crate) fn equity_error(
     message: String,
 ) {
     let mut state = shared.borrow_mut();
-    if state.equity_range != range {
+    if state.equity_view.range != range {
         return;
     }
-    state.equity_loading = false;
+    state.equity_view.loading = false;
     state.benchmark_loading = false;
-    state.equity_error = Some(message.clone());
+    state.equity_view.error = Some(message.clone());
     let equity_view = state.view == ui_state::ChartView::Equity;
     if equity_view {
         state.status = message.clone();
@@ -104,7 +104,7 @@ pub(crate) fn equity_error(
 
 pub(crate) fn benchmark_loading(ui: &Ui, shared: &Rc<RefCell<AppState>>, range: EquityRange) {
     let mut state = shared.borrow_mut();
-    if state.equity_range != range || !state.equity_benchmark {
+    if state.equity_view.range != range || !state.equity_view.benchmark {
         return;
     }
     state.benchmark_loading = true;
@@ -121,7 +121,7 @@ pub(crate) fn benchmark(
     series: BenchmarkSeries,
 ) {
     let mut state = shared.borrow_mut();
-    if state.equity_range != range || !state.equity_benchmark {
+    if state.equity_view.range != range || !state.equity_view.benchmark {
         return;
     }
     state.benchmark = Some(series);
@@ -139,7 +139,7 @@ pub(crate) fn benchmark_error(
     message: String,
 ) {
     let mut state = shared.borrow_mut();
-    if state.equity_range != range || !state.equity_benchmark {
+    if state.equity_view.range != range || !state.equity_view.benchmark {
         return;
     }
     state.benchmark_loading = false;

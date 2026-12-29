@@ -77,11 +77,11 @@ impl PerformanceWidgets {
             self.panel.set_visible(false);
             return;
         };
-        if history.range != state.equity_range {
+        if history.range != state.equity_view.range {
             self.panel.set_visible(false);
             return;
         }
-        let performance = history.performance(state.equity_adjust_cashflows);
+        let performance = history.performance(state.equity_view.adjust_cashflows);
         set_colored_percent(&self.period, performance.period_return);
         if let Some(drawdown) = performance.max_drawdown {
             self.drawdown.set_markup(&format!(
@@ -111,7 +111,7 @@ impl PerformanceWidgets {
                 performance.total_days
             ));
         }
-        let points = history.points_for(state.equity_adjust_cashflows);
+        let points = history.points_for(state.equity_view.adjust_cashflows);
         let daily = history.timeframe == "1D";
         if let Some(benchmark) = state.benchmark.as_ref() {
             if let Some(spy) = benchmark.period_return(&points, daily) {
@@ -125,7 +125,7 @@ impl PerformanceWidgets {
                     String::new()
                 };
                 if let Some(relative) = history
-                    .window_return(state.equity_adjust_cashflows)
+                    .window_return(state.equity_view.adjust_cashflows)
                     .map(|equity| equity - spy)
                 {
                     let relative_pct = relative * 100.0;
@@ -168,7 +168,7 @@ impl PerformanceWidgets {
         }
         self.populate_monthly(&performance.monthly_returns);
         self.panel
-            .set_visible(state.view == ui_state::ChartView::Equity && state.equity_show_stats);
+            .set_visible(state.view == ui_state::ChartView::Equity && state.equity_view.show_stats);
     }
 
     pub(crate) fn populate_monthly(&self, returns: &[MonthlyReturn]) {
