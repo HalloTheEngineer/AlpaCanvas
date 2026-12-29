@@ -75,12 +75,22 @@ failed, and whether any bars are older than the last session.
 
 ## News bullets
 
-The model is given the dated headlines and summaries and nothing else. Its
-answer is checked line by line: the date must be one of the dates supplied, the
-line must be one line under 220 characters, and duplicates are dropped. Lines
-that fail are discarded; if none survive, or no model is configured, the bullets
-are the provider headlines verbatim. A compression failure never empties the
-section and never invents a date.
+Each symbol carries up to eight items, chosen by substance first and then by
+date, so an older story that states a fact outranks a newer "stock fell" item.
+A template headline that says nothing ("was the subject of a report") is
+dropped unless its summary explains the move.
+
+The model is given the dated headlines and summaries and nothing else, one item
+per line, and its answer is mapped back item by item: the number and date must
+match the item it claims, and the line must stay one line under 220 characters.
+A line is also rejected when it says nothing specific — a bare share move, no
+number, no named actor and no event. A rejected or missing line is replaced by
+that item's own headline when the headline is specific, so several stories on
+one day keep their own bullets instead of collapsing into one. A ticker with
+fewer than five items is asked about on its own, so one busy name cannot crowd
+it out of the shared request. Without a model the same items appear as the
+provider headlines. A compression failure never
+empties the section and never invents a date.
 
 ## Coverage
 

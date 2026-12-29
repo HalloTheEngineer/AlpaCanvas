@@ -23,6 +23,10 @@ use std::sync::Arc;
 const NEWS_DAYS: i64 = 14;
 /// How far ahead the event list looks.
 const EVENTS_DAYS: i64 = 14;
+/// A symbol with fewer items than this is asked about on its own.
+const NEWS_TOPUP_BELOW: usize = 5;
+/// The most symbols one build asks about separately.
+const NEWS_TOPUP_LIMIT: usize = 6;
 
 pub(crate) struct Request<'a> {
     pub(crate) symbols: &'a [String],
@@ -114,9 +118,33 @@ pub(crate) async fn build(request: &Request<'_>) -> Result<(Summary, Coverage), 
     let macro_snapshot = macro_snapshot(request, &client, &bars).await;
     let finnhub = finnhub(request.options);
     let sec = alpa_sec::SecClient::discover();
-    let (articles, news_error) = fetch_news(&client, &symbols).await;
+    let (mut articles, news_error) = fetch_news(&client, &symbols).await;
     coverage.news_error = news_error;
-    let news_by_symbol = group_news(&articles, &symbols, now);
+    let mut news_by_symbol = group_news(&articles, &symbols, now);
+    // The batch is one request for the whole list, so a busy ticker can crowd
+    // out a quiet one; a symbol with few items is asked about on its own.
+    let thin = symbols
+        .iter()
+        .filter(|symbol| {
+            news_by_symbol
+                .get(*symbol)
+                .is_none_or(|items| items.len() < NEWS_TOPUP_BELOW)
+        })
+        .take(NEWS_TOPUP_LIMIT)
+        .cloned()
+        .collect::<Vec<_>>();
+    if !thin.is_empty() {
+        let mut topped = false;
+        for symbol in &thin {
+            if let Ok(mut more) = client.news(&[Symbol::from(symbol.as_str())], 50).await {
+                articles.append(&mut more);
+                topped = true;
+            }
+        }
+        if topped {
+            news_by_symbol = group_news(&articles, &symbols, now);
+        }
+    }
     coverage.news_items = news_by_symbol.values().map(Vec::len).sum();
     let model = if request.compress_news {
         model(request.options)
@@ -201,7 +229,7 @@ pub(crate) async fn build(request: &Request<'_>) -> Result<(Summary, Coverage), 
                 let items = items.clone();
                 news::compress(&items, |prompt| async move { ask(provider, prompt).await }).await
             }
-            None => items.iter().map(Item::verbatim).collect(),
+            None => news::verbatim(&items),
         };
         rows.push(row);
     }
@@ -542,6 +570,11 @@ fn group_news(
     let mut grouped: HashMap<String, Vec<Item>> = HashMap::new();
     for article in articles {
         if article.published_at < cutoff {
+            continue;
+        }
+        // A template headline ("stock was the subject of a report") says
+        // nothing to compress; it is dropped unless its body explains the move.
+        if news::item_is_vague(&article.headline, &article.summary) {
             continue;
         }
         for symbol in &article.symbols {

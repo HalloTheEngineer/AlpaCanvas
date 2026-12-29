@@ -312,3 +312,46 @@ fn the_saved_provider_selects_the_bars() {
     assert_eq!(BarsSource::from_config("alpaca"), BarsSource::Alpaca);
     assert_eq!(BarsSource::from_config(""), BarsSource::Alpaca);
 }
+
+fn article(headline: &str, summary: &str, symbols: &[&str], at: &str) -> alpa_domain::NewsArticle {
+    alpa_domain::NewsArticle {
+        id: headline.to_string(),
+        source: alpa_domain::NewsSource::Alpaca,
+        publisher: String::new(),
+        headline: headline.to_string(),
+        summary: summary.to_string(),
+        url: None,
+        reader_url: None,
+        symbols: symbols.iter().map(|symbol| symbol.to_string()).collect(),
+        published_at: at.parse().unwrap(),
+        image_url: None,
+        urgent: false,
+        premium: false,
+    }
+}
+
+#[test]
+fn a_template_headline_is_dropped_before_the_model() {
+    let now = Utc.with_ymd_and_hms(2026, 12, 29, 15, 0, 0).unwrap();
+    let articles = vec![
+        article(
+            "Applied Digital stock was the subject of a Thursday report",
+            "",
+            &["APLD"],
+            "2026-12-24T15:00:00Z",
+        ),
+        article(
+            "Applied Digital signs a 200 MW lease with a hyperscaler",
+            "",
+            &["APLD"],
+            "2026-12-23T15:00:00Z",
+        ),
+    ];
+    let grouped = group_news(&articles, &["APLD".to_string()], now);
+    let items = grouped.get("APLD").expect("one symbol");
+    assert_eq!(items.len(), 1, "{items:?}");
+    assert_eq!(
+        items[0].date,
+        NaiveDate::from_ymd_opt(2026, 12, 23).unwrap()
+    );
+}
