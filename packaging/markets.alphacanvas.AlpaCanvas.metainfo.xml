@@ -32,6 +32,13 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.83.0" date="2026-12-29">
+      <description>
+        <p>Copy summary builds a dated, copyable text block for the watchlist on screen, with a preview that names every field that could not be read, and the same block is available from the command line.</p>
+        <p>Movers, the Calendar tab, and chart event badges now work without Webull, calendar dates name their year and decide what is upcoming, and the summary's technicals follow the chart's own provider.</p>
+        <p>Fixes Alpaca crypto quotes, numeric news ids, null page tokens, stale FRED readings, and the screener's 52-week window.</p>
+      </description>
+    </release>
     <release version="0.82.0" date="2026-12-27">
       <description>
         <p>Opt-in Webull guest data with a Calendar tab, chart event badges, and earnings and dividend reminders.</p>

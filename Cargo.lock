@@ -30,7 +30,7 @@ dependencies = [
 
 [[package]]
 name = "alpa"
-version = "0.82.0"
+version = "0.83.0"
 dependencies = [
  "alpa-chart",
  "alpa-client",
@@ -72,7 +72,7 @@ dependencies = [
 
 [[package]]
 name = "alpa-agent"
-version = "0.82.0"
+version = "0.83.0"
 dependencies = [
  "alpa-llm",
  "async-trait",
@@ -87,7 +87,7 @@ dependencies = [
 
 [[package]]
 name = "alpa-chart"
-version = "0.82.0"
+version = "0.83.0"
 dependencies = [
  "alpa-domain",
  "chrono",
@@ -97,7 +97,7 @@ dependencies = [
 
 [[package]]
 name = "alpa-client"
-version = "0.82.0"
+version = "0.83.0"
 dependencies = [
  "alpa-domain",
  "chrono",
@@ -122,7 +122,7 @@ dependencies = [
 
 [[package]]
 name = "alpa-domain"
-version = "0.82.0"
+version = "0.83.0"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -133,7 +133,7 @@ dependencies = [
 
 [[package]]
 name = "alpa-feeds"
-version = "0.82.0"
+version = "0.83.0"
 dependencies = [
  "alpa-domain",
  "chrono",
@@ -149,7 +149,7 @@ dependencies = [
 
 [[package]]
 name = "alpa-finnhub"
-version = "0.82.0"
+version = "0.83.0"
 dependencies = [
  "alpa-domain",
  "alpa-store",
@@ -166,7 +166,7 @@ dependencies = [
 
 [[package]]
 name = "alpa-fred"
-version = "0.82.0"
+version = "0.83.0"
 dependencies = [
  "alpa-store",
  "chrono",
@@ -181,7 +181,7 @@ dependencies = [
 
 [[package]]
 name = "alpa-indicators"
-version = "0.82.0"
+version = "0.83.0"
 dependencies = [
  "alpa-domain",
  "chrono",
@@ -193,7 +193,7 @@ dependencies = [
 
 [[package]]
 name = "alpa-llm"
-version = "0.82.0"
+version = "0.83.0"
 dependencies = [
  "async-channel",
  "async-trait",
@@ -211,7 +211,7 @@ dependencies = [
 
 [[package]]
 name = "alpa-pine"
-version = "0.82.0"
+version = "0.83.0"
 dependencies = [
  "alpa-domain",
  "alpa-indicators",
@@ -221,7 +221,7 @@ dependencies = [
 
 [[package]]
 name = "alpa-research"
-version = "0.82.0"
+version = "0.83.0"
 dependencies = [
  "alpa-agent",
  "alpa-client",
@@ -252,7 +252,7 @@ dependencies = [
 
 [[package]]
 name = "alpa-screener"
-version = "0.82.0"
+version = "0.83.0"
 dependencies = [
  "alpa-client",
  "alpa-domain",
@@ -267,7 +267,7 @@ dependencies = [
 
 [[package]]
 name = "alpa-sec"
-version = "0.82.0"
+version = "0.83.0"
 dependencies = [
  "alpa-store",
  "chrono",
@@ -282,14 +282,14 @@ dependencies = [
 
 [[package]]
 name = "alpa-store"
-version = "0.82.0"
+version = "0.83.0"
 dependencies = [
  "tempfile",
 ]
 
 [[package]]
 name = "alpa-theme"
-version = "0.82.0"
+version = "0.83.0"
 dependencies = [
  "serde",
  "toml",
@@ -297,7 +297,7 @@ dependencies = [
 
 [[package]]
 name = "alpa-tradingview"
-version = "0.82.0"
+version = "0.83.0"
 dependencies = [
  "alpa-domain",
  "base64 0.22.1",
@@ -318,7 +318,7 @@ dependencies = [
 
 [[package]]
 name = "alpa-webull"
-version = "0.82.0"
+version = "0.83.0"
 dependencies = [
  "alpa-domain",
  "alpa-store",

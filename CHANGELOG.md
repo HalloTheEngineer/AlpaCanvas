@@ -1,5 +1,66 @@
 # Changelog
 
+## 0.83.0 — 2026-12-29
+
+### Added
+
+- **Copyable watchlist summary.** A **Copy summary** button in the watchlist
+  header builds one text block for the list on screen — a market snapshot, the
+  next two weeks of events, and one section per symbol — opens a preview that
+  names every field that came back `N/A`, and copies it. `alpa summary
+  [--watchlist NAME] [--no-llm] [--json]` prints the same block. Every value is
+  read from a source and carries its date: the watchlist's own quote and
+  session change, up to 260 daily bars for the range, levels and averages, the
+  newest SEC balance sheet (10-Q included, 6-K exhibits for foreign filers)
+  for cash and debt, reported quarters for the trailing multiples, analyst
+  consensus and actions, the next earnings date with its `bmo`/`amc` slot, and
+  the last two weeks of dated news. Enterprise value is computed from the same
+  dated parts; company guidance and the forward multiples stay `N/A` because
+  no free source publishes them, and news bullets are compressed only after
+  every line passes a date check. Crypto pairs show price, range, levels,
+  technicals and news without the equity-only lines.
+- **Movers and Calendar without Webull.** The Movers ranking, the Calendar
+  tab's watchlist earnings, splits and dividends, and the chart's event badges
+  read the documented Alpaca and Finnhub feeds. Webull remains an opt-in
+  source for the U.S.-wide calendar windows, the screener, and the guest
+  snapshot popover.
+
+### Changed
+
+- **The summary follows the chart's provider.** When the chart is drawn from
+  TradingView the technical line uses TradingView's bars, and Alpaca fills any
+  symbol TradingView cannot answer within a time budget; `alpa summary --json`
+  reports the source.
+- **Calendar dates read in full.** A date outside the current year names its
+  year, upcoming earnings are decided by the date rather than the provider's
+  flag, and a report whose session slot is unknown prints no suffix.
+- **Webull reads share one runtime**, and the CLI gates each guest read on the
+  capability it needs instead of one global switch.
+
+### Fixed
+
+- **Alpaca crypto snapshots** nest their entries under an object, so a crypto
+  pair had no price; the wrapper is read and crypto rows quote again.
+- **Alpaca news ids are integers on the live feed**, which failed the whole
+  page and left every symbol on the headline fallback; the field now accepts
+  either form.
+- **Alpaca `next_page_token`** is a string or `null`, and a null token no
+  longer fails a paged read.
+- **Provider responses are validated before they are cached**, FRED readings
+  are bounded to a recent observation, the shared guest store is written
+  atomically, and a fallback chart keeps the timestamp of the series it
+  serves.
+- **The screener's 52-week range** comes from the window the scan asked for,
+  not the chart's longer history.
+- **The summary's price** is the quote the watchlist shows, including a pre-
+  or after-hours change, so a row and its section never disagree.
+- **Analyst actions stated in news** are attributed to the firm named after
+  the action, and a passive clause that names no firm is dropped rather than
+  credited to the company.
+- **Calendar rows align**, and the day pickers match the rest of the UI.
+- Harness fixtures date daily bars by their Eastern session, so smoke blocks
+  no longer carry yesterday's date.
+
 ## 0.82.0 — 2026-12-27
 
 ### Added
