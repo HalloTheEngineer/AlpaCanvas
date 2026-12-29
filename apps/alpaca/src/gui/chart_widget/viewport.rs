@@ -1,6 +1,20 @@
 //! Wheel zoom, fit, pan momentum, and the shared animation frame loop.
 
-use super::*;
+use super::{
+    action, area_height, area_width, chart_view, current_price_range, ensure_manual_range,
+    fit_window, pan_delta, pan_offset, pane_stack_for, price_axis_contains, price_point_contains,
+    scroll_zoom_factor, sync_auto_scale, zoom_delta, zoom_price_range, zoom_window_f64, View,
+    WheelAction, WheelModifiers, WheelRegion, MAX_VISIBLE,
+};
+use crate::gui::chart_series::series;
+use crate::gui::AppState;
+use alpa_chart::ChartLayout;
+use gtk4::glib;
+use gtk4::prelude::*;
+use gtk4::DrawingArea;
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use crate::gui::chart_offset;
 use crate::gui::history;
 use crate::gui::motion::{PanMomentum, RangeBlend, RangeZoom, SeriesFade, ViewAnim};
