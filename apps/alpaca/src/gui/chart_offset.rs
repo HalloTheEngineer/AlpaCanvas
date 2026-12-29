@@ -43,7 +43,7 @@ pub(crate) fn set(state: &mut AppState, value: i64) -> bool {
     let previous = normalized(state.chart_candle_offset);
     state.chart_candle_offset = next;
     state.offset = rebase(state.offset, previous, next);
-    if let Some(replay) = state.replay.as_mut() {
+    if let Some(replay) = state.replay.session.as_mut() {
         replay.return_view.offset = rebase(replay.return_view.offset, previous, next);
     }
     true

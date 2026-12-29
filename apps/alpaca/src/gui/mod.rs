@@ -74,6 +74,7 @@ mod performance;
 mod persist;
 mod prefs;
 mod replay;
+mod replay_state;
 mod research;
 mod screener;
 mod screener_provider;

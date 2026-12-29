@@ -16,7 +16,7 @@ impl SeriesClock {
         Self {
             timeframe: state.timeframe,
             crypto: Market::from_symbol(&state.selected).is_crypto(),
-            replay: state.replay.is_some(),
+            replay: state.replay.session.is_some(),
         }
     }
 }

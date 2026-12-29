@@ -230,7 +230,7 @@ pub(crate) fn draw_volume_profile(
 
     let badge_y = layout.plot.y
         + 8.0
-        + if state.replay.is_some() || state.replay_armed {
+        + if state.replay.session.is_some() || state.replay.armed {
             32.0
         } else {
             0.0

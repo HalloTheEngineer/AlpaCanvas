@@ -21,7 +21,7 @@ pub(crate) fn bars_older(
         let mut state = state.borrow_mut();
         let current = state.selected == symbol && state.timeframe == timeframe;
         let chart_view = state.view == ui_state::ChartView::Chart;
-        let replay_active = current && state.replay.is_some();
+        let replay_active = current && state.replay.session.is_some();
         let key = (symbol.clone(), timeframe);
         // A fallback series is display-only and single-provider. An older page
         // from the primary provider must never be merged into it, so the page

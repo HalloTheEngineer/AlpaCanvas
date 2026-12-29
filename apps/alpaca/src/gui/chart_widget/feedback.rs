@@ -60,7 +60,7 @@ fn draw_history_loading(
     layout: &ChartLayout,
     state: &AppState,
 ) {
-    if state.replay.is_some() {
+    if state.replay.session.is_some() {
         return;
     }
     let key = (state.selected.clone(), state.timeframe);
@@ -129,14 +129,14 @@ fn draw_replay_badge(
     layout: &ChartLayout,
     state: &AppState,
 ) {
-    let text = if state.replay.is_some() {
+    let text = if state.replay.session.is_some() {
         "REPLAY · chart only"
-    } else if state.replay_armed {
+    } else if state.replay.armed {
         "CLICK A LOADED BAR"
     } else {
         return;
     };
-    let width: f64 = if state.replay_armed { 176.0 } else { 154.0 };
+    let width: f64 = if state.replay.armed { 176.0 } else { 154.0 };
     let rect = Rect {
         x: layout.plot.x + 8.0,
         y: layout.plot.y + 8.0,

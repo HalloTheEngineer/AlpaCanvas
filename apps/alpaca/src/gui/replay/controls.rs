@@ -21,7 +21,7 @@ struct UiSnapshot {
 
 impl UiSnapshot {
     fn capture(state: &AppState) -> Self {
-        let session = state.replay.as_ref();
+        let session = state.replay.session.as_ref();
         let label = status_text(state);
         let label = label
             .strip_prefix("REPLAY · ")
@@ -29,7 +29,7 @@ impl UiSnapshot {
             .to_string();
         Self {
             active: session.is_some(),
-            armed: state.replay_armed,
+            armed: state.replay.armed,
             playing: session.is_some_and(|session| session.playing),
             speed: session.map(|session| session.speed),
             label,
@@ -144,7 +144,7 @@ pub(crate) fn build(
         let state = state.clone();
         let chart = chart.clone();
         start.connect_clicked(move |_| {
-            let armed = state.borrow().replay_armed;
+            let armed = state.borrow().replay.armed;
             run(&state, &chart, if armed { "cancel" } else { "arm" });
         });
     }
@@ -203,6 +203,7 @@ pub(crate) fn build(
             if state
                 .borrow()
                 .replay
+                .session
                 .as_ref()
                 .is_some_and(|session| session.speed == speed)
             {
@@ -262,7 +263,11 @@ pub(crate) fn build(
             let changed = {
                 let mut state = state.borrow_mut();
                 if !chart.is_mapped()
-                    && state.replay.as_ref().is_some_and(|session| session.playing)
+                    && state
+                        .replay
+                        .session
+                        .as_ref()
+                        .is_some_and(|session| session.playing)
                 {
                     set_playing(&mut state, false);
                     true

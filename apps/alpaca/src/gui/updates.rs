@@ -201,7 +201,7 @@ pub(crate) fn percent_markup(value: Decimal) -> String {
 }
 
 pub(crate) fn redraw_live_chart(ui: &Ui, state: &Rc<RefCell<AppState>>) {
-    if state.borrow().replay.is_some() {
+    if state.borrow().replay.session.is_some() {
         return;
     }
     chart_widget::blend_auto_range(state);

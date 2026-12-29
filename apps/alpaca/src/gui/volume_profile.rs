@@ -42,6 +42,7 @@ pub(crate) fn replay_blocked(state: &AppState) -> bool {
         && state.volume_profile.fixed.is_some_and(|fixed| {
             state
                 .replay
+                .session
                 .as_ref()
                 .is_some_and(|replay| fixed.end > replay.cursor_bar().time)
         })
@@ -125,7 +126,7 @@ pub(crate) fn arm(state: &mut AppState) -> bool {
         state.status = "VP · loaded chart bars are required".to_string();
         return false;
     }
-    state.replay_armed = false;
+    state.replay.armed = false;
     state.chart_style.volume_profile.enabled = true;
     state.chart_style.volume_profile.range = VolumeProfileRangeMode::Fixed;
     state.volume_profile.armed = true;

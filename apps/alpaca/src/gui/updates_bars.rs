@@ -46,7 +46,7 @@ pub(crate) fn bars(
         let mut state = state.borrow_mut();
         let current = state.selected == symbol && state.timeframe == timeframe;
         let chart_view = state.view == ui_state::ChartView::Chart;
-        let replay_active = current && state.replay.is_some();
+        let replay_active = current && state.replay.session.is_some();
         // A series that is currently a Webull fallback is replaced whole. Its
         // last candle belongs to another provider, so it must not become the
         // tail of the primary series that just recovered.

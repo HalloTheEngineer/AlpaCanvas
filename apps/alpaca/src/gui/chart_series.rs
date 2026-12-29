@@ -18,7 +18,7 @@ fn replay_series<'a>(
 }
 
 pub(crate) fn series<'a>(state: &'a AppState, key: &(String, Timeframe)) -> Option<&'a [Bar]> {
-    if let Some(bars) = replay_series(state.replay.as_ref(), key) {
+    if let Some(bars) = replay_series(state.replay.session.as_ref(), key) {
         return Some(bars);
     }
     if !state.chart_extended_hours && !Market::from_symbol(&key.0).is_crypto() {

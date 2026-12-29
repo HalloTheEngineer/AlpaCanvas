@@ -99,7 +99,11 @@ impl Cache {
             symbol: state.selected.clone(),
             timeframe: state.timeframe,
             extended: state.chart_extended_hours,
-            replay: state.replay.as_ref().map(|session| session.generation),
+            replay: state
+                .replay
+                .session
+                .as_ref()
+                .map(|session| session.generation),
         };
         let fingerprint = fingerprint(bars);
         let same_key = self.key.as_ref() == Some(&key);

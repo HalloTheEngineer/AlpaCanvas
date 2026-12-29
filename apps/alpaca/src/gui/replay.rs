@@ -22,13 +22,14 @@ fn capture_view(state: &AppState) -> ReplayView {
 pub(crate) fn workspace_view(state: &AppState) -> ReplayView {
     state
         .replay
+        .session
         .as_ref()
         .map(|session| session.return_view)
         .unwrap_or_else(|| capture_view(state))
 }
 
 pub(crate) fn status_text(state: &AppState) -> String {
-    if let Some(session) = state.replay.as_ref() {
+    if let Some(session) = state.replay.session.as_ref() {
         let time = alpa_chart::detailed_time_label(session.cursor_bar().time, state.timeframe);
         return format!(
             "REPLAY · {} · bar {}/{} · {} · {}",
@@ -39,7 +40,7 @@ pub(crate) fn status_text(state: &AppState) -> String {
             session.speed.label()
         );
     }
-    if state.replay_armed {
+    if state.replay.armed {
         return "REPLAY · click a loaded bar · Esc to cancel".to_string();
     }
     String::new()
@@ -58,7 +59,7 @@ fn finish_transition(state: &mut AppState) {
 }
 
 pub(crate) fn arm(state: &mut AppState) -> bool {
-    if state.replay.is_some() || state.view != ui_state::ChartView::Chart {
+    if state.replay.session.is_some() || state.view != ui_state::ChartView::Chart {
         return false;
     }
     let key = (state.selected.clone(), state.timeframe);
@@ -67,7 +68,7 @@ pub(crate) fn arm(state: &mut AppState) -> bool {
         return false;
     }
     crate::gui::volume_profile::cancel_armed(state);
-    state.replay_armed = true;
+    state.replay.armed = true;
     let status = status_text(state);
     state.status = status;
     crate::gui::volume_profile::controls::sync(state);
@@ -75,7 +76,7 @@ pub(crate) fn arm(state: &mut AppState) -> bool {
 }
 
 pub(crate) fn start(state: &mut AppState, index: usize) -> bool {
-    if state.replay.is_some() {
+    if state.replay.session.is_some() {
         exit(state);
     }
     let key = (state.selected.clone(), state.timeframe);
@@ -89,8 +90,8 @@ pub(crate) fn start(state: &mut AppState, index: usize) -> bool {
     crate::gui::volume_profile::cancel_armed(state);
     let old_len = snapshot.len();
     let return_view = capture_view(state);
-    state.replay_generation = state.replay_generation.wrapping_add(1);
-    let generation = state.replay_generation;
+    state.replay.generation = state.replay.generation.wrapping_add(1);
+    let generation = state.replay.generation;
     let Some(session) = ReplaySession::new(key, generation, snapshot, index, return_view) else {
         return false;
     };
@@ -101,8 +102,8 @@ pub(crate) fn start(state: &mut AppState, index: usize) -> bool {
         state.offset,
         chart_offset::latest(state.chart_candle_offset),
     );
-    state.replay = Some(session);
-    state.replay_armed = false;
+    state.replay.session = Some(session);
+    state.replay.armed = false;
     finish_transition(state);
     true
 }
@@ -110,9 +111,9 @@ pub(crate) fn start(state: &mut AppState, index: usize) -> bool {
 /// Exit replay and restore the saved live viewport. Context changes call this
 /// before applying the destination symbol, timeframe, or tab session.
 pub(crate) fn exit(state: &mut AppState) -> bool {
-    let changed = state.replay.is_some() || state.replay_armed;
-    state.replay_armed = false;
-    let Some(session) = state.replay.take() else {
+    let changed = state.replay.session.is_some() || state.replay.armed;
+    state.replay.armed = false;
+    let Some(session) = state.replay.session.take() else {
         if changed {
             finish_transition(state);
             state.status = format!("Live · {} · {}", state.selected, state.timeframe.as_api());
@@ -136,7 +137,7 @@ pub(crate) fn exit_context(state: &mut AppState) -> bool {
 
 /// Step manually. Manual stepping always pauses automatic playback.
 pub(crate) fn step(state: &mut AppState, forward: bool) -> bool {
-    let Some(session) = state.replay.as_mut() else {
+    let Some(session) = state.replay.session.as_mut() else {
         return false;
     };
     if forward {
@@ -149,7 +150,7 @@ pub(crate) fn step(state: &mut AppState, forward: bool) -> bool {
 }
 
 pub(crate) fn set_playing(state: &mut AppState, playing: bool) -> bool {
-    let Some(session) = state.replay.as_mut() else {
+    let Some(session) = state.replay.session.as_mut() else {
         return false;
     };
     session.set_playing(playing, Instant::now());
@@ -158,7 +159,7 @@ pub(crate) fn set_playing(state: &mut AppState, playing: bool) -> bool {
 }
 
 pub(crate) fn toggle_playing(state: &mut AppState) -> bool {
-    let Some(session) = state.replay.as_ref() else {
+    let Some(session) = state.replay.session.as_ref() else {
         return false;
     };
     let playing = !session.playing;
@@ -166,7 +167,7 @@ pub(crate) fn toggle_playing(state: &mut AppState) -> bool {
 }
 
 pub(crate) fn set_speed(state: &mut AppState, speed: ReplaySpeed) -> bool {
-    let Some(session) = state.replay.as_mut() else {
+    let Some(session) = state.replay.session.as_mut() else {
         return false;
     };
     session.set_speed(speed, Instant::now());
@@ -175,7 +176,7 @@ pub(crate) fn set_speed(state: &mut AppState, speed: ReplaySpeed) -> bool {
 }
 
 pub(crate) fn timer_tick(state: &mut AppState, now: Instant) -> bool {
-    let Some(session) = state.replay.as_mut() else {
+    let Some(session) = state.replay.session.as_mut() else {
         return false;
     };
     let changed = session.timer_tick(now);
@@ -231,7 +232,7 @@ pub(crate) fn click(
     x: f64,
     y: f64,
 ) -> bool {
-    if !state.borrow().replay_armed {
+    if !state.borrow().replay.armed {
         return false;
     }
     let index = {
@@ -252,10 +253,10 @@ pub(crate) fn click(
 }
 
 pub(crate) fn dev_status(state: &AppState) -> serde_json::Value {
-    let session = state.replay.as_ref();
+    let session = state.replay.session.as_ref();
     serde_json::json!({
         "active": session.is_some(),
-        "armed": state.replay_armed,
+        "armed": state.replay.armed,
         "playing": session.is_some_and(|session| session.playing),
         "speed": session.map(|session| session.speed.label()),
         "cursor": session.map(|session| session.cursor.index()),

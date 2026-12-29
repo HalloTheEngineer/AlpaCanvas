@@ -258,9 +258,7 @@ pub struct AppState {
     pub orders: Vec<Order>,
     pub positions_visible: bool,
     pub bars: HashMap<(String, Timeframe), Vec<Bar>>,
-    pub(crate) replay: Option<replay::ReplaySession>,
-    pub(crate) replay_armed: bool,
-    pub(crate) replay_generation: u64,
+    pub(crate) replay: crate::gui::replay_state::ReplayState,
     pub(crate) volume_profile: volume_profile::VolumeProfileSession,
     /// Per-series history backfill state (loading/exhausted).
     pub history: HashMap<(String, Timeframe), crate::gui::history::HistoryLoad>,

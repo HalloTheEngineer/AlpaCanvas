@@ -476,7 +476,11 @@ fn draw_price_tag(
     line(cr, layout.plot.x, y, layout.plot.right(), y, color, 1.0);
     cr.set_dash(&[], 0.0);
 
-    let countdown = state.replay.is_none().then(|| candle_countdown(state));
+    let countdown = state
+        .replay
+        .session
+        .is_none()
+        .then(|| candle_countdown(state));
     tag_with_note(
         cr,
         painter,
@@ -512,7 +516,7 @@ fn market_session(phase: crate::gui::QuotePhase) -> alpa_chart::MarketSession {
 
 /// Live extended-hours price that should be visible on the chart, if any.
 pub(super) fn extended_live_price(state: &AppState, latest: &alpa_domain::Bar) -> Option<f64> {
-    if state.replay.is_some() {
+    if state.replay.session.is_some() {
         return None;
     }
     let close = alpa_chart::to_f64(latest.close);
@@ -571,7 +575,7 @@ pub(crate) fn draw_position_levels(
     layout: &ChartLayout,
     state: &AppState,
 ) {
-    if !state.positions_visible || state.replay.is_some() {
+    if !state.positions_visible || state.replay.session.is_some() {
         return;
     }
     let symbol = state.selected.as_str();
