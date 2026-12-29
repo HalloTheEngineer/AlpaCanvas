@@ -184,7 +184,7 @@ pub(super) async fn load_bars(
 pub(super) fn week_change(bars: &[Bar]) -> Option<f64> {
     let last = close(bars.last()?)?;
     let base = close(bars.iter().rev().nth(5)?)?;
-    (base > 0.0).then(|| (last / base - 1.0) * 100.0)
+    (base > 0.0).then_some((last / base - 1.0) * 100.0)
 }
 
 /// Year to date: the last close of the previous year against the newest close.
@@ -199,7 +199,7 @@ pub(super) fn ytd_change(bars: &[Bar], now: DateTime<Utc>) -> Option<f64> {
         .find(|bar| alpa_chart::et_date(bar.time).year() < year)
         .and_then(close)?;
     let last = close(bars.last()?)?;
-    (base > 0.0).then(|| (last / base - 1.0) * 100.0)
+    (base > 0.0).then_some((last / base - 1.0) * 100.0)
 }
 
 /// Classic floor-trader pivots from the last completed session.
