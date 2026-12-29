@@ -13,6 +13,7 @@ pub(crate) fn draw_drawings(
 ) {
     for (index, drawing) in state
         .drawings
+        .store
         .get(&state.selected, state.timeframe)
         .iter()
         .enumerate()
@@ -21,12 +22,12 @@ pub(crate) fn draw_drawings(
         else {
             continue;
         };
-        let selected = state.selected_drawing == Some(index);
+        let selected = state.drawings.selected == Some(index);
         let color = drawing_color(drawing.kind, drawing.style);
         draw_drawing(cr, painter, layout, drawing, geometry, color, selected, 1.0);
     }
 
-    let Some(draft) = state.drawing_draft.as_ref() else {
+    let Some(draft) = state.drawings.draft.as_ref() else {
         return;
     };
     let clock = SeriesClock::for_state(state);
@@ -249,10 +250,10 @@ pub(crate) fn draw_drawing_badge(
     layout: &ChartLayout,
     state: &AppState,
 ) {
-    let Some(kind) = state.drawing_tool.kind() else {
+    let Some(kind) = state.drawings.tool.kind() else {
         return;
     };
-    let text = if state.drawing_draft.is_some() {
+    let text = if state.drawings.draft.is_some() {
         format!("{} · click end · Esc", kind.label())
     } else if kind == DrawingKind::Horizontal {
         format!("{} · click to place", kind.label())

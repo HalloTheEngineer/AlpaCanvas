@@ -516,20 +516,24 @@ pub(crate) fn add_drawing(state: &mut AppState, options: &ResolveOptions, drawin
     tracing::debug!(kind = ?drawing.kind, "drawing added");
     let before = state
         .drawings
+        .store
         .get(&state.selected, state.timeframe)
         .to_vec();
-    drawings::remember(&mut state.drawing_undo, &mut state.drawing_redo, before);
+    drawings::remember(&mut state.drawings.undo, &mut state.drawings.redo, before);
     let len = {
-        let list = state.drawings.get_mut(&state.selected, state.timeframe);
+        let list = state
+            .drawings
+            .store
+            .get_mut(&state.selected, state.timeframe);
         list.push(drawing);
         if list.len() > drawings::MAX_DRAWINGS_PER_CHART {
             list.remove(0);
         }
         list.len()
     };
-    state.selected_drawing = Some(len.saturating_sub(1));
-    state.drawing_draft = None;
-    if let Err(error) = drawings::save(options, &state.drawings) {
+    state.drawings.selected = Some(len.saturating_sub(1));
+    state.drawings.draft = None;
+    if let Err(error) = drawings::save(options, &state.drawings.store) {
         tracing::warn!(%error, "saving drawings failed");
     }
 }
@@ -678,13 +682,14 @@ pub(crate) fn drawing_grab_at(
     }
     state
         .drawings
+        .store
         .get(&state.selected, state.timeframe)
         .iter()
         .enumerate()
         .rev()
         .find_map(|(index, drawing)| {
             let geometry = drawing_geometry(drawing, all, &layout, SeriesClock::for_state(state))?;
-            let selected = state.selected_drawing == Some(index);
+            let selected = state.drawings.selected == Some(index);
             if selected || drawing.kind != DrawingKind::Rectangle {
                 for (handle, handle_x, handle_y) in drawing_handles(drawing.kind, geometry) {
                     let distance = ((x - handle_x).powi(2) + (y - handle_y).powi(2)).sqrt();

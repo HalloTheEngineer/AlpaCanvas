@@ -22,7 +22,7 @@ pub(crate) fn build(
         } else {
             group = Some(button.clone());
         }
-        button.set_active(state.borrow().drawing_tool == tool);
+        button.set_active(state.borrow().drawings.tool == tool);
         rail_toggles.borrow_mut().insert(tool, button.clone());
         {
             let st = state.clone();
@@ -34,9 +34,9 @@ pub(crate) fn build(
                     return;
                 }
                 let mut state = st.borrow_mut();
-                state.drawing_tool = tool;
-                state.drawing_draft = None;
-                state.selected_drawing = None;
+                state.drawings.tool = tool;
+                state.drawings.draft = None;
+                state.drawings.selected = None;
                 drop(state);
                 chart.set_cursor_from_name(Some(tool.cursor_name()));
                 chart.queue_draw();

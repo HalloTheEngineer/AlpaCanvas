@@ -129,7 +129,9 @@ pub fn merge_trade(
         return;
     };
 
-    if last.time == bucket {
+    // Daily and weekly series may be stamped at the session open rather than
+    // at the bucket boundary, so compare the last bar's own bucket.
+    if bucket_start_for(last.time, timeframe, is_crypto) == bucket {
         last.high = last.high.max(price);
         last.low = last.low.min(price);
         last.close = price;
@@ -165,12 +167,17 @@ pub fn merge_live_bar(series: &mut Vec<Bar>, bar: Bar, timeframe: Timeframe, is_
 
     let bucket = bucket_start_for(bar.time, timeframe, is_crypto);
     if let Some(last) = series.last_mut() {
-        if last.time == bucket {
+        // A daily bar can carry its session-open timestamp instead of the
+        // bucket boundary; match by the bar's own bucket.
+        if bucket_start_for(last.time, timeframe, is_crypto) == bucket {
             merge_into(last, &bar);
             return;
         }
         if bucket < last.time {
-            if let Some(existing) = series.iter_mut().find(|existing| existing.time == bucket) {
+            if let Some(existing) = series
+                .iter_mut()
+                .find(|existing| bucket_start_for(existing.time, timeframe, is_crypto) == bucket)
+            {
                 merge_into(existing, &bar);
             }
             return;
@@ -597,5 +604,43 @@ mod tests {
         assert_eq!(series[0].high, dec("210"));
         assert_eq!(series[0].close, dec("209.5"));
         assert_eq!(series[0].volume, 101_200);
+    }
+    #[test]
+    fn a_live_trade_merges_into_a_session_stamped_daily_bar() {
+        let mut series = vec![bar(
+            "2026-12-29T14:30:00Z",
+            "100",
+            "101",
+            "99",
+            "100",
+            1_000,
+        )];
+        merge_trade(
+            &mut series,
+            instant("2026-12-29T19:00:00Z"),
+            dec("105"),
+            Timeframe::Day1,
+            false,
+        );
+        assert_eq!(series.len(), 1, "the trade joins the session's bar");
+        assert_eq!(series[0].close, dec("105"));
+        assert_eq!(series[0].high, dec("105"));
+    }
+
+    #[test]
+    fn a_live_bar_merges_into_a_session_stamped_daily_bar() {
+        let mut series = vec![bar(
+            "2026-12-29T14:30:00Z",
+            "100",
+            "101",
+            "99",
+            "100",
+            1_000,
+        )];
+        let incoming = bar("2026-12-29T19:00:00Z", "101", "106", "100", "104", 500);
+        merge_live_bar(&mut series, incoming, Timeframe::Day1, false);
+        assert_eq!(series.len(), 1, "the bar joins the session's bar");
+        assert_eq!(series[0].close, dec("104"));
+        assert_eq!(series[0].high, dec("106"));
     }
 }

@@ -38,10 +38,10 @@ pub(crate) fn select_timeframe(state: &Rc<RefCell<AppState>>, timeframe: Timefra
     chart_widget::cancel_motion(&mut st);
     st.price_range = None;
     st.measure = None;
-    st.drawing_draft = None;
-    st.selected_drawing = None;
-    st.drawing_undo.clear();
-    st.drawing_redo.clear();
+    st.drawings.draft = None;
+    st.drawings.selected = None;
+    st.drawings.undo.clear();
+    st.drawings.redo.clear();
     st.loading = true;
     super::watchlist_rows::select_chart_series(&mut st, false);
     true
@@ -396,7 +396,7 @@ pub(super) fn build_chart_controls(
             draw_group = Some(button.clone());
         }
         draw_toggles.borrow_mut().insert(tool, button.clone());
-        if state.borrow().drawing_tool == tool {
+        if state.borrow().drawings.tool == tool {
             button.set_active(true);
         }
         {
@@ -409,9 +409,9 @@ pub(super) fn build_chart_controls(
                     return;
                 }
                 let mut state = st.borrow_mut();
-                state.drawing_tool = tool;
-                state.drawing_draft = None;
-                state.selected_drawing = None;
+                state.drawings.tool = tool;
+                state.drawings.draft = None;
+                state.drawings.selected = None;
                 drop(state);
                 tracing::debug!(tool = tool.label(), "drawing tool selected");
                 chart.set_cursor_from_name(Some(tool.cursor_name()));
@@ -494,10 +494,12 @@ pub(super) fn build_chart_controls(
         dashed.connect_clicked(move |_| {
             let mut state = st.borrow_mut();
             let current = state
-                .selected_drawing
+                .drawings
+                .selected
                 .and_then(|index| {
                     state
                         .drawings
+                        .store
                         .get(&state.selected, state.timeframe)
                         .get(index)
                 })
@@ -699,8 +701,8 @@ pub(super) fn build_chart_controls(
             }
             state.view = ui_state::ChartView::Chart;
             state.measure = None;
-            state.drawing_draft = None;
-            state.selected_drawing = None;
+            state.drawings.draft = None;
+            state.drawings.selected = None;
             let range = state.equity_range;
             let reporting = equity_reporting(state.equity_extended_hours);
             let benchmark = state.equity_benchmark;
@@ -741,8 +743,8 @@ pub(super) fn build_chart_controls(
             }
             state.view = ui_state::ChartView::Equity;
             state.measure = None;
-            state.drawing_draft = None;
-            state.selected_drawing = None;
+            state.drawings.draft = None;
+            state.drawings.selected = None;
             state.equity_loading = state.equity.is_none();
             state.benchmark_loading = state.equity_benchmark && state.benchmark.is_none();
             let show_stats = state.equity_show_stats;

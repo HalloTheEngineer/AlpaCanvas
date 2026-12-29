@@ -26,6 +26,7 @@ trap finish EXIT
 # Use the real spin button, including its buttons and focus behavior.
 "$here/action.sh" dev-open-settings
 "$here/action.sh" dev-settings-page chart
+"$here/wait.sh" 's["settings"]["open"] and s["settings"]["page"] == "chart"' 10
 "$here/click.sh" 770 533
 "$here/key.sh" a ctrl
 "$here/type.sh" 10
@@ -135,6 +136,7 @@ expected_offset=$((relative - 20))
 "$here/wait.sh" 's["chart"]["offset"] == '"$expected_offset"' and s["chart"]["relative_offset"] == '"$relative" 5
 
 # Restart restores both the global preference and each tab's relative offset.
+"$here/wait.sh" 'not s["workspace_save_pending"]' 10
 "$here/stop.sh"
 "$here/start.sh"
 "$here/wait.sh" 's["chart"]["symbol"] == "SPY" and s["chart"]["raw_bars"] >= 240' 20
@@ -216,6 +218,7 @@ done
 "$here/key.sh" Return
 "$here/wait.sh" 's["chart"]["candle_offset"] == 7 and s["chart"]["offset"] == -7 and s["chart"]["right_blank"] == 7' 5
 "$here/action.sh" dev-close-settings
+"$here/wait.sh" 'not s["workspace_save_pending"]' 10
 "$here/stop.sh"
 "$here/start.sh"
 "$here/wait.sh" 's["chart"]["symbol"] == "MSFT" and s["chart"]["raw_bars"] >= 240' 20

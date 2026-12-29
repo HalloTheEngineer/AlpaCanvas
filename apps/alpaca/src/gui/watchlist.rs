@@ -339,7 +339,7 @@ impl WatchCtx {
                 modifiers,
             );
         if bound {
-            if self.state.borrow().selected_drawing.is_some() {
+            if self.state.borrow().drawings.selected.is_some() {
                 tracing::debug!("watchlist delete deferred to drawing");
                 return glib::Propagation::Proceed;
             }

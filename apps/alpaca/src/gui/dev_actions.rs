@@ -453,7 +453,7 @@ pub(crate) fn install(
                         "timeframe": state.timeframe.as_api(),
                         "style": state.chart_style.candle.as_id(),
                         "presentation_last": presentation_last,
-                        "drawing_count": state.drawings.get(&state.selected, state.timeframe).len(),
+                        "drawing_count": state.drawings.store.get(&state.selected, state.timeframe).len(),
                         "measuring": state.measure.is_some(),
                         "visible": state.visible,
                         "offset": state.offset,

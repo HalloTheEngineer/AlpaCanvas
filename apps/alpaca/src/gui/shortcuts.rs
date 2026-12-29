@@ -190,12 +190,12 @@ pub(crate) fn install(handles: Handles) {
                     equity_chart.queue_draw();
                     return glib::Propagation::Stop;
                 }
-                let draft = state.drawing_draft.take().is_some();
+                let draft = state.drawings.draft.take().is_some();
                 let measure = state.measure.take().is_some();
-                let selection = state.selected_drawing.take().is_some();
-                let tool_changed = state.drawing_tool != DrawingTool::Cursor;
+                let selection = state.drawings.selected.take().is_some();
+                let tool_changed = state.drawings.tool != DrawingTool::Cursor;
                 if tool_changed {
-                    state.drawing_tool = DrawingTool::Cursor;
+                    state.drawings.tool = DrawingTool::Cursor;
                 }
                 drop(state);
                 if tool_changed {

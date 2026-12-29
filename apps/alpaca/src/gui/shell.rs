@@ -130,14 +130,12 @@ pub(super) fn build(app: &Application, resolve: ResolveOptions, open_login: bool
         offset: chart_offset::latest(ui_state.chart_candle_offset),
         hover: None,
         measure: None,
-        drawings,
+        drawings: crate::gui::drawings_state::DrawingsState {
+            store: drawings,
+            ..Default::default()
+        },
         alerts,
-        drawing_tool: DrawingTool::Cursor,
-        drawing_draft: None,
-        drawing_drag: None,
-        selected_drawing: None,
-        drawing_undo: Vec::new(),
-        drawing_redo: Vec::new(),
+
         commands,
         status: "starting…".to_string(),
         loading: true,

@@ -3,7 +3,7 @@
 use super::*;
 
 pub(crate) fn save_drawings_now(options: &ResolveOptions, state: &AppState) {
-    if let Err(error) = drawings::save(options, &state.drawings) {
+    if let Err(error) = drawings::save(options, &state.drawings.store) {
         tracing::warn!(%error, "saving drawings failed");
     }
 }
@@ -12,15 +12,15 @@ pub(crate) fn undo_drawing(state: &mut AppState) -> bool {
     let symbol = state.selected.clone();
     let timeframe = state.timeframe;
     let changed = drawings::undo(
-        &mut state.drawings,
+        &mut state.drawings.store,
         &symbol,
         timeframe,
-        &mut state.drawing_undo,
-        &mut state.drawing_redo,
+        &mut state.drawings.undo,
+        &mut state.drawings.redo,
     );
     if changed {
-        state.selected_drawing = None;
-        state.drawing_draft = None;
+        state.drawings.selected = None;
+        state.drawings.draft = None;
     }
     changed
 }
@@ -29,36 +29,39 @@ pub(crate) fn redo_drawing(state: &mut AppState) -> bool {
     let symbol = state.selected.clone();
     let timeframe = state.timeframe;
     let changed = drawings::redo(
-        &mut state.drawings,
+        &mut state.drawings.store,
         &symbol,
         timeframe,
-        &mut state.drawing_undo,
-        &mut state.drawing_redo,
+        &mut state.drawings.undo,
+        &mut state.drawings.redo,
     );
     if changed {
-        state.selected_drawing = None;
-        state.drawing_draft = None;
+        state.drawings.selected = None;
+        state.drawings.draft = None;
     }
     changed
 }
 
 pub(crate) fn delete_selected_drawing(state: &mut AppState) -> bool {
-    tracing::debug!(selected = state.selected_drawing, "delete selected drawing");
-    let Some(index) = state.selected_drawing else {
+    tracing::debug!(
+        selected = state.drawings.selected,
+        "delete selected drawing"
+    );
+    let Some(index) = state.drawings.selected else {
         return false;
     };
     let symbol = state.selected.clone();
     let timeframe = state.timeframe;
-    let before = state.drawings.get(&symbol, timeframe).to_vec();
+    let before = state.drawings.store.get(&symbol, timeframe).to_vec();
     if index >= before.len() {
-        state.selected_drawing = None;
+        state.drawings.selected = None;
         return false;
     }
     let mut next = before.clone();
     next.remove(index);
-    drawings::remember(&mut state.drawing_undo, &mut state.drawing_redo, before);
-    state.drawings.set(&symbol, timeframe, next);
-    state.selected_drawing = None;
+    drawings::remember(&mut state.drawings.undo, &mut state.drawings.redo, before);
+    state.drawings.store.set(&symbol, timeframe, next);
+    state.drawings.selected = None;
     true
 }
 
@@ -68,32 +71,32 @@ pub(crate) fn style_selected_drawing(
     dashed: Option<bool>,
     width: Option<u8>,
 ) -> bool {
-    let Some(index) = state.selected_drawing else {
+    let Some(index) = state.drawings.selected else {
         return false;
     };
     let symbol = state.selected.clone();
     let timeframe = state.timeframe;
-    let before = state.drawings.get(&symbol, timeframe).to_vec();
+    let before = state.drawings.store.get(&symbol, timeframe).to_vec();
     let mut next = before.clone();
     let Some(drawing) = next.get_mut(index) else {
         return false;
     };
     drawing.apply_style(color, dashed, width);
-    drawings::remember(&mut state.drawing_undo, &mut state.drawing_redo, before);
-    state.drawings.set(&symbol, timeframe, next);
+    drawings::remember(&mut state.drawings.undo, &mut state.drawings.redo, before);
+    state.drawings.store.set(&symbol, timeframe, next);
     true
 }
 
 pub(crate) fn clear_drawings(state: &mut AppState) -> bool {
     let symbol = state.selected.clone();
     let timeframe = state.timeframe;
-    let before = state.drawings.get(&symbol, timeframe).to_vec();
+    let before = state.drawings.store.get(&symbol, timeframe).to_vec();
     if before.is_empty() {
         return false;
     }
-    drawings::remember(&mut state.drawing_undo, &mut state.drawing_redo, before);
-    state.drawings.set(&symbol, timeframe, Vec::new());
-    state.selected_drawing = None;
-    state.drawing_draft = None;
+    drawings::remember(&mut state.drawings.undo, &mut state.drawings.redo, before);
+    state.drawings.store.set(&symbol, timeframe, Vec::new());
+    state.drawings.selected = None;
+    state.drawings.draft = None;
     true
 }

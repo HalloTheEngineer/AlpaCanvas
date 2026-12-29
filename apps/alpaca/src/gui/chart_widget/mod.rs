@@ -138,7 +138,7 @@ pub(crate) enum Align {
 
 /// Pointer shape for the current chart region and mode.
 fn chart_cursor(state: &AppState, width: f64, height: f64, x: f64, y: f64) -> &'static str {
-    if state.drawing_tool != DrawingTool::Cursor || state.measure.is_some() {
+    if state.drawings.tool != DrawingTool::Cursor || state.measure.is_some() {
         return "crosshair";
     }
     if reset_view_hit(state, width, height, x, y) {
@@ -286,7 +286,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
         drag.connect_drag_begin(move |gesture, x, y| {
             let (x, y) = pointer(x, y);
             let mut state = state_begin.borrow_mut();
-            if state.drawing_tool == DrawingTool::Cursor
+            if state.drawings.tool == DrawingTool::Cursor
                 && state.measure.is_none()
                 && reset_view_hit(
                     &state,
@@ -305,7 +305,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
             cancel_motion(&mut state);
             let symbol = state.selected.clone();
             let timeframe = state.timeframe;
-            if state.drawing_tool == DrawingTool::Cursor && state.measure.is_none() {
+            if state.drawings.tool == DrawingTool::Cursor && state.measure.is_none() {
                 if let Some((index, handle)) = drawing_grab_at(
                     &state,
                     area_width(&area_begin),
@@ -315,9 +315,9 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                 ) {
                     tracing::debug!(index, ?handle, "drawing drag start");
                     area_begin.set_cursor_from_name(Some("grabbing"));
-                    let before = state.drawings.get(&symbol, timeframe).to_vec();
-                    state.selected_drawing = Some(index);
-                    state.drawing_drag = Some(DrawingDrag {
+                    let before = state.drawings.store.get(&symbol, timeframe).to_vec();
+                    state.drawings.selected = Some(index);
+                    state.drawings.drag = Some(DrawingDrag {
                         start_x: x,
                         start_y: y,
                         before,
@@ -394,7 +394,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                 area_update.queue_draw();
                 return;
             }
-            if let Some(active) = state.drawing_drag.clone() {
+            if let Some(active) = state.drawings.drag.clone() {
                 if dx.abs() < 0.5 && dy.abs() < 0.5 {
                     return;
                 }
@@ -518,6 +518,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                 };
                 if let Some(slot) = state
                     .drawings
+                    .store
                     .get_mut(&symbol, timeframe)
                     .get_mut(active.index)
                 {
@@ -585,7 +586,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                 persist(&options_drag, &state_end);
             }
             let mut borrowed = state_end.borrow_mut();
-            let Some(active) = borrowed.drawing_drag.take() else {
+            let Some(active) = borrowed.drawings.drag.take() else {
                 let velocity = pan_velocity_end.get();
                 drop(borrowed);
                 start_momentum(&state_end, velocity);
@@ -594,15 +595,15 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
             let state = &mut *borrowed;
             let symbol = state.selected.clone();
             let timeframe = state.timeframe;
-            let current = state.drawings.get(&symbol, timeframe).to_vec();
+            let current = state.drawings.store.get(&symbol, timeframe).to_vec();
             if current != active.before {
                 tracing::debug!(index = active.index, "drawing moved");
                 drawings::remember(
-                    &mut state.drawing_undo,
-                    &mut state.drawing_redo,
+                    &mut state.drawings.undo,
+                    &mut state.drawings.redo,
                     active.before,
                 );
-                if let Err(error) = drawings::save(&options_drag, &state.drawings) {
+                if let Err(error) = drawings::save(&options_drag, &state.drawings.store) {
                     tracing::warn!(%error, "saving drawings failed");
                 }
             }
@@ -629,7 +630,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                 .contains(gtk4::gdk::ModifierType::SHIFT_MASK);
             let (tool, point) = {
                 let state = state.borrow();
-                let resolve = if state.drawing_tool.kind().is_some() {
+                let resolve = if state.drawings.tool.kind().is_some() {
                     drawing_point_at
                 } else {
                     measure_point_at
@@ -641,14 +642,14 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                     x,
                     y,
                 );
-                (state.drawing_tool, point)
+                (state.drawings.tool, point)
             };
             let Some(point) = point else {
                 // A cursor click in the volume strip can still select a
                 // drawing whose body extends down there.
                 let mut state = state.borrow_mut();
                 if !shift && tool == DrawingTool::Cursor && state.measure.is_none() {
-                    state.selected_drawing = drawing_hit_at(
+                    state.drawings.selected = drawing_hit_at(
                         &state,
                         area_width(&area_click),
                         area_height(&area_click),
@@ -675,7 +676,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                         },
                     );
                 } else {
-                    let draft = state.drawing_draft.take();
+                    let draft = state.drawings.draft.take();
                     if let Some(draft) = draft.filter(|draft| draft.kind == kind) {
                         add_drawing(
                             &mut state,
@@ -688,8 +689,8 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                             },
                         );
                     } else {
-                        state.drawing_draft = Some(DrawingDraft { kind, start: point });
-                        state.selected_drawing = None;
+                        state.drawings.draft = Some(DrawingDraft { kind, start: point });
+                        state.drawings.selected = None;
                     }
                 }
                 drop(state);
@@ -707,7 +708,7 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
             } else if complete {
                 tracing::debug!("measure cleared");
                 state.measure = None;
-                state.selected_drawing = None;
+                state.drawings.selected = None;
             } else if let Some(measure) = state.measure.as_mut() {
                 tracing::debug!(time = ?point.time, value = point.value, "measure end");
                 measure.end = Some(point);
@@ -719,9 +720,9 @@ pub fn build(state: Rc<RefCell<AppState>>, options: ResolveOptions) -> DrawingAr
                 y,
             ) {
                 tracing::debug!(index, "drawing selected");
-                state.selected_drawing = Some(index);
+                state.drawings.selected = Some(index);
             } else {
-                state.selected_drawing = None;
+                state.drawings.selected = None;
             }
             drop(state);
             area_click.queue_draw();

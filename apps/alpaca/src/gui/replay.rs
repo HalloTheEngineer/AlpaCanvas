@@ -50,8 +50,8 @@ fn finish_transition(state: &mut AppState) {
     state.range_blend = None;
     state.last_auto_range.set(None);
     state.measure = None;
-    state.drawing_draft = None;
-    state.drawing_drag = None;
+    state.drawings.draft = None;
+    state.drawings.drag = None;
     state.hover = None;
     let status = status_text(state);
     state.status = status;

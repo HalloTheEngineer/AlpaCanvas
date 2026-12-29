@@ -90,10 +90,10 @@ pub(crate) fn apply_symbol(
     crate::gui::chart_widget::cancel_motion(&mut st);
     st.price_range = None;
     st.measure = None;
-    st.drawing_draft = None;
-    st.selected_drawing = None;
-    st.drawing_undo.clear();
-    st.drawing_redo.clear();
+    st.drawings.draft = None;
+    st.drawings.selected = None;
+    st.drawings.undo.clear();
+    st.drawings.redo.clear();
     st.loading = true;
     select_chart_series(&mut st, venue_changed);
     drop(st);

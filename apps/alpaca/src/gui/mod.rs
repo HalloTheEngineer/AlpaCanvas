@@ -36,6 +36,7 @@ mod developer;
 mod draw_rail;
 mod drawing_actions;
 mod drawings;
+mod drawings_state;
 pub mod engine;
 mod equity_widget;
 mod finance;
@@ -140,7 +141,7 @@ use self::app::{
 use self::chart_controls::ChartControls;
 use self::custom_range::*;
 use self::drawing_actions::*;
-use self::drawings::{Drawing, DrawingDraft, DrawingDrag, DrawingStore, DrawingTool};
+use self::drawings::DrawingTool;
 use self::engine::{Command, Snapshot, StreamState, Update};
 use self::layout::LayoutParts;
 use self::performance::{build_performance_panel, PerformanceWidgets};
