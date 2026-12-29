@@ -268,8 +268,8 @@ fn open_editor_with(
                     window.store.borrow_mut().remove(original);
                 }
             }
-            if let Err(message) = window.store.borrow().save(&window.ctx.options) {
-                set_error(&error_label, &message);
+            if let Err(error) = window.store.borrow().save(&window.ctx.options) {
+                set_error(&error_label, &error.to_string());
                 return;
             }
             ui::rebuild_sidebar(&window);
@@ -316,8 +316,8 @@ fn confirm_delete(window: &Rc<HeatmapWindow>, name: &str, parent: &gtk4::Window)
                 let mut store = window.store.borrow_mut();
                 store.remove(&name);
             }
-            if let Err(message) = window.store.borrow().save(&window.ctx.options) {
-                show_status(&window, &message);
+            if let Err(error) = window.store.borrow().save(&window.ctx.options) {
+                show_status(&window, &error.to_string());
                 return false;
             }
             ui::rebuild_sidebar(&window);

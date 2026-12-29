@@ -1,5 +1,7 @@
 //! Persistent chart drawings and their pure hit-testing geometry.
 
+use super::storage;
+
 use super::theme;
 use alpa_client::{Paths, ResolveOptions};
 use alpa_domain::Timeframe;
@@ -415,16 +417,16 @@ pub fn load(options: &ResolveOptions) -> DrawingStore {
     DrawingStore { charts }
 }
 
-pub fn save(options: &ResolveOptions, store: &DrawingStore) -> Result<(), String> {
+pub fn save(options: &ResolveOptions, store: &DrawingStore) -> storage::Result<()> {
     let paths = Paths::discover(options.config_dir.clone(), options.env.config_dir.clone());
-    paths.ensure().map_err(|error| error.to_string())?;
+    paths.ensure().map_err(storage::Error::directory)?;
     let file = DrawingFile {
         version: 1,
         charts: store.charts.clone(),
     };
-    let body = toml::to_string(&file).map_err(|error| error.to_string())?;
+    let body = toml::to_string(&file).map_err(|error| storage::Error::encode("drawings", error))?;
     let path = paths.root().join("drawings.toml");
-    write_atomic(&path, body.as_bytes()).map_err(|error| error.to_string())
+    write_atomic(&path, body.as_bytes()).map_err(|error| storage::Error::write(&path, error))
 }
 
 fn write_atomic(path: &Path, body: &[u8]) -> io::Result<()> {

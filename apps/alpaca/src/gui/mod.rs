@@ -99,6 +99,7 @@ mod settings_state;
 mod shell;
 mod shortcuts;
 mod state;
+mod storage;
 mod summary_ui;
 mod symbol_filter;
 mod table_pane;

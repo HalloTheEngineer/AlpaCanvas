@@ -1,5 +1,7 @@
 //! Workspace persistence: open tabs and recent symbols.
 
+use crate::gui::storage;
+
 use super::model::{ChartSession, Tab, MAX_RECENT_SYMBOLS, MAX_TABS};
 use crate::gui::state::ChartView;
 use crate::gui::watchlist::WatchCtx;
@@ -68,10 +70,11 @@ impl WorkspaceFile {
         file
     }
 
-    pub(crate) fn save(&self, options: &ResolveOptions) -> Result<(), String> {
+    pub(crate) fn save(&self, options: &ResolveOptions) -> storage::Result<()> {
         let paths = Paths::discover(options.config_dir.clone(), options.env.config_dir.clone());
-        paths.ensure().map_err(|error| error.to_string())?;
-        let body = toml::to_string(self).map_err(|error| error.to_string())?;
+        paths.ensure().map_err(storage::Error::directory)?;
+        let body =
+            toml::to_string(self).map_err(|error| storage::Error::encode("workspace", error))?;
         let path = paths.root().join("workspace.toml");
         let write = || -> io::Result<()> {
             let mut temporary = tempfile::NamedTempFile::new_in(paths.root())?;
@@ -80,7 +83,7 @@ impl WorkspaceFile {
             temporary.persist(&path).map_err(|error| error.error)?;
             Ok(())
         };
-        write().map_err(|error| format!("{}: {error}", path.display()))
+        write().map_err(|error| storage::Error::write(&path, error))
     }
 
     fn normalize(&mut self) {

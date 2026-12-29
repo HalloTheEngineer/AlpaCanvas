@@ -42,12 +42,17 @@ impl TabHost {
 
     fn write_workspace(&self, file: &WorkspaceFile) -> Result<(), String> {
         let result = file.save(&self.ctx.options);
-        self.strip
-            .set_save_error(result.as_ref().err().map(String::as_str));
+        self.strip.set_save_error(
+            result
+                .as_ref()
+                .err()
+                .map(|error| error.to_string())
+                .as_deref(),
+        );
         if let Err(error) = &result {
             warn!(%error, "could not save workspace");
         }
-        result
+        result.map_err(|error| error.to_string())
     }
 
     fn confirm_close(self: &Rc<Self>, error: &str) {

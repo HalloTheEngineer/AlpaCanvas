@@ -1,5 +1,7 @@
 //! CSS installation, active theme, and custom theme files.
 
+use super::storage;
+
 use super::*;
 use alpa_client::Paths;
 use alpa_theme::{Color, Theme, Token};
@@ -387,9 +389,12 @@ pub(crate) fn export_file(
     options: &ResolveOptions,
     id: &str,
     path: &std::path::Path,
-) -> Result<(), String> {
+) -> storage::Result<()> {
     let theme = load(options, id);
-    fs::write(path, theme.to_toml()?).map_err(|error| error.to_string())
+    let body = theme
+        .to_toml()
+        .map_err(|error| storage::Error::encode("theme", error))?;
+    fs::write(path, body).map_err(|error| storage::Error::write(path, error))
 }
 
 fn slugify(name: &str) -> String {

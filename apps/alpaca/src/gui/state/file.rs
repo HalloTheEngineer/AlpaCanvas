@@ -344,21 +344,13 @@ pub struct Snapshot<'a> {
 }
 
 /// Why `ui.toml` could not be written.
-#[derive(Debug, thiserror::Error)]
-pub enum SaveError {
-    #[error("could not prepare the settings directory: {0}")]
-    Paths(String),
-    #[error("could not encode the settings: {0}")]
-    Encode(String),
-    #[error("could not write {path}: {error}")]
-    Write { path: String, error: String },
-}
+pub use crate::gui::storage::Error as SaveError;
 
 pub fn save(options: &ResolveOptions, snapshot: &Snapshot<'_>) -> Result<(), SaveError> {
     let paths = Paths::discover(options.config_dir.clone(), options.env.config_dir.clone());
     paths
         .ensure()
-        .map_err(|error| SaveError::Paths(error.to_string()))?;
+        .map_err(crate::gui::storage::Error::directory)?;
 
     let mut lists = normalize_watchlists(snapshot.watchlists.to_vec());
     if lists.is_empty() {
@@ -457,12 +449,11 @@ pub fn save(options: &ResolveOptions, snapshot: &Snapshot<'_>) -> Result<(), Sav
         screener_provider: Some(snapshot.screener_provider.as_str().to_string()),
         local_fundamentals: Some(snapshot.local_fundamentals.as_str().to_string()),
     };
-    let body = toml::to_string(&file).map_err(|error| SaveError::Encode(error.to_string()))?;
+    let body = toml::to_string(&file)
+        .map_err(|error| crate::gui::storage::Error::encode("ui.toml", error))?;
     let path = paths.root().join("ui.toml");
-    write_atomic(&path, body.as_bytes()).map_err(|error| SaveError::Write {
-        path: path.display().to_string(),
-        error: error.to_string(),
-    })
+    write_atomic(&path, body.as_bytes())
+        .map_err(|error| crate::gui::storage::Error::write(&path, error))
 }
 
 fn load_watchlists(file: &UiFile) -> Vec<Watchlist> {

@@ -1,5 +1,7 @@
 //! Local price alerts and their persistence.
 
+use super::storage;
+
 use alpa_client::{Paths, ResolveOptions};
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
@@ -460,9 +462,9 @@ pub fn load(options: &ResolveOptions) -> AlertStore {
     }
 }
 
-pub fn save(options: &ResolveOptions, store: &AlertStore) -> Result<(), String> {
+pub fn save(options: &ResolveOptions, store: &AlertStore) -> storage::Result<()> {
     let paths = Paths::discover(options.config_dir.clone(), options.env.config_dir.clone());
-    paths.ensure().map_err(|error| error.to_string())?;
+    paths.ensure().map_err(storage::Error::directory)?;
     let file = AlertFile {
         version: 3,
         next_id: store.next_id,
@@ -472,9 +474,9 @@ pub fn save(options: &ResolveOptions, store: &AlertStore) -> Result<(), String> 
         dividends: store.dividend_reminders.clone(),
         reminders: store.reminders.clone(),
     };
-    let body = toml::to_string(&file).map_err(|error| error.to_string())?;
+    let body = toml::to_string(&file).map_err(|error| storage::Error::encode("alerts", error))?;
     let path = paths.root().join("alerts.toml");
-    write_atomic(&path, body.as_bytes()).map_err(|error| error.to_string())
+    write_atomic(&path, body.as_bytes()).map_err(|error| storage::Error::write(&path, error))
 }
 
 fn valid_alert(symbol: &str, price: f64) -> bool {

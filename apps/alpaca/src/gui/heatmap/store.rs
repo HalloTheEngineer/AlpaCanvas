@@ -3,6 +3,8 @@
 //! Saved maps live in `heatmaps.toml` next to `alerts.toml` and
 //! `drawings.toml`, so `ui.toml` stays a small desktop-state file.
 
+use crate::gui::storage;
+
 use crate::gui::state::clean_symbol;
 use alpa_client::{Paths, ResolveOptions};
 use serde::{Deserialize, Serialize};
@@ -63,12 +65,13 @@ impl HeatmapStore {
         store
     }
 
-    pub(crate) fn save(&self, options: &ResolveOptions) -> Result<(), String> {
+    pub(crate) fn save(&self, options: &ResolveOptions) -> storage::Result<()> {
         let paths = Paths::discover(options.config_dir.clone(), options.env.config_dir.clone());
-        paths.ensure().map_err(|error| error.to_string())?;
-        let body = toml::to_string(self).map_err(|error| error.to_string())?;
+        paths.ensure().map_err(storage::Error::directory)?;
+        let body =
+            toml::to_string(self).map_err(|error| storage::Error::encode("heatmaps", error))?;
         let path = paths.root().join("heatmaps.toml");
-        write_atomic(&path, body.as_bytes()).map_err(|error| error.to_string())
+        write_atomic(&path, body.as_bytes()).map_err(|error| storage::Error::write(&path, error))
     }
 
     /// Drop malformed names and symbols, deduplicate, and cap the list.

@@ -105,9 +105,13 @@ crates/
 | `chart_prefs`, `selection`, `series`, `viewport`, `replay`, `drawings` | chart state |
 | `equity_view` | Account tab range, display preferences and stream |
 
-`ui.toml` is written from a named `Snapshot` and fails with a typed
-`SaveError`, so the file writer and its caller share one shape instead of a
-forty-argument call.
+`ui.toml` is written from a named `Snapshot`, so the file writer and its
+caller share one shape instead of a forty-argument call.
+
+Every desktop file — `ui.toml`, drawings, alerts, heatmaps, workspace, exported
+themes — fails through `gui::storage::Error`, which says whether the directory,
+the encoding or the write failed, and names the file. The UI converts it to text
+only where it shows a message.
 
 A new field belongs on the store that owns the behavior. Tests and helpers
 should take that store, not the whole app. The shell runtime (`commands`,
