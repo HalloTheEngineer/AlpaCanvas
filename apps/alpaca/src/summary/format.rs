@@ -86,72 +86,76 @@ fn section(symbol: &SymbolSummary) -> String {
             None => String::new(),
         },
     ));
-    out.push_str(&format!(
-        "fund: mcap={} | ev={} | cash={} | debt={} | ev_sales_fwd={} | pe_fwd={} | pe_ttm={} | ev_sales_ttm={}\n",
-        compact(symbol.market_cap),
-        compact(symbol.enterprise_value),
-        dated(compact(symbol.cash), symbol.cash_date),
-        dated(compact(symbol.debt), symbol.debt_date),
-        // Forward multiples need forward estimates we do not read; a number
-        // here would be an estimate, which the block's own rules forbid.
-        MISSING,
-        MISSING,
-        multiple(symbol.pe_ttm, symbol.pe_ttm_basis, symbol.pe_ttm_period),
-        multiple(
-            symbol.ev_sales_ttm,
-            symbol.ev_sales_basis,
-            symbol.ev_sales_period,
-        ),
-    ));
-    out.push_str(&format!(
-        "guide: rev_q={} | rev_fy={} | capex_fy={} | prof_status={}\n",
-        // Company guidance is not published by any source we read.
-        MISSING,
-        MISSING,
-        MISSING,
-        match symbol.profitable {
-            Some(true) => "profitable".to_string(),
-            Some(false) => "loss-making".to_string(),
-            // A provider margin is the fallback when the filings are silent.
-            None => match symbol.net_margin {
-                Some(margin) if margin >= 0.0 => "profitable".to_string(),
-                Some(_) => "loss-making".to_string(),
+    if !symbol.crypto {
+        // A crypto pair has no balance sheet, coverage or earnings, so the
+        // equity lines are left out instead of drawn as nine `N/A`s.
+        out.push_str(&format!(
+            "fund: mcap={} | ev={} | cash={} | debt={} | ev_sales_fwd={} | pe_fwd={} | pe_ttm={} | ev_sales_ttm={}\n",
+            compact(symbol.market_cap),
+            compact(symbol.enterprise_value),
+            dated(compact(symbol.cash), symbol.cash_date),
+            dated(compact(symbol.debt), symbol.debt_date),
+            // Forward multiples need forward estimates we do not read; a number
+            // here would be an estimate, which the block's own rules forbid.
+            MISSING,
+            MISSING,
+            multiple(symbol.pe_ttm, symbol.pe_ttm_basis, symbol.pe_ttm_period),
+            multiple(
+                symbol.ev_sales_ttm,
+                symbol.ev_sales_basis,
+                symbol.ev_sales_period,
+            ),
+        ));
+        out.push_str(&format!(
+            "guide: rev_q={} | rev_fy={} | capex_fy={} | prof_status={}\n",
+            // Company guidance is not published by any source we read.
+            MISSING,
+            MISSING,
+            MISSING,
+            match symbol.profitable {
+                Some(true) => "profitable".to_string(),
+                Some(false) => "loss-making".to_string(),
+                // A provider margin is the fallback when the filings are silent.
+                None => match symbol.net_margin {
+                    Some(margin) if margin >= 0.0 => "profitable".to_string(),
+                    Some(_) => "loss-making".to_string(),
+                    None => MISSING.to_string(),
+                },
+            },
+        ));
+        out.push_str(&format!(
+            "analysts: B/H/S={} | median_pt={} | avg_pt={} | recent={}\n",
+            match symbol.rating {
+                Some(rating) => format!(
+                    "{}/{}/{}{}",
+                    rating.buy,
+                    rating.hold,
+                    rating.sell,
+                    match symbol.rating_period {
+                        // The month the counts describe, so stale coverage shows.
+                        Some(period) => format!(" ({})", period.format("%Y-%m")),
+                        None => String::new(),
+                    },
+                ),
                 None => MISSING.to_string(),
             },
-        },
-    ));
-    out.push_str(&format!(
-        "analysts: B/H/S={} | median_pt={} | avg_pt={} | recent={}\n",
-        match symbol.rating {
-            Some(rating) => format!(
-                "{}/{}/{}{}",
-                rating.buy,
-                rating.hold,
-                rating.sell,
-                match symbol.rating_period {
-                    // The month the counts describe, so stale coverage shows.
-                    Some(period) => format!(" ({})", period.format("%Y-%m")),
-                    None => String::new(),
-                },
-            ),
-            None => MISSING.to_string(),
-        },
-        price(symbol.median_pt),
-        price(symbol.avg_pt),
-        recent(&symbol.recent),
-    ));
-    out.push_str(&format!(
-        "next_earnings: {}\n",
-        match symbol.next_earnings {
-            Some(next) => format!(
-                "{} (est_rev={}, est_eps={})",
-                next.date,
-                compact_or(next.estimate_revenue),
-                number(next.estimate_eps, 2),
-            ),
-            None => MISSING.to_string(),
-        },
-    ));
+            price(symbol.median_pt),
+            price(symbol.avg_pt),
+            recent(&symbol.recent),
+        ));
+        out.push_str(&format!(
+            "next_earnings: {}\n",
+            match symbol.next_earnings {
+                Some(next) => format!(
+                    "{} (est_rev={}, est_eps={})",
+                    next.date,
+                    compact_or(next.estimate_revenue),
+                    number(next.estimate_eps, 2),
+                ),
+                None => MISSING.to_string(),
+            },
+        ));
+    }
     out.push_str("news_14d:\n");
     if symbol.news.is_empty() {
         out.push_str(&format!("- {MISSING}\n"));
@@ -318,6 +322,7 @@ mod tests {
     fn symbol() -> SymbolSummary {
         SymbolSummary {
             symbol: "AAPL".to_string(),
+            crypto: false,
             price: Some(218.04),
             extended: Some(-0.11),
             perf_1d: Some(0.42),
@@ -502,5 +507,29 @@ mod tests {
             ..Summary::default()
         };
         assert!(render(&summary).contains("prof_status=loss-making"));
+    }
+
+    #[test]
+    fn a_crypto_section_leaves_out_the_equity_lines() {
+        let mut row = symbol();
+        row.symbol = "BTC/USD".to_string();
+        row.crypto = true;
+        // Even when a stray value is present, the equity lines are not drawn.
+        row.market_cap = Some(1.0e12);
+        let text = section(&row);
+        assert!(text.starts_with("### BTC/USD\n"));
+        for line in ["fund:", "guide:", "analysts:", "next_earnings:"] {
+            assert!(!text.contains(line), "{line} belongs to an equity section");
+        }
+        assert!(text.contains("tech: RSI14="));
+        assert!(text.contains("news_14d:\n- 2026-12-20:"));
+    }
+
+    #[test]
+    fn an_equity_section_keeps_the_equity_lines() {
+        let text = section(&symbol());
+        for line in ["fund:", "guide:", "analysts:", "next_earnings:"] {
+            assert!(text.contains(line), "{line} is part of an equity section");
+        }
     }
 }

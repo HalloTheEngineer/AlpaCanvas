@@ -8,13 +8,14 @@
 
 use super::news::{self, Item};
 use super::{
-    Metric, NextEarnings, Pair, Pivots, RatingChange, RatingCounts, Session, Summary, SymbolSummary,
+    BarsSource, Metric, NextEarnings, Pair, Pivots, RatingChange, RatingCounts, Session, Summary,
+    SymbolSummary,
 };
 use alpa_client::{
-    AlpacaClient, Auth, BarKey, BarsCache, BarsQuery, NetworkMonitor, NetworkTap, ResolveOptions,
+    AlpacaClient, Auth, BarsCache, BarsQuery, NetworkMonitor, NetworkTap, ResolveOptions,
 };
-use alpa_domain::{Adjustment, Bar, Feed, Symbol, Timeframe};
-use chrono::{DateTime, Datelike, Duration, Utc};
+use alpa_domain::{Bar, Feed, Symbol, Timeframe};
+use chrono::{DateTime, Duration, Utc};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -22,8 +23,6 @@ use std::sync::Arc;
 const NEWS_DAYS: i64 = 14;
 /// How far ahead the event list looks.
 const EVENTS_DAYS: i64 = 14;
-/// Daily bars read per symbol: enough for a 52-week range and the averages.
-const BAR_LIMIT: u32 = 260;
 
 pub(crate) struct Request<'a> {
     pub(crate) symbols: &'a [String],
@@ -35,6 +34,9 @@ pub(crate) struct Request<'a> {
     /// The quotes the watchlist is showing, keyed by symbol. The block uses
     /// them so a row and its section never disagree.
     pub(crate) watch_quotes: &'a HashMap<String, QuoteInput>,
+    /// Which provider's daily bars the technical line describes. The chart's
+    /// provider is the one on screen, so the block follows it.
+    pub(crate) bars_source: BarsSource,
 }
 
 /// One quote as the watchlist displays it: the regular price, the regular
@@ -87,8 +89,28 @@ pub(crate) async fn build(request: &Request<'_>) -> Result<(Summary, Coverage), 
         )
         .await
         .unwrap_or_default();
-    let technicals = technical_rows(&client, &symbols, request.feed, &cache).await;
-    let bars = load_bars(&client, &cache, &symbols, request.feed, now).await;
+    // The chart's provider is the one on screen, so its bars describe the
+    // technical line. Alpaca is read only for the symbols TradingView could not
+    // answer, and for the whole list when it is the source.
+    let mut bars = HashMap::new();
+    let mut technicals = HashMap::new();
+    if request.bars_source == BarsSource::TradingView {
+        for (symbol, series) in tradingview::daily_bars(&symbols, BAR_LIMIT as usize).await {
+            if let Some(tech) = tech_from_bars(&symbol, &series) {
+                technicals.insert(symbol.clone(), tech);
+                bars.insert(symbol, series);
+            }
+        }
+    }
+    let remaining = symbols
+        .iter()
+        .filter(|symbol| !bars.contains_key(*symbol))
+        .cloned()
+        .collect::<Vec<_>>();
+    if !remaining.is_empty() {
+        technicals.extend(technical_rows(&client, &remaining, request.feed, &cache).await);
+        bars.extend(load_bars(&client, &cache, &remaining, request.feed, now).await);
+    }
     let macro_snapshot = macro_snapshot(request, &client, &bars).await;
     let finnhub = finnhub(request.options);
     let sec = alpa_sec::SecClient::discover();
@@ -107,8 +129,10 @@ pub(crate) async fn build(request: &Request<'_>) -> Result<(Summary, Coverage), 
     for symbol in &symbols {
         let series = bars.get(symbol).cloned().unwrap_or_default();
         let snapshot = snapshots.get(symbol);
+        let crypto = alpa_domain::Market::from_symbol(symbol).is_crypto();
         let mut row = SymbolSummary {
             symbol: symbol.clone(),
+            crypto,
             bars_date: series.last().map(|bar| alpa_chart::et_date(bar.time)),
             ..SymbolSummary::default()
         };
@@ -142,22 +166,24 @@ pub(crate) async fn build(request: &Request<'_>) -> Result<(Summary, Coverage), 
         row.perf_1w = week_change(&series);
         row.perf_ytd = ytd_change(&series, now);
         row.pivots = pivots(&series, now);
-        if let Some(tech) = technicals.get(symbol) {
-            if let Some(day) = tech.last_bar {
-                // A bar older than the last trading session is stale, and the
-                // block says which session it really covers.
-                coverage.bars_stale |= day < today;
-            }
+        // A bar older than the last session that should have one is stale, and
+        // the block says which session it really covers.
+        if let Some(day) = row.bars_date {
+            coverage.bars_stale |= day < last_completed_session(today, session);
         }
-        // One SEC read serves cash, debt, and both trailing multiples.
-        let filings = read_filings(&sec, symbol, now).await;
-        if let Some(service) = finnhub.as_ref() {
-            fill_fundamentals(&mut row, service, symbol, &mut coverage).await;
-            if let Some(next) = next_earnings(service, symbol, now).await {
-                row.next_earnings = Some(next);
+        // A crypto pair has no filings and no earnings; asking would cost a
+        // request and answer nothing.
+        if !crypto {
+            // One SEC read serves cash, debt, and both trailing multiples.
+            let filings = read_filings(&sec, symbol, now).await;
+            if let Some(service) = finnhub.as_ref() {
+                fill_fundamentals(&mut row, service, symbol, &mut coverage).await;
+                if let Some(next) = next_earnings(service, symbol, now).await {
+                    row.next_earnings = Some(next);
+                }
             }
+            apply_filings(&mut row, filings, &mut coverage, today);
         }
-        apply_filings(&mut row, filings, &mut coverage, today);
 
         let mut items = news_by_symbol.get(symbol).cloned().unwrap_or_default();
         if items.is_empty() {
@@ -321,10 +347,6 @@ fn float(value: rust_decimal::Decimal) -> Option<f64> {
     f64::try_from(value).ok()
 }
 
-fn close(bar: &Bar) -> Option<f64> {
-    f64::try_from(bar.close).ok()
-}
-
 fn client(options: &ResolveOptions, monitor: &Arc<NetworkMonitor>) -> Result<AlpacaClient, String> {
     let auth = Auth::resolve(options).map_err(|error| {
         let mut message = error.to_string();
@@ -368,175 +390,6 @@ async fn ask(provider: &Arc<dyn alpa_llm::LlmProvider>, prompt: String) -> Resul
         .await
         .map_err(|error| error.to_string())?;
     Ok(response.content)
-}
-
-/// One technical row, from the screener's bar pass.
-#[derive(Clone, Copy, Debug, Default)]
-struct Tech {
-    day: Option<f64>,
-    return_1m: Option<f64>,
-    low_52w: Option<f64>,
-    high_52w: Option<f64>,
-    rsi: Option<f64>,
-    rel_vol: Option<f64>,
-    vs_sma50: Option<f64>,
-    vs_sma200: Option<f64>,
-    last_bar: Option<chrono::NaiveDate>,
-}
-
-async fn technical_rows(
-    client: &AlpacaClient,
-    symbols: &[String],
-    feed: Feed,
-    cache: &BarsCache,
-) -> HashMap<String, Tech> {
-    if symbols.is_empty() {
-        return HashMap::new();
-    }
-    let universe = alpa_screener::LocalUniverse {
-        symbols: symbols.to_vec(),
-        most_active: Vec::new(),
-        notice: None,
-    };
-    let query = alpa_domain::ScreenQuery {
-        filters: Vec::new(),
-        sort: alpa_domain::ScreenSort {
-            field: alpa_domain::ScreenField::Symbol,
-            descending: false,
-        },
-        limit: symbols.len(),
-        offset: 0,
-    };
-    let Ok(scan) = alpa_screener::scan_universe(
-        client,
-        &query,
-        &universe,
-        feed,
-        &alpa_domain::FundamentalsMap::new(),
-        false,
-        Some(cache),
-    )
-    .await
-    else {
-        return HashMap::new();
-    };
-    scan.result
-        .rows
-        .iter()
-        .map(|row| {
-            let vs = |sma: Option<f64>| match (row.price, sma) {
-                (Some(price), Some(sma)) if sma > 0.0 => Some((price / sma - 1.0) * 100.0),
-                _ => None,
-            };
-            (
-                row.plain_symbol().to_ascii_uppercase(),
-                Tech {
-                    day: row.change,
-                    return_1m: row.return_1m,
-                    low_52w: row.week52_low,
-                    high_52w: row.week52_high,
-                    rsi: row.rsi,
-                    rel_vol: row.relative_volume,
-                    vs_sma50: vs(row.sma50),
-                    vs_sma200: vs(row.sma200),
-                    last_bar: None,
-                },
-            )
-        })
-        .collect()
-}
-
-/// Daily bars for the whole list: fresh cache hits, then one batched fetch.
-///
-/// Freshness matters more than the network here: a cached series from an older
-/// session would report yesterday's change as today's. The window is the one
-/// the screener uses for the same data.
-async fn load_bars(
-    client: &AlpacaClient,
-    cache: &BarsCache,
-    symbols: &[String],
-    feed: Feed,
-    now: DateTime<Utc>,
-) -> HashMap<String, Vec<Bar>> {
-    let query = BarsQuery::recent(Timeframe::Day1, BAR_LIMIT, feed);
-    let mut series = HashMap::new();
-    let mut missing = Vec::new();
-    for symbol in symbols {
-        let key = BarKey::new(symbol, query.timeframe, query.feed, Adjustment::All);
-        match cache.load(&key) {
-            Some(cached)
-                if cached.bars.len() >= 2
-                    && now
-                        .signed_duration_since(cached.fetched_at)
-                        .to_std()
-                        .is_ok_and(|age| age <= alpa_screener::CACHE_TTL) =>
-            {
-                // A cache hit can hold the chart's longer history; only the
-                // window this build asked for is used.
-                let limit = query.limit as usize;
-                let start = cached.bars.len().saturating_sub(limit);
-                series.insert(symbol.clone(), cached.bars[start..].to_vec());
-            }
-            _ => missing.push(Symbol::from(symbol.as_str())),
-        }
-    }
-    if missing.is_empty() {
-        return series;
-    }
-    let Ok(fetched) = client.bars_multi(&missing, &query).await else {
-        return series;
-    };
-    for (symbol, bars) in fetched {
-        if bars.is_empty() {
-            continue;
-        }
-        let key = BarKey::new(&symbol, query.timeframe, query.feed, Adjustment::All);
-        if let Err(error) = cache.save(&key, &bars, Utc::now()) {
-            tracing::debug!(%error, %symbol, "bars cache write failed");
-        }
-        series.insert(symbol.to_ascii_uppercase(), bars);
-    }
-    series
-}
-
-fn week_change(bars: &[Bar]) -> Option<f64> {
-    let last = close(bars.last()?)?;
-    let base = close(bars.iter().rev().nth(5)?)?;
-    (base > 0.0).then(|| (last / base - 1.0) * 100.0)
-}
-
-/// Year to date: the last close of the previous year against the newest close.
-///
-/// A series that does not reach back that far has no year-to-date figure; its
-/// first bar is the listing, not January, and calling it YTD would overstate.
-fn ytd_change(bars: &[Bar], now: DateTime<Utc>) -> Option<f64> {
-    let year = alpa_chart::et_date(now).year();
-    let base = bars
-        .iter()
-        .rev()
-        .find(|bar| alpa_chart::et_date(bar.time).year() < year)
-        .and_then(close)?;
-    let last = close(bars.last()?)?;
-    (base > 0.0).then(|| (last / base - 1.0) * 100.0)
-}
-
-/// Classic floor-trader pivots from the last completed session.
-fn pivots(bars: &[Bar], now: DateTime<Utc>) -> Option<Pivots> {
-    let today = alpa_chart::et_date(now);
-    let session = bars
-        .iter()
-        .rev()
-        .find(|bar| alpa_chart::et_date(bar.time) < today)?;
-    let high = f64::try_from(session.high).ok()?;
-    let low = f64::try_from(session.low).ok()?;
-    let last = close(session)?;
-    let pivot = (high + low + last) / 3.0;
-    Some(Pivots {
-        s1: 2.0 * pivot - high,
-        s2: pivot - (high - low),
-        r1: 2.0 * pivot - low,
-        r2: pivot + (high - low),
-    })
 }
 
 async fn fill_fundamentals(
@@ -785,11 +638,16 @@ async fn macro_snapshot(
     snapshot
 }
 
+mod bars;
 mod filings;
 mod ratings;
 #[cfg(test)]
 mod tests;
 mod tradingview;
 
+use bars::{
+    close, last_completed_session, load_bars, pivots, tech_from_bars, technical_rows, week_change,
+    ytd_change, BAR_LIMIT,
+};
 use filings::{apply_filings, read_filings};
 use tradingview::{fill_targets, tradingview_news};

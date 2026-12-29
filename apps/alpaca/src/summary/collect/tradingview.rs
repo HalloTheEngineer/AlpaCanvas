@@ -6,7 +6,15 @@
 use super::{Coverage, SymbolSummary, NEWS_DAYS};
 use crate::summary::news::Item;
 use crate::summary::RatingCounts;
+use alpa_domain::{Bar, Market, Timeframe};
 use chrono::{DateTime, Duration, Utc};
+use std::collections::HashMap;
+use std::time::Duration as StdDuration;
+
+/// How long one symbol's history may take.
+const SYMBOL_BUDGET: StdDuration = StdDuration::from_secs(8);
+/// How long the whole list may take before Alpaca fills the rest.
+const SYMBOL_BUDGET_TOTAL: StdDuration = StdDuration::from_secs(40);
 
 /// Corporate suffixes and generic words that do not identify a company on
 /// their own.
@@ -57,6 +65,65 @@ const GENERIC_NAMES: [&str; 22] = [
     "media",
     "data",
 ];
+
+/// The symbol TradingView knows for an app symbol.
+///
+/// Crypto pairs are quoted as `CRYPTO:BTCUSD`; everything else is the plain
+/// ticker, which the resolver then qualifies.
+fn tv_symbol(symbol: &str) -> String {
+    if symbol.contains(':') {
+        return symbol.to_string();
+    }
+    if Market::from_symbol(symbol).is_crypto() {
+        return format!("CRYPTO:{}", symbol.replace('/', "").to_ascii_uppercase());
+    }
+    symbol.to_string()
+}
+
+/// Daily bars for the whole list from the chart's own provider.
+///
+/// One guest session serves every symbol. A symbol that fails is simply left
+/// out, so the caller keeps the series it already had for it.
+pub(super) async fn daily_bars(symbols: &[String], limit: usize) -> HashMap<String, Vec<Bar>> {
+    let mut fetched = HashMap::new();
+    if symbols.is_empty() {
+        return fetched;
+    }
+    let Ok(mut client) = alpa_tradingview::TvClient::connect().await else {
+        return fetched;
+    };
+    let resolution = alpa_tradingview::resolution_for(Timeframe::Day1);
+    let started = std::time::Instant::now();
+    let mut failures = 0;
+    for symbol in symbols {
+        // A flaky socket must not hold the whole block open; the symbols that
+        // were not read keep their Alpaca series.
+        if failures >= 2 || started.elapsed() > SYMBOL_BUDGET_TOTAL {
+            break;
+        }
+        let request = tv_symbol(symbol);
+        let call = client.history(&request, resolution, limit, Some(limit), true);
+        // Extended hours included, as the chart draws them.
+        match tokio::time::timeout(SYMBOL_BUDGET, call).await {
+            Ok(Ok(bars)) if bars.len() >= 2 => {
+                failures = 0;
+                fetched.insert(symbol.to_ascii_uppercase(), bars);
+            }
+            Ok(Ok(_)) => {}
+            Ok(Err(error)) => {
+                failures += 1;
+                tracing::debug!(%error, %symbol, "tradingview bars unavailable");
+            }
+            Err(_) => {
+                // A cancelled request leaves the socket's frames unread, so the
+                // rest of the list is left to Alpaca.
+                tracing::debug!(%symbol, "tradingview bars timed out");
+                failures = 2;
+            }
+        }
+    }
+    fetched
+}
 
 /// Whether a piece of text names the company, so a sector story does not pass
 /// as this symbol's news.
@@ -221,6 +288,7 @@ pub(super) async fn fill_targets(rows: &mut [SymbolSummary], coverage: &mut Cove
     let wanted = rows
         .iter()
         .enumerate()
+        .filter(|(_, row)| !row.crypto)
         .map(|(index, row)| (index, row.symbol.clone()))
         .collect::<Vec<_>>();
     if wanted.is_empty() {

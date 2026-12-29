@@ -49,6 +49,28 @@ impl Session {
     }
 }
 
+/// Where the block's daily bars come from.
+///
+/// The technical line is only useful if it describes the candles on screen, so
+/// the summary follows the chart's provider instead of always using Alpaca.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum BarsSource {
+    #[default]
+    Alpaca,
+    TradingView,
+}
+
+impl BarsSource {
+    /// The value saved in `ui.toml` as `market_data`.
+    pub(crate) fn from_config(value: &str) -> Self {
+        if value.trim().eq_ignore_ascii_case("tradingview") {
+            Self::TradingView
+        } else {
+            Self::Alpaca
+        }
+    }
+}
+
 /// A number and the day it was observed, so a provider that lags says so.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Metric {
@@ -135,6 +157,9 @@ pub(crate) struct NewsLine {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct SymbolSummary {
     pub(crate) symbol: String,
+    /// True for crypto pairs, which have no filings, analysts or earnings, so
+    /// the equity-only lines are left out of their section.
+    pub(crate) crypto: bool,
     pub(crate) price: Option<f64>,
     /// Extended-hours change, when the quote is outside the regular session.
     pub(crate) extended: Option<f64>,

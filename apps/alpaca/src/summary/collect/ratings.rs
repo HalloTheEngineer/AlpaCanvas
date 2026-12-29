@@ -37,7 +37,7 @@ const GRADES: [&str; 18] = [
 ];
 
 /// Firms and subjects that are not a firm name.
-const NOT_A_FIRM: [&str; 16] = [
+const NOT_A_FIRM: [&str; 30] = [
     "analysts",
     "analyst",
     "brokers",
@@ -54,7 +54,26 @@ const NOT_A_FIRM: [&str; 16] = [
     "it",
     "they",
     "we",
+    // Articles and possessives can open a sentence, but never name a firm.
+    "the",
+    "a",
+    "an",
+    "its",
+    "their",
+    "this",
+    "that",
+    "these",
+    "those",
+    "price",
+    "target",
+    "rating",
+    "consensus",
+    "average",
 ];
+
+/// Words that make a clause passive, so the noun before the verb is the
+/// subject rather than the firm doing the action.
+const AUXILIARIES: [&str; 8] = ["was", "were", "is", "are", "has", "have", "had", "been"];
 
 /// Verbs that move a price target, with the word the line uses.
 const TARGET_VERBS: [(&str, &str); 19] = [
@@ -134,8 +153,16 @@ fn parse(sentence: &str, date: NaiveDate) -> Vec<RatingChange> {
 fn rating(sentence: &str, date: NaiveDate) -> Option<RatingChange> {
     let lower = sentence.to_ascii_lowercase();
     let (position, action, verb) = rating_verb(&lower)?;
-    let firm = firm_before(&sentence[..position])?;
     let after = &sentence[position + verb..];
+    // "Nebius downgraded to Neutral at Cantor Fitzgerald" names the firm after
+    // the action, and the noun before it is the company, not the analyst.
+    let firm = match firm_after(after) {
+        Some(firm) => firm,
+        // In a passive clause the noun before the verb is the subject, so
+        // without a named firm the sentence is dropped rather than misread.
+        None if passive(&lower[..position]) => return None,
+        None => firm_before(&sentence[..position])?,
+    };
     let (to, from) = grades(after)?;
     Some(RatingChange {
         date,
@@ -152,10 +179,24 @@ fn rating(sentence: &str, date: NaiveDate) -> Option<RatingChange> {
 fn target(sentence: &str, date: NaiveDate, subject: Option<&str>) -> Option<RatingChange> {
     let lower = sentence.to_ascii_lowercase();
     let (target_position, target_length) = target_word(&lower)?;
-    let (position, action, _) = target_verb(&lower[..target_position])?;
-    let firm = firm_before(&sentence[..position]).or_else(|| subject.map(str::to_string))?;
     let after = &sentence[target_position + target_length..];
-    let (to, from) = prices(after)?;
+    let (firm, action, rest) = match target_verb(&lower[..target_position]) {
+        Some((position, action, _)) => {
+            let firm = match firm_after(after) {
+                Some(firm) => firm,
+                // A second clause ("and cut its target") keeps the grade's
+                // firm; without one the passive sentence is dropped.
+                None if passive(&lower[..position]) => subject.map(str::to_string)?,
+                None => {
+                    firm_before(&sentence[..position]).or_else(|| subject.map(str::to_string))?
+                }
+            };
+            (firm, action, after)
+        }
+        // Headline order: "Sandisk price target cut to $100 at Wells Fargo".
+        None => headline_target(after, &sentence[..target_position])?,
+    };
+    let (to, from) = prices(rest)?;
     Some(RatingChange {
         date,
         firm,
@@ -165,6 +206,78 @@ fn target(sentence: &str, date: NaiveDate, subject: Option<&str>) -> Option<Rati
         reason: None,
         target: true,
     })
+}
+
+/// A target stated with the verb after the word: "price target was cut to
+/// $100 at Wells Fargo".
+///
+/// The firm must be named after the action; the noun before the target word is
+/// the company whose target moved, and attributing the move to it would be
+/// wrong.
+fn headline_target<'a>(after: &'a str, prefix: &str) -> Option<(String, &'static str, &'a str)> {
+    let mut rest = after.trim_start();
+    // Skip an auxiliary, so "was cut" and "cut" both read.
+    for _ in 0..3 {
+        let word = rest.split_whitespace().next()?;
+        let cleaned = clean_word(word).to_ascii_lowercase();
+        if AUXILIARIES.contains(&cleaned.as_str()) {
+            rest = &rest[word.len()..];
+            continue;
+        }
+        let action = TARGET_VERBS
+            .iter()
+            .find(|(needle, _)| *needle == cleaned)
+            .map(|(_, action)| *action)?;
+        let rest = &rest[word.len()..];
+        let firm = firm_after(rest).or_else(|| {
+            // "at Wells Fargo" sometimes opens the clause before the verb.
+            firm_after(prefix)
+        })?;
+        return Some((firm, action, rest));
+    }
+    None
+}
+
+/// True when the clause before the verb ends in an auxiliary, as in "was cut".
+fn passive(before: &str) -> bool {
+    before
+        .split_whitespace()
+        .next_back()
+        .map(clean_word)
+        .map(str::to_ascii_lowercase)
+        .is_some_and(|word| AUXILIARIES.contains(&word.as_str()))
+}
+
+/// A firm named after the action: "to Neutral at Cantor Fitzgerald".
+fn firm_after(text: &str) -> Option<String> {
+    for marker in [" at ", " by "] {
+        let lower = text.to_ascii_lowercase();
+        let mut from = 0;
+        while let Some(found) = lower[from..].find(marker) {
+            let start = from + found + marker.len();
+            let tail = &text[start..];
+            let mut words = Vec::new();
+            for word in tail.split_whitespace() {
+                let word = clean_word(word);
+                let lower = word.to_ascii_lowercase();
+                if GRADES.contains(&lower.as_str())
+                    || NOT_A_FIRM.contains(&lower.as_str())
+                    || !is_name_word(word)
+                {
+                    break;
+                }
+                words.push(word.to_string());
+                if words.len() == 3 {
+                    break;
+                }
+            }
+            if !words.is_empty() {
+                return Some(words.join(" "));
+            }
+            from = start;
+        }
+    }
+    None
 }
 
 fn rating_verb(lower: &str) -> Option<(usize, &'static str, usize)> {
@@ -519,5 +632,70 @@ mod tests {
         assert!(actions[1].target);
         assert_eq!(actions[1].to, "180.00");
         assert_eq!(actions[1].from, "220.00");
+    }
+
+    #[test]
+    fn a_firm_named_after_the_action_is_the_firm() {
+        // "at Cantor Fitzgerald" names the actor; the company is the subject.
+        let items = vec![item(
+            "2026-12-28",
+            "Nebius downgraded to Neutral from Overweight at Cantor Fitzgerald.",
+        )];
+        let actions = from_news(&items);
+        assert_eq!(actions.len(), 1, "{actions:?}");
+        assert_eq!(actions[0].firm, "Cantor Fitzgerald");
+        assert_eq!(actions[0].action, "downgrade");
+    }
+
+    #[test]
+    fn a_passive_downgrade_without_a_firm_is_dropped() {
+        let items = vec![item(
+            "2026-12-28",
+            "Nebius was downgraded to Neutral from Overweight.",
+        )];
+        assert!(from_news(&items).is_empty());
+    }
+
+    #[test]
+    fn a_passive_downgrade_keeps_the_firm_it_names() {
+        let items = vec![item(
+            "2026-12-28",
+            "Nebius was downgraded to Neutral from Overweight by Citi.",
+        )];
+        let actions = from_news(&items);
+        assert_eq!(actions.len(), 1, "{actions:?}");
+        assert_eq!(actions[0].firm, "Citi");
+    }
+
+    #[test]
+    fn a_target_cut_before_its_verb_is_read_in_headline_order() {
+        let items = vec![
+            item(
+                "2026-12-28",
+                "Sandisk price target was cut to $100 from $150 at Wells Fargo.",
+            ),
+            item(
+                "2026-12-27",
+                "Nebius price target cut to $95 at Morgan Stanley",
+            ),
+        ];
+        let actions = from_news(&items);
+        assert_eq!(actions.len(), 2, "{actions:?}");
+        assert_eq!(actions[0].firm, "Wells Fargo");
+        assert_eq!(actions[0].action, "cut");
+        assert_eq!(actions[0].to, "100.00");
+        assert_eq!(actions[0].from, "150.00");
+        assert!(actions[0].target);
+        assert_eq!(actions[1].firm, "Morgan Stanley");
+        assert_eq!(actions[1].to, "95.00");
+    }
+
+    #[test]
+    fn an_unnamed_target_move_is_still_dropped() {
+        let items = vec![item(
+            "2026-12-28",
+            "The price target was cut to $22 from $30.",
+        )];
+        assert!(from_news(&items).is_empty());
     }
 }

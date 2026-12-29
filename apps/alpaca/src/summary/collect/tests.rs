@@ -1,5 +1,6 @@
 //! The bar arithmetic and pivots behind the summary.
 
+use super::bars::{last_completed_session, pivots, tech_from_bars, week_change, ytd_change};
 use super::tradingview::{apply_targets, mentions};
 use super::*;
 use chrono::{NaiveDate, TimeZone};
@@ -272,4 +273,42 @@ fn a_scanner_date_fills_a_missing_calendar_entry() {
     let next = row.next_earnings.expect("a date");
     assert_eq!(next.date, NaiveDate::from_ymd_opt(2027, 1, 7).unwrap());
     assert_eq!(next.estimate_eps, None);
+}
+
+#[test]
+fn technicals_come_from_the_series_in_hand() {
+    let bars = (1..=60)
+        .map(|day| bar(2026, 10, 1 + day % 28, 100.0 + f64::from(day)))
+        .collect::<Vec<_>>();
+    let tech = tech_from_bars("AAPL", &bars).expect("enough bars");
+    assert!(tech.rsi.is_some());
+    assert!(tech.vs_sma50.unwrap() > 0.0);
+    assert!(tech.high_52w.unwrap() > tech.low_52w.unwrap());
+    assert!(tech_from_bars("AAPL", &bars[..1]).is_none());
+}
+
+#[test]
+fn a_fresh_series_must_reach_the_last_completed_session() {
+    let monday = NaiveDate::from_ymd_opt(2026, 1, 5).unwrap();
+    // Before Monday's close the newest bar should be Friday's.
+    let friday = NaiveDate::from_ymd_opt(2026, 1, 2).unwrap();
+    assert_eq!(last_completed_session(monday, Session::Regular), friday);
+    assert_eq!(last_completed_session(monday, Session::PreMarket), friday);
+    // Nothing trades on the weekend, so Friday is the session to reach.
+    let saturday = NaiveDate::from_ymd_opt(2026, 1, 3).unwrap();
+    assert_eq!(last_completed_session(saturday, Session::Closed), friday);
+}
+
+#[test]
+fn the_saved_provider_selects_the_bars() {
+    assert_eq!(
+        BarsSource::from_config("tradingview"),
+        BarsSource::TradingView
+    );
+    assert_eq!(
+        BarsSource::from_config(" TradingView "),
+        BarsSource::TradingView
+    );
+    assert_eq!(BarsSource::from_config("alpaca"), BarsSource::Alpaca);
+    assert_eq!(BarsSource::from_config(""), BarsSource::Alpaca);
 }

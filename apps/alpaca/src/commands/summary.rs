@@ -9,6 +9,10 @@ struct UiFile {
     watchlists: Vec<UiList>,
     #[serde(default)]
     layout: UiLayout,
+    /// The chart's provider, so the block's technicals describe the candles
+    /// the desktop app is drawing.
+    #[serde(default)]
+    market_data: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -33,11 +37,14 @@ pub struct SummaryArgs<'a> {
     pub no_llm: bool,
 }
 
-/// The symbols of the selected list, in saved order.
+/// The selected list and the bars source the desktop app uses.
 ///
 /// `name` picks a list by name; empty means the list the desktop app last had
 /// open, and failing that the first one.
-fn symbols(options: &ResolveOptions, name: Option<&str>) -> Result<Vec<String>, Error> {
+fn saved_list(
+    options: &ResolveOptions,
+    name: Option<&str>,
+) -> Result<(Vec<String>, crate::summary::BarsSource), Error> {
     let path = Paths::discover(options.config_dir.clone(), options.env.config_dir.clone())
         .root()
         .join("ui.toml");
@@ -68,11 +75,16 @@ fn symbols(options: &ResolveOptions, name: Option<&str>) -> Result<Vec<String>, 
             "no watchlist named \"{wanted}\"; saved lists: {names}"
         )));
     };
-    Ok(list.symbols.clone())
+    let source = file
+        .market_data
+        .as_deref()
+        .map(crate::summary::BarsSource::from_config)
+        .unwrap_or_default();
+    Ok((list.symbols.clone(), source))
 }
 
 pub async fn run(options: &ResolveOptions, pos: SummaryArgs<'_>) -> Result<(), Error> {
-    let symbols = symbols(options, pos.watchlist)?;
+    let (symbols, bars_source) = saved_list(options, pos.watchlist)?;
     if symbols.is_empty() {
         return Err(Error::Config(
             "the selected watchlist has no symbols".to_string(),
@@ -88,6 +100,7 @@ pub async fn run(options: &ResolveOptions, pos: SummaryArgs<'_>) -> Result<(), E
         monitor,
         compress_news: !pos.no_llm && !pos.json,
         watch_quotes: &watch_quotes,
+        bars_source,
     };
     let (summary, coverage) = crate::summary::collect::build(&request)
         .await
@@ -96,6 +109,10 @@ pub async fn run(options: &ResolveOptions, pos: SummaryArgs<'_>) -> Result<(), E
     if pos.json {
         let body = serde_json::json!({
             "watchlist": { "symbols": symbols },
+            "bars_source": match bars_source {
+                crate::summary::BarsSource::Alpaca => "alpaca",
+                crate::summary::BarsSource::TradingView => "tradingview",
+            },
             "missing": text.matches(crate::summary::format::MISSING).count(),
             "coverage": {
                 "news_items": coverage.news_items,

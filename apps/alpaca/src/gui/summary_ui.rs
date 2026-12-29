@@ -5,6 +5,7 @@
 //! which fields came back `N/A` instead of pasting a promise.
 
 use super::*;
+use crate::gui::state::MarketDataSource;
 use crate::summary;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -99,6 +100,14 @@ fn watch_quotes(state: &Rc<RefCell<AppState>>) -> HashMap<String, summary::colle
         .collect()
 }
 
+/// The bars source the chart is drawing, so the block's technicals match it.
+fn bars_source(source: MarketDataSource) -> summary::BarsSource {
+    match source {
+        MarketDataSource::TradingView => summary::BarsSource::TradingView,
+        MarketDataSource::Alpaca => summary::BarsSource::Alpaca,
+    }
+}
+
 /// Read the block in the background, then show it.
 fn start(
     button: &Button,
@@ -115,6 +124,7 @@ fn start(
     });
     let monitor = state.borrow().network.clone();
     let feed = state.borrow().feed;
+    let bars_source = bars_source(state.borrow().market_data);
     let quotes = watch_quotes(&state);
     let (tx, rx) = async_channel::bounded(1);
     std::thread::spawn(move || {
@@ -125,6 +135,7 @@ fn start(
             monitor,
             compress_news: true,
             watch_quotes: &quotes,
+            bars_source,
         };
         let outcome = alpa_webull::runtime().block_on(summary::collect::build(&request));
         let _ = tx.send_blocking(outcome);
@@ -346,7 +357,7 @@ pub(crate) fn status_json() -> serde_json::Value {
 /// Build the block for a saved list and copy it without opening a window.
 /// Used by the offline smoke, which then compares the block it read.
 pub(crate) fn dev_copy(state: &Rc<RefCell<AppState>>, list_name: &str) -> bool {
-    let (symbols, options, feed, monitor) = {
+    let (symbols, options, feed, monitor, bars_source) = {
         let state = state.borrow();
         let Some(list) = state
             .watchlists
@@ -361,6 +372,7 @@ pub(crate) fn dev_copy(state: &Rc<RefCell<AppState>>, list_name: &str) -> bool {
             state.options.clone(),
             state.feed,
             state.network.clone(),
+            bars_source(state.market_data),
         )
     };
     if symbols.is_empty() {
@@ -382,6 +394,7 @@ pub(crate) fn dev_copy(state: &Rc<RefCell<AppState>>, list_name: &str) -> bool {
             monitor,
             compress_news: true,
             watch_quotes: &quotes,
+            bars_source,
         };
         let outcome = alpa_webull::runtime().block_on(summary::collect::build(&request));
         let _ = tx.send_blocking(outcome);
