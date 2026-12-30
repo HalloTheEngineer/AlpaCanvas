@@ -1,6 +1,34 @@
 //! Window construction: the shell, its panes, and the initial workspace.
 
-use super::*;
+use crate::gui::app::{Ui, WINDOW_MIN_HEIGHT, WINDOW_MIN_WIDTH};
+use crate::gui::chart_controls::ChartControls;
+use crate::gui::engine::Command;
+use crate::gui::layout::LayoutParts;
+use crate::gui::performance::build_performance_panel;
+use crate::gui::persist;
+use crate::gui::state as ui_state;
+use crate::gui::timers::{start_tick_timer, start_watch_flush, TickWidgets};
+use crate::gui::topbar::{self, Topbar};
+use crate::gui::updates::handle_update;
+use crate::gui::watch_panel::{self, WatchPanelParts};
+use crate::gui::watchlist::WatchCtx;
+use crate::gui::watchlist_rows::select_symbol_rows;
+use crate::gui::widgets::stat;
+use crate::gui::{
+    actions, alerts, alerts_ui, chart_controls, chart_offset, chart_widget, chrome, dev_actions,
+    developer, drawings, engine, equity_widget, fonts, layout, login, logos, motion_settings, news,
+    news_notify, screener, scroll_motion, search_webull, shortcuts, tabs, theme,
+    watch_columns_values, watch_dividends, watch_earnings, watch_sort_data, watch_sort_ui,
+    watchlist_order, watchlist_picker, watchlist_row, AppState,
+};
+use alpa_client::{AssetCache, ResolveOptions};
+use alpa_domain::Market;
+use gtk4::glib;
+use gtk4::prelude::*;
+use gtk4::{Application, ApplicationWindow, Label, Orientation, Stack};
+use std::cell::{Cell as StdCell, RefCell};
+use std::collections::HashMap;
+use std::rc::Rc;
 
 pub(super) fn build(app: &Application, resolve: ResolveOptions, open_login: bool) {
     gtk4::Window::set_default_icon_name("markets.alphacanvas.AlpaCanvas");

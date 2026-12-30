@@ -1,6 +1,13 @@
 //! Equity chart lines, grid, and summary rendering.
 
-use super::*;
+use super::{
+    accent, benchmark, bg, dim, down, draw_crosshair, draw_measure, fill, grid, line, panel,
+    percent, set_color, signed_money, tag, text, up, Align, ChartMode, Painter,
+};
+use crate::gui::AppState;
+use alpa_chart::{equity_layout, money, EquityLayout, Rect};
+use gtk4::cairo;
+use gtk4::DrawingArea;
 
 pub(crate) fn draw(
     area: &DrawingArea,

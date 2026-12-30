@@ -1,6 +1,17 @@
 //! Centered asset-search modal and its interaction state.
 
-use super::*;
+use crate::gui::app::WatchRows;
+use crate::gui::search::{
+    search_hits_filtered, SearchActivation, SearchCategory, SearchHit, SEARCH_RESULT_LIMIT,
+};
+use crate::gui::state as ui_state;
+use crate::gui::{AppState, WatchListUi};
+use alpa_client::ResolveOptions;
+use gtk4::prelude::*;
+use gtk4::{glib, ApplicationWindow, Button, DrawingArea, Label, ListBoxRow};
+use std::cell::{Cell as StdCell, RefCell};
+use std::collections::HashMap;
+use std::rc::Rc;
 
 mod panel;
 mod results;

@@ -1,6 +1,11 @@
 //! widgets.
 
-use super::*;
+use crate::gui::app::PANED_HANDLE_WIDTH;
+use gtk4::pango;
+use gtk4::prelude::*;
+use gtk4::{glib, DropDown, Image, Label, ListBox, ListBoxRow, Orientation, Paned, ToggleButton};
+use std::cell::{Cell as StdCell, RefCell};
+use std::rc::Rc;
 
 /// Shared app-owned boolean control. The theme supplies the track, thumb, and
 /// interaction states instead of relying on the platform's native switch.

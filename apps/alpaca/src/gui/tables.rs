@@ -1,6 +1,17 @@
 //! tables.
 
-use super::*;
+use crate::gui::scroll_motion::scrolled_window as scroll_window;
+use crate::gui::updates::{money, signed};
+use crate::gui::{chrome, components, AppState};
+use alpa_domain::{Order, OrderStatus, Position};
+use gtk4::glib;
+use gtk4::prelude::*;
+use gtk4::{ApplicationWindow, Label, ListBox, ListBoxRow, Orientation, Stack};
+use rust_decimal::Decimal;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
 use crate::gui::components::{table_grid, table_list, Cell};
 use crate::gui::theme;
 use alpa_theme::Token;

@@ -4,13 +4,21 @@
 //! next to the chart while the user works through a watchlist. Each symbol
 //! normally gets its own tab; opening the same symbol again focuses that tab.
 
+use crate::gui::scroll_motion::scrolled_window as scroll_window;
+use crate::gui::watchlist::WatchCtx;
+use crate::gui::{components, AppState};
+use alpa_client::ResolveOptions;
+use gtk4::prelude::*;
+use gtk4::{glib, pango, ApplicationWindow, Label, Orientation};
+use std::cell::RefCell;
+use std::rc::Rc;
+
 mod fetch;
 mod geometry;
 mod picker;
 mod render;
 mod sparkline;
 
-use super::*;
 use alpa_finnhub::NewsItem;
 
 const TABS: [&str; 6] = [

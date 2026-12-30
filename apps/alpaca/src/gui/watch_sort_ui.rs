@@ -1,8 +1,22 @@
 //! Watchlist sort controls, GTK list ordering, and developer test hooks.
 
+use crate::gui::persist::persist;
+use crate::gui::updates::{apply_watch_quote, flush_watch_quotes, WatchQuote};
+use crate::gui::watchlist::WatchCtx;
+use crate::gui::watchlist_motion;
+use crate::gui::watchlist_order;
+use crate::gui::watchlist_rows::watchlist_union;
+use crate::gui::{AppState, WatchListUi};
+use gtk4::pango;
+use gtk4::prelude::*;
+use gtk4::{DropDown, Label, ListBox, ListBoxRow, MenuButton, Orientation, ToggleButton};
+use rust_decimal::Decimal;
+use std::cell::{Cell as StdCell, RefCell};
+use std::collections::HashMap;
+use std::rc::Rc;
+
 use super::watch_sort::{compare, WatchSort, WatchSortField};
 use super::watch_sort_data;
-use super::*;
 use chrono::Utc;
 
 #[derive(Clone)]

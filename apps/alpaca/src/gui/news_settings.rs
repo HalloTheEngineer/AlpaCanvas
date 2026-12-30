@@ -1,8 +1,16 @@
 //! Settings for RSS feeds, notifications, and subscriptions.
 
+use crate::gui::engine::Command;
+use crate::gui::persist::persist;
+use crate::gui::scroll_motion::scrolled_window as scroll_window;
+use crate::gui::{chrome, AppState};
+use alpa_client::ResolveOptions;
+use gtk4::pango;
+use gtk4::prelude::*;
+use gtk4::{glib, ApplicationWindow, Button, Label, Orientation};
+
 use super::news::{NewsPrefs, NewsScope};
 use super::settings::{section_label, settings_row};
-use super::*;
 use alpa_feeds::FeedConfig;
 use gtk4::glib::WeakRef;
 use gtk4::Entry;

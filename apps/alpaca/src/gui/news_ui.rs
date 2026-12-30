@@ -1,7 +1,16 @@
 //! News dialog: provider filters, read state, and story links.
 
+use crate::gui::engine::Command;
+use crate::gui::scroll_motion::scrolled_window as scroll_window;
+use crate::gui::watchlist::WatchCtx;
+use crate::gui::{components, tabs, AppState};
+use alpa_client::ResolveOptions;
+use gtk4::prelude::*;
+use gtk4::{ApplicationWindow, Button, DropDown, Label, Orientation};
+use std::cell::{Cell as StdCell, RefCell};
+use std::rc::Rc;
+
 use super::news::{self, NewsProviderFilter, NewsScope};
-use super::*;
 use gtk4::{Entry, ListBox, ListBoxRow};
 use std::collections::HashMap;
 

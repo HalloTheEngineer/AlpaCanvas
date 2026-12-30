@@ -1,6 +1,14 @@
 //! Developer network-analysis window.
 
-use super::*;
+use crate::gui::scroll_motion::scrolled_window as scroll_window;
+use crate::gui::tables::clear_list;
+use crate::gui::{chrome, AppState};
+use gtk4::prelude::*;
+use gtk4::{glib, pango, ApplicationWindow, Button, Label, ListBox, ListBoxRow, Orientation};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
 use crate::gui::theme;
 use alpa_client::{NetworkDirection, NetworkEvent, NetworkSnapshot, NetworkSource};
 use std::cell::Cell as StdCell2;

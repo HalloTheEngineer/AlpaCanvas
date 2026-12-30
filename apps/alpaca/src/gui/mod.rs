@@ -147,15 +147,13 @@ use self::app::{refresh_now, Ui};
 pub use self::app::{AppState, GuiOptions, MeasureState, QuotePhase, QuoteState};
 use self::app::{
     MoveWatch, OpenRightSlot, RemoveWatch, WatchDrag, WatchRows, CHART_MIN_WIDTH,
-    PANED_HANDLE_WIDTH, RAIL_WIDTH, WINDOW_MIN_HEIGHT, WINDOW_MIN_WIDTH,
+    PANED_HANDLE_WIDTH, RAIL_WIDTH,
 };
-use self::chart_controls::ChartControls;
 use self::custom_range::*;
 use self::drawing_actions::*;
 use self::drawings::DrawingTool;
 use self::engine::{Command, Snapshot, StreamState, Update};
-use self::layout::LayoutParts;
-use self::performance::{build_performance_panel, PerformanceWidgets};
+use self::performance::PerformanceWidgets;
 use self::persist::*;
 use self::scroll_motion::scrolled_window as scroll_window;
 use self::search::*;
@@ -164,22 +162,17 @@ use self::state as ui_state;
 use self::table_tab::*;
 use self::tables::*;
 use self::theme::app_icon_name;
-use self::timers::{start_tick_timer, start_watch_flush, TickWidgets};
-use self::topbar::Topbar;
 use self::updates::*;
 pub(crate) use self::watch_columns::WatchColumnHeader;
-use self::watch_panel::WatchPanelParts;
 use self::watchlist::*;
 use self::widgets::*;
-use alpa_client::{AssetCache, EnvSnapshot, Error, ResolveOptions};
-use alpa_domain::{
-    Bar, EquityRange, Feed, Market, Order, OrderStatus, PortfolioRange, Position, Timeframe,
-};
+use alpa_client::{EnvSnapshot, Error, ResolveOptions};
+use alpa_domain::{Bar, EquityRange, Feed, Market, PortfolioRange, Timeframe};
 use chrono::Datelike;
 use gtk4::prelude::*;
 use gtk4::{
-    glib, pango, Application, ApplicationWindow, Button, DrawingArea, DropDown, Entry, Image,
-    Label, ListBox, ListBoxRow, MenuButton, Orientation, Paned, Stack, ToggleButton,
+    glib, pango, Application, ApplicationWindow, Button, DrawingArea, Entry, Image, Label, ListBox,
+    MenuButton, Orientation, Paned, Stack, ToggleButton,
 };
 use rust_decimal::Decimal;
 use std::cell::{Cell as StdCell, RefCell};
