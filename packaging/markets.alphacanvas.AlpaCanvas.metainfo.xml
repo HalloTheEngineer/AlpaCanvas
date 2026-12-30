@@ -32,6 +32,13 @@
   </developer>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.84.0" date="2026-12-30">
+      <description>
+        <p>Design tokens put spacing, radii, type sizes and control heights on one scale, with live stylesheet reload during development.</p>
+        <p>Summary news keeps every dated item and replaces vague model bullets with provider headlines, and live daily bars and trades merge correctly for session-open stamped series.</p>
+        <p>The GUI now uses feature state stores, explicit data seams and named imports throughout.</p>
+      </description>
+    </release>
     <release version="0.83.0" date="2026-12-29">
       <description>
         <p>Copy summary builds a dated, copyable text block for the watchlist on screen, with a preview that names every field that could not be read, and the same block is available from the command line.</p>

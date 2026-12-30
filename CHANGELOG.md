@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.84.0 — 2026-12-30
+
+### Added
+
+- **Design tokens for the interface.** Spacing, radii, type sizes and control
+  heights now live in `style/design.toml` and resolve into the GTK stylesheet.
+  An unknown token fails the tests and `alpa style --check`. With
+  `ALPA_DEV_ACTIONS=1`, saving the CSS or the token file reloads the style
+  within a second.
+
+### Changed
+
+- **Feature stores behind `AppState`.** Calendar, news, watchlist, drawings,
+  equity, replay, chart, account, settings, market and core state now sit in
+  their own stores, and the GUI modules that used parent-module glob imports
+  name every import. A ratchet keeps the allowlist empty.
+- **Explicit data seams.** Summary SEC filings and fundamentals reads and
+  market data reads go through `FilingsSource`, `FundamentalsSource` and
+  `MarketData`; developer actions are registered by feature; desktop writes
+  fail through one typed error and `ui.toml` saves a named snapshot.
+- **Architecture and development docs** now cover the GUI state stores, data
+  seams, developer harness, storage errors and build times.
+
+### Fixed
+
+- **Summary news keeps every dated item.** Several stories on one day no
+  longer collapse into one model bullet: each line maps back to its own item,
+  vague bullets are replaced by the provider headline, template items are
+  dropped, and symbols with fewer items get their own request.
+- **Live daily bars and trades merge again.** Session-open daily bars no longer
+  lose incoming live bars or trades to a timestamp bucket mismatch.
+
 ## 0.83.0 — 2026-12-29
 
 ### Added
