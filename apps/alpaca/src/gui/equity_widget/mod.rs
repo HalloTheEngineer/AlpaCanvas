@@ -10,10 +10,7 @@ pub(crate) use render::*;
 
 use super::{ui_scale, AppState, MeasureState};
 use crate::gui::theme;
-use alpa_chart::{
-    axis_money, equity_detailed_time_label, equity_layout, format_measure_duration, money, percent,
-    signed_money, summarize_measure, EquityLayout, MeasurePoint, MeasureSummary, Rect,
-};
+use alpa_chart::{axis_money, equity_layout, money, percent, signed_money, EquityLayout, Rect};
 use alpa_theme::Token;
 use gtk4::cairo;
 use gtk4::prelude::*;

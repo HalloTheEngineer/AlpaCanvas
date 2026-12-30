@@ -4,7 +4,13 @@
 //! `crate::summary`. The block is shown before it is copied, so a reader can see
 //! which fields came back `N/A` instead of pasting a promise.
 
-use super::*;
+use crate::gui::AppState;
+use gtk4::glib;
+use gtk4::prelude::*;
+use gtk4::{Button, Label, Orientation};
+use std::cell::Cell as StdCell;
+use std::collections::HashMap;
+
 use crate::gui::state::MarketDataSource;
 use crate::summary;
 use std::cell::RefCell;

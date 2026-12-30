@@ -1,6 +1,13 @@
 //! Watchlist transition and sorted-row motion.
 
-use super::*;
+use crate::gui::{AppState, WatchListUi};
+use gtk4::glib;
+use gtk4::prelude::*;
+use gtk4::{ListBox, ListBoxRow};
+use std::cell::{Cell as StdCell, RefCell};
+use std::collections::HashMap;
+use std::rc::Rc;
+
 use alpa_theme::Token;
 use gtk4::{gdk, graphene, subclass::prelude::*};
 use std::time::{Duration, Instant};

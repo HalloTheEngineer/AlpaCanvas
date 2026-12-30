@@ -1,7 +1,18 @@
 //! Asynchronous, watchlist-only metric snapshots for advanced sorting.
 
+use crate::gui::state as ui_state;
+use crate::gui::watch_sort_automatic;
+use crate::gui::watch_sort_ui;
+use crate::gui::watchlist_rows::watchlist_union;
+use crate::gui::{AppState, WatchListUi};
+use alpa_client::ResolveOptions;
+use alpa_domain::Feed;
+use gtk4::glib;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
 use super::watch_sort_ui::WatchSortControls;
-use super::*;
 use alpa_client::{AlpacaClient, Auth, BarsCache, NetworkSource, NetworkTap};
 use alpa_domain::{
     FundamentalsSource, ScreenField, ScreenQuery, ScreenRow, ScreenSort, MAX_SCREEN_LIMIT,

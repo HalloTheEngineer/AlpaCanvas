@@ -1,6 +1,15 @@
 //! Signals and gestures for the heatmap page.
 
-use super::*;
+use super::super::{
+    activate_tile, activate_tile_in_new_tab, editor, refresh, reset_view, select_source, set_focus,
+    set_metric, set_scale_mode, set_sector_groups, set_size, view, ColorScaleMode, HeatmapSize,
+    HeatmapSource, HeatmapWindow, SCALES,
+};
+use super::{sidebar, update_detail};
+use crate::gui::theme;
+use alpa_domain::HeatmapMetric;
+use gtk4::prelude::*;
+use std::rc::Rc;
 
 pub(super) fn wire(window: &Rc<HeatmapWindow>) {
     {

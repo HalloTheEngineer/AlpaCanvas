@@ -1,6 +1,16 @@
 //! Pane restore and toggle actions, kept out of the main layout module.
 
-use super::*;
+use crate::gui::engine::Command;
+use crate::gui::persist::{self, persist};
+use crate::gui::table_tab::TableTab;
+use crate::gui::{AppState, WatchListUi};
+use alpa_client::ResolveOptions;
+use gtk4::glib;
+use gtk4::prelude::*;
+use gtk4::{ApplicationWindow, Button, ListBox, Stack, ToggleButton};
+use std::cell::{Cell as StdCell, RefCell};
+use std::collections::HashMap;
+use std::rc::Rc;
 
 /// Flush layout preferences and the final window geometry at close.
 pub(crate) fn install_persistence(

@@ -1,6 +1,16 @@
 //! Heatmap window layout, sidebar, controls, and the custom-map editor.
 
-use super::*;
+use super::store::HeatmapStore;
+use super::{
+    view, ColorScaleMode, HeatmapSize, HeatmapSource, HeatmapState, HeatmapWindow, SCALES,
+};
+use crate::gui::scroll_motion::scrolled_window as scroll_window;
+use crate::gui::theme;
+use crate::gui::watchlist::WatchCtx;
+use gtk4::{Button, ToggleButton};
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use alpa_domain::{format_amount, format_price, HeatmapMetric};
 use chrono::Local;
 use gtk4::prelude::*;

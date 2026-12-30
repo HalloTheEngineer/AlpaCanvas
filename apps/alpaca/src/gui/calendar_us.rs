@@ -5,8 +5,11 @@
 //! score, moves an alert, or reaches valuation. Coverage is reported as the
 //! provider answered it: a window that paging could not finish says so.
 
+use crate::gui::AppState;
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use super::calendar_rows::{UsRow, UsWindow};
-use super::*;
 use chrono::{DateTime, Days, Utc};
 use std::time::Duration;
 

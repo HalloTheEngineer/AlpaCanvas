@@ -143,7 +143,6 @@ mod watchlist_row;
 mod watchlist_rows;
 mod watchlist_state;
 mod widgets;
-use self::alerts::AlertStore;
 use self::app::{refresh_now, Ui};
 pub use self::app::{AppState, GuiOptions, MeasureState, QuotePhase, QuoteState};
 use self::app::{
@@ -171,10 +170,8 @@ use self::updates::*;
 pub(crate) use self::watch_columns::WatchColumnHeader;
 use self::watch_panel::WatchPanelParts;
 use self::watchlist::*;
-pub(crate) use self::watchlist_row::WatchRow;
 use self::widgets::*;
-use alpa_chart::MeasurePoint;
-use alpa_client::{AssetCache, Backend, EnvSnapshot, Error, ResolveOptions};
+use alpa_client::{AssetCache, EnvSnapshot, Error, ResolveOptions};
 use alpa_domain::{
     Bar, EquityRange, Feed, Market, Order, OrderStatus, PortfolioRange, Position, Timeframe,
 };
@@ -187,7 +184,6 @@ use gtk4::{
 use rust_decimal::Decimal;
 use std::cell::{Cell as StdCell, RefCell};
 use std::collections::HashMap;
-use std::path::PathBuf;
 use std::rc::Rc;
 
 #[derive(Clone)]
