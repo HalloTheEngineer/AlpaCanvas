@@ -1,6 +1,7 @@
 //! Opening and closing the screener tab.
 
-use crate::gui::{screener, tabs, AppState, SearchActivation};
+use crate::gui::search::SearchActivation;
+use crate::gui::{screener, tabs, AppState};
 use alpa_client::ResolveOptions;
 use gtk4::ApplicationWindow;
 use std::cell::RefCell;

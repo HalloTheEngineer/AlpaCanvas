@@ -149,21 +149,15 @@ use self::app::WatchRows;
 pub use self::app::{AppState, GuiOptions, MeasureState, QuotePhase, QuoteState};
 use self::engine::Command;
 use self::performance::PerformanceWidgets;
-use self::persist::*;
 use self::scroll_motion::scrolled_window as scroll_window;
-use self::search::*;
 use self::settings::section_label;
 use self::state as ui_state;
 use self::theme::app_icon_name;
-use self::updates::*;
 use alpa_client::{EnvSnapshot, Error, ResolveOptions};
-use alpa_domain::{Bar, EquityRange, Feed, Timeframe};
+use alpa_domain::EquityRange;
 use gtk4::prelude::*;
-use gtk4::{
-    glib, pango, Application, ApplicationWindow, Button, Entry, Image, Label, ListBox, Orientation,
-    ToggleButton,
-};
-use std::cell::{Cell as StdCell, RefCell};
+use gtk4::{glib, Application, Image, Label, ListBox, ToggleButton};
+use std::cell::Cell as StdCell;
 use std::rc::Rc;
 
 #[derive(Clone)]

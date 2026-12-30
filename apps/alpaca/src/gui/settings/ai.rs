@@ -1,6 +1,9 @@
 //! AI provider, model, and credential settings.
 
-use super::super::*;
+use alpa_client::ResolveOptions;
+use gtk4::prelude::*;
+use gtk4::{Entry, Label, Orientation};
+
 use super::{section_label, settings_row};
 use crate::gui::ai_selector::AiSelector;
 use crate::gui::components;

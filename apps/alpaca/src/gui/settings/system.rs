@@ -1,6 +1,9 @@
 //! Cache and window settings.
 
-use super::super::*;
+use gtk4::pango;
+use gtk4::prelude::*;
+use gtk4::{Button, Label, Orientation};
+
 use super::{cache_stats_text, equity_cache_stats_text, human_size, section_label, settings_row};
 use alpa_research::{PrunePolicy, RunStore};
 use std::cell::Cell;

@@ -1,9 +1,16 @@
 //! Chart bar snapshots, including the display-only Webull fallback series.
 
 use super::chart_series::{refresh_key, series};
-use super::updates::{apply_watch_price, merge_live_tail};
-use super::{engine::FallbackSelection, *};
+use super::engine::FallbackSelection;
+use super::updates::{apply_watch_price, chart_page, merge_live_tail};
+use crate::gui::app::Ui;
+use crate::gui::state as ui_state;
+use crate::gui::{chart_widget, AppState};
+use alpa_domain::{Bar, Timeframe};
 use chrono::{DateTime, Utc};
+use gtk4::prelude::*;
+use std::cell::RefCell;
+use std::rc::Rc;
 
 /// Applies one `Update::Bars`; the arguments mirror that variant's fields.
 #[allow(clippy::too_many_arguments)]

@@ -1,6 +1,17 @@
 //! Interface appearance, fonts, theme, layout, and motion settings.
 
-use super::super::*;
+use crate::gui::persist::persist;
+use crate::gui::state as ui_state;
+use crate::gui::{
+    chrome, font_settings, logos, look_settings, motion_settings, theme, theme_settings,
+    watch_settings, AppState,
+};
+use alpa_client::ResolveOptions;
+use gtk4::prelude::*;
+use gtk4::{ApplicationWindow, Orientation};
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use super::{section_label, settings_row};
 
 pub(crate) fn build(

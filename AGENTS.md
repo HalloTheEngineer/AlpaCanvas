@@ -46,6 +46,6 @@ harness sets. See `docs/dev-actions.md` and `tools/ui/README.md`.
   `dom_smoothie` are optional under `gui`.
 - Use Conventional Commits. Releases follow the `alpacanvas-release` skill.
 - Add or update tests with behavior changes; UI copy changes belong in `docs/`.
-- New GUI modules import the names they use. `use super::*;` is forbidden outside
-  tests; `scripts/check-glob-imports.sh` enforces it against the empty
-  `scripts/glob-import-allowlist.txt`.
+- New GUI modules import the names they use. Parent-module glob imports are
+  forbidden outside tests; `scripts/check-glob-imports.sh` enforces it against
+  the empty `scripts/glob-import-allowlist.txt`.

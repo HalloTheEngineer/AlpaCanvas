@@ -1,6 +1,13 @@
 //! Keyboard shortcut settings.
 
-use super::super::*;
+use crate::gui::persist::persist;
+use crate::gui::AppState;
+use alpa_client::ResolveOptions;
+use gtk4::prelude::*;
+use gtk4::Orientation;
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use super::{section_label, settings_row, shortcut_row};
 use crate::gui::keybind_editor::{self, KeybindEditor};
 
