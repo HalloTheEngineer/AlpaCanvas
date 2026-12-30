@@ -31,6 +31,35 @@ trap cleanup EXIT
 "$here/stop.sh" >/dev/null 2>&1 || true
 rm -rf "$UI_CONFIG" "$UI_CACHE"
 
+# Seed the FRED cache so the summary's macro snapshot runs offline and
+# deterministically like the Alpaca, Finnhub, and model stubs.
+mkdir -p "$UI_CACHE/alpacanvas/fred"
+python3 - "$UI_CACHE/alpacanvas/fred" <<'PY'
+import datetime
+import pathlib
+import sys
+
+root = pathlib.Path(sys.argv[1])
+today = datetime.date.today()
+latest = (today - datetime.timedelta(days=1)).isoformat()
+prior = (today - datetime.timedelta(days=400)).isoformat()
+series = {
+    "DGS10": 4.25,
+    "T10YIE": 2.30,
+    "BAA10Y": 1.55,
+    "CPIAUCSL": 320.0,
+    "A191RL1Q225SBEA": 2.4,
+    "UNRATE": 4.2,
+    "VIXCLS": 15.43,
+    "DCOILWTICO": 68.50,
+    "DEXUSEU": 1.17,
+}
+for series_id, value in series.items():
+    (root / f"{series_id}.csv").write_text(
+        f"observation_date,{series_id}\n{prior},{value * 0.98:.4f}\n{latest},{value}\n"
+    )
+PY
+
 python3 "$here/../../tools/mock_finnhub.py" --port "$FINNHUB_PORT" \
   >"$UI_RUN_DIR/mock-finnhub.log" 2>&1 &
 pids+=($!)
