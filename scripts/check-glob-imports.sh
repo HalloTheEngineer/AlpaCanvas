@@ -12,8 +12,8 @@ trap 'rm -f "$current" "$listed"' EXIT
 
 grep -rl --include='*.rs' '^use super::\*;' "$root/apps/alpaca/src/gui" \
     | grep -v -e '/tests/' -e '/tests\.rs$' \
-    | sed "s|^$root/||" | sort > "$current"
-grep -v '^#' "$allow" | grep -v '^$' | sort > "$listed"
+    | sed "s|^$root/||" | sort > "$current" || true
+grep -v '^#' "$allow" | grep -v '^$' | sort > "$listed" || true
 
 if ! diff -q "$listed" "$current" > /dev/null; then
     echo 'Glob-import allowlist is out of date:' >&2

@@ -13,13 +13,15 @@ use super::calendar_tables::{
 };
 use super::calendar_us::{self, CalendarView};
 use super::search::SearchActivation;
-use super::*;
+use crate::gui::{symbol_filter, AppState};
 use gtk4::glib::BoxedAnyObject;
 use gtk4::prelude::*;
 use gtk4::{
     gio, Button, ColumnView, ColumnViewColumn, Label, ListBox, ListBoxRow, Orientation, Stack,
     ToggleButton,
 };
+use std::cell::RefCell;
+use std::rc::Rc;
 
 /// Watchlist column widths, in characters. The header and every row read the
 /// same numbers, so a date that names its year cannot shift the columns after

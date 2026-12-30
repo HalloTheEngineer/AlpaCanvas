@@ -11,6 +11,7 @@ mod app;
 mod calendar_rows;
 mod calendar_state;
 mod chart_controls;
+mod chart_controls_draw;
 mod chart_offset;
 mod chart_prefs;
 mod chart_selection;
@@ -146,31 +147,23 @@ mod widgets;
 use self::app::Ui;
 use self::app::WatchRows;
 pub use self::app::{AppState, GuiOptions, MeasureState, QuotePhase, QuoteState};
-use self::custom_range::*;
-use self::drawing_actions::*;
-use self::drawings::DrawingTool;
-use self::engine::{Command, Snapshot, StreamState, Update};
+use self::engine::Command;
 use self::performance::PerformanceWidgets;
 use self::persist::*;
 use self::scroll_motion::scrolled_window as scroll_window;
 use self::search::*;
 use self::settings::section_label;
 use self::state as ui_state;
-use self::table_tab::*;
-use self::tables::*;
 use self::theme::app_icon_name;
 use self::updates::*;
-use self::watchlist::*;
 use alpa_client::{EnvSnapshot, Error, ResolveOptions};
-use alpa_domain::{Bar, EquityRange, Feed, Market, PortfolioRange, Timeframe};
+use alpa_domain::{Bar, EquityRange, Feed, Timeframe};
 use gtk4::prelude::*;
 use gtk4::{
-    glib, pango, Application, ApplicationWindow, Button, DrawingArea, Entry, Image, Label, ListBox,
-    MenuButton, Orientation, Stack, ToggleButton,
+    glib, pango, Application, ApplicationWindow, Button, Entry, Image, Label, ListBox, Orientation,
+    ToggleButton,
 };
-use rust_decimal::Decimal;
 use std::cell::{Cell as StdCell, RefCell};
-use std::collections::HashMap;
 use std::rc::Rc;
 
 #[derive(Clone)]

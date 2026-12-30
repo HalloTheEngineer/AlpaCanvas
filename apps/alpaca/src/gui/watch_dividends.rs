@@ -4,7 +4,12 @@
 //! good dates visible and is reported separately. Nothing here changes prices,
 //! scores, or the watchlist columns; the data exists to schedule reminders.
 
-use super::*;
+use crate::gui::watchlist_rows;
+use crate::gui::AppState;
+use gtk4::glib;
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use alpa_webull::ActionKind;
 use chrono::{DateTime, Days, NaiveDate, Utc};
 use std::collections::{HashMap, HashSet};

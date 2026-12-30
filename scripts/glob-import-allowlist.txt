@@ -1,12 +1,5 @@
 # Files that still import their parent module wholesale.
 #
 # New code imports the names it calls. This list only shrinks.
-apps/alpaca/src/gui/calendar_ui.rs
-apps/alpaca/src/gui/chart_controls.rs
-apps/alpaca/src/gui/heatmap.rs
-apps/alpaca/src/gui/news_reader.rs
-apps/alpaca/src/gui/screener_ui.rs
-apps/alpaca/src/gui/updates.rs
-apps/alpaca/src/gui/watch_dividends.rs
-apps/alpaca/src/gui/watch_earnings.rs
-apps/alpaca/src/gui/watch_snapshots.rs
+#
+# The list is empty: every GUI module now names its imports.

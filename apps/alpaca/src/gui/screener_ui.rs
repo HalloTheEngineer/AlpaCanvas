@@ -1,5 +1,14 @@
 //! Stock screener dialog.
 
+use crate::gui::persist::persist;
+use crate::gui::scroll_motion::scrolled_window as scroll_window;
+use crate::gui::theme;
+use crate::gui::{screener_provider, screener_view, AppState};
+use alpa_client::ResolveOptions;
+use gtk4::{Button, Label, Orientation};
+use std::cell::{Cell as StdCell, RefCell};
+use std::rc::Rc;
+
 use super::screener;
 use super::screener_provider::is_fundamental_sort;
 use super::screener_saved;
@@ -8,7 +17,6 @@ use super::screener_view::{
     apply_bounds, field, parse_field, set_entry, SECTORS, SORT_FIELDS, TRENDS,
 };
 use super::search::SearchActivation;
-use super::*;
 use alpa_domain::{
     build_query, format_amount, FilterOp, ScreenField, ScreenFilter, ScreenInput, ScreenProvider,
     ScreenQuery, ScreenSort, ScreenValue, MAX_SCREEN_LIMIT,

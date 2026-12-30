@@ -1,6 +1,12 @@
 //! Native article reader with an embedded-browser fallback.
 
-use super::*;
+use crate::gui::scroll_motion::scrolled_window as scroll_window;
+use crate::gui::{components, news_extract, theme};
+use gtk4::pango;
+use gtk4::{glib, Button, Label, Orientation};
+use std::cell::{Cell as StdCell, RefCell};
+use std::rc::Rc;
+
 use alpa_domain::{NewsArticle, NewsBlock, NewsBody, NewsSpan, NewsTable};
 use gtk4::gdk;
 use gtk4::gio;

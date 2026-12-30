@@ -17,9 +17,9 @@ AppStream, desktop validation).
 
 `use super::*;` hides which names a file uses, so a rename in the parent keeps
 dead imports compiling. New code imports the names it calls.
-`scripts/glob-import-allowlist.txt` lists the files that still do it; the check
-fails both when a new file appears and when a listed file is cleaned but not
-removed from the list.
+`scripts/glob-import-allowlist.txt` is empty: the ratchet fails when any GUI
+module reintroduces a `use super::*;` outside tests, or when a listed file is
+cleaned without updating the list.
 
 ### Build times
 

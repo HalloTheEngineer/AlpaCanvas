@@ -1,5 +1,11 @@
 //! Market heatmap window: index, custom, and portfolio sources.
 
+use crate::gui::state as ui_state;
+use crate::gui::{AppState, QuoteState};
+use gtk4::ApplicationWindow;
+use std::cell::RefCell;
+use std::rc::Rc;
+
 mod dev;
 mod editor;
 mod store;
@@ -8,7 +14,6 @@ mod view;
 
 use super::search_tv::chart_symbol;
 use super::watchlist::{activate_symbol, WatchCtx};
-use super::*;
 use alpa_client::{NetworkSource, NetworkTap};
 use alpa_domain::{
     Asset, HeatmapData, HeatmapMetric, HeatmapScale, HeatmapTile, Position, TreemapRect,

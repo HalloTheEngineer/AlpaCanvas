@@ -4,7 +4,15 @@
 //! good dates visible and reports the problem separately. Nothing here feeds
 //! the chart, alerts on price, or any research score.
 
-use super::*;
+use crate::gui::app::WatchRows;
+use crate::gui::watch_sort_automatic;
+use crate::gui::watchlist_rows::watchlist_union;
+use crate::gui::{AppState, WatchListUi};
+use gtk4::glib;
+use gtk4::prelude::*;
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use chrono::{DateTime, Days, NaiveDate, Utc};
 use std::collections::HashMap;
 use std::time::Duration;

@@ -3,7 +3,13 @@
 //! The view is display-only: a snapshot carries the provider trade time and
 //! the request time, and nothing here feeds alerts, charts, or fair value.
 
-use super::*;
+use crate::gui::AppState;
+use gtk4::glib;
+use gtk4::prelude::*;
+use gtk4::{Button, Label, MenuButton, Orientation};
+use std::cell::{Cell as StdCell, RefCell};
+use std::rc::Rc;
+
 use chrono::{DateTime, Utc};
 use std::collections::HashMap;
 
