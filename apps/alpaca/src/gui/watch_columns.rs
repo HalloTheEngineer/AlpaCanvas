@@ -1,8 +1,16 @@
 //! Watchlist columns: identity, order, visibility, headers, and the drag
 //! gestures that resize and reorder them.
 
+use crate::gui::state as ui_state;
+use crate::gui::theme;
+use crate::gui::watch_sort_data;
+use crate::gui::watchlist::WatchCtx;
+use gtk4::prelude::*;
+use gtk4::{Label, Orientation};
+use std::cell::{Cell as StdCell, RefCell};
+use std::rc::Rc;
+
 use super::watch_columns_values::{paint_metrics, PROBE};
-use super::*;
 use alpa_theme::Token;
 use std::collections::HashMap;
 use ui_state::{WatchColumn, WatchColumns};

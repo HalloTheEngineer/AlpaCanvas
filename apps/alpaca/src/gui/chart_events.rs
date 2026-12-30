@@ -5,7 +5,13 @@
 //! drawn only on the bar that carries its exchange-local date, so a scheduled
 //! event is never attached to the latest candle.
 
-use super::*;
+use crate::gui::AppState;
+use alpa_domain::Timeframe;
+use chrono::Datelike;
+use gtk4::glib;
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use alpa_webull::{ActionKind, CorporateAction, EarningsEvent};
 use chrono::{DateTime, NaiveDate, Utc};
 use std::collections::HashMap;

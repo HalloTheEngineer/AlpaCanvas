@@ -1,6 +1,30 @@
 //! Main chart/table panes, side rails, shell, and error page.
 
-use super::*;
+use crate::gui::app::{
+    refresh_now, OpenRightSlot, WatchRows, CHART_MIN_WIDTH, PANED_HANDLE_WIDTH, RAIL_WIDTH,
+};
+use crate::gui::engine::Command;
+use crate::gui::performance::PerformanceWidgets;
+use crate::gui::persist;
+use crate::gui::scroll_motion::scrolled_window as scroll_window;
+use crate::gui::settings::open_settings;
+use crate::gui::state as ui_state;
+use crate::gui::table_tab::TableTab;
+use crate::gui::watchlist::WatchCtx;
+use crate::gui::widgets::{animate_pane_width, animate_paned_position};
+use crate::gui::{
+    chrome, developer, layout_actions, layout_chart, layout_chrome, layout_rows, login, search_ui,
+    table_pane, watch_drawer, watchlist_order, AppState, WatchListUi,
+};
+use alpa_client::ResolveOptions;
+use gtk4::glib;
+use gtk4::prelude::*;
+use gtk4::{
+    ApplicationWindow, Button, DrawingArea, Label, ListBox, Orientation, Paned, Stack, ToggleButton,
+};
+use std::cell::{Cell as StdCell, RefCell};
+use std::collections::HashMap;
+use std::rc::Rc;
 
 pub(crate) struct LayoutParts {
     pub(crate) stack: Stack,

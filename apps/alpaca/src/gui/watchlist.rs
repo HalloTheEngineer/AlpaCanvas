@@ -1,8 +1,29 @@
 //! watchlist.
 
+use crate::gui::app::{MoveWatch, RemoveWatch, WatchDrag, WatchRows};
+use crate::gui::engine::Command;
+use crate::gui::persist::{self, persist};
+use crate::gui::state as ui_state;
+use crate::gui::updates::{set_watch_quote, WatchQuoteMeta};
+use crate::gui::watch_columns::WatchColumnHeader;
+use crate::gui::widgets::reorder_symbols;
+use crate::gui::{
+    keybinds, overview, watch_earnings, watch_sort, watch_sort_data, watch_sort_ui,
+    watchlist_motion, watchlist_order,
+};
+use crate::gui::{AppState, WatchListUi};
+use alpa_client::ResolveOptions;
+use gtk4::glib;
+use gtk4::prelude::*;
+use gtk4::{
+    ApplicationWindow, Button, DrawingArea, Image, Label, ListBox, Orientation, ToggleButton,
+};
+use std::cell::{Cell as StdCell, RefCell};
+use std::collections::HashMap;
+use std::rc::Rc;
+
 use super::watchlist_row::{add_watch_row, watchlist_color};
 use super::watchlist_rows::install_new_tab_middle_click;
-use super::*;
 
 #[derive(Clone)]
 pub(crate) struct WatchCtx {

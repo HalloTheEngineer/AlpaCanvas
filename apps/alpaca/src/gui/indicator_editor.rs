@@ -1,7 +1,16 @@
 //! Indicator add/edit dialog.
 
+use crate::gui::persist::persist;
+use crate::gui::scroll_motion::scrolled_window as scroll_window;
+use crate::gui::{chart_widget, chrome, components, theme, AppState};
+use alpa_client::ResolveOptions;
+use gtk4::glib;
+use gtk4::prelude::*;
+use gtk4::{ApplicationWindow, Button, Label, Orientation};
+use std::cell::{Cell as StdCell, RefCell};
+use std::rc::Rc;
+
 use super::indicator_inputs::ScriptInputs;
-use super::*;
 use crate::gui::settings::{section_label, settings_row};
 use alpa_indicators::{IndicatorConfig, IndicatorKind, IndicatorParams, Pane, PlotConfig};
 use alpa_theme::Color;
