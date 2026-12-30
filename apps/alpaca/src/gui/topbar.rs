@@ -1,6 +1,15 @@
 //! Window top bar and its buttons.
 
-use super::*;
+use crate::gui::engine::StreamState;
+use crate::gui::state as ui_state;
+use crate::gui::theme::app_icon_name;
+use crate::gui::updates::set_connection;
+use crate::gui::{about, chrome};
+use alpa_domain::Market;
+use gtk4::pango;
+use gtk4::prelude::*;
+use gtk4::{ApplicationWindow, Button, Image, Label, Orientation, Stack, WindowHandle};
+
 use crate::gui::theme;
 
 pub(crate) struct Topbar {

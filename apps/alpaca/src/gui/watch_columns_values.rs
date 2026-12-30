@@ -1,8 +1,15 @@
 //! The watchlist's metric columns: their values, the refresh hook that fills
 //! them, and the developer status snapshot for the table's layout.
 
+use crate::gui::app::WatchRows;
+use crate::gui::state as ui_state;
+use crate::gui::watchlist_row;
+use crate::gui::AppState;
+use gtk4::prelude::*;
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use super::watch_columns::WatchColumnHeader;
-use super::*;
 use ui_state::WatchColumn;
 
 /// Fill the metric columns from the watchlist metric snapshot.

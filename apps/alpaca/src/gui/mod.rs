@@ -182,7 +182,7 @@ use chrono::Datelike;
 use gtk4::prelude::*;
 use gtk4::{
     glib, pango, Application, ApplicationWindow, Button, DrawingArea, DropDown, Entry, Image,
-    Label, ListBox, ListBoxRow, MenuButton, Orientation, Paned, Stack, ToggleButton, WindowHandle,
+    Label, ListBox, ListBoxRow, MenuButton, Orientation, Paned, Stack, ToggleButton,
 };
 use rust_decimal::Decimal;
 use std::cell::{Cell as StdCell, RefCell};

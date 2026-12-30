@@ -1,6 +1,13 @@
 //! Appearance settings: theme picker, import/export, and editor entry points.
 
-use super::*;
+use crate::gui::persist::persist;
+use crate::gui::AppState;
+use alpa_client::ResolveOptions;
+use gtk4::prelude::*;
+use gtk4::{ApplicationWindow, Button, DropDown, Label, Orientation};
+use std::cell::{Cell as StdCell, RefCell};
+use std::rc::Rc;
+
 use crate::gui::dev_actions;
 use crate::gui::settings::section_label;
 use crate::gui::theme;

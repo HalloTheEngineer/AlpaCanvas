@@ -1,6 +1,22 @@
 //! Window key handling. Extracted from the shell so tab actions stay together.
 
-use super::*;
+use crate::gui::app::refresh_now;
+use crate::gui::drawing_actions::{
+    delete_selected_drawing, redo_drawing, save_drawings_now, undo_drawing,
+};
+use crate::gui::drawings::DrawingTool;
+use crate::gui::settings::open_settings;
+use crate::gui::{
+    alerts_ui, chart_widget, developer, keybinds, replay, tabs, volume_profile, AppState,
+};
+use alpa_client::ResolveOptions;
+use alpa_domain::{PortfolioRange, Timeframe};
+use gtk4::glib;
+use gtk4::prelude::*;
+use gtk4::{ApplicationWindow, DrawingArea, Stack, ToggleButton};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
 
 pub(crate) struct Handles {
     pub(crate) window: ApplicationWindow,

@@ -1,8 +1,15 @@
 //! The watchlist header menu: column visibility, moving one column, and the
 //! way back to the built-in table.
 
+use crate::gui::state as ui_state;
+use crate::gui::watch_columns::WatchColumnHeader;
+use crate::gui::watchlist::WatchCtx;
+use gtk4::prelude::*;
+use gtk4::{Button, Label, Orientation};
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use super::watch_columns::{available, label, tooltip};
-use super::*;
 use ui_state::WatchColumn;
 
 /// Builds the menu body for the column that was right-clicked.

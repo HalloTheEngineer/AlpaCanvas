@@ -1,11 +1,17 @@
 //! Session-only Bar Replay for the active price chart.
 
+use crate::gui::state as ui_state;
+use crate::gui::{chart_series, chart_widget, AppState};
+use gtk4::prelude::*;
+use gtk4::DrawingArea;
+use std::cell::RefCell;
+use std::rc::Rc;
+
 pub(crate) mod controls;
 mod model;
 
 pub(crate) use model::{ReplaySession, ReplayView};
 
-use super::*;
 use crate::gui::chart_offset;
 use alpa_chart::{entry_offset_with_default, ReplaySpeed};
 use std::time::Instant;

@@ -1,7 +1,16 @@
 //! Chart indicator manager.
 
+use crate::gui::persist::persist;
+use crate::gui::scroll_motion::scrolled_window as scroll_window;
+use crate::gui::AppState;
+use alpa_client::ResolveOptions;
+use gtk4::pango;
+use gtk4::prelude::*;
+use gtk4::{ApplicationWindow, Button, Label, Orientation};
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use super::indicator_editor::edit_indicator;
-use super::*;
 use crate::gui::{chrome, theme};
 use alpa_indicators::Pane;
 

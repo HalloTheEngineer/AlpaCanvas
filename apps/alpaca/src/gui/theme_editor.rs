@@ -1,6 +1,15 @@
 //! Custom theme color editor.
 
-use super::*;
+use crate::gui::persist::persist;
+use crate::gui::scroll_motion::scrolled_window as scroll_window;
+use crate::gui::{components, theme, AppState};
+use alpa_client::ResolveOptions;
+use gtk4::glib;
+use gtk4::prelude::*;
+use gtk4::{ApplicationWindow, Label, Orientation};
+use std::cell::{Cell as StdCell, RefCell};
+use std::rc::Rc;
+
 use crate::gui::dev_actions;
 use crate::gui::{chrome, settings};
 use alpa_theme::{Color, Token, TokenGroup};

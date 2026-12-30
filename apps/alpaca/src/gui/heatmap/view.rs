@@ -1,5 +1,8 @@
 //! Cairo treemap rendering, hit testing, and viewport zoom.
 
+use super::{HeatmapSource, HeatmapWindow};
+use crate::gui::theme;
+
 mod layout;
 mod logo;
 mod paint;
@@ -13,7 +16,6 @@ pub(crate) use paint::PaintCache;
 use paint::Painter;
 pub(crate) use text::TextCache;
 
-use super::*;
 use alpa_domain::TreemapRect;
 use alpa_theme::Token;
 use gtk4::cairo;

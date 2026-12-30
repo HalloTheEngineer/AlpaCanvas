@@ -1,6 +1,12 @@
 //! Chart style settings: candles, grid, and volume.
 
-use super::*;
+use crate::gui::AppState;
+use alpa_client::ResolveOptions;
+use gtk4::prelude::*;
+use gtk4::Orientation;
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use crate::gui::chart_style::{CandleStyle, ChartStyle, GridStyle};
 use crate::gui::persist::persist;
 use crate::gui::settings::{section_label, settings_row};
