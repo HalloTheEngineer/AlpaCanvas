@@ -1,6 +1,17 @@
 //! Building a single watchlist row and its in-row interactions.
 
-use super::*;
+use crate::gui::app::{MoveWatch, QuotePhase, RemoveWatch, WatchDrag};
+use crate::gui::logos;
+use crate::gui::state as ui_state;
+use gtk4::glib;
+use gtk4::pango;
+use gtk4::prelude::*;
+use gtk4::{Button, Label, ListBox, ListBoxRow, Orientation};
+use rust_decimal::Decimal;
+use std::cell::Cell as StdCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
 use crate::gui::theme;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

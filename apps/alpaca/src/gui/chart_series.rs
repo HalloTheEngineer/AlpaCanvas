@@ -1,6 +1,8 @@
 //! Display-series filtering for the extended-hours chart preference.
 
-use super::*;
+use crate::gui::AppState;
+use alpa_domain::{Bar, Market, Timeframe};
+
 use crate::gui::chart_style::CandleStyle;
 use alpa_chart::{is_intraday, session_at, MarketSession};
 use std::cell::RefCell;

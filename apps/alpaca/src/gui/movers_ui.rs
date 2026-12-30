@@ -3,9 +3,13 @@
 //! Display-only by construction: rows are rendered and may be activated into
 //! the chart, but nothing here writes quotes, alerts, scores, or valuation.
 
+use crate::gui::AppState;
+use gtk4::Button;
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use super::movers;
 use super::search::SearchActivation;
-use super::*;
 use alpa_domain::{format_amount, format_percent, format_price};
 use chrono::Utc;
 use gtk4::glib::BoxedAnyObject;

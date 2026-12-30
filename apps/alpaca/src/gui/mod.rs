@@ -176,7 +176,7 @@ use self::widgets::*;
 use alpa_chart::MeasurePoint;
 use alpa_client::{AssetCache, Backend, EnvSnapshot, Error, ResolveOptions};
 use alpa_domain::{
-    Asset, Bar, EquityRange, Feed, Market, Order, OrderStatus, PortfolioRange, Position, Timeframe,
+    Bar, EquityRange, Feed, Market, Order, OrderStatus, PortfolioRange, Position, Timeframe,
 };
 use chrono::Datelike;
 use gtk4::prelude::*;
@@ -186,7 +186,7 @@ use gtk4::{
 };
 use rust_decimal::Decimal;
 use std::cell::{Cell as StdCell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 

@@ -3,8 +3,11 @@
 //! A single day is a large stream, so this view reads one date with its own page
 //! budget and reports how far it got. Display-only: no reminder reads these rows.
 
+use crate::gui::AppState;
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use super::calendar_rows::{DividendRow, DividendRows};
-use super::*;
 use chrono::{DateTime, Days, NaiveDate, Utc};
 use std::time::Duration;
 

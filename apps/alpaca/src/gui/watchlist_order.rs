@@ -1,6 +1,11 @@
 //! Drag reordering for watchlist picker entries.
 
-use super::*;
+use crate::gui::state as ui_state;
+use crate::gui::watchlist::WatchCtx;
+use gtk4::glib;
+use gtk4::prelude::*;
+use std::cell::RefCell;
+use std::rc::Rc;
 
 #[derive(Debug, Default)]
 pub(crate) struct DragState {

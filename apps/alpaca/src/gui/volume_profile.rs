@@ -1,9 +1,16 @@
 //! Session state and commands for chart Volume Profile.
 
+use crate::gui::state as ui_state;
+use crate::gui::{chart_series, chart_style, chart_widget, replay, AppState};
+use alpa_domain::Bar;
+use gtk4::prelude::*;
+use gtk4::DrawingArea;
+use std::cell::RefCell;
+use std::rc::Rc;
+
 pub(crate) mod controls;
 
 use super::chart_style::{VolumeProfileRangeMode, VolumeProfileStyle};
-use super::*;
 use alpa_chart::{compute_fixed_volume_profile, compute_volume_profile, VolumeProfile};
 use chrono::{DateTime, Utc};
 

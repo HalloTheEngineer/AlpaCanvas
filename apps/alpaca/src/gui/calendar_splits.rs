@@ -4,8 +4,11 @@
 //! paging rules as the U.S. earnings window and reports the same facts about how
 //! far a read got. Display-only: no reminder reads these rows.
 
+use crate::gui::AppState;
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use super::calendar_rows::{SplitRow, SplitRows};
-use super::*;
 use chrono::{DateTime, Days, Utc};
 use std::time::Duration;
 

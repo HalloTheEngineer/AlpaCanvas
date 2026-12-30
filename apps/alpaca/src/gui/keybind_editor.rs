@@ -1,8 +1,15 @@
 //! Keybind editor with up to three keys per action.
 
+use crate::gui::persist::persist;
+use crate::gui::{components, AppState};
+use alpa_client::ResolveOptions;
+use gtk4::prelude::*;
+use gtk4::{Button, Label, Orientation};
+use std::cell::{Cell as StdCell, RefCell};
+use std::rc::Rc;
+
 use super::keybinds::{self, Action, Binding, BindingError, MAX_BINDINGS};
 use super::settings::section_label;
-use super::*;
 use gtk4::gdk::{Key, ModifierType};
 use gtk4::pango;
 

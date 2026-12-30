@@ -1,7 +1,16 @@
 //! Asset search models, local ranking, and shared symbol activation.
 
+use crate::gui::app::WatchRows;
+use crate::gui::state as ui_state;
+use crate::gui::{AppState, WatchListUi};
+use alpa_client::ResolveOptions;
+use alpa_domain::Asset;
+use gtk4::{DrawingArea, Label};
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+
 use super::watchlist::{activate_symbol, watchlist_union};
-use super::*;
 
 pub(crate) const SEARCH_RESULT_LIMIT: usize = 50;
 pub(crate) const SYMBOL_CATALOG: &[&str] = &[

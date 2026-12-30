@@ -1,8 +1,14 @@
 //! Custom heatmap editor and deletion confirmation.
 
+use super::{refresh, select_source, HeatmapSource, HeatmapWindow};
+use crate::gui::scroll_motion::scrolled_window as scroll_window;
+use crate::gui::{components, theme};
+use alpa_tradingview::heatmap as tv;
+use gtk4::Button;
+use std::rc::Rc;
+
 use super::store::{self, MAX_HEATMAP_SYMBOLS};
 use super::ui;
-use super::*;
 use crate::gui::chrome;
 use gtk4::prelude::*;
 use gtk4::{Entry, Label, Orientation};
