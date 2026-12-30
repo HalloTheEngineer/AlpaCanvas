@@ -1,7 +1,10 @@
 //! Provider-specific control state for the screener panel.
 
+use crate::gui::AppState;
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use super::screener_view::{self, SORT_FIELDS};
-use super::*;
 use alpa_domain::{ScreenField, ScreenProvider};
 use gtk4::prelude::*;
 use gtk4::{DropDown, Entry, Label, ToggleButton};

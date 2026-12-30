@@ -1,6 +1,7 @@
 //! drawing actions.
 
-use super::*;
+use crate::gui::{drawings, AppState};
+use alpa_client::ResolveOptions;
 
 pub(crate) fn save_drawings_now(options: &ResolveOptions, state: &AppState) {
     if let Err(error) = drawings::save(options, &state.drawings.store) {

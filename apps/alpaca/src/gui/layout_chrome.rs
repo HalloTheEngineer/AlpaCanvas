@@ -1,6 +1,11 @@
 //! Shared status bar, error page, and root stack for the main window.
 
-use super::*;
+use crate::gui::AppState;
+use gtk4::glib;
+use gtk4::prelude::*;
+use gtk4::{Button, Label, Orientation, Stack};
+use std::cell::RefCell;
+use std::rc::Rc;
 
 pub(crate) struct LayoutChrome {
     pub(crate) stack: Stack,

@@ -3,8 +3,16 @@
 //! Enabled with `ALPA_DEV_ACTIONS=1`; inert otherwise. They let screenshots and
 //! end-to-end checks exercise real handlers without synthetic pointer input.
 
+use crate::gui::search::SearchActivation;
+use crate::gui::AppState;
+use crate::gui::{developer, tabs};
+use alpa_client::ResolveOptions;
+use gtk4::prelude::*;
+use gtk4::{Application, ApplicationWindow};
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use self::helpers::{simple_action, string_action};
-use super::*;
 use alpa_theme::{Color, Token};
 use std::path::Path;
 

@@ -1,6 +1,9 @@
 //! Direct, tab-order, and recently-used tab navigation.
 
-use super::*;
+use super::super::model::TabKind;
+use super::TabHost;
+use gtk4::prelude::*;
+use std::rc::Rc;
 
 impl TabHost {
     pub(super) fn mount_recent(self: &Rc<Self>) {

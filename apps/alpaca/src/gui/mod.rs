@@ -147,8 +147,8 @@ use self::alerts::AlertStore;
 use self::app::{refresh_now, Ui};
 pub use self::app::{AppState, GuiOptions, MeasureState, QuotePhase, QuoteState};
 use self::app::{
-    MoveWatch, NameAccept, NameValidator, OpenRightSlot, RemoveWatch, WatchDrag, WatchRows,
-    CHART_MIN_WIDTH, PANED_HANDLE_WIDTH, RAIL_WIDTH, WINDOW_MIN_HEIGHT, WINDOW_MIN_WIDTH,
+    MoveWatch, OpenRightSlot, RemoveWatch, WatchDrag, WatchRows, CHART_MIN_WIDTH,
+    PANED_HANDLE_WIDTH, RAIL_WIDTH, WINDOW_MIN_HEIGHT, WINDOW_MIN_WIDTH,
 };
 use self::chart_controls::ChartControls;
 use self::custom_range::*;

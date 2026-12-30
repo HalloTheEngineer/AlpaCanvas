@@ -10,10 +10,7 @@ apps/alpaca/src/gui/chart_controls.rs
 apps/alpaca/src/gui/chart_events.rs
 apps/alpaca/src/gui/chart_series.rs
 apps/alpaca/src/gui/chart_settings.rs
-apps/alpaca/src/gui/custom_range.rs
-apps/alpaca/src/gui/dev_actions.rs
 apps/alpaca/src/gui/developer.rs
-apps/alpaca/src/gui/drawing_actions.rs
 apps/alpaca/src/gui/equity_widget/overlay.rs
 apps/alpaca/src/gui/equity_widget/render.rs
 apps/alpaca/src/gui/heatmap/editor.rs
@@ -27,7 +24,6 @@ apps/alpaca/src/gui/indicator_inputs.rs
 apps/alpaca/src/gui/indicators_ui.rs
 apps/alpaca/src/gui/keybind_editor.rs
 apps/alpaca/src/gui/layout_actions.rs
-apps/alpaca/src/gui/layout_chrome.rs
 apps/alpaca/src/gui/layout.rs
 apps/alpaca/src/gui/motion_settings.rs
 apps/alpaca/src/gui/movers_ui.rs
@@ -37,20 +33,15 @@ apps/alpaca/src/gui/news_ui.rs
 apps/alpaca/src/gui/overview/mod.rs
 apps/alpaca/src/gui/overview/picker.rs
 apps/alpaca/src/gui/performance.rs
-apps/alpaca/src/gui/persist.rs
 apps/alpaca/src/gui/replay.rs
-apps/alpaca/src/gui/screener_provider.rs
 apps/alpaca/src/gui/screener_ui.rs
 apps/alpaca/src/gui/search.rs
 apps/alpaca/src/gui/search_ui.rs
-apps/alpaca/src/gui/settings/navigation.rs
 apps/alpaca/src/gui/shell.rs
 apps/alpaca/src/gui/shortcuts.rs
 apps/alpaca/src/gui/summary_ui.rs
 apps/alpaca/src/gui/tables.rs
-apps/alpaca/src/gui/tabs/host/navigation.rs
 apps/alpaca/src/gui/tabs/host/open.rs
-apps/alpaca/src/gui/tabs/host/persistence.rs
 apps/alpaca/src/gui/tabs/host/recent.rs
 apps/alpaca/src/gui/theme_editor.rs
 apps/alpaca/src/gui/theme.rs
@@ -64,7 +55,6 @@ apps/alpaca/src/gui/watch_columns.rs
 apps/alpaca/src/gui/watch_columns_values.rs
 apps/alpaca/src/gui/watch_dividends.rs
 apps/alpaca/src/gui/watch_earnings.rs
-apps/alpaca/src/gui/watchlist_edit.rs
 apps/alpaca/src/gui/watchlist_motion.rs
 apps/alpaca/src/gui/watchlist_order.rs
 apps/alpaca/src/gui/watchlist_row.rs

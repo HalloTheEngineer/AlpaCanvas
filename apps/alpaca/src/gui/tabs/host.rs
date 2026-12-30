@@ -15,7 +15,6 @@ use gtk4::prelude::*;
 use gtk4::{glib, Box as GtkBox, Stack, ToggleButton};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use tracing::warn;
 
 mod navigation;
 mod open;

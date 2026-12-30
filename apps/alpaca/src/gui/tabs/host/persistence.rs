@@ -1,7 +1,13 @@
 //! Coalesce tab commits and flush the latest viewport when closing the window.
 
+use super::super::workspace::WorkspaceFile;
+use super::{TabHost, HOST};
+use gtk4::glib;
+use gtk4::prelude::*;
+use std::rc::Rc;
+use tracing::warn;
+
 use super::super::workspace::saved_tab;
-use super::*;
 use gtk4::{ButtonsType, MessageDialog, MessageType, ResponseType};
 use std::time::Duration;
 

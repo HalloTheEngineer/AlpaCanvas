@@ -1,10 +1,12 @@
 //! Custom Settings category selector.
 
+use super::SettingsPage;
+use gtk4::prelude::*;
+use gtk4::{glib, Label, Orientation, Stack};
+
 use gtk4::{Image, ListBox};
 use std::cell::Cell as StdCell;
 use std::rc::Rc;
-
-use super::*;
 
 pub(super) fn sidebar(stack: &Stack) -> ListBox {
     let list = crate::gui::components::selectable_list();

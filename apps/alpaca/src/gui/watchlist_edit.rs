@@ -1,8 +1,12 @@
 //! Creating, renaming, and deleting saved watchlists.
 
+use crate::gui::app::{NameAccept, NameValidator};
+use crate::gui::state as ui_state;
+use gtk4::prelude::*;
+use std::rc::Rc;
+
 use super::watchlist::WatchCtx;
 use super::watchlist_dialogs::{confirm_delete_watchlist, prompt_watchlist_name};
-use super::*;
 
 impl WatchCtx {
     pub(crate) fn create_list(&self) {
