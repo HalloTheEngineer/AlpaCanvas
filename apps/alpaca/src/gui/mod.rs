@@ -176,10 +176,9 @@ use self::widgets::*;
 use alpa_chart::MeasurePoint;
 use alpa_client::{AssetCache, Backend, EnvSnapshot, Error, ResolveOptions};
 use alpa_domain::{
-    Asset, Bar, BenchmarkSeries, EquityRange, Feed, IntradayReporting, Market, MonthlyReturn,
-    Order, OrderStatus, PortfolioHistory, PortfolioRange, Position, Timeframe,
+    Asset, Bar, EquityRange, Feed, Market, Order, OrderStatus, PortfolioRange, Position, Timeframe,
 };
-use chrono::{Datelike, NaiveDate};
+use chrono::Datelike;
 use gtk4::prelude::*;
 use gtk4::{
     glib, pango, Application, ApplicationWindow, Button, DrawingArea, DropDown, Entry, Image,

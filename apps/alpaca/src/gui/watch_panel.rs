@@ -1,6 +1,16 @@
 //! Watchlist content pane, header, rail entries, and open/close slots.
 
-use super::*;
+use crate::gui::app::{OpenRightSlot, WatchRows};
+use crate::gui::scroll_motion::scrolled_window as scroll_window;
+use crate::gui::state as ui_state;
+use crate::gui::watch_columns::WatchColumnHeader;
+use crate::gui::{watch_snapshots, watch_sort_ui, AppState, WatchListUi};
+use gtk4::pango;
+use gtk4::prelude::*;
+use gtk4::{Button, Image, Label, Orientation};
+use std::cell::{Cell as StdCell, RefCell};
+use std::collections::HashMap;
+use std::rc::Rc;
 
 pub(crate) struct WatchPanelParts {
     pub(crate) rows: WatchRows,

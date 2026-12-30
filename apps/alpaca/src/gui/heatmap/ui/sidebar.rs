@@ -1,7 +1,14 @@
 //! Sidebar rows for sources, regions, and saved custom heatmaps.
 
+use super::super::{HeatmapWindow, SidebarRow};
+use super::sync_sidebar;
+use alpa_tradingview::heatmap as tv;
+use gtk4::pango;
+use gtk4::prelude::*;
+use gtk4::{Button, Label, Orientation};
+use std::rc::Rc;
+
 use super::super::editor;
-use super::*;
 
 fn clear_list(list: &gtk4::ListBox) {
     while let Some(child) = list.first_child() {

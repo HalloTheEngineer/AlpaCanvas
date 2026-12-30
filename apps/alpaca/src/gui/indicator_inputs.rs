@@ -1,6 +1,11 @@
 //! Generated controls for script input declarations.
 
-use super::*;
+use gtk4::pango;
+use gtk4::prelude::*;
+use gtk4::{Label, Orientation};
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use alpa_indicators::ScriptInputValue;
 use alpa_pine::{InputDef, InputKind, INPUT_SOURCES};
 use std::collections::BTreeMap;

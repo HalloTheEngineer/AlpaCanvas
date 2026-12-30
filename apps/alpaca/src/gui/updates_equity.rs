@@ -1,6 +1,13 @@
 //! Portfolio and equity-history update handlers.
 
-use super::*;
+use crate::gui::app::Ui;
+use crate::gui::custom_range::equity_reporting;
+use crate::gui::state as ui_state;
+use crate::gui::AppState;
+use alpa_domain::{BenchmarkSeries, EquityRange, IntradayReporting, PortfolioHistory};
+use gtk4::prelude::*;
+use std::cell::RefCell;
+use std::rc::Rc;
 
 pub(crate) fn equity_loading(ui: &Ui, shared: &Rc<RefCell<AppState>>, range: EquityRange) {
     let mut state = shared.borrow_mut();

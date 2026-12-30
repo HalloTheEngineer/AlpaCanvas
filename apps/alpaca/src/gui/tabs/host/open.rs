@@ -1,6 +1,9 @@
 //! Opening tabs from the launcher and from explicit view requests.
 
-use super::*;
+use super::super::model::{TabKind, MAX_TABS};
+use super::TabHost;
+use crate::gui::state::{self as ui_state, ChartView};
+use std::rc::Rc;
 
 impl TabHost {
     fn launcher_index(&self) -> Option<usize> {

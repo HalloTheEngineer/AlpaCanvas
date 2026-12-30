@@ -1,6 +1,6 @@
 //! Session-only recently-used tab history and held-modifier navigation.
 
-use super::*;
+use super::super::model::TabSet;
 
 #[derive(Clone, Copy, Debug)]
 struct Navigation {
@@ -117,6 +117,7 @@ impl RecentTabs {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::gui::tabs::model::TabKind;
 
     fn tabs(len: usize) -> TabSet {
         let mut set = TabSet::new();

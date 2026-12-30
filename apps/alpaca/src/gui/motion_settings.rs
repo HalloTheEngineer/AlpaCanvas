@@ -1,6 +1,13 @@
 //! Motion preferences in the settings dialog.
 
-use super::*;
+use crate::gui::persist::persist;
+use crate::gui::settings;
+use crate::gui::AppState;
+use alpa_client::ResolveOptions;
+use gtk4::prelude::*;
+use gtk4::{ApplicationWindow, Orientation};
+use std::cell::RefCell;
+use std::rc::Rc;
 
 /// Apply the root-level class that disables CSS hover transitions.
 pub(crate) fn apply_hover(root: &ApplicationWindow, enabled: bool) {

@@ -1,6 +1,12 @@
 //! Watchlist symbol picker for the overview header.
 
-use super::*;
+use crate::gui::scroll_motion::scrolled_window as scroll_window;
+use crate::gui::AppState;
+use gtk4::prelude::*;
+use gtk4::{Entry, Image, Label, Orientation};
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use crate::gui::logos;
 
 /// Build the header button that lists every watchlist symbol. The picker is

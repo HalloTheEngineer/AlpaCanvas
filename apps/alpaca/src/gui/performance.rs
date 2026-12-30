@@ -1,6 +1,15 @@
 //! Account performance panel.
 
-use super::*;
+use crate::gui::scroll_motion::scrolled_window as scroll_window;
+use crate::gui::state as ui_state;
+use crate::gui::widgets::stat;
+use crate::gui::AppState;
+use alpa_domain::MonthlyReturn;
+use chrono::NaiveDate;
+use gtk4::glib;
+use gtk4::prelude::*;
+use gtk4::{Label, Orientation};
+
 use crate::gui::theme;
 
 #[derive(Clone)]

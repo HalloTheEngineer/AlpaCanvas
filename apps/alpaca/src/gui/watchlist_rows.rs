@@ -1,6 +1,17 @@
 //! Watchlist symbol unions and row selection helpers.
 
-use super::*;
+use crate::gui::app::WatchRows;
+use crate::gui::engine::{self, Command};
+use crate::gui::persist::persist;
+use crate::gui::state as ui_state;
+use crate::gui::{AppState, WatchListUi};
+use alpa_client::ResolveOptions;
+use gtk4::prelude::*;
+use gtk4::{DrawingArea, Label, ListBox};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
 use crate::gui::chart_offset;
 
 /// Drop everything held for one symbol: its bars on every timeframe, the
