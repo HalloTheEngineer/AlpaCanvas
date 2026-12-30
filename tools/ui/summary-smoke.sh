@@ -60,6 +60,55 @@ for series_id, value in series.items():
     )
 PY
 
+# Seed the SEC cache with minimal balance sheets so the filings read is offline
+# too, and ETFs and equities both resolve without a network call.
+mkdir -p "$UI_CACHE/alpacanvas/sec"
+python3 - "$UI_CACHE/alpacanvas/sec" <<'PY'
+import json
+import pathlib
+import sys
+
+root = pathlib.Path(sys.argv[1])
+symbols = ["SPY", "QQQ", "AAPL", "MSFT", "NVDA", "TSLA", "AMD", "META"]
+tickers = {}
+for cik, symbol in enumerate(symbols, start=1):
+    tickers[str(cik - 1)] = {"cik_str": cik, "ticker": symbol, "title": symbol}
+    facts = {
+        "cik": cik,
+        "entityName": symbol,
+        "facts": {
+            "us-gaap": {
+                "CashAndCashEquivalentsAtCarryingValue": {
+                    "units": {
+                        "USD": [
+                            {
+                                "end": "2025-09-27",
+                                "val": 65_200_000_000,
+                                "form": "10-Q",
+                                "filed": "2025-10-31",
+                            }
+                        ]
+                    }
+                },
+                "LongTermDebtNoncurrent": {
+                    "units": {
+                        "USD": [
+                            {
+                                "end": "2025-09-27",
+                                "val": 111_100_000_000,
+                                "form": "10-Q",
+                                "filed": "2025-10-31",
+                            }
+                        ]
+                    }
+                },
+            }
+        },
+    }
+    (root / f"companyfacts-{cik:010d}.json").write_text(json.dumps(facts))
+(root / "company_tickers.json").write_text(json.dumps(tickers))
+PY
+
 python3 "$here/../../tools/mock_finnhub.py" --port "$FINNHUB_PORT" \
   >"$UI_RUN_DIR/mock-finnhub.log" 2>&1 &
 pids+=($!)
